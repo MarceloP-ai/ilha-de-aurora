@@ -17,6 +17,11 @@ android/
 # a partir de addons/gohud/i18n/gohud.csv (importador csv_translation)
 addons/gohud/i18n/*.translation
 
+# mesh_library.tres — gerado por código (tools/build_mesh_library.gd);
+# é grande demais para o envio pelo conector do GitHub (12,4 MB) e é
+# regenerado byte a byte com: godot --headless --path . -s res://tools/build_mesh_library.gd
+mesh_library.tres
+
 # Builds e temporários
 build/
 *.tmp
