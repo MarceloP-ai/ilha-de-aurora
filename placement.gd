@@ -681,9 +681,9 @@ func _build_ui(canvas: CanvasLayer) -> void:
 	_cancel_btn.offset_bottom = -110.0
 	_cancel_btn.visible = false
 	canvas.add_child(_cancel_btn)
-	# Rotacionar (no lugar do Dormir, -344..-276: o Dormir
-	# esconde-se durante o posicionamento, por isso não há
-	# sobreposição no ecrã do telemóvel).
+	# Rotacionar (segundo anel do arco, 260 px a 67,5° — ver
+	# layout_action_buttons; o Dormir esconde-se durante o
+	# posicionamento, por isso não há sobreposição).
 	_rotate_btn = BotaoCircularScene.instantiate() as BotaoCircular
 	_rotate_btn.name = "BotaoRotacionar"
 	_rotate_btn.text = ""

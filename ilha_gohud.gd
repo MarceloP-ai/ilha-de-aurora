@@ -175,8 +175,9 @@ static func shift_edge(node: Control, kind: String, m: Vector4) -> void:
 # diagonal (45°) e Pular em cima (90°). O Rotacionar, que só
 # aparece a posicionar (quando Pular/Agachar continuam visíveis),
 # fica num segundo anel (260 px, 67,5°), sem tocar em nenhum.
-# As posições calculam-se a partir do tamanho REAL do viewport
-# (get_viewport_rect().size) e das margens da área segura — com
+# As posições calculam-se a partir do tamanho REAL VISÍVEL do
+# viewport (get_viewport().get_visible_rect().size, passado
+# pelos chamadores) e das margens da área segura — com
 # stretch "expand" o telemóvel tem ~1600x720 de UI e não 1280x720,
 # por isso offsets fixos de 1280 nunca chegavam lá.
 static func arc_centers(vp: Vector2, m: Vector4) -> Dictionary:
