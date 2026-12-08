@@ -16,8 +16,8 @@ extends Node3D
 ## vazios/bloqueados — "em breve", para o futuro, sem inventar itens.
 ## Estilo: madeira quente, pano de areia, folhas verdes, cantos
 ## redondos, sem lona preta nem painel escuro genérico. Botão
-## redondo "Mochila (I)" no canto superior direito (por baixo do
-## relógio) ou tecla I. O jogo continua a correr por trás; o jogador
+## redondo "Mochila" no canto superior direito (por baixo do
+## relógio). O jogo continua a correr por trás; o jogador
 ## não se mexe enquanto estiver aberto (Fechar, Esc ou I). Não abre
 ## a posicionar nem a dormir.
 
