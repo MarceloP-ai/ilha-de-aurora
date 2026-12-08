@@ -1,6 +1,6 @@
 # Ilha de Aurora
 
-Aventura 2D em visão de cima, estilo diorama de brinquedo em miniatura, feita em **Godot 4.7.2** para **Android em paisagem**.
+Aventura 3D em câmara ortográfica isométrica (~45°/45°), com chão de blocos feito em GridMap e estilo diorama de brinquedo em miniatura, feita em **Godot 4.7.2** para **Android em paisagem**.
 
 **Nino**, 19 anos, curioso, corajoso e teimoso, acorda numa praia depois de um acidente de avião, perto dos destroços. O objetivo inicial é explorar a praia, coletar destroços e recursos, construir um abrigo simples e acender uma fogueira para passar a primeira noite. O pet **Puff**, guardião da ilha, está adiado para depois — ainda não existe no jogo.
 
