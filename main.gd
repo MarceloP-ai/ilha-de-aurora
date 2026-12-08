@@ -88,6 +88,25 @@ var _save_btn: Button = null
 var _load_btn: Button = null
 var _sound: Node = null
 var _save_game: Node = null
+# Monitor de FPS (Item 4): pílula discreta no topo, ao centro,
+# com FPS médio + tempo de quadro + pior quadro da janela de
+# 0,5 s. Sem alocação por quadro (o texto só se reescreve a
+# cada 0,5 s) e sem bloquear toque (mouse_filter IGNORE).
+# Ligado por omissão nesta fase de teste, para o Marcelo medir
+# no telemóvel; desliga-se nas Configurações ("FPS") e fica
+# guardado em user://ilha_settings.cfg. Em headless na VM o
+# número é ~1 FPS (renderização por software) — NÃO é o FPS
+# do telefone; no S24 é o valor da pílula que vale.
+var _fps_on := true
+var _fps_btn: Button = null
+var _fps_panel: PanelContainer = null
+var _fps_label: Label = null
+var _fps_frames := 0
+var _fps_time := 0.0
+var _fps_worst := 0.0
+var _fps_text_t := 0.0
+var _fps_avg := 0.0
+var _fps_worst_ms := 0.0
 
 
 func play_sound(sound_name: String) -> void:
@@ -232,6 +251,7 @@ func _ready() -> void:
 	# (-426..-358), sem tapar o joystick (canto inferior esquerdo).
 	_build_action_buttons()
 	_build_settings()
+	_build_fps_monitor()
 	# Estilo do HUD novo (pílulas, botões redondos, dica que some).
 	_style_hud()
 	# Área segura do Gohud: no computador é zero e nada muda; no
@@ -267,6 +287,7 @@ func _load_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(_settings_cfg_path()) == OK:
 		_sound_on = bool(cfg.get_value("hud", "som", true))
+		_fps_on = bool(cfg.get_value("hud", "fps", true))
 	if _sound != null and _sound.has_method("set_enabled"):
 		_sound.set_enabled(_sound_on)
 
@@ -274,6 +295,7 @@ func _load_settings() -> void:
 func _save_settings() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("hud", "som", _sound_on)
+	cfg.set_value("hud", "fps", _fps_on)
 	cfg.save(_settings_cfg_path())
 
 
@@ -281,9 +303,82 @@ func is_settings_open() -> bool:
 	return _settings_open
 
 
+func is_fps_on() -> bool:
+	return _fps_on
+
+
+func get_fps_stats() -> Dictionary:
+	# Para a auditoria / testes: média da última janela de 0,5 s.
+	return {"avg_fps": _fps_avg, "worst_ms": _fps_worst_ms, "frames": _fps_frames}
+
+
+func _update_fps_monitor(delta: float) -> void:
+	# Acumula sem alocar: só reescreve o texto a cada 0,5 s.
+	_fps_frames += 1
+	_fps_time += delta
+	_fps_worst = maxf(_fps_worst, delta)
+	_fps_text_t += delta
+	if _fps_text_t < 0.5:
+		return
+	_fps_text_t = 0.0
+	_fps_avg = float(_fps_frames) / maxf(_fps_time, 0.001)
+	_fps_worst_ms = _fps_worst * 1000.0
+	_fps_frames = 0
+	_fps_time = 0.0
+	_fps_worst = 0.0
+	if _fps_label != null:
+		var ms: float = 1000.0 / maxf(_fps_avg, 0.01)
+		_fps_label.text = "%d FPS · %.1f ms · pior %.0f ms" % [int(round(_fps_avg)), ms, _fps_worst_ms]
+
+
+func _build_fps_monitor() -> void:
+	# Pílula no topo, AO CENTRO (x -110..110): o canto superior
+	# esquerdo é do retrato/cápsula/objetivo e o direito do
+	# relógio/Mochila/Configurações — o centro está livre nas
+	# duas resoluções (1280x720 e 1600x720). Esconde-se com a
+	# Mochila ou o caderno abertos (o painel tapa-lhe o sítio).
+	var canvas: CanvasLayer = $CanvasLayer
+	var panel := PanelContainer.new()
+	panel.name = "MonitorFPS"
+	_fps_panel = panel
+	panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	panel.offset_left = -110.0
+	panel.offset_top = 12.0
+	panel.offset_right = 110.0
+	panel.offset_bottom = 40.0
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_theme_stylebox_override("panel", IlhaGohud.hud_panel_style(14, 0.88))
+	canvas.add_child(panel)
+	var label := Label.new()
+	label.name = "TextoFPS"
+	_fps_label = label
+	label.text = "— FPS"
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 16)
+	label.add_theme_color_override("font_color", Color(1, 1, 1))
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(label)
+	panel.visible = _fps_on
+
+
+func _set_fps_on(v: bool) -> void:
+	_fps_on = v
+	_save_settings()
+	_update_settings_labels()
+	if _fps_panel != null:
+		_fps_panel.visible = _fps_on
+
+
+func _on_fps_toggle() -> void:
+	play_sound("click")
+	_set_fps_on(not _fps_on)
+
+
 func _update_settings_labels() -> void:
 	if _sound_btn != null:
 		ThemedButtons.set_text(_sound_btn, "Som: Ligado" if _sound_on else "Som: Desligado")
+	if _fps_btn != null:
+		ThemedButtons.set_text(_fps_btn, "FPS: Ligado" if _fps_on else "FPS: Desligado")
 	if _restart_btn != null:
 		ThemedButtons.set_text(_restart_btn, "Toca outra vez para confirmar" if _restart_armed else "Reiniciar sessão")
 	if _load_btn != null:
@@ -421,6 +516,18 @@ func _build_settings() -> void:
 	ThemedButtons.style_button(_sound_btn, "wood", "config")
 	_sound_btn.pressed.connect(_on_sound_toggle)
 	v.add_child(_sound_btn)
+	# Monitor de FPS (Item 4): pílula discreta no topo, ao
+	# centro, com FPS médio + tempo de quadro + pior quadro.
+	# Ligado por omissão nesta fase de teste; o valor em
+	# headless na VM (~1 FPS) não é o do telefone.
+	_fps_btn = Button.new()
+	_fps_btn.text = "FPS: Ligado"
+	_fps_btn.focus_mode = Control.FOCUS_NONE
+	_fps_btn.custom_minimum_size = Vector2(480, 56)
+	_fps_btn.add_theme_font_size_override("font_size", 20)
+	ThemedButtons.style_button(_fps_btn, "wood", "config")
+	_fps_btn.pressed.connect(_on_fps_toggle)
+	v.add_child(_fps_btn)
 	_restart_btn = Button.new()
 	_restart_btn.text = "Reiniciar sessão"
 	_restart_btn.focus_mode = Control.FOCUS_NONE
@@ -1161,6 +1268,7 @@ func _physics_process(_delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	_update_fps_monitor(delta)
 	_update_roof_fade(delta)
 	# Botões de ação (Pular/Agachar): escondem-se com a Mochila
 	# aberta, com o caderno de criação aberto ou a dormir — antes
@@ -1171,6 +1279,11 @@ func _process(delta: float) -> void:
 	# e o caderno tapa-lhe metade da base); a posicionar fica visível.
 	var crafting_open := _resources != null and _resources.has_method("is_crafting_open") and bool(_resources.is_crafting_open())
 	var hide_actions: bool = is_inventory_open() or crafting_open or _settings_open or is_fainting() or (_missions != null and _missions.has_method("is_sleeping") and bool(_missions.is_sleeping()))
+	# O monitor de FPS esconde-se com a Mochila ou o caderno
+	# abertos (o painel tapa-lhe o sítio, ao centro, em cima);
+	# com as Configurações abertas fica visível por trás do dim.
+	if _fps_panel != null:
+		_fps_panel.visible = _fps_on and not is_inventory_open() and not crafting_open
 	if _jump_btn != null:
 		_jump_btn.visible = not hide_actions
 	if _crouch_btn != null:
