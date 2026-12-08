@@ -109,7 +109,7 @@ func _init() -> void:
 	mat_foam.emission_energy_multiplier = 0.12
 
 	# Água: ShaderMaterial com o shader próprio (ondas + fresnel).
-	var water_shader: Shader = load("res://water.gdshader")
+	var water_shader: Shader = load("res://shaders/water.gdshader")
 	var mat_water := ShaderMaterial.new()
 	mat_water.shader = water_shader
 	mat_water.set_shader_parameter("albedo_texture", tex_water)

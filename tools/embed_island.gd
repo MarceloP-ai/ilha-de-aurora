@@ -17,7 +17,7 @@ var _done := false
 
 func _initialize() -> void:
 	ProjectSettings.set_setting("ilha_de_aurora/embed_mode", true)
-	var packed: PackedScene = load("res://main.tscn")
+	var packed: PackedScene = load("res://scenes/main.tscn")
 	if packed == null:
 		push_error("embed_island: não consegui carregar main.tscn")
 		quit(1)
@@ -35,7 +35,7 @@ func _process(_delta: float) -> bool:
 	var out := PackedScene.new()
 	var perr := out.pack(_root)
 	print("embed_island: pack err=", perr)
-	var serr := ResourceSaver.save(out, "res://main.tscn")
+	var serr := ResourceSaver.save(out, "res://scenes/main.tscn")
 	print("embed_island: save err=", serr)
 	quit(0 if serr == OK else 1)
 	return true

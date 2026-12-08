@@ -1,0 +1,331 @@
+[gd_scene load_steps=39 format=3 uid="uid://ilhaauroranino1"]
+
+[ext_resource type="Script" path="res://scripts/nino.gd" id="1"]
+
+[sub_resource type="StandardMaterial3D" id="MatPele"]
+albedo_color = Color(0.93, 0.78, 0.62, 1)
+roughness = 0.7
+specular = 0.25
+
+[sub_resource type="StandardMaterial3D" id="MatPeleEscura"]
+albedo_color = Color(0.82, 0.65, 0.48, 1)
+roughness = 0.7
+specular = 0.25
+
+[sub_resource type="StandardMaterial3D" id="MatCamisa"]
+albedo_color = Color(0.16, 0.55, 0.62, 1)
+roughness = 0.7
+specular = 0.3
+
+[sub_resource type="StandardMaterial3D" id="MatCamisaEscura"]
+albedo_color = Color(0.11, 0.42, 0.48, 1)
+roughness = 0.6
+
+[sub_resource type="StandardMaterial3D" id="MatCalca"]
+albedo_color = Color(0.15, 0.25, 0.45, 1)
+roughness = 0.65
+
+[sub_resource type="StandardMaterial3D" id="MatCabelo"]
+albedo_color = Color(0.25, 0.16, 0.1, 1)
+roughness = 0.75
+
+[sub_resource type="StandardMaterial3D" id="MatOlho"]
+albedo_color = Color(0.08, 0.08, 0.1, 1)
+roughness = 0.4
+
+[sub_resource type="StandardMaterial3D" id="MatBoca"]
+albedo_color = Color(0.45, 0.2, 0.16, 1)
+roughness = 0.6
+
+[sub_resource type="StandardMaterial3D" id="MatBochecha"]
+albedo_color = Color(0.95, 0.6, 0.5, 1)
+roughness = 0.6
+
+[sub_resource type="StandardMaterial3D" id="MatSombra"]
+transparency = 1
+albedo_color = Color(0, 0, 0, 0.3)
+roughness = 1.0
+
+[sub_resource type="StandardMaterial3D" id="MatCinto"]
+albedo_color = Color(0.2, 0.14, 0.09, 1)
+roughness = 0.7
+
+[sub_resource type="StandardMaterial3D" id="MatSapato"]
+albedo_color = Color(0.16, 0.11, 0.08, 1)
+roughness = 0.6
+
+[sub_resource type="StandardMaterial3D" id="MatBolso"]
+albedo_color = Color(0.12, 0.45, 0.5, 1)
+roughness = 0.6
+
+[sub_resource type="BoxMesh" id="BoxCorpo"]
+material = SubResource("MatCamisa")
+size = Vector3(0.64, 0.58, 0.38)
+
+[sub_resource type="BoxMesh" id="BoxOmbro"]
+material = SubResource("MatCamisa")
+size = Vector3(0.22, 0.14, 0.38)
+
+[sub_resource type="BoxMesh" id="BoxColarinho"]
+material = SubResource("MatCamisaEscura")
+size = Vector3(0.46, 0.09, 0.06)
+
+[sub_resource type="BoxMesh" id="BoxCabeca"]
+material = SubResource("MatPele")
+size = Vector3(0.62, 0.52, 0.5)
+
+[sub_resource type="BoxMesh" id="BoxCabeloBase"]
+material = SubResource("MatCabelo")
+size = Vector3(0.66, 0.16, 0.54)
+
+[sub_resource type="BoxMesh" id="BoxCabeloTopo"]
+material = SubResource("MatCabelo")
+size = Vector3(0.48, 0.12, 0.44)
+
+[sub_resource type="BoxMesh" id="BoxCabeloTras"]
+material = SubResource("MatCabelo")
+size = Vector3(0.66, 0.28, 0.1)
+
+[sub_resource type="BoxMesh" id="BoxFranja"]
+material = SubResource("MatCabelo")
+size = Vector3(0.62, 0.15, 0.1)
+
+[sub_resource type="BoxMesh" id="BoxFranjaMeio"]
+material = SubResource("MatCabelo")
+size = Vector3(0.2, 0.18, 0.08)
+
+[sub_resource type="BoxMesh" id="BoxPerna"]
+material = SubResource("MatCalca")
+size = Vector3(0.24, 0.5, 0.32)
+
+[sub_resource type="BoxMesh" id="BoxManga"]
+material = SubResource("MatCamisa")
+size = Vector3(0.22, 0.18, 0.26)
+
+[sub_resource type="BoxMesh" id="BoxAntebraco"]
+material = SubResource("MatPeleEscura")
+size = Vector3(0.22, 0.34, 0.26)
+
+[sub_resource type="BoxMesh" id="BoxMao"]
+material = SubResource("MatPeleEscura")
+size = Vector3(0.2, 0.14, 0.24)
+
+[sub_resource type="BoxMesh" id="BoxOlho"]
+material = SubResource("MatOlho")
+size = Vector3(0.08, 0.12, 0.03)
+
+[sub_resource type="BoxMesh" id="BoxSobrancelha"]
+material = SubResource("MatCabelo")
+size = Vector3(0.12, 0.03, 0.02)
+
+[sub_resource type="BoxMesh" id="BoxNariz"]
+material = SubResource("MatPeleEscura")
+size = Vector3(0.07, 0.09, 0.03)
+
+[sub_resource type="BoxMesh" id="BoxSorriso"]
+material = SubResource("MatBoca")
+size = Vector3(0.18, 0.03, 0.02)
+
+[sub_resource type="BoxMesh" id="BoxBochecha"]
+material = SubResource("MatBochecha")
+size = Vector3(0.08, 0.05, 0.02)
+
+[sub_resource type="BoxMesh" id="BoxSombra"]
+material = SubResource("MatSombra")
+size = Vector3(0.95, 0.02, 0.95)
+
+[sub_resource type="BoxMesh" id="BoxCinto"]
+material = SubResource("MatCinto")
+size = Vector3(0.66, 0.09, 0.4)
+
+[sub_resource type="BoxMesh" id="BoxSapato"]
+material = SubResource("MatSapato")
+size = Vector3(0.26, 0.1, 0.36)
+
+[sub_resource type="BoxMesh" id="BoxBolso"]
+material = SubResource("MatBolso")
+size = Vector3(0.18, 0.14, 0.04)
+
+[sub_resource type="CapsuleShape3D" id="ShapeNino"]
+radius = 0.25
+height = 1.7
+
+[node name="Nino" type="CharacterBody3D"]
+script = ExtResource("1")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+position = Vector3(0, 0.85, 0)
+shape = SubResource("ShapeNino")
+
+[node name="CorpoGrupo" type="Node3D" parent="."]
+
+[node name="Corpo" type="MeshInstance3D" parent="CorpoGrupo"]
+gi_mode = 0
+position = Vector3(0, 0.86, 0)
+mesh = SubResource("BoxCorpo")
+
+[node name="OmbroEsquerdo" type="MeshInstance3D" parent="CorpoGrupo"]
+gi_mode = 0
+position = Vector3(-0.33, 1.12, 0)
+mesh = SubResource("BoxOmbro")
+
+[node name="OmbroDireito" type="MeshInstance3D" parent="CorpoGrupo"]
+gi_mode = 0
+position = Vector3(0.33, 1.12, 0)
+mesh = SubResource("BoxOmbro")
+
+[node name="Colarinho" type="MeshInstance3D" parent="CorpoGrupo"]
+gi_mode = 0
+position = Vector3(0, 1.13, 0.19)
+mesh = SubResource("BoxColarinho")
+
+[node name="Bolso" type="MeshInstance3D" parent="CorpoGrupo"]
+gi_mode = 0
+position = Vector3(0.13, 0.98, 0.2)
+mesh = SubResource("BoxBolso")
+
+[node name="Cinto" type="MeshInstance3D" parent="CorpoGrupo"]
+gi_mode = 0
+position = Vector3(0, 0.59, 0)
+mesh = SubResource("BoxCinto")
+
+[node name="CabecaGrupo" type="Node3D" parent="."]
+position = Vector3(0, 1.16, 0)
+
+[node name="Cabeca" type="MeshInstance3D" parent="CabecaGrupo"]
+gi_mode = 0
+position = Vector3(0, 0.26, 0)
+mesh = SubResource("BoxCabeca")
+
+[node name="CabeloBase" type="MeshInstance3D" parent="CabecaGrupo"]
+gi_mode = 0
+position = Vector3(0, 0.54, 0)
+mesh = SubResource("BoxCabeloBase")
+
+[node name="CabeloTopo" type="MeshInstance3D" parent="CabecaGrupo"]
+gi_mode = 0
+position = Vector3(0, 0.64, -0.02)
+mesh = SubResource("BoxCabeloTopo")
+
+[node name="CabeloTras" type="MeshInstance3D" parent="CabecaGrupo"]
+gi_mode = 0
+position = Vector3(0, 0.38, -0.24)
+mesh = SubResource("BoxCabeloTras")
+
+[node name="Franja" type="MeshInstance3D" parent="CabecaGrupo"]
+gi_mode = 0
+position = Vector3(0, 0.46, 0.22)
+mesh = SubResource("BoxFranja")
+
+[node name="FranjaMeio" type="MeshInstance3D" parent="CabecaGrupo"]
+gi_mode = 0
+position = Vector3(0, 0.44, 0.24)
+mesh = SubResource("BoxFranjaMeio")
+
+[node name="OlhoEsquerdo" type="MeshInstance3D" parent="CabecaGrupo"]
+gi_mode = 0
+position = Vector3(-0.13, 0.31, 0.26)
+mesh = SubResource("BoxOlho")
+
+[node name="OlhoDireito" type="MeshInstance3D" parent="CabecaGrupo"]
+gi_mode = 0
+position = Vector3(0.13, 0.31, 0.26)
+mesh = SubResource("BoxOlho")
+
+[node name="SobrancelhaEsquerda" type="MeshInstance3D" parent="CabecaGrupo"]
+gi_mode = 0
+position = Vector3(-0.13, 0.36, 0.27)
+mesh = SubResource("BoxSobrancelha")
+
+[node name="SobrancelhaDireita" type="MeshInstance3D" parent="CabecaGrupo"]
+gi_mode = 0
+position = Vector3(0.13, 0.36, 0.27)
+mesh = SubResource("BoxSobrancelha")
+
+[node name="Nariz" type="MeshInstance3D" parent="CabecaGrupo"]
+gi_mode = 0
+position = Vector3(0, 0.22, 0.26)
+mesh = SubResource("BoxNariz")
+
+[node name="Sorriso" type="MeshInstance3D" parent="CabecaGrupo"]
+gi_mode = 0
+position = Vector3(0, 0.1, 0.26)
+mesh = SubResource("BoxSorriso")
+
+[node name="BochechaEsquerda" type="MeshInstance3D" parent="CabecaGrupo"]
+gi_mode = 0
+position = Vector3(-0.23, 0.18, 0.25)
+mesh = SubResource("BoxBochecha")
+
+[node name="BochechaDireita" type="MeshInstance3D" parent="CabecaGrupo"]
+gi_mode = 0
+position = Vector3(0.23, 0.18, 0.25)
+mesh = SubResource("BoxBochecha")
+
+[node name="PernaEsquerda" type="Node3D" parent="."]
+position = Vector3(-0.17, 0.52, 0)
+
+[node name="PernaMesh" type="MeshInstance3D" parent="PernaEsquerda"]
+gi_mode = 0
+position = Vector3(0, -0.25, 0)
+mesh = SubResource("BoxPerna")
+
+[node name="SapatoEsquerdo" type="MeshInstance3D" parent="PernaEsquerda"]
+gi_mode = 0
+position = Vector3(0, -0.47, 0.02)
+mesh = SubResource("BoxSapato")
+
+[node name="PernaDireita" type="Node3D" parent="."]
+position = Vector3(0.17, 0.52, 0)
+
+[node name="PernaMesh" type="MeshInstance3D" parent="PernaDireita"]
+gi_mode = 0
+position = Vector3(0, -0.25, 0)
+mesh = SubResource("BoxPerna")
+
+[node name="SapatoDireito" type="MeshInstance3D" parent="PernaDireita"]
+gi_mode = 0
+position = Vector3(0, -0.47, 0.02)
+mesh = SubResource("BoxSapato")
+
+[node name="BracoEsquerdo" type="Node3D" parent="."]
+position = Vector3(-0.43, 1.1, 0)
+
+[node name="MangaEsquerda" type="MeshInstance3D" parent="BracoEsquerdo"]
+gi_mode = 0
+position = Vector3(0, -0.09, 0)
+mesh = SubResource("BoxManga")
+
+[node name="AntebracoEsquerdo" type="MeshInstance3D" parent="BracoEsquerdo"]
+gi_mode = 0
+position = Vector3(0, -0.35, 0)
+mesh = SubResource("BoxAntebraco")
+
+[node name="MaoEsquerda" type="MeshInstance3D" parent="BracoEsquerdo"]
+gi_mode = 0
+position = Vector3(0, -0.55, 0)
+mesh = SubResource("BoxMao")
+
+[node name="BracoDireito" type="Node3D" parent="."]
+position = Vector3(0.43, 1.1, 0)
+
+[node name="MangaDireita" type="MeshInstance3D" parent="BracoDireito"]
+gi_mode = 0
+position = Vector3(0, -0.09, 0)
+mesh = SubResource("BoxManga")
+
+[node name="AntebracoDireito" type="MeshInstance3D" parent="BracoDireito"]
+gi_mode = 0
+position = Vector3(0, -0.35, 0)
+mesh = SubResource("BoxAntebraco")
+
+[node name="MaoDireita" type="MeshInstance3D" parent="BracoDireito"]
+gi_mode = 0
+position = Vector3(0, -0.55, 0)
+mesh = SubResource("BoxMao")
+
+[node name="SombraContato" type="MeshInstance3D" parent="."]
+gi_mode = 0
+cast_shadow = 0
+position = Vector3(0, 0.02, 0)
+mesh = SubResource("BoxSombra")

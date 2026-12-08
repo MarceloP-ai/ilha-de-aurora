@@ -1,0 +1,1343 @@
+extends Node3D
+## Ilha de Aurora — cena principal (mapa grande, 32x32).
+## Monta o chão com GridMap: ilha andável de ~24x24 no meio (zonas
+## ligadas por caminhos — clareira central, floresta ao norte, praia
+## larga ao sul, morro a leste, costa de destroços a oeste), água em
+## volta com espuma na beira, os adereços da praia, as construções
+## (abrigo, fogueira e destroços do avião — sempre em runtime),
+## a base da ilha, nuvens, partículas de poeira, segue o Nino com
+## a câmara isométrica e lê o joystick + teclado.
+## Regra de colisão: a água NÃO é andável — a célula de água/espuma tem
+## uma forma de colisão alta que bloqueia na beira; o clamp da ilha no
+## Nino é só segurança, não é a parede principal. Topo do chão = y 1.0.
+## O GridMap centra cada item na célula (origem em célula + 0.5): a
+## caixa 1x1 do chão ocupa y 0..1 e a parede da água fica nas bordas
+## das células (ex.: a face sul da água em z=12.0 para a célula z=12).
+## A água tem shader próprio (water.gdshader) e se anima sozinha —
+## aqui só se anima a espuma (deslocamento UV) e as nuvens/arbustos.
+## NOTA: a cena salva (main.tscn) já teve a ilha embutida uma vez com
+## os adereços SEM filhos (o pack não salvou os filhos sem owner).
+## Por isso o _ready reconstrói os adereços quando o Pedra1 salvo
+## não tem filhos, e os filhos agora recebem owner=self.
+
+const ThemedButtons := preload("res://ui/themed_buttons.gd")
+const IlhaGohud := preload("res://ui/ilha_gohud.gd")
+
+const ISLAND_HALF := 16
+
+# Itens da MeshLibrary: 0 Areia, 1 Grama, 2 Agua, 3 Espuma,
+# 4 AreiaClara, 5 GramaEscura.
+const ITEM_SAND := 0
+const ITEM_GRASS := 1
+const ITEM_WATER := 2
+const ITEM_FOAM := 3
+const ITEM_SAND_LIGHT := 4
+const ITEM_GRASS_DARK := 5
+
+# Morrinho de grama a leste (obstáculo alto, não escalável): células em y=1.
+# Fica uma célula ao norte do caminho leste-oeste (z=0) para não
+# fechar o caminho principal — o Nino contorna pelo norte ou pelo sul.
+const MOUND_CELLS: Array[Vector2i] = [Vector2i(8, -3), Vector2i(9, -3), Vector2i(8, -2), Vector2i(9, -2)]
+
+const PROP_NAMES: Array[String] = ["Pedra1", "Pedra2", "Pedra3", "Pedra4", "Pedra5", "Pedra6", "Pedra7", "Arbusto1", "Arbusto2", "Arbusto3", "Arbusto4", "Arbusto5", "Arbusto6", "Destrocos1", "Destrocos2", "Destrocos3"]
+
+@onready var grid_map: GridMap = $GridMap
+@onready var nino = $Nino
+@onready var camera: Camera3D = $Camera3D
+@onready var joystick = $CanvasLayer/Joystick
+
+# Deslocamento da câmara em relação ao Nino: (10, 14.14, 10) dá
+# azimute de 45° e inclinação de cerca de 45° (atan(14.14 / 14.14)).
+const CAMERA_OFFSET := Vector3(10.0, 14.14, 10.0)
+
+var _foam_mat: StandardMaterial3D
+var _water_mat: ShaderMaterial = null
+var _dust_mat: StandardMaterial3D = null
+var _time := 0.0
+var _clouds: Array[Dictionary] = []
+var _sway_tops: Array[Dictionary] = []
+# Telhados de abrigo (o original + os colocados): cada entrada é
+# {"node": StaticBody3D do abrigo, "mats": [telhado, cumeeira]}.
+# Desvanecem quando o Nino está dentro do abrigo (ver
+# _update_roof_fade) para o interior — e a cama — se verem.
+var _shelter_roofs: Array = []
+var _fire_flames: Array[Dictionary] = []
+var _fire_light: OmniLight3D = null
+var _day_night: Node = null
+var _resources: Node = null
+var _tools: Node = null
+var _missions: Node = null
+var _placement: Node = null
+var _warmth: Node = null
+var _inventory: Node = null
+const BotaoCircularScene := preload("res://scenes/botao_circular.tscn")
+
+var _jump_btn: BotaoCircular = null
+var _crouch_btn: BotaoCircular = null
+var _fire_flame_scale := 1.0
+var _portrait_panel: Control = null
+var _settings_btn: BotaoCircular = null
+var _settings_root: Control = null
+var _settings_panel: PanelContainer = null
+var _settings_open := false
+var _sound_on := true
+var _restart_armed := false
+var _sound_btn: Button = null
+var _restart_btn: Button = null
+var _save_btn: Button = null
+var _load_btn: Button = null
+var _sound: Node = null
+var _save_game: Node = null
+# Monitor de FPS (Item 4): pílula discreta no topo, ao centro,
+# com FPS médio + tempo de quadro + pior quadro da janela de
+# 0,5 s. Sem alocação por quadro (o texto só se reescreve a
+# cada 0,5 s) e sem bloquear toque (mouse_filter IGNORE).
+# Ligado por omissão nesta fase de teste, para o Marcelo medir
+# no telemóvel; desliga-se nas Configurações ("FPS") e fica
+# guardado em user://ilha_settings.cfg. Em headless na VM o
+# número é ~1 FPS (renderização por software) — NÃO é o FPS
+# do telefone; no S24 é o valor da pílula que vale.
+var _fps_on := true
+var _fps_btn: Button = null
+var _fps_panel: PanelContainer = null
+var _fps_label: Label = null
+var _fps_frames := 0
+var _fps_time := 0.0
+var _fps_worst := 0.0
+var _fps_text_t := 0.0
+var _fps_avg := 0.0
+var _fps_worst_ms := 0.0
+
+
+func play_sound(sound_name: String) -> void:
+	if _sound != null and _sound.has_method("play"):
+		_sound.play(sound_name)
+
+
+func vibrate(ms: int = 60) -> void:
+	if _sound != null and _sound.has_method("vibrate"):
+		_sound.vibrate(ms)
+
+
+func is_sound_on() -> bool:
+	return _sound_on
+
+
+func get_save_game() -> Node:
+	return _save_game
+
+func _hash2(x: int, z: int) -> float:
+	# Ruído determinístico 0..1 a partir da célula (mesma ilha sempre).
+	var s: float = sin(float(x) * 12.9898 + float(z) * 78.233) * 43758.5453
+	return s - floor(s)
+
+func _land_r(x: int, z: int) -> float:
+	# Distância elíptica normalizada (raio ~12 células) com jitter:
+	# a costa fica irregular, não um quadrado perfeito. Ilha andável
+	# de ~24x24 no meio de um GridMap 32x32.
+	var ex := float(x) / 12.0
+	var ez := float(z) / 12.0
+	return sqrt(ex * ex + ez * ez) + (_hash2(x, z) - 0.5) * 0.24
+
+func _is_land(x: int, z: int) -> bool:
+	return _land_r(x, z) <= 1.0
+
+func _ready() -> void:
+	# Gohud (plugin): tema da Ilha + área segura, ANTES de montar
+	# o HUD — o GoBar da durabilidade e o GoSafeArea já leem a
+	# configuração quando são criados (ver ilha_gohud.gd).
+	IlhaGohud.apply_theme()
+	# Som (sound.gd): efeitos gerados em código, sem plugin nem
+	# ficheiros de áudio — o interruptor de Som das Configurações
+	# passa a ter efeito de verdade.
+	_sound = preload("res://scripts/sound.gd").new()
+	_sound.name = "Som"
+	add_child(_sound)
+	# Idempotente: se a cena já foi assada/salva com a ilha dentro
+	# (GridMap com células e adereços), não reconstruir por cima —
+	# isso permite assar a LightmapGI na cena salva no editor.
+	if grid_map.get_used_cells().is_empty():
+		_build_island()
+	if not has_node("BaseIlha"):
+		_build_base()
+	else:
+		# A base cresceu com o mapa: 15.5 -> 33.5.
+		var bm := ($BaseIlha as MeshInstance3D).mesh as BoxMesh
+		if bm != null:
+			bm.size = Vector3(33.5, 1.5, 33.5)
+	# Adereços: reconstruir se faltarem ou se os salvos estiverem
+	# vazios (sem filhos — ver nota no cabeçalho). Em modo embed
+	# (tools/embed_island.gd) NÃO construir adereços: o pack achata
+	# os filhos runtime e salva lixo na cena — os adereços são
+	# sempre construídos em runtime, e só o GridMap é embutido.
+	var embed_mode := bool(ProjectSettings.get_setting("ilha_de_aurora/embed_mode", false))
+	var props_ok := has_node("Pedra1") and ($Pedra1 as Node).get_child_count() > 0
+	if not embed_mode and not props_ok:
+		for n in PROP_NAMES:
+			if has_node(n):
+				(get_node(n) as Node).free()
+		_build_props()
+	# Construções: sempre em runtime (como os adereços), nunca
+	# embutidas na cena — o pack achata filhos criados em runtime.
+	if not embed_mode and not has_node("Abrigo"):
+		_build_constructions()
+	_build_clouds()
+	# Ciclo dia/noite (day_night.gd): sol/lua, céu, estrelas, fogueira.
+	# Criado em runtime, como os adereços e as construções.
+	if not embed_mode:
+		_day_night = preload("res://scripts/day_night.gd").new()
+		_day_night.name = "CicloDiaNoite"
+		add_child(_day_night)
+		_day_night.setup($Sol, $WorldEnvironment, _fire_light, $CanvasLayer, Vector3(-0.5, 0, -0.5), nino)
+	# Coleta e crafting (resources.gd): nós de recursos, HUD,
+	# botões Coletar/Criar e painel de crafting. Também em runtime.
+	if not embed_mode:
+		_resources = preload("res://scripts/resources.gd").new()
+		_resources.name = "Recursos"
+		add_child(_resources)
+		_resources.setup(nino, $CanvasLayer)
+	# Ferramentas funcionais (tools.gd): machado, picareta, facão
+	# e pá — cada uma com animação, durabilidade e malha na mão.
+	if not embed_mode:
+		_tools = preload("res://scripts/tools.gd").new()
+		_tools.name = "Ferramentas"
+		add_child(_tools)
+		_tools.setup(nino, _resources)
+		_resources.set_tools(_tools)
+	# Missões "A primeira noite" (missions.gd): cadeia de 5
+	# passos com HUD discreto e dormir na cama à noite (Opção C).
+	if not embed_mode:
+		_missions = preload("res://scripts/missions.gd").new()
+		_missions.name = "Missoes"
+		add_child(_missions)
+		_missions.setup(nino, $CanvasLayer, _resources, _day_night)
+	# Posicionamento de construções (placement.gd): fantasma
+	# translúcido, Confirmar/Cancelar e Mover o abrigo/fogueira.
+	if not embed_mode:
+		_placement = preload("res://scripts/placement.gd").new()
+		_placement.name = "Posicionamento"
+		add_child(_placement)
+		_placement.setup(nino, $CanvasLayer, _resources, _missions, _day_night, self)
+		_missions.set_placement(_placement)
+		_resources.set_placement(_placement)
+	# Calor da noite — sobrevivência leve, Opção B (warmth.gd):
+	# medidor 0–100 só à noite e só acordado, desmaio leve com
+	# acordar no abrigo às 06:00. Sem morte, sem HP, sem Puff.
+	if not embed_mode:
+		_warmth = preload("res://scripts/warmth.gd").new()
+		_warmth.name = "CalorNoite"
+		add_child(_warmth)
+		_warmth.setup(nino, $CanvasLayer, _resources, _day_night, _missions, _placement, self)
+	# Inventário — "Mochila do Nino" (inventory.gd): botão no canto
+	# superior direito (por baixo do relógio) ou tecla I. O jogo
+	# continua a correr por trás; o jogador não se mexe enquanto
+	# estiver aberto (ver _physics_process).
+	if not embed_mode:
+		_inventory = preload("res://ui/inventory.gd").new()
+		_inventory.name = "Inventario"
+		add_child(_inventory)
+		_inventory.setup($CanvasLayer, _resources, _placement, _missions, _tools, nino)
+	# Guardar / Carregar (save_game.gd): ConfigFile nativo, sem
+	# plugin de save — guarda inventário, nós, ferramentas,
+	# missões, hora, calor, construções e posição do Nino.
+	# Sem carregamento automático: o jogador escolhe carregar.
+	if not embed_mode:
+		_save_game = preload("res://scripts/save_game.gd").new()
+		_save_game.name = "GuardarJogo"
+		add_child(_save_game)
+		_save_game.setup(nino, _resources, _tools, _missions, _day_night, _placement, _warmth, self)
+	# Botões de ação do Nino: Pular (Espaço) e Agachar (segurar,
+	# Q/Ctrl) — no canto inferior direito, por cima do Mover
+	# (-426..-358), sem tapar o joystick (canto inferior esquerdo).
+	_build_action_buttons()
+	_build_settings()
+	_build_fps_monitor()
+	# Estilo do HUD novo (pílulas, botões redondos, dica que some).
+	_style_hud()
+	# Área segura do Gohud: no computador é zero e nada muda; no
+	# telemóvel com notch/corte, os elementos de borda deslocam-se
+	# para dentro (ver _apply_safe_area). Reaplica ao redimensionar
+	# (rotação do telemóvel).
+	_apply_safe_area()
+	get_viewport().size_changed.connect(_on_viewport_resized)
+	# Material da espuma, para animar o deslocamento UV devagar.
+	# (A água tem ShaderMaterial e se anima sozinha no shader.)
+	var foam_mesh = grid_map.mesh_library.get_item_mesh(ITEM_FOAM)
+	_foam_mat = foam_mesh.surface_get_material(0) as StandardMaterial3D
+	# Material da água (ShaderMaterial): o main anima os fatores
+	# noite/pôr do sol do shader a cada quadro (ver _process).
+	var water_mesh = grid_map.mesh_library.get_item_mesh(ITEM_WATER)
+	_water_mat = water_mesh.surface_get_material(0) as ShaderMaterial
+	# Poeira flutuante: o material dela é unshaded e não escurece
+	# sozinho — à noite as bolinhas ficavam brancas na areia, como
+	# neve. O main baixa o alfa com o fator noite (ver _process).
+	var dust: GPUParticles3D = $Poeira
+	if dust != null and dust.draw_pass_1 != null:
+		_dust_mat = (dust.draw_pass_1 as SphereMesh).material as StandardMaterial3D
+	# Câmara: posição inicial e olhar para o centro da ilha.
+	camera.position = nino.position + CAMERA_OFFSET
+	camera.look_at(nino.position, Vector3.UP)
+
+
+func _settings_cfg_path() -> String:
+	return "user://ilha_settings.cfg"
+
+
+func _load_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(_settings_cfg_path()) == OK:
+		_sound_on = bool(cfg.get_value("hud", "som", true))
+		_fps_on = bool(cfg.get_value("hud", "fps", true))
+	if _sound != null and _sound.has_method("set_enabled"):
+		_sound.set_enabled(_sound_on)
+
+
+func _save_settings() -> void:
+	var cfg := ConfigFile.new()
+	cfg.set_value("hud", "som", _sound_on)
+	cfg.set_value("hud", "fps", _fps_on)
+	cfg.save(_settings_cfg_path())
+
+
+func is_settings_open() -> bool:
+	return _settings_open
+
+
+func is_fps_on() -> bool:
+	return _fps_on
+
+
+func get_fps_stats() -> Dictionary:
+	# Para a auditoria / testes: média da última janela de 0,5 s.
+	return {"avg_fps": _fps_avg, "worst_ms": _fps_worst_ms, "frames": _fps_frames}
+
+
+func _update_fps_monitor(delta: float) -> void:
+	# Acumula sem alocar: só reescreve o texto a cada 0,5 s.
+	_fps_frames += 1
+	_fps_time += delta
+	_fps_worst = maxf(_fps_worst, delta)
+	_fps_text_t += delta
+	if _fps_text_t < 0.5:
+		return
+	_fps_text_t = 0.0
+	_fps_avg = float(_fps_frames) / maxf(_fps_time, 0.001)
+	_fps_worst_ms = _fps_worst * 1000.0
+	_fps_frames = 0
+	_fps_time = 0.0
+	_fps_worst = 0.0
+	if _fps_label != null:
+		var ms: float = 1000.0 / maxf(_fps_avg, 0.01)
+		_fps_label.text = "%d FPS · %.1f ms · pior %.0f ms" % [int(round(_fps_avg)), ms, _fps_worst_ms]
+
+
+func _build_fps_monitor() -> void:
+	# Pílula no topo, AO CENTRO (x -110..110): o canto superior
+	# esquerdo é do retrato/cápsula/objetivo e o direito do
+	# relógio/Mochila/Configurações — o centro está livre nas
+	# duas resoluções (1280x720 e 1600x720). Esconde-se com a
+	# Mochila ou o caderno abertos (o painel tapa-lhe o sítio).
+	var canvas: CanvasLayer = $CanvasLayer
+	var panel := PanelContainer.new()
+	panel.name = "MonitorFPS"
+	_fps_panel = panel
+	panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	panel.offset_left = -110.0
+	panel.offset_top = 12.0
+	panel.offset_right = 110.0
+	panel.offset_bottom = 40.0
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_theme_stylebox_override("panel", IlhaGohud.hud_panel_style(14, 0.88))
+	canvas.add_child(panel)
+	var label := Label.new()
+	label.name = "TextoFPS"
+	_fps_label = label
+	label.text = "— FPS"
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size", 16)
+	label.add_theme_color_override("font_color", Color(1, 1, 1))
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(label)
+	panel.visible = _fps_on
+
+
+func _set_fps_on(v: bool) -> void:
+	_fps_on = v
+	_save_settings()
+	_update_settings_labels()
+	if _fps_panel != null:
+		_fps_panel.visible = _fps_on
+
+
+func _on_fps_toggle() -> void:
+	play_sound("click")
+	_set_fps_on(not _fps_on)
+
+
+func _update_settings_labels() -> void:
+	if _sound_btn != null:
+		ThemedButtons.set_text(_sound_btn, "Som: Ligado" if _sound_on else "Som: Desligado")
+	if _fps_btn != null:
+		ThemedButtons.set_text(_fps_btn, "FPS: Ligado" if _fps_on else "FPS: Desligado")
+	if _restart_btn != null:
+		ThemedButtons.set_text(_restart_btn, "Toca outra vez para confirmar" if _restart_armed else "Reiniciar sessão")
+	if _load_btn != null:
+		var has := _save_game != null and _save_game.has_method("has_save") and bool(_save_game.has_save())
+		_load_btn.disabled = not has
+		ThemedButtons.set_text(_load_btn, "Carregar progresso" if has else "Carregar progresso (sem save)")
+
+
+func _on_sound_toggle() -> void:
+	_sound_on = not _sound_on
+	_save_settings()
+	if _sound != null and _sound.has_method("set_enabled"):
+		_sound.set_enabled(_sound_on)
+	_update_settings_labels()
+	if _sound_on:
+		play_sound("click")
+
+
+func _on_save_pressed() -> void:
+	play_sound("click")
+	if _save_game != null and _save_game.has_method("save_game"):
+		if bool(_save_game.save_game()):
+			_update_settings_labels()
+
+
+func _on_load_pressed() -> void:
+	play_sound("click")
+	if _save_game != null and _save_game.has_method("load_game"):
+		if bool(_save_game.load_game()):
+			_update_settings_labels()
+			_close_settings()
+
+
+func _on_restart_pressed() -> void:
+	if not _restart_armed:
+		_restart_armed = true
+		_update_settings_labels()
+		return
+	_restart_armed = false
+	get_tree().reload_current_scene()
+
+
+func _toggle_settings() -> void:
+	play_sound("click")
+	_settings_open = not _settings_open
+	if _settings_root != null:
+		if _settings_open:
+			_settings_root.visible = true
+			if _settings_panel != null:
+				IlhaGohud.panel_open_tween(_settings_panel)
+		elif _settings_panel != null:
+			IlhaGohud.panel_close_tween(_settings_panel, _settings_root)
+		else:
+			_settings_root.visible = false
+	if _settings_open:
+		_restart_armed = false
+		_update_settings_labels()
+
+
+func _close_settings() -> void:
+	play_sound("click")
+	_settings_open = false
+	if _settings_root != null:
+		if _settings_panel != null:
+			IlhaGohud.panel_close_tween(_settings_panel, _settings_root)
+		else:
+			_settings_root.visible = false
+
+
+func _build_settings() -> void:
+	# Botão circular de configurações (engrenagem) no canto
+	# superior direito, à esquerda da Mochila, e painel pequeno
+	# e funcional: Som, Reiniciar sessão, Guardar/Carregar, Continuar.
+	# (A "Dica inicial" saiu: a linha de dica do HUD foi removida.)
+	_load_settings()
+	var canvas: CanvasLayer = $CanvasLayer
+	_settings_btn = BotaoCircularScene.instantiate() as BotaoCircular
+	_settings_btn.name = "BotaoConfig"
+	_settings_btn.text = ""
+	_settings_btn.tooltip_text = "Configurações"
+	_settings_btn.focus_mode = Control.FOCUS_NONE
+	_settings_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	_settings_btn.custom_minimum_size = Vector2(68, 68)
+	_settings_btn.icone_nome = "config"
+	# Configurações não tem tecla: sem acao_input, mantém o
+	# sinal "pressed" (o BotaoCircular só anima a escala).
+	_settings_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_settings_btn.offset_left = -174.0
+	_settings_btn.offset_top = 66.0
+	_settings_btn.offset_right = -106.0
+	_settings_btn.offset_bottom = 134.0
+	_settings_btn.pressed.connect(_toggle_settings)
+	canvas.add_child(_settings_btn)
+	_settings_root = Control.new()
+	_settings_root.name = "PainelConfig"
+	_settings_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_settings_root.visible = false
+	canvas.add_child(_settings_root)
+	var dim := ColorRect.new()
+	dim.color = Color(0.10, 0.12, 0.10, 0.45)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_settings_root.add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_settings_root.add_child(center)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(540, 460)
+	_settings_panel = panel
+	var style := IlhaGohud.hud_panel_style(16, 0.97)
+	style.content_margin_left = 24.0
+	style.content_margin_right = 24.0
+	style.content_margin_top = 20.0
+	style.content_margin_bottom = 20.0
+	panel.add_theme_stylebox_override("panel", style)
+	center.add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	panel.add_child(v)
+	var title := Label.new()
+	title.text = "Configurações"
+	title.add_theme_font_size_override("font_size", 28)
+	title.add_theme_color_override("font_color", Color(1.0, 0.97, 0.88))
+	v.add_child(title)
+	var sub := Label.new()
+	sub.text = "Efeitos de som gerados no jogo (coletar, criar, virar folha, dormir). A vibração só funciona no telemóvel."
+	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sub.add_theme_font_size_override("font_size", 15)
+	sub.add_theme_color_override("font_color", Color(0.85, 0.80, 0.70))
+	v.add_child(sub)
+	_sound_btn = Button.new()
+	_sound_btn.text = "Som: Ligado"
+	_sound_btn.focus_mode = Control.FOCUS_NONE
+	_sound_btn.custom_minimum_size = Vector2(480, 56)
+	_sound_btn.add_theme_font_size_override("font_size", 20)
+	ThemedButtons.style_button(_sound_btn, "wood", "config")
+	_sound_btn.pressed.connect(_on_sound_toggle)
+	v.add_child(_sound_btn)
+	# Monitor de FPS (Item 4): pílula discreta no topo, ao
+	# centro, com FPS médio + tempo de quadro + pior quadro.
+	# Ligado por omissão nesta fase de teste; o valor em
+	# headless na VM (~1 FPS) não é o do telefone.
+	_fps_btn = Button.new()
+	_fps_btn.text = "FPS: Ligado"
+	_fps_btn.focus_mode = Control.FOCUS_NONE
+	_fps_btn.custom_minimum_size = Vector2(480, 56)
+	_fps_btn.add_theme_font_size_override("font_size", 20)
+	ThemedButtons.style_button(_fps_btn, "wood", "config")
+	_fps_btn.pressed.connect(_on_fps_toggle)
+	v.add_child(_fps_btn)
+	_restart_btn = Button.new()
+	_restart_btn.text = "Reiniciar sessão"
+	_restart_btn.focus_mode = Control.FOCUS_NONE
+	_restart_btn.custom_minimum_size = Vector2(480, 56)
+	_restart_btn.add_theme_font_size_override("font_size", 20)
+	ThemedButtons.style_button(_restart_btn, "dark", "cancelar")
+	_restart_btn.pressed.connect(_on_restart_pressed)
+	v.add_child(_restart_btn)
+	# Guardar / Carregar (save_game.gd, ConfigFile nativo):
+	# guarda inventário, nós, ferramentas, missões, hora, calor,
+	# construções e posição do Nino. Sem carregamento automático.
+	_save_btn = Button.new()
+	_save_btn.text = "Guardar progresso"
+	_save_btn.focus_mode = Control.FOCUS_NONE
+	_save_btn.custom_minimum_size = Vector2(480, 56)
+	_save_btn.add_theme_font_size_override("font_size", 20)
+	ThemedButtons.style_button(_save_btn, "wood", "criar")
+	_save_btn.pressed.connect(_on_save_pressed)
+	v.add_child(_save_btn)
+	_load_btn = Button.new()
+	_load_btn.text = "Carregar progresso"
+	_load_btn.focus_mode = Control.FOCUS_NONE
+	_load_btn.custom_minimum_size = Vector2(480, 56)
+	_load_btn.add_theme_font_size_override("font_size", 20)
+	ThemedButtons.style_button(_load_btn, "wood", "criar")
+	_load_btn.pressed.connect(_on_load_pressed)
+	v.add_child(_load_btn)
+	var cont_btn := Button.new()
+	cont_btn.text = "Continuar"
+	cont_btn.focus_mode = Control.FOCUS_NONE
+	cont_btn.custom_minimum_size = Vector2(480, 56)
+	cont_btn.add_theme_font_size_override("font_size", 20)
+	ThemedButtons.style_button(cont_btn, "leaf", "confirmar")
+	cont_btn.pressed.connect(_close_settings)
+	v.add_child(cont_btn)
+	_update_settings_labels()
+
+func _build_action_buttons() -> void:
+	# Pular e Agachar no ARCO de ações do canto inferior direito
+	# (ver IlhaGohud.arc_centers): as posições calculam-se a
+	# partir do tamanho real do viewport, não de offsets fixos
+	# de 1280x720 — com stretch "expand" o telemóvel tem
+	# ~1600x720 de UI. _layout_action_buttons() põe os dois no
+	# arco e volta a pô-los a cada redimensionar/área segura.
+	var canvas: CanvasLayer = $CanvasLayer
+	# Botão circular do guia (68 px, madeira + rebordo dourado):
+	# o toque simula a ação "pular" do InputMap e o teclado
+	# (Espaço) dispara a mesma ação — o jogo ouve a ação em
+	# nino.gd, sem sinal "pressed" (sem duplo disparo).
+	var jump_btn := BotaoCircularScene.instantiate() as BotaoCircular
+	jump_btn.name = "BotaoPular"
+	_jump_btn = jump_btn
+	jump_btn.text = ""
+	jump_btn.tooltip_text = "Pular"
+	jump_btn.focus_mode = Control.FOCUS_NONE
+	jump_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	jump_btn.custom_minimum_size = Vector2(68, 68)
+	jump_btn.icone_nome = "pular"
+	jump_btn.acao_input = &"pular"
+	jump_btn.add_theme_font_size_override("font_size", 24)
+	canvas.add_child(jump_btn)
+	var crouch_btn := BotaoCircularScene.instantiate() as BotaoCircular
+	crouch_btn.name = "BotaoAgachar"
+	_crouch_btn = crouch_btn
+	crouch_btn.text = ""
+	crouch_btn.tooltip_text = "Agachar"
+	crouch_btn.focus_mode = Control.FOCUS_NONE
+	crouch_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	crouch_btn.custom_minimum_size = Vector2(68, 68)
+	crouch_btn.icone_nome = "agachar"
+	# Segurar para agachar, soltar para levantar: a ação
+	# "agachar" fica premida enquanto o botão está premido
+	# (o BotaoCircular larga-a ao soltar/esconder — sem ficar presa).
+	crouch_btn.acao_input = &"agachar"
+	crouch_btn.add_theme_font_size_override("font_size", 24)
+	canvas.add_child(crouch_btn)
+	_layout_action_buttons(IlhaGohud.margins_for(get_window()))
+
+
+func _layout_action_buttons(m: Vector4) -> void:
+	# Põe Pular/Agachar no arco (IlhaGohud.arc_centers), com o
+	# tamanho real do viewport e as margens da área segura.
+	if _jump_btn == null or _crouch_btn == null:
+		return
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	var centers: Dictionary = IlhaGohud.arc_centers(vp, m)
+	IlhaGohud.place_arc_button(_jump_btn, centers["pular"], vp)
+	IlhaGohud.place_arc_button(_crouch_btn, centers["agachar"], vp)
+
+
+func _hud_button_style(btn: Button, kind: String) -> void:
+	# Botão circular do guia: já traz o estilo madeira +
+	# rebordo dourado da cena — nunca se lhe aplica o tema
+	# antigo por cima (ver themed_buttons.gd).
+	var sc := btn.get_script() as Script
+	if sc != null and sc.resource_path == "res://ui/botao_circular.gd":
+		return
+	# Botões temáticos (ver themed_buttons.gd): madeira/folha/
+	# pano de areia com ícone desenhado por ação. O ícone é
+	# escolhido pelo nome do botão (ver _style_hud).
+	var icon := ""
+	match btn.name:
+		"BotaoColetar":
+			icon = "coletar"
+		"BotaoConfirmar":
+			icon = "confirmar"
+		"BotaoCriar":
+			icon = "criar"
+		"BotaoDormir":
+			icon = "dormir"
+		"BotaoMover":
+			icon = "mover"
+		"BotaoRotacionar":
+			icon = "rotacionar"
+		"BotaoPular":
+			icon = "pular"
+		"BotaoAgachar":
+			icon = "agachar"
+		"BotaoCancelar":
+			icon = "cancelar"
+		"BotaoConfig":
+			icon = "config"
+	ThemedButtons.style_button(btn, kind, icon)
+
+
+func _style_hud() -> void:
+	# HUD novo — a mesma linguagem em todo o lado: painéis de
+	# madeira escura semitransparente com rebordo fino claro/
+	# dourado (ver IlhaGohud.hud_panel_style). Sem linha de dica:
+	# os botões circulares leem-se pelos ícones desenhados.
+	var canvas: CanvasLayer = $CanvasLayer
+	var titulo: Label = $CanvasLayer/Titulo
+	if titulo != null:
+		titulo.add_theme_color_override("font_color", Color(1, 1, 1))
+		titulo.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
+		titulo.add_theme_constant_override("shadow_offset_x", 1)
+		titulo.add_theme_constant_override("shadow_offset_y", 1)
+		titulo.offset_left = 88.0
+		titulo.offset_top = 18.0
+		titulo.offset_right = 520.0
+		titulo.offset_bottom = 58.0
+		# Retrato circular do Nino a ancorar o canto superior
+		# esquerdo, ao lado do título: rosto desenhado no estilo
+		# do jogo (cabeça grande, cabelo escuro, olhos, sorriso).
+		# Moldura de madeira escura com anel dourado, como as
+		# outras pílulas do HUD (grupo 1).
+		var portrait := PanelContainer.new()
+		portrait.name = "RetratoNino"
+		_portrait_panel = portrait
+		portrait.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		portrait.offset_left = 16.0
+		portrait.offset_top = 12.0
+		portrait.offset_right = 80.0
+		portrait.offset_bottom = 76.0
+		var circle := IlhaGohud.hud_panel_style(32, 0.92)
+		circle.set_border_width_all(2)
+		portrait.add_theme_stylebox_override("panel", circle)
+		canvas.add_child(portrait)
+		canvas.move_child(portrait, 0)
+		var face_center := CenterContainer.new()
+		face_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		portrait.add_child(face_center)
+		# Retrato REDONDO do Nino (retrato_nino.gd, círculos): o
+		# retrato anterior era o ícone "retrato" do
+		# ThemedButtons, feito só com retângulos — cabeça
+		# quadrada, olhos em quadradinhos — e no telemóvel
+		# lia-se como uma cara de robô/Minecraft, pequena e
+		# perdida no meio do painel. Agora a cara preenche
+		# quase todo o círculo (60 px num painel de 64 px).
+		var face := RetratoNino.new()
+		face.custom_minimum_size = Vector2(60, 60)
+		face.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		face_center.add_child(face)
+	# A linha de dica ("Joystick: andar • Mão: Coletar ...") foi
+	# REMOVIDA (grupo 1): os ícones circulares leem-se pela forma
+	# e a linha libertava espaço. O nó Dica da cena fica escondido
+	# e sem texto — a dica de posicionar (placement.gd) é outra
+	# linha e continua a aparecer só enquanto se posiciona.
+	var dica: Label = $CanvasLayer/Dica
+	if dica != null:
+		dica.text = ""
+		dica.visible = false
+	# Botões de contexto do canto inferior direito: a ação
+	# principal (Coletar/Confirmar) é a maior e a mais perto do
+	# polegar; as outras são de madeira ou pílula escura.
+	for child in canvas.get_children():
+		if child is Button:
+			var b := child as Button
+			match b.name:
+				"BotaoColetar", "BotaoConfirmar":
+					_hud_button_style(b, "primary")
+				"BotaoCriar", "BotaoDormir", "BotaoMover", "BotaoRotacionar":
+					_hud_button_style(b, "wood")
+				"BotaoPular", "BotaoAgachar":
+					_hud_button_style(b, "dark")
+				"BotaoConfig":
+					_hud_button_style(b, "wood")
+				"BotaoCancelar":
+					_hud_button_style(b, "dark")
+
+func _on_viewport_resized() -> void:
+	_apply_safe_area()
+
+
+func _apply_safe_area() -> void:
+	_apply_safe_area_margins(IlhaGohud.margins_for(get_window()))
+
+
+func _apply_safe_area_margins(m: Vector4) -> void:
+	# Desloca os elementos de borda daqui (retrato, título, dica,
+	# configurações, Pular/Agachar, joystick) e pede o mesmo aos
+	# donos dos outros elementos (recursos, missões, posicionamento,
+	# dia/noite, inventário). Com margens zero (computador) é no-op.
+	var canvas: CanvasLayer = $CanvasLayer
+	IlhaGohud.shift_edge(_portrait_panel, "top_left", m)
+	IlhaGohud.shift_edge(canvas.get_node_or_null("Titulo") as Control, "top_left", m)
+	IlhaGohud.shift_edge(_settings_btn, "top_right", m)
+	# Pular/Agachar NÃO usam shift_edge: o arco já inclui as
+	# margens da área segura (ver _layout_action_buttons) — um
+	# shift por cima deslocava-os duas vezes.
+	_layout_action_buttons(m)
+	IlhaGohud.shift_edge(joystick, "bottom_left", m)
+	if _resources != null and _resources.has_method("apply_safe_area"):
+		_resources.apply_safe_area(m)
+	if _missions != null and _missions.has_method("apply_safe_area"):
+		_missions.apply_safe_area(m)
+	if _placement != null and _placement.has_method("apply_safe_area"):
+		_placement.apply_safe_area(m)
+	if _day_night != null and _day_night.has_method("apply_safe_area"):
+		_day_night.apply_safe_area(m)
+	if _warmth != null and _warmth.has_method("apply_safe_area"):
+		_warmth.apply_safe_area(m)
+	if _inventory != null and _inventory.has_method("apply_safe_area"):
+		_inventory.apply_safe_area(m)
+
+
+func set_fire_level(level: int) -> void:
+	# Fogueira forte (crafting): chamas maiores + luz mais forte
+	# (a luz passa pelo ciclo dia/noite, que soma o nível à base).
+	_fire_flame_scale = 1.0 + 0.18 * float(clampi(level, 0, 3))
+	if _day_night != null and _day_night.has_method("set_fire_level"):
+		_day_night.set_fire_level(level)
+
+func _build_island() -> void:
+	# x, z de -16 a 15 (32 x 32 = 1024 células no total).
+	# Zonas (referência de desenho: mapas por trechos conectados,
+	# não um quadrado só): clareira central, floresta ao norte,
+	# praia larga ao sul, morro a leste, costa de destroços a oeste,
+	# tudo ligado por caminhos de areia.
+	for x in range(-ISLAND_HALF, ISLAND_HALF):
+		for z in range(-ISLAND_HALF, ISLAND_HALF):
+			var cell := Vector2i(x, z)
+			if cell in MOUND_CELLS:
+				grid_map.set_cell_item(Vector3i(x, 1, z), ITEM_GRASS)
+				continue
+			var r := _land_r(x, z)
+			var h := _hash2(x * 3 + 1, z * 5 + 2)
+			if r <= 1.0:
+				# Terra.
+				if r > 0.85:
+					# Anel de praia na costa.
+					grid_map.set_cell_item(Vector3i(x, 0, z), ITEM_SAND_LIGHT if h < 0.25 else ITEM_SAND)
+				elif z >= 5:
+					# Praia larga ao sul.
+					grid_map.set_cell_item(Vector3i(x, 0, z), ITEM_SAND_LIGHT if h < 0.25 else ITEM_SAND)
+				elif x <= -6:
+					# Costa de destroços a oeste (areia).
+					grid_map.set_cell_item(Vector3i(x, 0, z), ITEM_SAND_LIGHT if h < 0.25 else ITEM_SAND)
+				elif z <= -5:
+					# Floresta ao norte (grama escura).
+					grid_map.set_cell_item(Vector3i(x, 0, z), ITEM_GRASS_DARK if h < 0.6 else ITEM_GRASS)
+				elif r <= 0.3:
+					# Clareira central (spawn).
+					grid_map.set_cell_item(Vector3i(x, 0, z), ITEM_GRASS_DARK if h < 0.25 else ITEM_GRASS)
+				elif absi(x) <= 1 or absi(z) <= 1:
+					# Caminhos de areia ligando as zonas.
+					grid_map.set_cell_item(Vector3i(x, 0, z), ITEM_SAND_LIGHT if h < 0.25 else ITEM_SAND)
+				else:
+					grid_map.set_cell_item(Vector3i(x, 0, z), ITEM_GRASS_DARK if h < 0.25 else ITEM_GRASS)
+			else:
+				# Água. Espuma na beira: água vizinha de terra (4 vizinhos).
+				var shore := false
+				for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+					if _is_land(x + d.x, z + d.y):
+						shore = true
+				grid_map.set_cell_item(Vector3i(x, -1, z), ITEM_FOAM if shore else ITEM_WATER)
+
+func _build_base() -> void:
+	# Base/plinto escuro sob a ilha: a ilha deixa de flutuar no vazio.
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.22, 0.25, 0.32, 1)
+	mat.roughness = 1.0
+	var base := MeshInstance3D.new()
+	base.name = "BaseIlha"
+	var base_mesh := BoxMesh.new()
+	base_mesh.material = mat
+	base_mesh.size = Vector3(33.5, 1.5, 33.5)
+	base.mesh = base_mesh
+	# Topo da base a y=-1.0 (fundo da água), centro a -1.75.
+	base.position = Vector3(-0.5, -1.75, -0.5)
+	add_child(base)
+	base.owner = self
+
+func _prop_material(color: Color, roughness: float = 0.95, no_specular: bool = false) -> StandardMaterial3D:
+	# Nota: no Godot 4 não existe a propriedade `specular` (era do
+	# Godot 3); para tirar o brilho de vidro usa-se SPECULAR_DISABLED.
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = roughness
+	if no_specular:
+		mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	return mat
+
+func _add_prop(name: String, pos: Vector3, size: Vector3, mat: Material, rot_y: float = 0.0) -> StaticBody3D:
+	# Adereço com colisão real: StaticBody3D + caixa de colisão do
+	# mesmo tamanho; o Nino desliza ao encostar (move_and_slide).
+	# Os filhos recebem owner=self para serem salvos no embed.
+	var body := StaticBody3D.new()
+	body.name = name
+	body.position = pos
+	body.rotation.y = rot_y
+	var mesh := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.material = mat
+	box.size = size
+	mesh.mesh = box
+	body.add_child(mesh)
+	var shape := CollisionShape3D.new()
+	var box_shape := BoxShape3D.new()
+	box_shape.size = size
+	shape.shape = box_shape
+	body.add_child(shape)
+	# Owner SÓ depois de o corpo entrar na árvore: owner tem de ser
+	# um ancestral, senão o Godot rejeita ("Invalid owner") e o pack
+	# não salva os filhos (foi o bug dos adereços invisíveis).
+	add_child(body)
+	body.owner = self
+	mesh.owner = self
+	shape.owner = self
+	return body
+
+func _build_props() -> void:
+	var rock_mat := _prop_material(Color(0.45, 0.47, 0.52, 1))
+	var rock_dark := _prop_material(Color(0.35, 0.37, 0.42, 1))
+	var bush_mat := _prop_material(Color(0.22, 0.52, 0.24, 1))
+	var bush_light := _prop_material(Color(0.38, 0.68, 0.30, 1))
+	var trunk_mat := _prop_material(Color(0.45, 0.30, 0.16, 1))
+	var wood_mat := _prop_material(Color(0.58, 0.40, 0.20, 1), 0.9)
+	# 7 pedras (topo do chão = y 1.0; centro = 1.0 + altura/2).
+	_add_prop("Pedra1", Vector3(-3, 1.35, 2), Vector3(1.0, 0.7, 0.9), rock_mat, 0.4)
+	# Pedra2: era (3, -3), dentro da parede dos fundos do abrigo —
+	# afastada para (6.5, -4.5) ao adicionar as construções.
+	_add_prop("Pedra2", Vector3(6.5, 1.45, -4.5), Vector3(0.8, 0.9, 0.8), rock_dark, -0.3)
+	_add_prop("Pedra3", Vector3(2, 1.25, 4), Vector3(1.1, 0.5, 0.7), rock_mat, 0.9)
+	_add_prop("Pedra4", Vector3(-5, 1.3, -1), Vector3(0.7, 0.6, 0.8), rock_dark, 0.2)
+	_add_prop("Pedra5", Vector3(-8, 1.35, -5), Vector3(0.9, 0.7, 0.8), rock_mat, -0.5)
+	_add_prop("Pedra6", Vector3(9, 1.3, 6), Vector3(1.0, 0.6, 0.9), rock_dark, 0.7)
+	_add_prop("Pedra7", Vector3(-1, 1.3, 9), Vector3(0.8, 0.6, 0.8), rock_mat, 0.1)
+	# 6 arbustos: tronco + copa (colisão única da copa+tronco).
+	# A copa balança levemente com o vento (ver _process).
+	# 3 na floresta norte, 3 espalhados pela ilha.
+	for spec in [["Arbusto1", Vector3(-2, 0, -3)], ["Arbusto2", Vector3(4, 0, 1)], ["Arbusto3", Vector3(1, 0, -4)], ["Arbusto4", Vector3(-6, 0, -8)], ["Arbusto5", Vector3(2, 0, -9)], ["Arbusto6", Vector3(-9, 0, -3)]]:
+		var body := StaticBody3D.new()
+		body.name = spec[0]
+		body.position = spec[1]
+		var trunk := MeshInstance3D.new()
+		var trunk_box := BoxMesh.new()
+		trunk_box.material = trunk_mat
+		trunk_box.size = Vector3(0.25, 0.5, 0.25)
+		trunk.mesh = trunk_box
+		trunk.position = Vector3(0, 1.25, 0)
+		body.add_child(trunk)
+		var top := MeshInstance3D.new()
+		var top_box := BoxMesh.new()
+		top_box.material = bush_light if spec[0] == "Arbusto2" else bush_mat
+		top_box.size = Vector3(0.75, 0.6, 0.75)
+		top.mesh = top_box
+		top.position = Vector3(0, 1.8, 0)
+		body.add_child(top)
+		_sway_tops.append({"node": top, "phase": float(spec[0].hash() % 100) * 0.1})
+		var shape := CollisionShape3D.new()
+		var box_shape := BoxShape3D.new()
+		box_shape.size = Vector3(0.75, 1.4, 0.75)
+		shape.shape = box_shape
+		shape.position = Vector3(0, 1.7, 0)
+		body.add_child(shape)
+		# Owner só depois de o corpo entrar na árvore (ver _add_prop).
+		add_child(body)
+		body.owner = self
+		trunk.owner = self
+		top.owner = self
+		shape.owner = self
+	# 3 tábuas de destroço na areia (madeira, deitadas) — costa oeste.
+	_add_prop("Destrocos1", Vector3(-4, 1.09, 3), Vector3(1.8, 0.18, 0.45), wood_mat, 0.5)
+	# Destrocos2: era (-9, 1), debaixo da fuselagem — movido para
+	# (-6.5, 4.5), como detrito espalhado perto dos destroços.
+	_add_prop("Destrocos2", Vector3(-6.5, 1.09, 4.5), Vector3(1.5, 0.18, 0.4), wood_mat, -0.4)
+	_add_prop("Destrocos3", Vector3(-8, 1.09, -2), Vector3(1.6, 0.18, 0.45), wood_mat, 0.9)
+
+func _new_static_body(body_name: String, pos: Vector3, rot_y: float = 0.0) -> StaticBody3D:
+	# Corpo estático com colisão: os filhos recebem owner=self
+	# (mesma regra dos adereços — owner só depois de entrar na árvore).
+	var body := StaticBody3D.new()
+	body.name = body_name
+	body.position = pos
+	body.rotation.y = rot_y
+	add_child(body)
+	body.owner = self
+	return body
+
+func _box_part(parent: Node, local_pos: Vector3, size: Vector3, mat: Material, collide: bool, rot := Vector3.ZERO) -> MeshInstance3D:
+	# Uma peça de caixa (visual + colisão opcional do mesmo tamanho).
+	# Para peças inclinadas, a forma de colisão herda a mesma rotação.
+	var mesh := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.material = mat
+	box.size = size
+	mesh.mesh = box
+	mesh.position = local_pos
+	mesh.rotation = rot
+	parent.add_child(mesh)
+	mesh.owner = self
+	if collide:
+		var shape := CollisionShape3D.new()
+		var box_shape := BoxShape3D.new()
+		box_shape.size = size
+		shape.shape = box_shape
+		shape.position = local_pos
+		shape.rotation = rot
+		parent.add_child(shape)
+		shape.owner = self
+	return mesh
+
+func _build_constructions() -> void:
+	# As 3 construções estáticas (sem sistema de construção):
+	# abrigo, fogueira e destroços do avião. Todas em runtime,
+	# como os adereços — nunca embutidas na cena (ver _ready).
+	_build_shelter()
+	_build_campfire()
+	_build_wreckage()
+
+func _build_shelter() -> void:
+	# Abrigo simples na clareira central, em (3, -2): 4 postes de
+	# madeira, paredes dos fundos e dos lados em tábuas, frente
+	# (sul) aberta para uma área livre — a fogueira foi afastada
+	# para (6, 2) para a entrada não ficar bloqueada, e a área em
+	# frente (x 1.5..4.5, z -1..4) fica reservada para um futuro
+	# crafting. Pegada ~3,3x2 (interior livre 2,96 de largura), ~2,9 de altura acima do chão.
+	# O telhado e a viga da frente não têm colisão: ficam acima da
+	# cabeça do Nino (topo ~3.2) e o Nino não pula — a entrada fica livre.
+	var wood_dark := _prop_material(Color(0.42, 0.28, 0.14, 1))
+	var wood_light := _prop_material(Color(0.58, 0.40, 0.20, 1), 0.9)
+	# Telhado de folhas: verde-amarelado profundo e sem especular —
+	# o verde pálido anterior, com especular ativo, sob a luz
+	# azul do entardecer lia como vidro azul. O verde-amarelado
+	# mantém-se verde sob luz quente e verde escuro à noite.
+	var leaf := _prop_material(Color(0.32, 0.58, 0.18, 1), 1.0, true)
+	var leaf_dark := _prop_material(Color(0.24, 0.48, 0.14, 1), 1.0, true)
+	var body := _new_static_body("Abrigo", Vector3(3, 0, -2))
+	# Telhado que desvanece: quando o Nino está DENTRO do abrigo
+	# (a dormir na cama, por exemplo), o telhado fica quase
+	# transparente — senão, visto de cima, o telhado tapava o Nino
+	# e a cama e o jogador não via o sono. Materiais próprios do
+	# telhado (não partilhados), com transparência alfa ligada.
+	leaf.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	leaf_dark.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_shelter_roofs.append({"node": body, "mats": [leaf, leaf_dark]})
+	# Postes (chão y=1.0; centro y=2.3, altura 2.6).
+	# AUDITORIA cama/abrigo: a cama (1,9 x 0,8, a (3,-2,55)) NÃO
+	# cabia — a beira norte (-2,95) entrava 0,11 na parede dos
+	# fundos (face interior a -2,84) e as margens laterais eram
+	# só 0,38. Agora o abrigo é mais largo (postes a ±1,50, paredes
+	# laterais a ±1,57, face interior a ±1,48; entrada livre 2,72)
+	# e a cama mudou para (3,-2,30) e ficou mais estreita (0,72):
+	# margens 0,53 de cada lado e 0,18 à parede dos fundos.
+	for px in [-1.50, 1.50]:
+		for pz in [-0.85, 0.85]:
+			_box_part(body, Vector3(px, 2.3, pz), Vector3(0.28, 2.6, 0.28), wood_dark, true)
+	# Parede dos fundos (norte) e paredes laterais.
+	_box_part(body, Vector3(0, 1.9, -0.93), Vector3(3.2, 1.8, 0.18), wood_light, true)
+	_box_part(body, Vector3(-1.57, 1.9, 0), Vector3(0.18, 1.8, 1.9), wood_light, true)
+	_box_part(body, Vector3(1.57, 1.9, 0), Vector3(0.18, 1.8, 1.9), wood_light, true)
+	# Viga da frente, telhado inclinado de folhas e cumeeira.
+	_box_part(body, Vector3(0, 3.45, 0.95), Vector3(3.3, 0.22, 0.25), wood_dark, false)
+	_box_part(body, Vector3(0, 3.7, 0), Vector3(4.2, 0.18, 2.9), leaf, false, Vector3(0.25, 0, 0))
+	_box_part(body, Vector3(0, 3.95, -0.55), Vector3(4.2, 0.16, 0.22), leaf_dark, false)
+
+func _update_roof_fade(delta: float) -> void:
+	# Telhado que desvanece: a câmara isométrica vê o abrigo de
+	# cima, por isso o telhado tapa tudo o que está lá dentro —
+	# o Nino a dormir na cama ficava invisível. Quando o Nino
+	# está debaixo do telhado (pegada do telhado, 3,9x2,9, no
+	# referencial do abrigo — que pode ter sido movido/rodado),
+	# o telhado desvanece para alfa 0,10; fora, volta a 1,0.
+	# Vale para o abrigo original e para abrigos colocados
+	# (placement.gd regista os telhados deles).
+	if nino == null:
+		return
+	var roofs: Array = _shelter_roofs.duplicate()
+	if _placement != null and _placement.has_method("get_shelter_roofs"):
+		roofs.append_array(_placement.get_shelter_roofs())
+	for entry in roofs:
+		var node: Node3D = entry["node"]
+		if node == null:
+			continue
+		var rot: float = node.rotation.y
+		var wx: float = nino.position.x - node.position.x
+		var wz: float = nino.position.z - node.position.z
+		var lx: float = wx * cos(rot) - wz * sin(rot)
+		var lz: float = wx * sin(rot) + wz * cos(rot)
+		var inside: bool = absf(lx) < 2.1 and absf(lz) < 1.45
+		var target: float = 0.10 if inside else 1.0
+		for mat in (entry["mats"] as Array):
+			var m: StandardMaterial3D = mat
+			var c: Color = m.albedo_color
+			c.a = move_toward(c.a, target, delta * 3.0)
+			m.albedo_color = c
+
+
+func _flame_material(color: Color, energy: float) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = color
+	mat.roughness = 1.0
+	mat.emission_enabled = true
+	mat.emission = color
+	mat.emission_energy_multiplier = energy
+	return mat
+
+func _make_fire_particles(amount: int, lifetime: float, vel_min: float, vel_max: float, color: Color, energy: float, scale_min: float, scale_max: float, alpha: float) -> GPUParticles3D:
+	# Partículas baratas do fogo: brasas (brilho laranja) ou fumaça
+	# (cinza, sem brilho). Poucas partículas, esferas minúsculas.
+	var p := GPUParticles3D.new()
+	p.amount = amount
+	p.lifetime = lifetime
+	p.randomness = 0.4
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(0.35, 0.05, 0.35)
+	pm.direction = Vector3(0, 1, 0)
+	pm.spread = 25.0
+	pm.initial_velocity_min = vel_min
+	pm.initial_velocity_max = vel_max
+	pm.gravity = Vector3(0, 0.5, 0)
+	pm.scale_min = scale_min
+	pm.scale_max = scale_max
+	pm.color = color
+	p.process_material = pm
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.06
+	mesh.height = 0.12
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(color.r, color.g, color.b, alpha)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	if energy > 0.0:
+		mat.emission_enabled = true
+		mat.emission = color
+		mat.emission_energy_multiplier = energy
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	mesh.material = mat
+	p.draw_pass_1 = mesh
+	return p
+
+func _build_campfire() -> void:
+	# Fogueira a leste-sul do abrigo, em (6, 2) — NÃO em frente à
+	# entrada do abrigo (era (3, 0), a só 2 células da frente, e o
+	# anel de 1.35 bloqueava a entrada). Agora a frente do abrigo
+	# (x 1.5..4.5, z -1..4) fica livre: passagem de 2.4 de largura
+	# na porta e área livre na frente para um futuro crafting.
+	# (6, 2) não está no caminho de areia em cruz (|x|<=1 ou |z|<=1),
+	# não encosta em nenhum adereço (Arbusto2 em (4, 1) fica a 2.2)
+	# e a luz (alcance 5.5) ainda alcança o abrigo (distância 5.0).
+	# Colisão: sem a caixa única de 1.35 — só as 6 pedras do anel
+	# (0.32 cada, com vãos de 0.23 entre elas, menores que o Nino)
+	# e uma caixa central pequena (0.7) nos troncos/chamas: o Nino
+	# chega perto do fogo, mas não atravessa as chamas nem as pedras.
+	# Só esta luz omni existe na cena (o Mobile permite até 8).
+	var stone := _prop_material(Color(0.45, 0.47, 0.52, 1))
+	var wood := _prop_material(Color(0.45, 0.30, 0.16, 1), 0.9)
+	var body := _new_static_body("Fogueira", Vector3(6, 0, 2))
+	# Anel de 6 pedras (cada pedra tem a sua própria colisão).
+	for i in 6:
+		var a := TAU * float(i) / 6.0
+		_box_part(body, Vector3(cos(a) * 0.55, 1.14, sin(a) * 0.55), Vector3(0.32, 0.28, 0.32), stone, true)
+	# Caixa central pequena nos troncos/chamas (não atravessar o fogo).
+	# Só colisão, sem malha: um bloco visível aqui taparia as chamas.
+	var core_shape := CollisionShape3D.new()
+	var core_box := BoxShape3D.new()
+	core_box.size = Vector3(0.7, 0.4, 0.7)
+	core_shape.shape = core_box
+	core_shape.position = Vector3(0, 1.25, 0)
+	body.add_child(core_shape)
+	core_shape.owner = self
+	# 3 troncos cruzados.
+	for k in 3:
+		var log := MeshInstance3D.new()
+		var log_box := BoxMesh.new()
+		log_box.material = wood
+		log_box.size = Vector3(1.15, 0.18, 0.18)
+		log.mesh = log_box
+		log.position = Vector3(0, 1.3, 0)
+		log.rotation.y = TAU * float(k) / 3.0
+		body.add_child(log)
+		log.owner = self
+	# Chamas: 3 caixas emissivas (laranja, amarela, pálida) —
+	# MENORES e com MENOS emissão do que antes (2.5/3.0/3.0):
+	# com o glow + AgX, a chama estourava para um cubo branco
+	# ao meio-dia (visível na captura 11:21 do Marcelo). Agora
+	# lê-se laranja/amarela, como chama, de dia e à noite.
+	var flame_defs: Array = [
+		[Vector3(0, 1.58, 0), Vector3(0.42, 0.62, 0.42), Color(1, 0.38, 0.06, 1), 1.8],
+		[Vector3(0, 1.74, 0), Vector3(0.28, 0.50, 0.28), Color(1, 0.70, 0.18, 1), 1.9],
+		[Vector3(0, 1.88, 0), Vector3(0.13, 0.34, 0.13), Color(1, 0.80, 0.30, 1), 1.5],
+	]
+	for i in flame_defs.size():
+		var fpos: Vector3 = flame_defs[i][0]
+		var fsize: Vector3 = flame_defs[i][1]
+		var fcol: Color = flame_defs[i][2]
+		var fenergy: float = flame_defs[i][3]
+		var flame := _box_part(body, fpos, fsize, _flame_material(fcol, fenergy), false)
+		_fire_flames.append({"node": flame, "phase": float(i) * 1.7})
+	# Luz quente da fogueira (sem sombra — só o sol projeta sombra).
+	var light := OmniLight3D.new()
+	light.name = "LuzFogueira"
+	light.position = Vector3(0, 2.1, 0)
+	light.light_color = Color(1, 0.55, 0.22, 1)
+	light.light_energy = 0.9
+	light.omni_range = 5.5
+	light.shadow_enabled = false
+	body.add_child(light)
+	light.owner = self
+	_fire_light = light
+	# Brasas subindo e fumaça lenta.
+	var embers := _make_fire_particles(12, 1.4, 0.8, 1.4, Color(1, 0.55, 0.15, 1), 3.0, 0.5, 1.0, 1.0)
+	embers.name = "Brasas"
+	embers.position = Vector3(0, 1.7, 0)
+	body.add_child(embers)
+	embers.owner = self
+	var smoke := _make_fire_particles(8, 3.0, 0.3, 0.6, Color(0.6, 0.6, 0.62, 1), 0.0, 2.0, 3.5, 0.35)
+	smoke.name = "Fumaca"
+	smoke.position = Vector3(0, 2.2, 0)
+	body.add_child(smoke)
+	smoke.owner = self
+
+func _build_wreckage() -> void:
+	# Destroços do avião na costa oeste, em (-9, 2): fuselagem
+	# quebrada de metal claro, inclinada, com nariz, faixa azul,
+	# janela do cockpit, aleta traseira, uma asa caída e detritos
+	# espalhados. É o avião do acidente — o Nino acordou perto daqui.
+	# O Destrocos2 (tábua) foi afastado daqui (ver _build_props)
+	# para não ficar debaixo da fuselagem.
+	# Fuselagem mais clara e menos rugosa (era 0.78/0.6 e 0.55/0.7):
+	# sob a luz fraca do entardecer o metal escuro caía para preto.
+	# Agora mantém uma silhueta cinza-azulada legível e apanha o
+	# brilho quente da fogueira quando está perto dela.
+	var metal := _prop_material(Color(0.85, 0.87, 0.90, 1), 0.45)
+	var metal_dark := _prop_material(Color(0.65, 0.68, 0.72, 1), 0.55)
+	var stripe := _prop_material(Color(0.25, 0.45, 0.65, 1), 0.7)
+	var window_mat := _prop_material(Color(0.15, 0.22, 0.32, 1), 0.4)
+	var wood := _prop_material(Color(0.58, 0.40, 0.20, 1), 0.9)
+	var body := _new_static_body("DestrocosAviao", Vector3(-9, 0, 2), 0.6)
+	# ATENÇÃO: as formas de colisão têm de ser filhas DIRETAS do
+	# StaticBody3D — formas aninhadas sob um Node3D intermediário
+	# NÃO são registadas no servidor de física (verificado:
+	# 7 formas na árvore, só 3 no servidor, e o Nino atravessava
+	# a fuselagem). Por isso a inclinação da fuselagem (0.12 rad
+	# em Z) é aplicada em cada peça, já com as contas feitas:
+	# R_z(0.12) sobre a posição local da peça + (0, 1.75, 0).
+	_box_part(body, Vector3(0, 1.75, 0), Vector3(3.4, 1.5, 1.7), metal, true, Vector3(0, 0, 0.12))
+	_box_part(body, Vector3(1.91, 1.78, 0), Vector3(1.0, 1.1, 1.3), metal_dark, true, Vector3(0, 0, 0.12))
+	_box_part(body, Vector3(-0.04, 2.10, 0.86), Vector3(3.0, 0.3, 0.06), stripe, false, Vector3(0, 0, 0.12))
+	_box_part(body, Vector3(1.86, 2.23, 0.66), Vector3(0.7, 0.3, 0.06), window_mat, false, Vector3(0, 0, 0.12))
+	_box_part(body, Vector3(-1.80, 2.44, 0), Vector3(0.18, 1.3, 1.1), metal, true, Vector3(0, 0, 0.12))
+	# Asa caída no chão, ao lado da fuselagem (também filha direta).
+	_box_part(body, Vector3(-0.5, 1.08, 1.6), Vector3(2.8, 0.16, 1.2), metal, true, Vector3(0, 0.8, 0.06))
+	# Detritos espalhados (metal e uma tábua de madeira).
+	_box_part(body, Vector3(2.2, 1.2, -1.2), Vector3(0.6, 0.4, 0.5), metal_dark, true, Vector3(0, 0.4, 0))
+	_box_part(body, Vector3(2.6, 1.15, 1.0), Vector3(0.5, 0.3, 0.7), metal, true, Vector3(0, -0.7, 0))
+	_box_part(body, Vector3(1.5, 1.08, 2.0), Vector3(1.4, 0.16, 0.4), wood, true, Vector3(0, 0.9, 0))
+
+func _build_clouds() -> void:
+	# Nuvens macias: 2-3 blocos brancos sem sombra, à deriva no céu.
+	# Material sem iluminação (unshaded) para ficarem sempre claras.
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(1, 1, 1, 0.92)
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	for spec in [
+		[Vector3(-20, 7.5, -12), 0.25, 1.6],
+		[Vector3(16, 8.5, -14), 0.18, 2.0],
+		[Vector3(20, 7.0, 10), 0.30, 1.3],
+		[Vector3(-16, 8.0, 14), 0.22, 1.8],
+		[Vector3(0, 9.0, -18), 0.20, 1.5],
+		[Vector3(-24, 7.5, 2), 0.26, 1.7],
+	]:
+		var cloud := Node3D.new()
+		cloud.name = "Nuvem"
+		cloud.position = spec[0]
+		var s: float = spec[2]
+		for part in [
+			[Vector3(0, 0, 0), Vector3(1.6 * s, 0.55 * s, 0.9 * s)],
+			[Vector3(0.9 * s, 0.12 * s, 0.1 * s), Vector3(1.0 * s, 0.45 * s, 0.8 * s)],
+			[Vector3(-0.9 * s, 0.08 * s, -0.05 * s), Vector3(0.9 * s, 0.4 * s, 0.75 * s)],
+		]:
+			var m := MeshInstance3D.new()
+			var cloud_box := BoxMesh.new()
+			cloud_box.material = mat
+			cloud_box.size = part[1]
+			m.mesh = cloud_box
+			m.position = part[0]
+			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			cloud.add_child(m)
+		add_child(cloud)
+		_clouds.append({"node": cloud, "speed": spec[1]})
+
+func is_inventory_open() -> bool:
+	return _inventory != null and _inventory.is_open()
+
+
+func is_fainting() -> bool:
+	# A desmaiar de frio (warmth.gd): os botões de ação escondem-se.
+	return _warmth != null and _warmth.has_method("is_fainting") and bool(_warmth.is_fainting())
+
+
+func _physics_process(_delta: float) -> void:
+	# Entrada: joystick primeiro; teclado (WASD/setas) como alternativa.
+	# A física (move_and_slide) vive aqui, não no _process.
+	# Inventário aberto: o jogador não se mexe (tem de fechar
+	# primeiro) — mas o jogo continua a correr por trás. O mesmo
+	# vale para o caderno de criação aberto (a tarefa pedia
+	# movimento bloqueado com o caderno aberto).
+	var input_vector: Vector2 = joystick.get_value()
+	if input_vector.length() < 0.05:
+		input_vector = Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	if is_inventory_open() or _settings_open or (_resources != null and _resources.has_method("is_crafting_open") and _resources.is_crafting_open()):
+		input_vector = Vector2.ZERO
+	nino.move(input_vector, _delta)
+
+func _process(delta: float) -> void:
+	_time += delta
+	_update_fps_monitor(delta)
+	_update_roof_fade(delta)
+	# Botões de ação (Pular/Agachar): escondem-se com a Mochila
+	# aberta, com o caderno de criação aberto ou a dormir — antes
+	# ficavam por cima do painel de equipamento e, com o caderno
+	# (980 px), ficavam meio escondidos atrás dele. A posicionar
+	# ficam visíveis (o Nino mexe-se). O joystick também se esconde
+	# com a Mochila ou o caderno abertos (o movimento está bloqueado
+	# e o caderno tapa-lhe metade da base); a posicionar fica visível.
+	var crafting_open := _resources != null and _resources.has_method("is_crafting_open") and bool(_resources.is_crafting_open())
+	var hide_actions: bool = is_inventory_open() or crafting_open or _settings_open or is_fainting() or (_missions != null and _missions.has_method("is_sleeping") and bool(_missions.is_sleeping()))
+	# O monitor de FPS esconde-se com a Mochila ou o caderno
+	# abertos (o painel tapa-lhe o sítio, ao centro, em cima);
+	# com as Configurações abertas fica visível por trás do dim.
+	if _fps_panel != null:
+		_fps_panel.visible = _fps_on and not is_inventory_open() and not crafting_open
+	if _jump_btn != null:
+		_jump_btn.visible = not hide_actions
+	if _crouch_btn != null:
+		_crouch_btn.visible = not hide_actions
+	if joystick != null:
+		joystick.visible = not (is_inventory_open() or crafting_open or is_fainting())
+	# Título e "chip" do título: escondem-se com o caderno aberto
+	# — o caderno (980 px) tapa-lhes a metade e o título ficava
+	# cortado ("Ilha de A...") por cima do papel.
+	var titulo: Label = $CanvasLayer/Titulo
+	if titulo != null:
+		titulo.visible = not crafting_open
+	var titulo_chip: Control = $CanvasLayer.get_node_or_null("RetratoNino")
+	if titulo_chip != null:
+		titulo_chip.visible = not crafting_open
+	# Espuma e água seguem o ciclo dia/noite: a espuma escurece
+	# com o fator noite (albedo e emissão -> 0 à noite, nunca
+	# branca a brilhar no escuro) e a água recebe os fatores
+	# noite/pôr do sol do seu shader.
+	if _foam_mat != null:
+		_foam_mat.uv1_offset = Vector3(sin(_time * 0.3 + 1.0) * 0.06, 0, 0)
+		if _day_night != null:
+			var nf: float = _day_night.get_night_factor()
+			_foam_mat.albedo_color = Color(lerpf(1.0, 0.45, nf), lerpf(1.0, 0.55, nf), lerpf(1.0, 0.70, nf), lerpf(0.60, 0.45, nf))
+			_foam_mat.emission_energy_multiplier = lerpf(0.12, 0.0, nf)
+	if _dust_mat != null and _day_night != null:
+		var nf3: float = _day_night.get_night_factor()
+		_dust_mat.albedo_color = Color(1.0, 0.95, 0.75, lerpf(0.55, 0.12, nf3))
+	if _water_mat != null and _day_night != null:
+		var nf2: float = _day_night.get_night_factor()
+		var hh: float = _day_night.get_hour()
+		_water_mat.set_shader_parameter("night_factor", nf2)
+		_water_mat.set_shader_parameter("sunset_factor", clampf(1.0 - absf(hh - 18.0) / 2.5, 0.0, 1.0))
+	# Nuvens à deriva, voltando do outro lado quando saem do quadro.
+	for c in _clouds:
+		var cloud: Node3D = c["node"]
+		cloud.position.x += float(c["speed"]) * delta
+		if cloud.position.x > 32.0:
+			cloud.position.x = -32.0
+	# Arbustos balançando levemente com o vento.
+	for s in _sway_tops:
+		var top: MeshInstance3D = s["node"]
+		top.rotation.z = sin(_time * 0.8 + float(s["phase"])) * 0.03
+		top.rotation.x = cos(_time * 0.6 + float(s["phase"])) * 0.02
+	# Fogueira: chamas tremeluzindo. A energia da luz da fogueira é
+	# controlada pelo ciclo dia/noite (day_night.gd) — de dia é
+	# discreta, à noite é a luz principal — por isso não se mexe
+	# aqui em _fire_light.light_energy.
+	for f in _fire_flames:
+		var flame: MeshInstance3D = f["node"]
+		var s: float = 1.0 + sin(_time * 9.0 + float(f["phase"])) * 0.12 + sin(_time * 17.0 + float(f["phase"]) * 2.0) * 0.06
+		flame.scale = Vector3(s, 1.0 + (s - 1.0) * 1.6, s) * _fire_flame_scale
+	# Câmara segue o Nino suavemente, mantendo o mesmo deslocamento
+	# isométrico (45° de rotação, ~45° de inclinação).
+	var target_position: Vector3 = nino.position + CAMERA_OFFSET
+	camera.position = camera.position.lerp(target_position, minf(delta * 5.0, 1.0))
+	camera.look_at(nino.position, Vector3.UP)
