@@ -134,15 +134,27 @@ func _soltar_acao() -> void:
 	# removido enquanto está premido, o button_up nunca dispara
 	# e a ação ficava presa (ex.: Agachar preso). O
 	# _notification liberta-a nesses casos.
+	# CORREÇÃO 4 (toque rápido no mesmo quadro, achado na
+	# auditoria do HUD compacto de 2026-12-08): a largada
+	# antiga só despachava o evento de largar se
+	# Input.is_action_pressed() já fosse true — mas o estado
+	# da ação só é atualizado quando o evento é processado,
+	# por isso um toque com premir+soltar dentro do MESMO
+	# quadro lia o estado antigo (false), saltava a largada
+	# e deixava a ação presa (o teste "5 toques rápidos em
+	# Pular" media is_action_pressed("pular")==true depois).
+	# A flag _acao_premida já prova que ESTE botão premiu a
+	# ação — por isso a largada despacha-se sempre, sem ler o
+	# estado. Largar uma ação que já não está premida é
+	# inofensivo para o jogo.
 	# A largada usa o mesmo InputEventAction por
 	# parse_input_event (ver _ao_pressionar): o
 	# Input.action_release() também não despacha evento.
 	if _acao_premida and acao_input != &"" and InputMap.has_action(acao_input):
-		if Input.is_action_pressed(acao_input):
-			var ev := InputEventAction.new()
-			ev.action = acao_input
-			ev.pressed = false
-			Input.parse_input_event(ev)
+		var ev := InputEventAction.new()
+		ev.action = acao_input
+		ev.pressed = false
+		Input.parse_input_event(ev)
 		_acao_premida = false
 
 

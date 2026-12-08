@@ -629,7 +629,12 @@ func _build_hud(canvas: CanvasLayer) -> void:
 	panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	panel.offset_left = 16.0
 	panel.offset_top = 84.0
-	panel.offset_right = 500.0
+	# Largura 450 (era 484): o conteúdo máximo medido pede 427
+	# (fila 403 + margens 12+12: 5 contadores a "99" + picareta
+	# equipada) — sobram 23 px de folga, sem cortar nada e sem
+	# invadir o centro do ecrã. Um offset_right de 427 espremeria
+	# a fila em 16 px, porque 403 é o mínimo da fila, não do painel.
+	panel.offset_right = 466.0
 	panel.offset_bottom = 128.0
 	var pill := IlhaGohud.hud_panel_style(20, 0.88)
 	pill.content_margin_left = 12.0

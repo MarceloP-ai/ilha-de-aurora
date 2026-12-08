@@ -171,21 +171,27 @@ static func shift_edge(node: Control, kind: String, m: Vector4) -> void:
 # sobravam liam-se como uma coluna vertical encostada à borda
 # direita. O arco de verdade é um quarto de círculo com o centro
 # no botão principal (Coletar/Confirmar): os secundários ficam
-# TODOS a 185 px dele — Criar à esquerda (0°), Agachar na
+# TODOS a 175 px dele — Criar à esquerda (0°), Agachar na
 # diagonal (45°) e Pular em cima (90°). O Rotacionar, que só
 # aparece a posicionar (quando Pular/Agachar continuam visíveis),
 # fica num segundo anel (260 px, 67,5°), sem tocar em nenhum.
-# As posições calculam-se a partir do tamanho REAL VISÍVEL do
-# viewport (get_viewport().get_visible_rect().size, passado
-# pelos chamadores) e das margens da área segura — com
-# stretch "expand" o telemóvel tem ~1600x720 de UI e não 1280x720,
-# por isso offsets fixos de 1280 nunca chegavam lá.
+# Geometria medida (antes -> depois da compactação de 2026-12-08):
+# raio 185 -> 175 px, centro 92 -> 84 px da borda direita/inferior;
+# distância do canto ao botão mais longe (Agachar) 315,1 -> 293,7 px
+# e ao Pular 291,9 -> 272,3 px. Folga mínima entre botões 51,0 px
+# (Rotacionar-Pular e Rotacionar-Agachar), acima dos 45,8 px da
+# auditoria anterior — sem regressão. As posições calculam-se a
+# partir do tamanho REAL VISÍVEL do viewport
+# (get_viewport().get_visible_rect().size, passado pelos
+# chamadores) e das margens da área segura — com stretch "expand"
+# o telemóvel tem ~1600x720 de UI e não 1280x720, por isso
+# offsets fixos de 1280 nunca chegavam lá.
 static func arc_centers(vp: Vector2, m: Vector4) -> Dictionary:
 	var wr: float = vp.x - m.z
 	var hb: float = vp.y - m.w
-	# Centro do botão principal (96 px): 44 px da borda direita/inferior.
-	var p := Vector2(wr - 92.0, hb - 92.0)
-	var r := 185.0
+	# Centro do botão principal (96 px): 84 px da borda direita/inferior.
+	var p := Vector2(wr - 84.0, hb - 84.0)
+	var r := 175.0
 	var r2 := 260.0
 	return {
 		"coletar": p,

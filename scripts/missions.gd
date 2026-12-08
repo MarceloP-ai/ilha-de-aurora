@@ -267,7 +267,12 @@ func _build_hud(canvas: CanvasLayer) -> void:
 	panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	panel.offset_left = 16.0
 	panel.offset_top = 136.0
-	panel.offset_right = 620.0
+	# Largura 562 (era 604): o conteúdo máximo medido pede 539
+	# (rótulo 505 no passo mais comprido + bússola 22 + separação
+	# 8 + margens do estilo) — sobram 23 px de folga, sem cortar
+	# nada e sem invadir o centro do ecrã (termina 62 px antes
+	# do centro a 1280x720).
+	panel.offset_right = 578.0
 	panel.offset_bottom = 172.0
 	panel.add_theme_stylebox_override("panel", pill)
 	canvas.add_child(panel)

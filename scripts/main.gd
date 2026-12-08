@@ -54,8 +54,29 @@ var _foam_mat: StandardMaterial3D
 var _water_mat: ShaderMaterial = null
 var _dust_mat: StandardMaterial3D = null
 var _time := 0.0
-var _clouds: Array[Dictionary] = []
-var _sway_tops: Array[Dictionary] = []
+# Nuvens e arbustos em arrays tipados paralelos (nó + valor): o
+# _process lia-os de Dicionários a cada quadro (6 + 6 lookups com
+# hash); com arrays tipados o acesso é direto e sem alocação.
+var _cloud_nodes: Array[Node3D] = []
+var _cloud_speeds: Array[float] = []
+var _sway_nodes: Array[MeshInstance3D] = []
+var _sway_phases: Array[float] = []
+# Título em cache: o _process ia buscar $CanvasLayer/Titulo por
+# caminho a cada quadro; agora guarda-se a referência no _ready.
+var _titulo_label: Label = null
+# Fator noite / pôr do sol em cache: a água, a espuma e a poeira
+# só se reescrevem quando o valor muda mais de 0,002 (passos
+# impercetíveis numa escala 0..1) — antes eram 2 set_shader_parameter
+# + 2 albedo_color novos a cada quadro, mesmo com o valor parado.
+var _last_nf := -1.0
+var _last_sunset := -1.0
+# Telhados em cache: o _update_roof_fade duplicava a lista de
+# telhados (_shelter_roofs.duplicate() + append_array) e reescrevia
+# o alfa dos materiais a cada quadro; agora a lista combinada só
+# se reconstrói quando muda o número de abrigos colocados e o alfa
+# só se escreve quando ainda não chegou ao alvo.
+var _roofs_cache: Array = []
+var _roofs_cache_placed_count := -1
 # Telhados de abrigo (o original + os colocados): cada entrada é
 # {"node": StaticBody3D do abrigo, "mats": [telhado, cumeeira]}.
 # Desvanecem quando o Nino está dentro do abrigo (ver
@@ -661,14 +682,21 @@ func _style_hud() -> void:
 	var canvas: CanvasLayer = $CanvasLayer
 	var titulo: Label = $CanvasLayer/Titulo
 	if titulo != null:
+		_titulo_label = titulo
 		titulo.add_theme_color_override("font_color", Color(1, 1, 1))
 		titulo.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
 		titulo.add_theme_constant_override("shadow_offset_x", 1)
 		titulo.add_theme_constant_override("shadow_offset_y", 1)
-		titulo.offset_left = 88.0
-		titulo.offset_top = 18.0
+		# Título alinhado com o retrato: o painel do retrato é
+		# 16..80 x 12..76 (centro y=44); o título fica 96..520
+		# x 24..64 (centro y=44) — 16 px de respiro à direita
+		# do painel, sem texto por cima do círculo. Antes era
+		# 88..520 x 18..58 (centro y=39, só 8 px de respiro) e
+		# o "I" de "Ilha" lia-se colado/atrás do círculo.
+		titulo.offset_left = 96.0
+		titulo.offset_top = 24.0
 		titulo.offset_right = 520.0
-		titulo.offset_bottom = 58.0
+		titulo.offset_bottom = 64.0
 		# Retrato circular do Nino a ancorar o canto superior
 		# esquerdo, ao lado do título: rosto desenhado no estilo
 		# do jogo (cabeça grande, cabelo escuro, olhos, sorriso).
@@ -907,7 +935,8 @@ func _build_props() -> void:
 		top.mesh = top_box
 		top.position = Vector3(0, 1.8, 0)
 		body.add_child(top)
-		_sway_tops.append({"node": top, "phase": float(spec[0].hash() % 100) * 0.1})
+		_sway_nodes.append(top)
+		_sway_phases.append(float(spec[0].hash() % 100) * 0.1)
 		var shape := CollisionShape3D.new()
 		var box_shape := BoxShape3D.new()
 		box_shape.size = Vector3(0.75, 1.4, 0.75)
@@ -1024,12 +1053,21 @@ func _update_roof_fade(delta: float) -> void:
 	# o telhado desvanece para alfa 0,10; fora, volta a 1,0.
 	# Vale para o abrigo original e para abrigos colocados
 	# (placement.gd regista os telhados deles).
+	# PERF: a lista combinada de telhados vive em cache e só se
+	# reconstrói quando muda o número de abrigos colocados (antes
+	# era duplicate() + append_array() a cada quadro); e o alfa
+	# do material só se escreve quando ainda não chegou ao alvo
+	# (escrever o mesmo valor a cada quadro sujava o material).
 	if nino == null:
 		return
-	var roofs: Array = _shelter_roofs.duplicate()
+	var placed_roofs: Array = []
 	if _placement != null and _placement.has_method("get_shelter_roofs"):
-		roofs.append_array(_placement.get_shelter_roofs())
-	for entry in roofs:
+		placed_roofs = _placement.get_shelter_roofs()
+	if placed_roofs.size() != _roofs_cache_placed_count:
+		_roofs_cache = _shelter_roofs.duplicate()
+		_roofs_cache.append_array(placed_roofs)
+		_roofs_cache_placed_count = placed_roofs.size()
+	for entry in _roofs_cache:
 		var node: Node3D = entry["node"]
 		if node == null:
 			continue
@@ -1043,8 +1081,10 @@ func _update_roof_fade(delta: float) -> void:
 		for mat in (entry["mats"] as Array):
 			var m: StandardMaterial3D = mat
 			var c: Color = m.albedo_color
-			c.a = move_toward(c.a, target, delta * 3.0)
-			m.albedo_color = c
+			var new_a: float = move_toward(c.a, target, delta * 3.0)
+			if not is_equal_approx(new_a, c.a):
+				c.a = new_a
+				m.albedo_color = c
 
 
 func _flame_material(color: Color, energy: float) -> StandardMaterial3D:
@@ -1241,7 +1281,8 @@ func _build_clouds() -> void:
 			m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			cloud.add_child(m)
 		add_child(cloud)
-		_clouds.append({"node": cloud, "speed": spec[1]})
+		_cloud_nodes.append(cloud)
+		_cloud_speeds.append(float(spec[1]))
 
 func is_inventory_open() -> bool:
 	return _inventory != null and _inventory.is_open()
@@ -1292,8 +1333,10 @@ func _process(delta: float) -> void:
 		joystick.visible = not (is_inventory_open() or crafting_open or is_fainting())
 	# Título e "chip" do título: escondem-se com o caderno aberto
 	# — o caderno (980 px) tapa-lhes a metade e o título ficava
-	# cortado ("Ilha de A...") por cima do papel.
-	var titulo: Label = $CanvasLayer/Titulo
+	# cortado ("Ilha de A...") por cima do papel. A referência do
+	# título vive em cache (_titulo_label); antes ia-se buscar
+	# $CanvasLayer/Titulo por caminho a cada quadro.
+	var titulo: Label = _titulo_label
 	if titulo != null:
 		titulo.visible = not crafting_open
 	var titulo_chip: Control = $CanvasLayer.get_node_or_null("RetratoNino")
@@ -1302,32 +1345,40 @@ func _process(delta: float) -> void:
 	# Espuma e água seguem o ciclo dia/noite: a espuma escurece
 	# com o fator noite (albedo e emissão -> 0 à noite, nunca
 	# branca a brilhar no escuro) e a água recebe os fatores
-	# noite/pôr do sol do seu shader.
+	# noite/pôr do sol do seu shader. PERF: só se reescrevem
+	# quando o fator muda mais de 0,002 — o fator noite leva
+	# ~120 s a ir de 0 a 1, por isso a maioria dos quadros não
+	# escreve nada (antes: 2 set_shader_parameter + 2 albedo a
+	# cada quadro). O deslocamento UV da espuma continua a cada
+	# quadro: é a animação da espuma, não um valor parado.
 	if _foam_mat != null:
 		_foam_mat.uv1_offset = Vector3(sin(_time * 0.3 + 1.0) * 0.06, 0, 0)
-		if _day_night != null:
-			var nf: float = _day_night.get_night_factor()
-			_foam_mat.albedo_color = Color(lerpf(1.0, 0.45, nf), lerpf(1.0, 0.55, nf), lerpf(1.0, 0.70, nf), lerpf(0.60, 0.45, nf))
-			_foam_mat.emission_energy_multiplier = lerpf(0.12, 0.0, nf)
-	if _dust_mat != null and _day_night != null:
-		var nf3: float = _day_night.get_night_factor()
-		_dust_mat.albedo_color = Color(1.0, 0.95, 0.75, lerpf(0.55, 0.12, nf3))
-	if _water_mat != null and _day_night != null:
-		var nf2: float = _day_night.get_night_factor()
+	if _day_night != null:
+		var nf: float = _day_night.get_night_factor()
 		var hh: float = _day_night.get_hour()
-		_water_mat.set_shader_parameter("night_factor", nf2)
-		_water_mat.set_shader_parameter("sunset_factor", clampf(1.0 - absf(hh - 18.0) / 2.5, 0.0, 1.0))
+		var sunset: float = clampf(1.0 - absf(hh - 18.0) / 2.5, 0.0, 1.0)
+		if absf(nf - _last_nf) > 0.002 or absf(sunset - _last_sunset) > 0.002:
+			_last_nf = nf
+			_last_sunset = sunset
+			if _foam_mat != null:
+				_foam_mat.albedo_color = Color(lerpf(1.0, 0.45, nf), lerpf(1.0, 0.55, nf), lerpf(1.0, 0.70, nf), lerpf(0.60, 0.45, nf))
+				_foam_mat.emission_energy_multiplier = lerpf(0.12, 0.0, nf)
+			if _dust_mat != null:
+				_dust_mat.albedo_color = Color(1.0, 0.95, 0.75, lerpf(0.55, 0.12, nf))
+			if _water_mat != null:
+				_water_mat.set_shader_parameter("night_factor", nf)
+				_water_mat.set_shader_parameter("sunset_factor", sunset)
 	# Nuvens à deriva, voltando do outro lado quando saem do quadro.
-	for c in _clouds:
-		var cloud: Node3D = c["node"]
-		cloud.position.x += float(c["speed"]) * delta
+	for i in _cloud_nodes.size():
+		var cloud: Node3D = _cloud_nodes[i]
+		cloud.position.x += _cloud_speeds[i] * delta
 		if cloud.position.x > 32.0:
 			cloud.position.x = -32.0
 	# Arbustos balançando levemente com o vento.
-	for s in _sway_tops:
-		var top: MeshInstance3D = s["node"]
-		top.rotation.z = sin(_time * 0.8 + float(s["phase"])) * 0.03
-		top.rotation.x = cos(_time * 0.6 + float(s["phase"])) * 0.02
+	for j in _sway_nodes.size():
+		var top: MeshInstance3D = _sway_nodes[j]
+		top.rotation.z = sin(_time * 0.8 + _sway_phases[j]) * 0.03
+		top.rotation.x = cos(_time * 0.6 + _sway_phases[j]) * 0.02
 	# Fogueira: chamas tremeluzindo. A energia da luz da fogueira é
 	# controlada pelo ciclo dia/noite (day_night.gd) — de dia é
 	# discreta, à noite é a luz principal — por isso não se mexe
