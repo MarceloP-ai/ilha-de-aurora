@@ -1,0 +1,25 @@
+# Godot — ficheiros gerados / cache local (não entram no repositório)
+.godot/
+*.godot
+.import/
+
+# Exportação Android (templates e saídas locais)
+*.apk
+*.aab
+*.keystore
+export_presets.cfg
+android/
+
+# Saves locais do jogador (user://ilha_save.cfg e ilha_settings.cfg ficam
+# fora do projeto, nos dados do utilizador — não há .cfg locais para excluir)
+
+# Traduções compiladas do Gohud — binárias; são regeneradas na importação
+# a partir de addons/gohud/i18n/gohud.csv (importador csv_translation)
+addons/gohud/i18n/*.translation
+
+# Builds e temporários
+build/
+*.tmp
+*.log
+.DS_Store
+Thumbs.db

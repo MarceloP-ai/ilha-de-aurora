@@ -1,0 +1,1093 @@
+extends Node3D
+## Posicionamento de construções — Ilha de Aurora.
+## Sistema genérico: cada construção pode ser posicionada antes de
+## ficar sólida. Ao escolher uma construção (no painel Criar, perto
+## da fogueira) aparece um FANTASMA translúcido que segue o Nino
+## (2 células à frente, alinhado à grelha): verde quando o local é
+## válido, vermelho quando não é. Confirmar torna a construção
+## sólida (colisão real, luz/chamas na fogueira); Cancelar não
+## gasta nada. Também dá para MOVER o abrigo e a fogueira originais
+## — o mesmo fantasma, sem custo, e a cama move-se com o abrigo.
+## Os destroços do avião não se movem nem se constroem.
+## Regras: máx. 2 fogueiras extra (3 luzes omni no total, original
+## + 2 — o Mobile agradece), 1 cama (a da missão), sem combate,
+## sem Puff. A cama colocada conta para bed_built() e para o
+## Dormir das missões (que passa a procurar a cama MAIS PRÓXIMA).
+
+const ThemedButtons := preload("res://themed_buttons.gd")
+const IlhaGohud := preload("res://ilha_gohud.gd")
+const BotaoCircularScene := preload("res://botao_circular.tscn")
+
+const MAX_EXTRA_FIRES := 2
+# Distância do fantasma ao Nino, por tipo: o abrigo é largo
+# (pegada 3,2) e a 2 células sobrepunha o próprio Nino na
+# validação — por isso fica a 2,5 células; fogueira e cama a 2,0.
+const GHOST_DIST := 2.0
+const GHOST_DIST_SHELTER := 2.5
+const MOVE_RADIUS := 3.0
+
+const BUILD_DEFS := {
+	"fogueira": {"name": "Fogueira", "cost": {"madeira": 3, "pedra": 2}, "half": Vector2(0.9, 0.9)},
+	"abrigo": {"name": "Abrigo", "cost": {"madeira": 6, "folhas": 4}, "half": Vector2(1.75, 1.1)},
+	"cama": {"name": "Cama de folhas", "cost": {"madeira": 4, "folhas": 4}, "half": Vector2(1.0, 0.4)},
+}
+
+# Morrinho a leste (células em y=1): não se constrói em cima.
+const MOUND_CELLS: Array[Vector2i] = [Vector2i(8, -3), Vector2i(9, -3), Vector2i(8, -2), Vector2i(9, -2)]
+# Adereços fixos [centro, metade]: pedras, arbustos, tábuas e os
+# destroços do avião (retângulo largo, a rotação ignora-se).
+const PROP_RECTS: Array = [
+	[Vector2(-3, 2), Vector2(0.6, 0.55)], [Vector2(6.5, -4.5), Vector2(0.5, 0.5)],
+	[Vector2(2, 4), Vector2(0.6, 0.45)], [Vector2(-5, -1), Vector2(0.45, 0.5)],
+	[Vector2(-8, -5), Vector2(0.55, 0.5)], [Vector2(9, 6), Vector2(0.6, 0.55)],
+	[Vector2(-1, 9), Vector2(0.5, 0.5)],
+	[Vector2(-2, -3), Vector2(0.45, 0.45)], [Vector2(4, 1), Vector2(0.45, 0.45)],
+	[Vector2(1, -4), Vector2(0.45, 0.45)], [Vector2(-6, -8), Vector2(0.45, 0.45)],
+	[Vector2(2, -9), Vector2(0.45, 0.45)], [Vector2(-9, -3), Vector2(0.45, 0.45)],
+	[Vector2(-4, 3), Vector2(1.0, 0.35)], [Vector2(-6.5, 4.5), Vector2(0.85, 0.35)],
+	[Vector2(-8, -2), Vector2(0.9, 0.35)],
+	[Vector2(-9, 2), Vector2(2.2, 1.6)],
+]
+
+var _nino: Node3D = null
+var _resources: Node = null
+var _missions: Node = null
+var _day_night: Node = null
+var _main: Node = null
+var _time := 0.0
+
+var _placing := false
+var _kind := ""
+var _rotation_deg := 0
+var _pending_rotation := 0
+var _move_orig_rot := 0.0
+var _move_node: StaticBody3D = null
+var _move_orig_pos := Vector3.ZERO
+var _move_bed_body: Node3D = null
+var _move_bed_orig_pos := Vector3.ZERO
+var _ghost: Node3D = null
+var _ghost_mat: StandardMaterial3D = null
+var _ghost_cell := Vector2i.ZERO
+# Telhados dos abrigos colocados: {"node": corpo, "mats": [telhado,
+# cumeeira]} — o Main desvanece-os quando o Nino está dentro do
+# abrigo (ver main.gd _update_roof_fade), como no abrigo original.
+var _solid_shelters: Array = []
+
+
+func get_shelter_roofs() -> Array:
+	return _solid_shelters
+
+
+func get_fire_positions() -> Array:
+	# Posições das fogueiras COLOCADAS (calor da noite, warmth.gd).
+	var out: Array = []
+	for p in _placed:
+		if String(p["kind"]) == "fogueira":
+			var body: Node3D = p["body"]
+			if body != null:
+				out.append(body.position)
+	return out
+
+
+func get_shelter_infos() -> Array:
+	# Abrigos (original + colocados): {"pos": Vector2, "node", "rot"}
+	# — o calor da noite (warmth.gd) usa-os para o "dentro do abrigo".
+	return _shelters.duplicate()
+
+
+func find_wake_spot(bed_pos: Vector3, bed_rot: float) -> Vector3:
+	# Lado livre da cama para o Nino ACORDAR (missions.gd): testa
+	# os 4 lados da cama (local +Z, -Z, +X, -X) e devolve o
+	# primeiro sem pedra/arbusto, construção, cama, nó de recurso
+	# ou morrinho — e em terra. A distância conta com a metade da
+	# cama nesse lado (0,36 ao lado, 0,95 à cabeça/pés) + 0,55 de
+	# margem para o Nino não acordar em cima da própria cama.
+	# Se nenhum lado for livre, cai no +Z (comportamento antigo).
+	var z_side := Vector3(sin(bed_rot), 0.0, cos(bed_rot))
+	var x_side := Vector3(cos(bed_rot), 0.0, -sin(bed_rot))
+	var cands: Array = [
+		[z_side, 1.0], [-z_side, 1.0], [x_side, 1.5], [-x_side, 1.5],
+	]
+	for c in cands:
+		var dir: Vector3 = c[0]
+		var dist: float = c[1]
+		var p := Vector3(bed_pos.x, 1.0, bed_pos.z) + dir * dist
+		if _spot_free(p, bed_pos):
+			return p
+	return Vector3(bed_pos.x, 1.0, bed_pos.z) + z_side * 1.0
+
+
+func _spot_free(p: Vector3, bed_pos: Vector3) -> bool:
+	# Um círculo de raio 0,45 (o Nino) cabe aqui? Terra, sem
+	# adereço, construção, cama (a não ser a própria cama onde
+	# dormiu), nó de recurso ativo ou morrinho.
+	var c := Vector2(p.x, p.z)
+	var n := Vector2(0.45, 0.45)
+	if absf(c.x) > 11.0 or absf(c.y) > 11.0:
+		return false
+	if not _is_land(int(round(c.x)), int(round(c.y))):
+		return false
+	if Vector2i(int(round(c.x)), int(round(c.y))) in MOUND_CELLS:
+		return false
+	for r in PROP_RECTS:
+		if _rects_overlap(c, n, r[0], r[1]):
+			return false
+	for pl in _placed:
+		var body: Node3D = pl["body"]
+		if body == null:
+			continue
+		var ph: Vector2 = _rotated_half(String(pl["kind"]), int(pl.get("rot", 0)))
+		if _rects_overlap(c, n, Vector2(body.position.x, body.position.z), ph):
+			return false
+	for s in _shelters:
+		var sp: Vector2 = s["pos"]
+		if _rects_overlap(c, n, sp, _rotated_half("abrigo", int(s.get("rot", 0)))):
+			return false
+	var fire_node: Node3D = _main.get_node_or_null("Fogueira")
+	if fire_node != null and _rects_overlap(c, n, Vector2(fire_node.position.x, fire_node.position.z), Vector2(0.9, 0.9)):
+		return false
+	if _resources != null:
+		for bp in _resources.get_bed_positions():
+			var bpos: Vector3 = bp
+			if bpos.distance_to(bed_pos) < 0.1:
+				continue
+			if _rects_overlap(c, n, Vector2(bpos.x, bpos.z), Vector2(1.0, 1.0)):
+				return false
+		for node in _resources.get_nodes():
+			if not bool(node["active"]):
+				continue
+			var np: Vector3 = node["pos"]
+			if _rects_overlap(c, n, Vector2(np.x, np.z), Vector2(0.55, 0.55)):
+				return false
+	return true
+
+
+func get_save_data() -> Dictionary:
+	# Estado para o save (save_game.gd): construções colocadas
+	# e a posição/rotação atuais do abrigo e da fogueira
+	# originais (podem ter sido movidos).
+	var placed: Array = []
+	for p in _placed:
+		var cell: Vector2i = p["cell"]
+		placed.append([String(p["kind"]), int(cell.x), int(cell.y), int(p.get("rot", 0))])
+	var abrigo: Node3D = _main.get_node_or_null("Abrigo") as Node3D
+	var fogueira: Node3D = _main.get_node_or_null("Fogueira") as Node3D
+	return {
+		"placed": placed,
+		"shelter": [float(abrigo.position.x), float(abrigo.position.z), float(rad_to_deg(abrigo.rotation.y))] if abrigo != null else [3.0, -2.0, 0.0],
+		"fire": [float(fogueira.position.x), float(fogueira.position.z), float(rad_to_deg(fogueira.rotation.y))] if fogueira != null else [6.0, 2.0, 0.0],
+	}
+
+
+func clear_placed() -> void:
+	for p in _placed:
+		(p["body"] as Node3D).queue_free()
+	_placed.clear()
+	_extra_fires = 0
+	_placed_flames.clear()
+	_solid_shelters.clear()
+	# Só fica o abrigo original na lista de abrigos.
+	var abrigo: Node3D = _main.get_node_or_null("Abrigo") as Node3D
+	var kept: Array = []
+	for s in _shelters:
+		if s["node"] == abrigo:
+			kept.append(s)
+	_shelters = kept
+
+
+func apply_save_data(d: Dictionary) -> void:
+	if d.is_empty():
+		return
+	# Originais primeiro (posição/rotação atuais).
+	var sh: Array = d.get("shelter", [3.0, -2.0, 0.0])
+	var fi: Array = d.get("fire", [6.0, 2.0, 0.0])
+	var abrigo: Node3D = _main.get_node_or_null("Abrigo") as Node3D
+	var fogueira: Node3D = _main.get_node_or_null("Fogueira") as Node3D
+	if abrigo != null and sh.size() >= 3:
+		abrigo.position = Vector3(float(sh[0]), 0.0, float(sh[1]))
+		abrigo.rotation.y = deg_to_rad(float(sh[2]))
+		for s in _shelters:
+			if s["node"] == abrigo:
+				s["pos"] = Vector2(float(sh[0]), float(sh[1]))
+				s["rot"] = int(round(float(sh[2])))
+	if fogueira != null and fi.size() >= 3:
+		fogueira.position = Vector3(float(fi[0]), 0.0, float(fi[1]))
+		fogueira.rotation.y = deg_to_rad(float(fi[2]))
+		if _resources != null and _resources.has_method("set_fire_pos"):
+			_resources.set_fire_pos(Vector3(float(fi[0]), 1.0, float(fi[1])))
+	# Colocadas: apagar as atuais e reconstruir as guardadas.
+	clear_placed()
+	for entry in (d.get("placed", []) as Array):
+		var e: Array = entry
+		if e.size() >= 4:
+			_build_solid(String(e[0]), Vector2i(int(e[1]), int(e[2])), int(e[3]))
+var _ghost_valid := false
+var _placed: Array = []
+var _shelters: Array = []  # {"pos": Vector2, "node": Node3D}
+var _extra_fires := 0
+var _placed_flames: Array = []  # {"node": MeshInstance3D, "phase": float, "base": Vector3}
+# Construção a surgir: ao Confirmar, o Nino faz a animação de
+# colocar (~0,8 s) e a construção sólida surge a meio dela
+# (0,4 s), quando as mãos chegam ao chão — não logo no clique.
+var _pending_active := false
+var _pending_t := 0.0
+var _pending_kind := ""
+var _pending_cell := Vector2i.ZERO
+var _pending_move_node: StaticBody3D = null
+var _pending_move_orig := Vector3.ZERO
+var _pending_move_bed: Node3D = null
+var _pending_move_bed_orig := Vector3.ZERO
+
+var _confirm_btn: BotaoCircular = null
+var _cancel_btn: BotaoCircular = null
+var _rotate_btn: BotaoCircular = null
+var _move_btn: Button = null
+var _hint: PanelContainer = null
+var _hint_label: Label = null
+var _hint_rot := -1
+# Margens da área segura (Gohud): guardadas para a pílula Mover,
+# cuja posição é recalculada a cada quadro a partir da projeção 3D.
+var _safe_m := Vector4.ZERO
+
+
+func layout_action_buttons(m: Vector4) -> void:
+	# Confirmar/Cancelar/Rotacionar no ARCO (IlhaGohud.arc_centers):
+	# Confirmar é o centro do arco, Cancelar fica à esquerda dele
+	# e Rotacionar no segundo anel (260 px, 67,5°) — Pular e
+	# Agachar continuam visíveis a posicionar, por isso o
+	# Rotacionar NÃO pode partilhar o lugar deles (antes ficava
+	# no lugar do Dormir, que no arco novo colidia com o Agachar).
+	if _confirm_btn == null or _cancel_btn == null or _rotate_btn == null:
+		return
+	var vp := get_viewport().get_visible_rect().size
+	var centers: Dictionary = IlhaGohud.arc_centers(vp, m)
+	IlhaGohud.place_arc_button(_confirm_btn, centers["coletar"], vp)
+	IlhaGohud.place_arc_button(_cancel_btn, centers["criar"], vp)
+	IlhaGohud.place_arc_button(_rotate_btn, centers["rotacionar"], vp)
+
+
+func apply_safe_area(m: Vector4) -> void:
+	# Área segura do Gohud: Confirmar/Cancelar/Rotacionar vão
+	# pelo arco, que já inclui as margens (ver
+	# layout_action_buttons), e dica de posicionar (topo, ao
+	# centro) por shift_edge. A pílula Mover usa _safe_m no
+	# clamp da projeção (ver _process).
+	_safe_m = m
+	layout_action_buttons(m)
+	IlhaGohud.shift_edge(_hint, "top_center", m)
+
+
+func setup(nino: Node3D, canvas: CanvasLayer, resources_node: Node, missions_node: Node, day_night_node: Node, main_node: Node) -> void:
+	_nino = nino
+	_resources = resources_node
+	_missions = missions_node
+	_day_night = day_night_node
+	_main = main_node
+	# Abrigo original (3,-2) — entra na lista de abrigos para a
+	# zona de entrada ficar sempre livre, mesmo depois de movido.
+	_shelters.append({"pos": Vector2(3, -2), "node": _main.get_node_or_null("Abrigo"), "rot": 0})
+	_build_ui(canvas)
+
+
+func is_placing() -> bool:
+	return _placing
+
+
+func get_rotation_deg() -> int:
+	return _rotation_deg
+
+
+func get_ghost_valid() -> bool:
+	return _ghost_valid
+
+
+func get_placed_count(kind: String) -> int:
+	var n := 0
+	for p in _placed:
+		if String(p["kind"]) == kind:
+			n += 1
+	return n
+
+
+func can_build(kind: String) -> bool:
+	if not BUILD_DEFS.has(kind):
+		return false
+	if kind == "fogueira" and _extra_fires >= MAX_EXTRA_FIRES:
+		return false
+	if kind == "cama" and _resources != null and _resources.bed_built():
+		return false
+	if _resources == null:
+		return false
+	return _resources.can_afford(BUILD_DEFS[kind]["cost"])
+
+
+func get_cost(kind: String) -> Dictionary:
+	if BUILD_DEFS.has(kind):
+		return BUILD_DEFS[kind]["cost"]
+	return {}
+
+
+# ---------- materiais e peças ----------
+
+func _mat(color: Color, roughness: float = 0.95, no_specular: bool = false) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = roughness
+	if no_specular:
+		m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
+	return m
+
+
+func _flame_material(color: Color, energy: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = 1.0
+	m.emission_enabled = true
+	m.emission = color
+	m.emission_energy_multiplier = energy
+	return m
+
+
+func _box(parent: Node, pos: Vector3, size: Vector3, mat: Material, rot := Vector3.ZERO) -> MeshInstance3D:
+	var mesh := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.material = mat
+	box.size = size
+	mesh.mesh = box
+	mesh.position = pos
+	mesh.rotation = rot
+	parent.add_child(mesh)
+	return mesh
+
+
+func _box_solid(parent: Node3D, pos: Vector3, size: Vector3, mat: Material, collide: bool, rot := Vector3.ZERO) -> MeshInstance3D:
+	var mesh := _box(parent, pos, size, mat, rot)
+	if collide:
+		var shape := CollisionShape3D.new()
+		var box_shape := BoxShape3D.new()
+		box_shape.size = size
+		shape.shape = box_shape
+		shape.position = pos
+		shape.rotation = rot
+		parent.add_child(shape)
+	return mesh
+
+
+func _ghost_box(parent: Node, pos: Vector3, size: Vector3, rot := Vector3.ZERO) -> MeshInstance3D:
+	# Peça do fantasma: usa o material partilhado (verde/vermelho
+	# translúcido) e não projeta sombra.
+	var mesh := _box(parent, pos, size, _ghost_mat, rot)
+	mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mesh
+
+
+# ---------- modelos (fantasma e sólido usam a mesma geometria) ----------
+
+func _build_shelter_parts(parent: Node, ghost: bool) -> void:
+	var wood_dark := _ghost_mat if ghost else _mat(Color(0.42, 0.28, 0.14))
+	var wood_light := _ghost_mat if ghost else _mat(Color(0.58, 0.40, 0.20), 0.9)
+	var leaf := _ghost_mat if ghost else _mat(Color(0.32, 0.58, 0.18), 1.0, true)
+	var leaf_dark := _ghost_mat if ghost else _mat(Color(0.24, 0.48, 0.14), 1.0, true)
+	for px in [-1.50, 1.50]:
+		for pz in [-0.85, 0.85]:
+			if ghost:
+				_ghost_box(parent, Vector3(px, 2.3, pz), Vector3(0.28, 2.6, 0.28))
+			else:
+				_box_solid(parent, Vector3(px, 2.3, pz), Vector3(0.28, 2.6, 0.28), wood_dark, true)
+	if ghost:
+		_ghost_box(parent, Vector3(0, 1.9, -0.93), Vector3(3.2, 1.8, 0.18))
+		_ghost_box(parent, Vector3(-1.57, 1.9, 0), Vector3(0.18, 1.8, 1.9))
+		_ghost_box(parent, Vector3(1.57, 1.9, 0), Vector3(0.18, 1.8, 1.9))
+		_ghost_box(parent, Vector3(0, 3.45, 0.95), Vector3(3.3, 0.22, 0.25))
+		_ghost_box(parent, Vector3(0, 3.7, 0), Vector3(4.2, 0.18, 2.9), Vector3(0.25, 0, 0))
+		_ghost_box(parent, Vector3(0, 3.95, -0.55), Vector3(4.2, 0.16, 0.22))
+	else:
+		_box_solid(parent, Vector3(0, 1.9, -0.93), Vector3(3.2, 1.8, 0.18), wood_light, true)
+		_box_solid(parent, Vector3(-1.57, 1.9, 0), Vector3(0.18, 1.8, 1.9), wood_light, true)
+		_box_solid(parent, Vector3(1.57, 1.9, 0), Vector3(0.18, 1.8, 1.9), wood_light, true)
+		_box_solid(parent, Vector3(0, 3.45, 0.95), Vector3(3.3, 0.22, 0.25), wood_dark, false)
+		_box_solid(parent, Vector3(0, 3.7, 0), Vector3(4.2, 0.18, 2.9), leaf, false, Vector3(0.25, 0, 0))
+		_box_solid(parent, Vector3(0, 3.95, -0.55), Vector3(4.2, 0.16, 0.22), leaf_dark, false)
+		# Telhado que desvanece quando o Nino está dentro do abrigo
+		# (como no abrigo original): materiais próprios, alfa ligada.
+		leaf.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		leaf_dark.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_solid_shelters.append({"node": parent, "mats": [leaf, leaf_dark]})
+
+
+func _build_campfire_parts(parent: Node, ghost: bool) -> Array:
+	# Devolve as chamas (para o tremeluzir da fogueira sólida).
+	var stone := _ghost_mat if ghost else _mat(Color(0.45, 0.47, 0.52))
+	var wood := _ghost_mat if ghost else _mat(Color(0.45, 0.30, 0.16), 0.9)
+	var flames: Array = []
+	for i in 6:
+		var a := TAU * float(i) / 6.0
+		if ghost:
+			_ghost_box(parent, Vector3(cos(a) * 0.55, 1.14, sin(a) * 0.55), Vector3(0.32, 0.28, 0.32))
+		else:
+			_box_solid(parent, Vector3(cos(a) * 0.55, 1.14, sin(a) * 0.55), Vector3(0.32, 0.28, 0.32), stone, true)
+	if not ghost:
+		var core_shape := CollisionShape3D.new()
+		var core_box := BoxShape3D.new()
+		core_box.size = Vector3(0.7, 0.4, 0.7)
+		core_shape.shape = core_box
+		core_shape.position = Vector3(0, 1.25, 0)
+		parent.add_child(core_shape)
+	for k in 3:
+		var log_mesh := _ghost_box(parent, Vector3(0, 1.3, 0), Vector3(1.15, 0.18, 0.18), Vector3(0, TAU * float(k) / 3.0, 0)) if ghost else _box(parent, Vector3(0, 1.3, 0), Vector3(1.15, 0.18, 0.18), wood, Vector3(0, TAU * float(k) / 3.0, 0))
+		flames.append(log_mesh)
+	var flame_defs: Array = [
+		[Vector3(0, 1.58, 0), Vector3(0.42, 0.62, 0.42), Color(1, 0.38, 0.06, 1), 1.8],
+		[Vector3(0, 1.74, 0), Vector3(0.28, 0.50, 0.28), Color(1, 0.70, 0.18, 1), 1.9],
+		[Vector3(0, 1.88, 0), Vector3(0.13, 0.34, 0.13), Color(1, 0.80, 0.30, 1), 1.5],
+	]
+	for i in flame_defs.size():
+		var fpos: Vector3 = flame_defs[i][0]
+		var fsize: Vector3 = flame_defs[i][1]
+		var fcol: Color = flame_defs[i][2]
+		var fenergy: float = flame_defs[i][3]
+		if ghost:
+			_ghost_box(parent, fpos, fsize)
+		else:
+			var flame := _box(parent, fpos, fsize, _flame_material(fcol, fenergy))
+			flames.append(flame)
+	return flames
+
+
+func _build_bed_parts(parent: Node, ghost: bool) -> void:
+	var leaf := _ghost_mat if ghost else _mat(Color(0.25, 0.55, 0.25))
+	var pillow := _ghost_mat if ghost else _mat(Color(0.55, 0.75, 0.40))
+	var leaf_dark := _ghost_mat if ghost else _mat(Color(0.18, 0.45, 0.20))
+	if ghost:
+		_ghost_box(parent, Vector3(0, 0.11, 0), Vector3(1.9, 0.22, 0.72))
+		_ghost_box(parent, Vector3(-0.6, 0.29, 0), Vector3(0.55, 0.14, 0.55))
+		_ghost_box(parent, Vector3(0.35, 0.27, 0), Vector3(1.0, 0.10, 0.62))
+	else:
+		_box_solid(parent, Vector3(0, 0.11, 0), Vector3(1.9, 0.22, 0.72), leaf, true)
+		_box_solid(parent, Vector3(-0.6, 0.29, 0), Vector3(0.55, 0.14, 0.55), pillow, false)
+		_box_solid(parent, Vector3(0.35, 0.27, 0), Vector3(1.0, 0.10, 0.62), leaf_dark, false)
+
+
+func _build_ghost(kind: String) -> Node3D:
+	var g := Node3D.new()
+	g.name = "Fantasma"
+	match kind:
+		"abrigo":
+			_build_shelter_parts(g, true)
+		"fogueira":
+			_build_campfire_parts(g, true)
+		"cama":
+			_build_bed_parts(g, true)
+	_main.add_child(g)
+	return g
+
+
+func _rotated_half(kind: String, rot_deg: int) -> Vector2:
+	# Pegada rodada: a 90°/270° a largura e a profundidade trocam
+	# (o abrigo é 3,2 x 2,2; rodado fica 2,2 x 3,2). A 0°/180°
+	# a pegada é a mesma.
+	var h: Vector2 = BUILD_DEFS[kind]["half"]
+	if rot_deg % 180 == 90:
+		return Vector2(h.y, h.x)
+	return h
+
+
+func _build_solid(kind: String, cell: Vector2i, rot_deg: int = 0) -> Node3D:
+	var n := get_placed_count(kind) + 1
+	if kind == "cama":
+		# A cama é construída pelo resources.gd (regista a posição
+		# para bed_built() e para o Dormir das missões).
+		return _resources.add_bed_at(Vector3(float(cell.x), 1.0, float(cell.y)), deg_to_rad(rot_deg))
+	var body := StaticBody3D.new()
+	body.name = "Colocado" + String(BUILD_DEFS[kind]["name"]) + str(n)
+	body.position = Vector3(float(cell.x), 0.0, float(cell.y))
+	# Rodar o nó INTEIRO (visuais + colisões): a rotação aplica-se
+	# a tudo, não só à malha.
+	body.rotation.y = deg_to_rad(rot_deg)
+	_main.add_child(body)
+	if kind == "abrigo":
+		_build_shelter_parts(body, false)
+		_shelters.append({"pos": Vector2(float(cell.x), float(cell.y)), "node": body, "rot": rot_deg})
+	elif kind == "fogueira":
+		var flames := _build_campfire_parts(body, false)
+		var light := OmniLight3D.new()
+		light.name = "LuzFogueira"
+		light.position = Vector3(0, 2.1, 0)
+		light.light_color = Color(1, 0.55, 0.22, 1)
+		light.light_energy = 0.9
+		light.omni_range = 5.5
+		light.shadow_enabled = false
+		body.add_child(light)
+		_extra_fires += 1
+		for i in flames.size():
+			var f: MeshInstance3D = flames[i]
+			if f.mesh != null and (f.mesh as BoxMesh).material != null and ((f.mesh as BoxMesh).material as StandardMaterial3D).emission_enabled:
+				_placed_flames.append({"node": f, "phase": float(i) * 1.7, "scale": f.scale})
+		_placed.append({"kind": kind, "body": body, "light": light, "cell": cell, "rot": rot_deg})
+		return body
+	_placed.append({"kind": kind, "body": body, "cell": cell, "rot": rot_deg})
+	return body
+
+
+# ---------- validação ----------
+
+func _hash2(x: int, z: int) -> float:
+	var s: float = sin(float(x) * 12.9898 + float(z) * 78.233) * 43758.5453
+	return s - floor(s)
+
+
+func _is_land(x: int, z: int) -> bool:
+	var ex := float(x) / 12.0
+	var ez := float(z) / 12.0
+	var r := sqrt(ex * ex + ez * ez) + (_hash2(x, z) - 0.5) * 0.24
+	return r <= 1.0
+
+
+func _rects_overlap(c1: Vector2, h1: Vector2, c2: Vector2, h2: Vector2) -> bool:
+	return absf(c1.x - c2.x) < h1.x + h2.x and absf(c1.y - c2.y) < h1.y + h2.y
+
+
+func _validate(cell: Vector2i, kind: String, rot_deg: int = 0) -> bool:
+	var half: Vector2 = _rotated_half(kind, rot_deg)
+	var c := Vector2(float(cell.x), float(cell.y))
+	# Dentro da ilha.
+	if absf(c.x) > 11.0 or absf(c.y) > 11.0:
+		return false
+	# Terra em todos os pontos da pegada (centro + 4 cantos).
+	for p in [c, c + Vector2(-half.x, -half.y), c + Vector2(half.x, -half.y), c + Vector2(-half.x, half.y), c + Vector2(half.x, half.y)]:
+		var cx := int(round(p.x))
+		var cz := int(round(p.y))
+		if not _is_land(cx, cz):
+			return false
+		if Vector2i(cx, cz) in MOUND_CELLS:
+			return false
+	# Adereços fixos e destroços.
+	for r in PROP_RECTS:
+		if _rects_overlap(c, half + Vector2(0.15, 0.15), r[0], r[1]):
+			return false
+	# Construções já colocadas (e as originais, salvo a que se move).
+	for p in _placed:
+		var b: Node3D = p["body"]
+		var pc: Vector2i = p["cell"]
+		var ph: Vector2 = _rotated_half(String(p["kind"]), int(p.get("rot", 0)))
+		if _rects_overlap(c, half + Vector2(0.15, 0.15), Vector2(float(pc.x), float(pc.y)), ph):
+			return false
+	for s in _shelters:
+		var node: Node3D = s["node"]
+		if node == _move_node:
+			continue
+		var sp: Vector2 = s["pos"]
+		if _rects_overlap(c, half + Vector2(0.15, 0.15), sp, _rotated_half("abrigo", int(s.get("rot", 0)))):
+			return false
+	var fire_node: Node3D = _main.get_node_or_null("Fogueira")
+	if fire_node != null and fire_node != _move_node:
+		if _rects_overlap(c, half + Vector2(0.15, 0.15), Vector2(fire_node.position.x, fire_node.position.z), Vector2(0.9, 0.9)):
+			return false
+	# Camas (a original e as colocadas), salvo a cama que se move
+	# com o abrigo. Metade quadrada (1,0 x 1,0): a cama pode estar
+	# rodada a 90°, e a pegada rodada é 1,0 x 1,9 — o quadrado é a
+	# aproximação segura para os dois casos.
+	if _resources != null:
+		for bp in _resources.get_bed_positions():
+			var bpos: Vector3 = bp
+			if _move_bed_body != null and bpos.distance_to(_move_bed_orig_pos) < 0.1:
+				continue
+			if _rects_overlap(c, half + Vector2(0.15, 0.15), Vector2(bpos.x, bpos.z), Vector2(1.0, 1.0)):
+				return false
+		# Nós de recursos ativos.
+		for n in _resources.get_nodes():
+			if not bool(n["active"]):
+				continue
+			var np: Vector3 = n["pos"]
+			if _rects_overlap(c, half + Vector2(0.15, 0.15), Vector2(np.x, np.z), Vector2(0.55, 0.55)):
+				return false
+	# O próprio Nino: margens exatas (sem os 0,15 extra dos
+	# obstáculos) — o fantasma fica mesmo à frente dele.
+	if _rects_overlap(c, half, Vector2(_nino.position.x, _nino.position.z), Vector2(0.45, 0.45)):
+		return false
+	# Entrada de cada abrigo livre: zona a sul da frente, 1 célula
+	# de margem — a entrada tem 2,42 de largura e fica sempre livre.
+	# A zona RODA com o abrigo: a frente local é +z, que no mundo
+	# é (sin(rot), cos(rot)) — a 90° a entrada fica a leste, etc.
+	for s in _shelters:
+		var node2: Node3D = s["node"]
+		if node2 == _move_node:
+			continue
+		var sp2: Vector2 = s["pos"]
+		var srot: int = int(s.get("rot", 0))
+		var off := Vector2(sin(deg_to_rad(srot)), cos(deg_to_rad(srot))) * 1.9
+		var zone_c := sp2 + off
+		var zone_half := Vector2(1.6, 1.3) if srot % 180 == 0 else Vector2(1.3, 1.6)
+		if _rects_overlap(c, half, zone_c, zone_half):
+			return false
+	return true
+
+
+func _set_ghost_tint(valid: bool) -> void:
+	if _ghost_mat == null:
+		return
+	if valid:
+		_ghost_mat.albedo_color = Color(0.30, 0.90, 0.40, 0.5)
+		_ghost_mat.emission = Color(0.20, 0.70, 0.30)
+	else:
+		_ghost_mat.albedo_color = Color(0.95, 0.25, 0.25, 0.5)
+		_ghost_mat.emission = Color(0.70, 0.15, 0.15)
+	_ghost_mat.emission_energy_multiplier = 0.6
+
+
+# ---------- UI ----------
+
+func _build_ui(canvas: CanvasLayer) -> void:
+	_ghost_mat = StandardMaterial3D.new()
+	_ghost_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_ghost_mat.emission_enabled = true
+	_set_ghost_tint(true)
+	# Confirmar (canto inferior direito, no lugar do Coletar).
+	# Botão circular do guia (96 px, principal): o toque simula
+	# a ação "confirmar" e a tecla E/Enter dispara a mesma ação
+	# — o jogo ouve a ação em _unhandled_input, sem "pressed".
+	_confirm_btn = BotaoCircularScene.instantiate() as BotaoCircular
+	_confirm_btn.name = "BotaoConfirmar"
+	_confirm_btn.text = ""
+	_confirm_btn.tooltip_text = "Confirmar"
+	_confirm_btn.focus_mode = Control.FOCUS_NONE
+	_confirm_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	_confirm_btn.custom_minimum_size = Vector2(96, 96)
+	_confirm_btn.icone_nome = "confirmar"
+	_confirm_btn.acao_input = &"confirmar"
+	_confirm_btn.add_theme_font_size_override("font_size", 24)
+	_confirm_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_confirm_btn.offset_left = -140.0
+	_confirm_btn.offset_top = -140.0
+	_confirm_btn.offset_right = -44.0
+	_confirm_btn.offset_bottom = -44.0
+	_confirm_btn.visible = false
+	canvas.add_child(_confirm_btn)
+	# Cancelar (por cima do Confirmar).
+	_cancel_btn = BotaoCircularScene.instantiate() as BotaoCircular
+	_cancel_btn.name = "BotaoCancelar"
+	_cancel_btn.text = ""
+	_cancel_btn.tooltip_text = "Cancelar"
+	_cancel_btn.focus_mode = Control.FOCUS_NONE
+	_cancel_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	_cancel_btn.custom_minimum_size = Vector2(68, 68)
+	_cancel_btn.icone_nome = "cancelar"
+	_cancel_btn.acao_input = &"cancelar"
+	_cancel_btn.add_theme_font_size_override("font_size", 24)
+	_cancel_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_cancel_btn.offset_left = -274.0
+	_cancel_btn.offset_top = -178.0
+	_cancel_btn.offset_right = -206.0
+	_cancel_btn.offset_bottom = -110.0
+	_cancel_btn.visible = false
+	canvas.add_child(_cancel_btn)
+	# Rotacionar (no lugar do Dormir, -344..-276: o Dormir
+	# esconde-se durante o posicionamento, por isso não há
+	# sobreposição no ecrã do telemóvel).
+	_rotate_btn = BotaoCircularScene.instantiate() as BotaoCircular
+	_rotate_btn.name = "BotaoRotacionar"
+	_rotate_btn.text = ""
+	_rotate_btn.tooltip_text = "Rotacionar"
+	_rotate_btn.focus_mode = Control.FOCUS_NONE
+	_rotate_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	_rotate_btn.custom_minimum_size = Vector2(68, 68)
+	_rotate_btn.icone_nome = "rotacionar"
+	_rotate_btn.acao_input = &"rotacionar"
+	_rotate_btn.add_theme_font_size_override("font_size", 24)
+	_rotate_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_rotate_btn.offset_left = -274.0
+	_rotate_btn.offset_top = -288.0
+	_rotate_btn.offset_right = -206.0
+	_rotate_btn.offset_bottom = -220.0
+	_rotate_btn.visible = false
+	canvas.add_child(_rotate_btn)
+	# Mover (por cima do Dormir, que fica em -344..-276).
+	# Pílula contextual "Mover Fogueira / Mover Abrigo": NÃO fica
+	# fixa no canto — aparece junto à construção quando o Nino
+	# está perto dela (a posição é posta a cada quadro em _process,
+	# por projeção da posição 3D da construção para o ecrã).
+	_move_btn = Button.new()
+	_move_btn.name = "BotaoMover"
+	_move_btn.text = "Mover"
+	_move_btn.custom_minimum_size = Vector2(240, 48)
+	_move_btn.add_theme_font_size_override("font_size", 20)
+	_move_btn.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_move_btn.offset_left = 0.0
+	_move_btn.offset_top = 0.0
+	_move_btn.offset_right = 240.0
+	_move_btn.offset_bottom = 48.0
+	_move_btn.visible = false
+	# Pílula do guia (raio 18, margens 14/6, madeira + rebordo
+	# dourado): continua a ser um botão com texto, não um
+	# círculo — por isso mantém o sinal "pressed".
+	ThemedButtons.style_pill(_move_btn, "mover")
+	_move_btn.pressed.connect(_on_move_pressed)
+	canvas.add_child(_move_btn)
+	# Dica durante o posicionamento (topo, ao centro) — esta é a
+	# ÚNICA dica que fica (grupo 1): só aparece enquanto se
+	# posiciona. Pílula de madeira escura com rebordo dourado,
+	# como o resto do HUD.
+	_hint = PanelContainer.new()
+	_hint.name = "DicaPosicionar"
+	_hint.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_hint.offset_left = -420.0
+	_hint.offset_right = 420.0
+	_hint.offset_top = 200.0
+	_hint.offset_bottom = 234.0
+	var hint_style := IlhaGohud.hud_panel_style(17, 0.88)
+	hint_style.content_margin_left = 16.0
+	hint_style.content_margin_right = 16.0
+	hint_style.content_margin_top = 4.0
+	hint_style.content_margin_bottom = 4.0
+	_hint.add_theme_stylebox_override("panel", hint_style)
+	_hint.visible = false
+	canvas.add_child(_hint)
+	_hint_label = Label.new()
+	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_hint_label.add_theme_font_size_override("font_size", 20)
+	_hint_label.add_theme_color_override("font_color", Color(1, 1, 1))
+	_hint_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
+	_hint_label.add_theme_constant_override("shadow_offset_x", 2)
+	_hint_label.add_theme_constant_override("shadow_offset_y", 2)
+	_hint.add_child(_hint_label)
+
+
+func _update_hint() -> void:
+	if not _placing:
+		return
+	var label: String = String(BUILD_DEFS[_kind]["name"])
+	var verb := "A mover" if _move_node != null else "A posicionar"
+	if _hint_label != null:
+		_hint_label.text = "%s: %s — %d° — move com o joystick, roda e confirma nos botões" % [verb, label, _rotation_deg]
+	_hint_rot = _rotation_deg
+
+
+func _show_place_ui(kind: String, moving: bool) -> void:
+	_hint.visible = true
+	_hint_rot = -1
+	_update_hint()
+	_confirm_btn.visible = true
+	_cancel_btn.visible = true
+	_rotate_btn.visible = true
+	_move_btn.visible = false
+
+
+func _hide_place_ui() -> void:
+	_hint.visible = false
+	_confirm_btn.visible = false
+	_cancel_btn.visible = false
+	_rotate_btn.visible = false
+
+
+func rotate_ghost() -> void:
+	# Rodar o fantasma 90° (0 → 90 → 180 → 270 → 0). Revalida o
+	# local: um sítio válido a 0° pode ser inválido a 90° (o abrigo
+	# é 3,2 x 2,2 e rodado fica 2,2 x 3,2).
+	if not _placing or _ghost == null:
+		return
+	_rotation_deg = (_rotation_deg + 90) % 360
+	_update_ghost()
+
+
+func _nearest_movable() -> Dictionary:
+	# Abrigo ou fogueira originais, perto do Nino (3.0).
+	var best := {}
+	var best_d := MOVE_RADIUS
+	for entry in [{"kind": "abrigo", "node": _main.get_node_or_null("Abrigo")}, {"kind": "fogueira", "node": _main.get_node_or_null("Fogueira")}]:
+		var node: Node3D = entry["node"]
+		if node == null:
+			continue
+		var d := Vector2(_nino.position.x - node.position.x, _nino.position.z - node.position.z).length()
+		if d <= best_d:
+			best_d = d
+			best = entry
+	return best
+
+
+func _on_move_pressed() -> void:
+	var entry := _nearest_movable()
+	if entry.is_empty():
+		return
+	start_move(String(entry["kind"]), entry["node"])
+
+
+# ---------- entrar / sair do modo ----------
+
+func start_build(kind: String) -> bool:
+	if _placing or _pending_active or not BUILD_DEFS.has(kind):
+		return false
+	if _main != null and _main.has_method("is_inventory_open") and _main.is_inventory_open():
+		return false
+	if _nino != null and _nino.has_method("is_busy") and _nino.is_busy():
+		return false
+	if not can_build(kind):
+		return false
+	_kind = kind
+	_rotation_deg = 0
+	_move_node = null
+	_move_bed_body = null
+	_ghost = _build_ghost(kind)
+	_ghost_cell = Vector2i.ZERO
+	_ghost_valid = false
+	_placing = true
+	_set_placing_flags(true)
+	_show_place_ui(kind, false)
+	_update_ghost()
+	return true
+
+
+func start_move(kind: String, node: StaticBody3D) -> bool:
+	if _placing or _pending_active or node == null:
+		return false
+	if _main != null and _main.has_method("is_inventory_open") and _main.is_inventory_open():
+		return false
+	if _nino != null and _nino.has_method("is_busy") and _nino.is_busy():
+		return false
+	_kind = kind
+	_move_node = node
+	_move_orig_pos = node.position
+	# A rotação atual do original é o ponto de partida do fantasma.
+	_move_orig_rot = node.rotation.y
+	_rotation_deg = int(round(rad_to_deg(_move_orig_rot))) % 360
+	_move_bed_body = null
+	# A cama move-se com o abrigo: se há uma cama dentro do
+	# abrigo original, ela acompanha o deslocamento.
+	if kind == "abrigo" and _resources != null:
+		for bp in _resources.get_bed_positions():
+			var bpos: Vector3 = bp
+			if Vector2(bpos.x - node.position.x, bpos.z - node.position.z).length() <= 2.0:
+				_move_bed_body = _resources.get_bed_body_at(bpos)
+				_move_bed_orig_pos = bpos
+				break
+	# Esconder o original enquanto se move: sem colisão, sem luz.
+	node.visible = false
+	for child in node.get_children():
+		if child is CollisionShape3D:
+			(child as CollisionShape3D).set_deferred("disabled", true)
+		if child is OmniLight3D:
+			(child as OmniLight3D).visible = false
+	_ghost = _build_ghost(kind)
+	_ghost_cell = Vector2i.ZERO
+	_ghost_valid = false
+	_placing = true
+	_set_placing_flags(true)
+	_show_place_ui(kind, true)
+	_update_ghost()
+	return true
+
+
+func _set_placing_flags(v: bool) -> void:
+	if _resources != null and _resources.has_method("set_placing"):
+		_resources.set_placing(v)
+	if _missions != null and _missions.has_method("set_placing"):
+		_missions.set_placing(v)
+
+
+func _cleanup_ghost(keep_placing_flags: bool = false) -> void:
+	if _ghost != null:
+		_ghost.queue_free()
+		_ghost = null
+	_placing = false
+	_kind = ""
+	_move_node = null
+	_move_bed_body = null
+	if not keep_placing_flags:
+		_set_placing_flags(false)
+	_hide_place_ui()
+
+
+func _execute_pending() -> void:
+	# A construção sólida surge agora (0,4 s depois do Confirmar,
+	# a meio da animação de colocar do Nino).
+	var kind := _pending_kind
+	var cell := _pending_cell
+	var label: String = String(BUILD_DEFS[kind]["name"])
+	if _pending_move_node != null:
+		# Mover: o original volta sólido no novo local, sem custo,
+		# COM a rotação escolhida no fantasma (nó inteiro).
+		var node := _pending_move_node
+		var delta := Vector3(float(cell.x), 0.0, float(cell.y)) - Vector3(_pending_move_orig.x, 0.0, _pending_move_orig.z)
+		node.position = Vector3(float(cell.x), 0.0, float(cell.y))
+		node.rotation.y = deg_to_rad(_pending_rotation)
+		node.visible = true
+		for child in node.get_children():
+			if child is CollisionShape3D:
+				(child as CollisionShape3D).set_deferred("disabled", false)
+			if child is OmniLight3D:
+				(child as OmniLight3D).visible = true
+		if kind == "abrigo":
+			for s in _shelters:
+				if s["node"] == node:
+					s["pos"] = Vector2(float(cell.x), float(cell.y))
+					s["rot"] = _pending_rotation
+			if _pending_move_bed != null:
+				var new_bed := _pending_move_bed_orig + delta
+				_pending_move_bed.position = new_bed
+				_resources.update_bed_position(_pending_move_bed_orig, new_bed)
+		if kind == "fogueira" and _resources != null and _resources.has_method("set_fire_pos"):
+			_resources.set_fire_pos(Vector3(float(cell.x), 1.0, float(cell.y)))
+		if _resources != null:
+			_resources.show_toast("%s movido!" % label)
+	else:
+		# Construir: a versão sólida (recursos já gastos no Confirmar),
+		# com a rotação escolhida no fantasma.
+		_build_solid(kind, cell, _pending_rotation)
+		if _resources != null:
+			_resources.play_sound("craft")
+			_resources.show_toast("%s construído!" % label)
+	_pending_active = false
+	_pending_kind = ""
+	_pending_move_node = null
+	_pending_move_bed = null
+	_set_placing_flags(false)
+
+
+func confirm_placement() -> bool:
+	if not _placing or _ghost == null:
+		return false
+	if not _ghost_valid:
+		if _resources != null:
+			_resources.show_toast("Local inválido — escolhe outro lugar")
+		return false
+	var cell := _ghost_cell
+	var kind := _kind
+	_pending_rotation = _rotation_deg
+	# Gastar já (construir) e guardar o que vai surgir a meio da
+	# animação de colocar; mover não custa nada.
+	if _move_node != null:
+		_pending_move_node = _move_node
+		_pending_move_orig = _move_orig_pos
+		_pending_move_bed = _move_bed_body
+		_pending_move_bed_orig = _move_bed_orig_pos
+	else:
+		var cost: Dictionary = BUILD_DEFS[kind]["cost"]
+		if not _resources.spend(cost):
+			return false
+	_pending_kind = kind
+	_pending_cell = cell
+	_pending_active = true
+	_pending_t = 0.4
+	# O Nino ajoelha-se a colocar; a construção surge a meio.
+	if _nino != null and _nino.has_method("play_place"):
+		_nino.play_place()
+	# O fantasma some já; as flags de "a posicionar" só caem
+	# quando a construção surgir (os botões ficam escondidos).
+	_cleanup_ghost(true)
+	return true
+
+
+func cancel_placement() -> void:
+	if not _placing:
+		return
+	if _move_node != null:
+		# Voltar ao local original, sólido, com a rotação original.
+		var node := _move_node
+		node.position = _move_orig_pos
+		node.rotation.y = _move_orig_rot
+		node.visible = true
+		for child in node.get_children():
+			if child is CollisionShape3D:
+				(child as CollisionShape3D).set_deferred("disabled", false)
+			if child is OmniLight3D:
+				(child as OmniLight3D).visible = true
+		if _move_bed_body != null:
+			_move_bed_body.position = _move_bed_orig_pos
+	_cleanup_ghost()
+
+
+# ---------- fantasma ----------
+
+func _update_ghost() -> void:
+	if _ghost == null or _nino == null:
+		return
+	# 2 células à frente do Nino (2,5 no abrigo, que é largo),
+	# alinhado à grelha.
+	var yaw: float = _nino.rotation.y
+	var fwd := Vector3(sin(yaw), 0.0, cos(yaw))
+	var dist := GHOST_DIST_SHELTER if _kind == "abrigo" else GHOST_DIST
+	var target := _nino.position + fwd * dist
+	var cell := Vector2i(int(round(target.x)), int(round(target.z)))
+	_ghost_cell = cell
+	# CORREÇÃO DO BUG DO FANTASMA DA CAMA: o fantasma da cama era
+	# colocado a y=0, mas as peças da cama são construídas a
+	# y≈0,11-0,29 a contar que o pai está a y=1,0 (como a cama
+	# sólida, que nasce com add_bed_at a y=1,0). A y=0 o fantasma
+	# ficava enterrado dentro do chão (topo y=1,0) e nunca se via.
+	# O abrigo e a fogueira têm peças a y≥1,14, por isso apareciam.
+	# Agora o fantasma da cama fica a y=1,0, como a cama sólida.
+	_ghost.position = Vector3(float(cell.x), 1.0 if _kind == "cama" else 0.0, float(cell.y))
+	# A rotação aplica-se ao fantasma inteiro (visuais) — a versão
+	# sólida e as colisões rodam da mesma forma ao Confirmar.
+	_ghost.rotation.y = deg_to_rad(_rotation_deg)
+	var valid := _validate(cell, _kind, _rotation_deg)
+	if valid != _ghost_valid:
+		_ghost_valid = valid
+		_set_ghost_tint(valid)
+	_ghost_valid = valid
+	_confirm_btn.disabled = not valid
+	if _hint_rot != _rotation_deg:
+		_update_hint()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not _placing:
+		return
+	if event is InputEventKey and (event as InputEventKey).echo:
+		return
+	# Um só caminho: a ação do InputMap — o toque no botão
+	# circular simula-a e o teclado dispara-a.
+	if event.is_action_pressed("confirmar"):
+		confirm_placement()
+	elif event.is_action_pressed("rotacionar"):
+		rotate_ghost()
+	elif event.is_action_pressed("cancelar"):
+		cancel_placement()
+
+
+func _process(delta: float) -> void:
+	_time += delta
+	# Construção pendente: surge a meio da animação de colocar.
+	if _pending_active:
+		_pending_t -= delta
+		if _pending_t <= 0.0:
+			_execute_pending()
+	if _placing:
+		_update_ghost()
+	elif _move_btn != null and _resources != null and not _resources.is_crafting_open() and not (_main != null and _main.has_method("is_inventory_open") and _main.is_inventory_open()):
+		# Botão Mover: só perto do abrigo ou da fogueira originais.
+		var entry := _nearest_movable()
+		if entry.is_empty():
+			_move_btn.visible = false
+		else:
+			_move_btn.visible = true
+			ThemedButtons.set_text(_move_btn, "Mover %s" % String(BUILD_DEFS[String(entry["kind"])]["name"]))
+			# Pílula junto à construção: projeta a posição 3D
+			# (um pouco acima dela) para o ecrã e centra a pílula.
+			var cam: Camera3D = _main.get_node_or_null("Camera3D") as Camera3D
+			if cam != null:
+				var node3: Node3D = entry["node"]
+				var sp := cam.unproject_position(node3.position + Vector3(0, 3.4, 0))
+				# Clamp dentro da área segura, com o tamanho REAL
+				# do viewport: o clamp antigo usava 1024x600 fixos
+				# (1280x720) e no ecrã largo do telemóvel (~1600
+				# de UI) a pílula nunca passava dos 1024 px.
+				var vp := get_viewport().get_visible_rect().size
+				_move_btn.position = Vector2(clampf(sp.x - 120.0, 16.0 + _safe_m.x, vp.x - 256.0 - _safe_m.z), clampf(sp.y - 24.0, 190.0 + _safe_m.y, vp.y - 120.0 - _safe_m.w))
+	# Fogueiras colocadas: luz principal à noite, como a original
+	# (0.9 de dia / 2.4 à noite), com tremeluzir; chamas a dançar.
+	var nf := 0.0
+	if _day_night != null:
+		nf = _day_night.get_night_factor()
+	for p in _placed:
+		if String(p["kind"]) != "fogueira":
+			continue
+		var light: OmniLight3D = p["light"]
+		if light != null:
+			# Mesmo tremeluzir suave da fogueira original (grupo 3).
+			light.light_energy = lerpf(0.9, 2.4, nf) + sin(_time * 11.0) * 0.12 + sin(_time * 23.0) * 0.08 + sin(_time * 5.3) * 0.06
+			light.omni_range = lerpf(5.5, 9.5, nf)
+	for f in _placed_flames:
+		var flame: MeshInstance3D = f["node"]
+		var s: float = 1.0 + sin(_time * 9.0 + float(f["phase"])) * 0.12 + sin(_time * 17.0 + float(f["phase"]) * 2.0) * 0.06
+		flame.scale = Vector3(s, 1.0 + (s - 1.0) * 1.6, s)

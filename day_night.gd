@@ -1,0 +1,388 @@
+extends Node3D
+## Ciclo dia/noite — Ilha de Aurora.
+## Um dia inteiro dura 240 s (4 min) para o teste ser rápido.
+## Começa de manhã (08:00). O mesmo DirectionalLight3D "Sol" faz de
+## sol durante o dia e de luar à noite (fraco e azulado) — só há uma
+## luz direcional na cena, como o Mobile exige. O céu (ProceduralSky),
+## a luz ambiente, a névoa, as nuvens, as estrelas, a lua e a fogueira
+## seguem o horário. Nada aqui aloca por quadro: só interpolações de
+## cores, rotações e energias.
+## Não mexe no modelo do Nino — isso fica para uma passada posterior.
+
+const IlhaGohud := preload("res://ilha_gohud.gd")
+
+const CYCLE_LENGTH := 240.0
+const START_HOUR := 8.0
+
+const KEYS: Array = [
+	# [hora, energia do sol/lua, cor do sol/lua, céu topo, céu horizonte,
+	#  chão horizonte, luz ambiente, cor da névoa, energia da névoa,
+	#  COR da luz ambiente (fonte = Color, não o céu — ver apply_time)].
+	# Entardecer quente: o sol e o ambiente ficam laranja/dourado às
+	# 18:00 e castanho quente às 20:00 — nunca azul, para a areia não
+	# lavar para roxo. À noite o ambiente é azul-acinzentado mas fraco.
+	[6.0, 0.70, Color(1.0, 0.65, 0.40), Color(0.45, 0.60, 0.85), Color(0.98, 0.75, 0.55), Color(0.98, 0.75, 0.55), 0.35, Color(0.95, 0.75, 0.60), 0.45, Color(0.95, 0.78, 0.62)],
+	[8.0, 1.10, Color(1.0, 0.85, 0.65), Color(0.30, 0.55, 0.90), Color(0.75, 0.87, 0.97), Color(0.75, 0.87, 0.97), 0.45, Color(0.70, 0.83, 0.95), 0.50, Color(0.75, 0.85, 0.95)],
+	[12.0, 1.35, Color(1.0, 0.90, 0.75), Color(0.25, 0.55, 0.90), Color(0.72, 0.86, 0.97), Color(0.72, 0.86, 0.97), 0.45, Color(0.60, 0.78, 0.92), 0.50, Color(0.72, 0.86, 0.97)],
+	[16.0, 1.20, Color(1.0, 0.85, 0.60), Color(0.28, 0.55, 0.88), Color(0.80, 0.85, 0.90), Color(0.80, 0.85, 0.90), 0.42, Color(0.65, 0.78, 0.90), 0.50, Color(0.80, 0.85, 0.92)],
+	[18.0, 0.60, Color(1.0, 0.55, 0.25), Color(0.38, 0.32, 0.58), Color(1.00, 0.62, 0.30), Color(1.00, 0.62, 0.30), 0.34, Color(0.98, 0.62, 0.38), 0.42, Color(1.00, 0.66, 0.38)],
+	[20.0, 0.22, Color(0.95, 0.52, 0.28), Color(0.12, 0.14, 0.32), Color(0.72, 0.38, 0.22), Color(0.60, 0.34, 0.22), 0.22, Color(0.55, 0.38, 0.30), 0.28, Color(0.85, 0.55, 0.38)],
+	# Noite AZUL/ROXA (grupo 3): o ambiente já não é um escurecer
+	# plano — é azul-violeta (0.44, 0.42, 0.70) com energia 0.22,
+	# para a cena ler como noite azul e os degraus dos blocos
+	# continuarem legíveis. O dia não muda (os keyframes de dia
+	# ficam como estavam).
+	[24.0, 0.15, Color(0.50, 0.62, 0.95), Color(0.03, 0.05, 0.16), Color(0.10, 0.12, 0.28), Color(0.10, 0.12, 0.28), 0.22, Color(0.16, 0.18, 0.34), 0.15, Color(0.44, 0.42, 0.70)],
+	[28.0, 0.16, Color(0.50, 0.62, 0.95), Color(0.04, 0.06, 0.18), Color(0.11, 0.13, 0.29), Color(0.11, 0.13, 0.29), 0.22, Color(0.17, 0.19, 0.36), 0.15, Color(0.46, 0.44, 0.72)],
+	[30.0, 0.70, Color(1.0, 0.65, 0.40), Color(0.45, 0.60, 0.85), Color(0.98, 0.75, 0.55), Color(0.98, 0.75, 0.55), 0.35, Color(0.95, 0.75, 0.60), 0.45, Color(0.95, 0.78, 0.62)],
+]
+
+var _hour: float = START_HOUR
+var _sun: DirectionalLight3D = null
+var _env: Environment = null
+var _fire_light: OmniLight3D = null
+var _sky_mat: ProceduralSkyMaterial = null
+var _stars: MultiMeshInstance3D = null
+var _star_mat: StandardMaterial3D = null
+var _moon: MeshInstance3D = null
+var _follow: Node3D = null
+var _island_center := Vector3(-0.5, 0, -0.5)
+var _cloud_mats: Array[StandardMaterial3D] = []
+var _label: Label = null
+var _clock_panel: PanelContainer = null
+var _clock_icon: ColorRect = null
+var _clock_rays: Array = []
+var _time := 0.0
+var _night_factor := 0.0
+var _fire_level := 0
+# Escala de tempo (dormir): 1.0 = normal, 10.0 = avanço rápido
+# visível — o sol/lua e o céu movem-se depressa, sem salto.
+var _time_scale := 1.0
+
+
+func set_time_scale(v: float) -> void:
+	_time_scale = clampf(v, 1.0, 10.0)
+
+
+func get_time_scale() -> float:
+	return _time_scale
+
+
+func set_fire_level(level: int) -> void:
+	# Nível da fogueira forte (crafting, até 3): soma-se à base da
+	# luz da fogueira, de dia e de noite.
+	_fire_level = clampi(level, 0, 3)
+
+
+func _fire_base_energy() -> float:
+	return lerpf(0.9, 2.4, _night_factor) + 0.6 * float(_fire_level)
+
+
+func _fire_base_range() -> float:
+	return lerpf(5.5, 9.5, _night_factor) + 1.0 * float(_fire_level)
+
+
+func get_fire_range() -> float:
+	# Alcance da luz da fogueira (calor da noite, warmth.gd):
+	# 9,5 à noite no Nv 0, até 12,5 no Nv 3.
+	return _fire_base_range()
+
+
+func _hash1(i: int) -> float:
+	var s: float = sin(float(i) * 12.9898) * 43758.5453
+	return s - floor(s)
+
+
+func apply_safe_area(m: Vector4) -> void:
+	# Área segura do Gohud: pílula do relógio (canto superior direito).
+	IlhaGohud.shift_edge(_clock_panel, "top_right", m)
+
+
+func setup(sun: DirectionalLight3D, world_env: WorldEnvironment, fire_light: OmniLight3D, canvas: CanvasLayer, island_center: Vector3, follow: Node3D = null) -> void:
+	_sun = sun
+	_fire_light = fire_light
+	_island_center = island_center
+	_follow = follow
+	_env = world_env.environment
+	var sky: Sky = _env.sky
+	_sky_mat = sky.sky_material as ProceduralSkyMaterial
+	_build_stars(island_center)
+	_build_moon()
+	# Nuvens: escurecer à noite. Cada nuvem tem o seu material.
+	var parent_node: Node = get_parent()
+	if parent_node != null:
+		for child in parent_node.get_children():
+			if child.name.begins_with("Nuvem"):
+				for part in child.get_children():
+					if part is MeshInstance3D:
+						var m: StandardMaterial3D = (part as MeshInstance3D).mesh.surface_get_material(0) as StandardMaterial3D
+						if m != null and not _cloud_mats.has(m):
+							_cloud_mats.append(m)
+	# Relógio — uma pílula pequena no canto superior direito,
+	# com um ícone de sol/lua desenhado (sem emoji) e a hora.
+	# Por baixo dele fica o botão redondo da Mochila.
+	_clock_panel = PanelContainer.new()
+	_clock_panel.name = "Relogio"
+	_clock_panel.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_clock_panel.offset_left = -158.0
+	_clock_panel.offset_top = 12.0
+	_clock_panel.offset_right = -24.0
+	_clock_panel.offset_bottom = 56.0
+	var pill := IlhaGohud.hud_panel_style(20, 0.88)
+	_clock_panel.add_theme_stylebox_override("panel", pill)
+	canvas.add_child(_clock_panel)
+	var clock_row := HBoxContainer.new()
+	clock_row.add_theme_constant_override("separation", 6)
+	clock_row.alignment = BoxContainer.ALIGNMENT_CENTER
+	_clock_panel.add_child(clock_row)
+	# Ícone de sol desenhado: disco + 4 raios; à noite os raios
+	# escondem-se e fica só o disco pálido (lua).
+	var icon_wrap := Control.new()
+	icon_wrap.custom_minimum_size = Vector2(20, 20)
+	icon_wrap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	icon_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clock_row.add_child(icon_wrap)
+	_clock_icon = ColorRect.new()
+	_clock_icon.position = Vector2(5, 5)
+	_clock_icon.size = Vector2(10, 10)
+	_clock_icon.color = Color(1.0, 0.85, 0.35)
+	_clock_icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon_wrap.add_child(_clock_icon)
+	for rpos in [Vector2(9, 0), Vector2(9, 16), Vector2(0, 9), Vector2(16, 9)]:
+		var ray := ColorRect.new()
+		ray.position = rpos
+		ray.size = Vector2(2, 4) if rpos.y in [0.0, 16.0] else Vector2(4, 2)
+		ray.color = Color(1.0, 0.85, 0.35)
+		ray.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icon_wrap.add_child(ray)
+		_clock_rays.append(ray)
+	_label = Label.new()
+	_label.text = "08:00"
+	_label.add_theme_font_size_override("font_size", 20)
+	_label.add_theme_color_override("font_color", Color(1, 1, 1))
+	clock_row.add_child(_label)
+	apply_time(_hour)
+
+
+func _build_stars(center: Vector3) -> void:
+	# Campo de estrelas barato: um só MultiMesh (1 draw call), 90
+	# pontinhos numa cúpula de raio 26 sobre a ilha — perto o
+	# bastante para várias aparecerem no enquadramento isométrico.
+	_star_mat = StandardMaterial3D.new()
+	_star_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_star_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_star_mat.albedo_color = Color(1, 1, 1, 0)
+	var sphere := SphereMesh.new()
+	sphere.radius = 0.16
+	sphere.height = 0.32
+	sphere.material = _star_mat
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = sphere
+	multi.instance_count = 90
+	var t := Transform3D()
+	for i in 90:
+		var a: float = _hash1(i * 3 + 1) * TAU
+		# Altura mínima 0.50 (era 0.25): as estrelas baixas projetavam-se
+		# sobre a areia na vista isométrica e liam como bolas brancas
+		# no chão ao entardecer. Agora ficam no céu, acima da ilha.
+		var y: float = 0.50 + _hash1(i * 3 + 2) * 0.48
+		var r: float = sqrt(1.0 - y * y)
+		var pos := center + Vector3(cos(a) * r, y, sin(a) * r) * 26.0
+		var s: float = 0.6 + _hash1(i * 3 + 3) * 1.1
+		t = Transform3D(Basis().scaled(Vector3(s, s, s)), pos)
+		multi.set_instance_transform(i, t)
+	_stars = MultiMeshInstance3D.new()
+	_stars.name = "Estrelas"
+	_stars.multimesh = multi
+	_stars.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_stars.visible = false
+	add_child(_stars)
+
+
+func _build_moon() -> void:
+	# Lua: esfera pálida sem iluminação, sempre virada para a cena.
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(0.95, 0.96, 0.85, 1)
+	var sphere := SphereMesh.new()
+	sphere.radius = 1.8
+	sphere.height = 3.6
+	sphere.material = mat
+	_moon = MeshInstance3D.new()
+	_moon.name = "Lua"
+	_moon.mesh = sphere
+	_moon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_moon.visible = false
+	add_child(_moon)
+
+
+func get_hour() -> float:
+	return _hour
+
+
+func get_ambient_color() -> Color:
+	# Cor do ambiente atual (para a auditoria: à meia-noite tem
+	# de ser azul/roxa, não um escurecer plano).
+	if _env != null:
+		return _env.ambient_light_color
+	return Color(0, 0, 0)
+
+
+func get_fire_energy() -> float:
+	# Energia atual da luz da fogueira (para a auditoria do tremeluzir).
+	if _fire_light != null:
+		return _fire_light.light_energy
+	return 0.0
+
+
+func get_night_factor() -> float:
+	return _night_factor
+
+
+func get_phase_name() -> String:
+	var h: float = fmod(_hour, 24.0)
+	if h >= 5.0 and h < 7.0:
+		return "Amanhecer"
+	if h >= 7.0 and h < 11.0:
+		return "Manhã"
+	if h >= 11.0 and h < 15.0:
+		return "Meio-dia"
+	if h >= 15.0 and h < 17.0:
+		return "Tarde"
+	if h >= 17.0 and h < 19.0:
+		return "Pôr do sol"
+	if h >= 19.0 and h < 21.0:
+		return "Entardecer"
+	return "Noite"
+
+
+func set_time_of_day(hour: float) -> void:
+	apply_time(hour)
+
+
+func apply_time(hour: float) -> void:
+	_hour = fmod(hour, 24.0)
+	if _hour < 0.0:
+		_hour += 24.0
+	var h: float = _hour
+	# Horário estendido para fechar o ciclo (24..30 = 00..06).
+	var he: float = h + 24.0 if h < 6.0 else h
+	# Encontrar os dois keyframes vizinhos.
+	var k0: Array = KEYS[0]
+	var k1: Array = KEYS[KEYS.size() - 1]
+	for i in KEYS.size() - 1:
+		var a: Array = KEYS[i]
+		var b: Array = KEYS[i + 1]
+		if he >= float(a[0]) and he <= float(b[0]):
+			k0 = a
+			k1 = b
+			break
+	var span: float = float(k1[0]) - float(k0[0])
+	var f: float = 0.0 if span <= 0.0 else clampf((he - float(k0[0])) / span, 0.0, 1.0)
+	# Interpolação suave dentro do troço.
+	f = f * f * (3.0 - 2.0 * f)
+	var sun_energy: float = lerpf(float(k0[1]), float(k1[1]), f)
+	var sun_color: Color = (k0[2] as Color).lerp(k1[2] as Color, f)
+	var sky_top: Color = (k0[3] as Color).lerp(k1[3] as Color, f)
+	var sky_horizon: Color = (k0[4] as Color).lerp(k1[4] as Color, f)
+	var ground_horizon: Color = (k0[5] as Color).lerp(k1[5] as Color, f)
+	var ambient: float = lerpf(float(k0[6]), float(k1[6]), f)
+	var fog_color: Color = (k0[7] as Color).lerp(k1[7] as Color, f)
+	var fog_energy: float = lerpf(float(k0[8]), float(k1[8]), f)
+	var ambient_color: Color = (k0[9] as Color).lerp(k1[9] as Color, f)
+	# Sol / lua: "luz do dia" = sin((h-6)/12 * PI): + de dia, - à noite.
+	var daylight: float = sin((h - 6.0) / 12.0 * PI)
+	var elev_deg: float = absf(daylight) * 65.0
+	var az_deg: float = 0.0
+	if daylight >= 0.0:
+		# Dia: o sol nasce a leste e põe-se a oeste.
+		az_deg = lerpf(-70.0, 70.0, clampf((h - 6.0) / 12.0, 0.0, 1.0))
+		_sun.rotation = Vector3(deg_to_rad(-elev_deg), deg_to_rad(az_deg), 0.0)
+	else:
+		# Noite: a mesma luz faz de luar, do lado oposto.
+		var mh: float = h + 24.0 if h < 18.0 else h
+		az_deg = lerpf(-70.0, 70.0, clampf((mh - 18.0) / 12.0, 0.0, 1.0))
+		_sun.rotation = Vector3(deg_to_rad(-elev_deg), deg_to_rad(az_deg + 180.0), 0.0)
+	_sun.light_energy = sun_energy
+	_sun.light_color = sun_color
+	# Fator noite: 0 com o sol alto, 1 com o sol bem abaixo do horizonte.
+	_night_factor = clampf((0.12 - daylight) / 0.30, 0.0, 1.0)
+	_night_factor = _night_factor * _night_factor * (3.0 - 2.0 * _night_factor)
+	# Céu, ambiente e névoa.
+	if _sky_mat != null:
+		_sky_mat.sky_top_color = sky_top
+		_sky_mat.sky_horizon_color = sky_horizon
+		_sky_mat.ground_horizon_color = ground_horizon
+		_sky_mat.ground_bottom_color = sky_top.darkened(0.55)
+	if _env != null:
+		# Fonte do ambiente = Color (não o céu): antes, com fonte Sky,
+		# o ambiente vinha do horizonte azul-roxo do entardecer e
+		# lavava a areia para roxo. Com Color, o ambiente segue o
+		# keyframe quente do pôr do sol/entardecer.
+		_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+		_env.ambient_light_color = ambient_color
+		_env.ambient_light_energy = ambient
+		_env.fog_light_color = fog_color
+		_env.fog_light_energy = fog_energy
+		_env.glow_intensity = lerpf(0.35, 0.5, _night_factor)
+	# Estrelas: só à noite, com o alfa a acompanhar o fator noite.
+	if _stars != null:
+		_stars.visible = _night_factor > 0.02
+		if _star_mat != null:
+			var c: Color = _star_mat.albedo_color
+			c.a = _night_factor
+			_star_mat.albedo_color = c
+	# Lua: oposta ao sol, visível à noite. Ancorada ao Nino (o alvo
+	# da câmara) e a altura moderada, para aparecer no
+	# enquadramento isométrico em vez de ficar muito acima do quadro.
+	if _moon != null:
+		_moon.visible = _night_factor > 0.05
+		if _moon.visible:
+			var anchor: Vector3 = _island_center
+			if _follow != null:
+				anchor = _follow.position
+			# De dia (crepúsculo) az_deg é o azimute do sol: a lua
+			# fica do lado oposto. À noite az_deg já é o azimute
+			# da lua (ver o ramo else acima).
+			var moon_az: float = az_deg + 180.0 if daylight >= 0.0 else az_deg
+			var mdir := Vector3(sin(deg_to_rad(moon_az)), 0.55, cos(deg_to_rad(moon_az))).normalized()
+			_moon.position = anchor + mdir * 24.0
+	# Nuvens escurecem à noite (não ficam brancas a brilhar no escuro).
+	for m in _cloud_mats:
+		m.albedo_color = Color(1, 1, 1, 0.92).lerp(Color(0.15, 0.18, 0.30, 0.35), _night_factor)
+	# Fogueira: luz principal à noite, discreta de dia (o tremeluzir
+	# soma-se a esta base no _process).
+	if _fire_light != null:
+		_fire_light.light_energy = _fire_base_energy()
+		_fire_light.omni_range = _fire_base_range()
+	# Rótulo de hora (a pílula do relógio) + cor do ícone:
+	# sol amarelo de dia, lua pálida à noite, laranja ao pôr-do-sol.
+	if _label != null:
+		var hh: int = int(h)
+		var mm: int = int((h - float(hh)) * 60.0)
+		_label.text = "%02d:%02d" % [hh, mm]
+	if _clock_icon != null:
+		var icol := Color(1.0, 0.85, 0.35)
+		if _night_factor > 0.7:
+			icol = Color(0.85, 0.90, 1.0)
+		elif get_phase_name() in ["Pôr do sol", "Amanhecer"]:
+			icol = Color(1.0, 0.60, 0.25)
+		_clock_icon.color = icol
+		for ray in _clock_rays:
+			(ray as ColorRect).color = icol
+			(ray as ColorRect).visible = _night_factor <= 0.7
+
+
+func _process(delta: float) -> void:
+	_time += delta
+	_hour = fmod(_hour + delta * _time_scale * 24.0 / CYCLE_LENGTH, 24.0)
+	apply_time(_hour)
+	# Fogueira: luz principal à noite, discreta de dia, com
+	# tremeluzir SUAVE (grupo 3): três senos sobrepostos
+	# (amplitude total ~0,26 sobre a base de 2,4 à noite, ~11%)
+	# — vê-se a chama a respirar sem piscar.
+	if _fire_light != null:
+		var base: float = _fire_base_energy()
+		_fire_light.light_energy = base + sin(_time * 11.0) * 0.12 + sin(_time * 23.0) * 0.08 + sin(_time * 5.3) * 0.06
+		_fire_light.omni_range = _fire_base_range()

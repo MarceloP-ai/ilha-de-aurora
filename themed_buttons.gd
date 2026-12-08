@@ -1,0 +1,440 @@
+extends RefCounted
+## Botões temáticos do HUD — Ilha de Aurora.
+## Em vez de botões genéricos do Godot (ou só ícones), cada botão
+## de ação é desenhado na linguagem do jogo: madeira quente,
+## folha verde, pano de areia e turquesa, cantos redondos, rebordo
+## de areia, com um ícone DESENHADO (retângulos de cor, sem emoji
+## nem assets externos) para cada ação e o texto ao lado. São
+## Buttons de verdade (pressed/hover/disabled) com alvos de toque
+## grandes (mín. 56 px; o Coletar é o maior). O texto vive num
+## Label filho ("ThemedLabel") para o ícone não tapar o texto;
+## usa-se set_text() para mudar o texto depois (ex.: "Coletar (1/2)").
+## Idempotente: chamar style_button duas vezes não duplica o ícone.
+
+const COL_WOOD := Color(0.55, 0.36, 0.18)
+const COL_WOOD_DARK := Color(0.42, 0.28, 0.14)
+const COL_SAND := Color(0.93, 0.86, 0.68)
+const COL_LEAF := Color(0.32, 0.58, 0.18)
+const COL_LEAF_DARK := Color(0.16, 0.32, 0.14)
+const COL_TEAL := Color(0.16, 0.55, 0.62)
+const COL_CREAM := Color(1.0, 0.97, 0.88)
+const COL_SKIN := Color(0.93, 0.78, 0.62)
+const COL_METAL := Color(0.72, 0.74, 0.78)
+const COL_FLAME := Color(1.0, 0.55, 0.15)
+const COL_MOON := Color(1.0, 0.85, 0.35)
+
+
+static func _flat(bg: Color, radius: int, border: Color = Color(0, 0, 0, 0), border_w: int = 0) -> StyleBoxFlat:
+	var s := StyleBoxFlat.new()
+	s.bg_color = bg
+	s.set_corner_radius_all(radius)
+	if border_w > 0:
+		s.set_border_width_all(border_w)
+		s.border_color = border
+	# Rebordo interior de madeira escura, como tábua talhada.
+	s.content_margin_left = 4.0
+	s.content_margin_right = 4.0
+	s.content_margin_top = 2.0
+	s.content_margin_bottom = 2.0
+	return s
+
+
+static func _r(parent: Control, pos: Vector2, size: Vector2, color: Color, rot: float = 0.0) -> ColorRect:
+	var r := ColorRect.new()
+	r.color = color
+	r.position = pos
+	r.size = size
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if rot != 0.0:
+		r.pivot_offset = size * 0.5
+		r.rotation = rot
+	parent.add_child(r)
+	return r
+
+
+static func _draw_icon(parent: Control, icon: String, pos: Vector2, size: float) -> void:
+	# Ícones desenhados com retângulos, à escala do quadrado size.
+	# Cada um usa as cores do jogo (madeira, folha, pele, metal,
+	# chama, lua) para se ler como "feito à mão" no diorama.
+	var u := size / 36.0
+	var c := Control.new()
+	c.position = pos
+	c.size = Vector2(size, size)
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(c)
+	match icon:
+		"coletar":
+			# Mão (pele) a pegar num tronco castanho.
+			_r(c, Vector2(10, 8) * u, Vector2(16, 12) * u, COL_SKIN)
+			_r(c, Vector2(10, 8) * u, Vector2(5, 8) * u, Color(0.82, 0.65, 0.48))
+			_r(c, Vector2(4, 24) * u, Vector2(28, 8) * u, Color(0.58, 0.40, 0.20), -0.12)
+			_r(c, Vector2(28, 24) * u, Vector2(5, 8) * u, Color(0.72, 0.55, 0.32), -0.12)
+		"criar":
+			# Martelo: cabo de madeira na diagonal, cabeça de metal.
+			_r(c, Vector2(16, 10) * u, Vector2(6, 22) * u, COL_WOOD_DARK, 0.6)
+			_r(c, Vector2(5, 4) * u, Vector2(24, 10) * u, COL_METAL, 0.6)
+		"dormir":
+			# Cama de folhas com travesseiro + lua amarela.
+			_r(c, Vector2(24, 3) * u, Vector2(9, 9) * u, COL_MOON)
+			_r(c, Vector2(3, 22) * u, Vector2(30, 8) * u, COL_LEAF)
+			_r(c, Vector2(5, 15) * u, Vector2(11, 7) * u, Color(0.55, 0.75, 0.40))
+			_r(c, Vector2(20, 24) * u, Vector2(12, 5) * u, Color(0.18, 0.45, 0.20))
+		"mover":
+			# Quatro setas (cima/baixo/esquerda/direita) em areia.
+			_r(c, Vector2(16, 2) * u, Vector2(4, 12) * u, COL_SAND)
+			_r(c, Vector2(16, 22) * u, Vector2(4, 12) * u, COL_SAND)
+			_r(c, Vector2(2, 16) * u, Vector2(12, 4) * u, COL_SAND)
+			_r(c, Vector2(22, 16) * u, Vector2(12, 4) * u, COL_SAND)
+			_r(c, Vector2(14, 14) * u, Vector2(8, 8) * u, COL_LEAF)
+		"rotacionar":
+			# Seta curva: arco turquesa com ponta.
+			_r(c, Vector2(6, 6) * u, Vector2(22, 6) * u, COL_TEAL)
+			_r(c, Vector2(22, 6) * u, Vector2(6, 16) * u, COL_TEAL)
+			_r(c, Vector2(20, 18) * u, Vector2(12, 6) * u, COL_TEAL, 0.6)
+			_r(c, Vector2(6, 24) * u, Vector2(14, 6) * u, COL_SAND)
+		"agachar":
+			# Figura agachada: cabeça, tronco azul, pernas dobradas.
+			_r(c, Vector2(13, 3) * u, Vector2(10, 10) * u, COL_SKIN)
+			_r(c, Vector2(11, 14) * u, Vector2(14, 10) * u, Color(0.16, 0.55, 0.62))
+			_r(c, Vector2(8, 25) * u, Vector2(20, 6) * u, Color(0.15, 0.25, 0.45))
+		"pular":
+			# Seta para cima, com o Nino por baixo (tronco azul).
+			_r(c, Vector2(15, 10) * u, Vector2(6, 18) * u, COL_SAND)
+			_r(c, Vector2(8, 4) * u, Vector2(20, 6) * u, COL_SAND, 0.7)
+			_r(c, Vector2(8, 4) * u, Vector2(20, 6) * u, COL_SAND, -0.7)
+			_r(c, Vector2(12, 28) * u, Vector2(12, 6) * u, COL_TEAL)
+		"confirmar":
+			# Certo verde, em folha.
+			_r(c, Vector2(6, 18) * u, Vector2(12, 6) * u, COL_LEAF, 0.7)
+			_r(c, Vector2(14, 10) * u, Vector2(18, 6) * u, COL_LEAF, -0.7)
+		"cancelar":
+			# X vermelho, em areia escura.
+			_r(c, Vector2(8, 8) * u, Vector2(20, 6) * u, Color(0.90, 0.25, 0.20), 0.7)
+			_r(c, Vector2(8, 8) * u, Vector2(20, 6) * u, Color(0.90, 0.25, 0.20), -0.7)
+		"mochila":
+			# Mochila de madeira com aba de folha e bolso.
+			_r(c, Vector2(14, 3) * u, Vector2(8, 7) * u, COL_WOOD_DARK)
+			_r(c, Vector2(7, 9) * u, Vector2(22, 22) * u, COL_WOOD)
+			_r(c, Vector2(7, 9) * u, Vector2(22, 8) * u, COL_LEAF)
+			_r(c, Vector2(12, 20) * u, Vector2(12, 9) * u, COL_LEAF_DARK)
+		"tocha":
+			_r(c, Vector2(15, 20) * u, Vector2(6, 14) * u, COL_WOOD_DARK)
+			_r(c, Vector2(11, 6) * u, Vector2(14, 16) * u, COL_FLAME)
+			_r(c, Vector2(14, 12) * u, Vector2(8, 10) * u, COL_MOON)
+		"fogueira":
+			_r(c, Vector2(5, 28) * u, Vector2(9, 6) * u, COL_METAL)
+			_r(c, Vector2(22, 28) * u, Vector2(9, 6) * u, COL_METAL)
+			_r(c, Vector2(13, 12) * u, Vector2(10, 18) * u, COL_FLAME)
+			_r(c, Vector2(15, 18) * u, Vector2(6, 12) * u, COL_MOON)
+		"cama":
+			_r(c, Vector2(3, 22) * u, Vector2(30, 8) * u, COL_LEAF)
+			_r(c, Vector2(5, 15) * u, Vector2(11, 7) * u, Color(0.55, 0.75, 0.40))
+			_r(c, Vector2(20, 24) * u, Vector2(12, 5) * u, Color(0.18, 0.45, 0.20))
+		"machado":
+			_r(c, Vector2(15, 10) * u, Vector2(6, 24) * u, COL_WOOD_DARK)
+			_r(c, Vector2(6, 5) * u, Vector2(24, 9) * u, COL_METAL)
+		"picareta":
+			_r(c, Vector2(15, 10) * u, Vector2(6, 24) * u, COL_WOOD_DARK)
+			_r(c, Vector2(4, 5) * u, Vector2(28, 7) * u, COL_METAL)
+		"facao":
+			_r(c, Vector2(15, 22) * u, Vector2(6, 12) * u, COL_WOOD_DARK)
+			_r(c, Vector2(15, 4) * u, Vector2(6, 20) * u, COL_METAL)
+		"pa":
+			_r(c, Vector2(15, 4) * u, Vector2(6, 20) * u, COL_WOOD_DARK)
+			_r(c, Vector2(10, 24) * u, Vector2(16, 10) * u, COL_METAL)
+		"config":
+			# Engrenagem: braços em cruz + centro + furo.
+			_r(c, Vector2(14, 2) * u, Vector2(8, 32) * u, COL_SAND)
+			_r(c, Vector2(2, 14) * u, Vector2(32, 8) * u, COL_SAND)
+			_r(c, Vector2(6, 6) * u, Vector2(24, 24) * u, COL_SAND, 0.78)
+			_r(c, Vector2(11, 11) * u, Vector2(14, 14) * u, COL_WOOD_DARK)
+			_r(c, Vector2(15, 15) * u, Vector2(6, 6) * u, COL_SAND)
+		"sol":
+			# Sol: disco amarelo + 4 raios curtos.
+			_r(c, Vector2(16, 2) * u, Vector2(4, 6) * u, COL_MOON)
+			_r(c, Vector2(16, 28) * u, Vector2(4, 6) * u, COL_MOON)
+			_r(c, Vector2(2, 16) * u, Vector2(6, 4) * u, COL_MOON)
+			_r(c, Vector2(28, 16) * u, Vector2(6, 4) * u, COL_MOON)
+			_r(c, Vector2(11, 11) * u, Vector2(14, 14) * u, COL_MOON)
+		"lua":
+			_r(c, Vector2(10, 5) * u, Vector2(16, 26) * u, Color(0.85, 0.90, 1.0))
+			_r(c, Vector2(18, 9) * u, Vector2(12, 18) * u, Color(0.55, 0.60, 0.85))
+		"bussola":
+			# Bússola: anel de areia + agulha vermelha/branca.
+			_r(c, Vector2(10, 10) * u, Vector2(16, 16) * u, COL_SAND)
+			_r(c, Vector2(13, 13) * u, Vector2(10, 10) * u, Color(0.25, 0.30, 0.38))
+			_r(c, Vector2(16, 14) * u, Vector2(4, 8) * u, Color(0.90, 0.25, 0.20), 0.6)
+			_r(c, Vector2(16, 14) * u, Vector2(4, 8) * u, COL_CREAM, -0.6)
+		"retrato":
+			# Rosto do Nino: cabeça grande, cabelo escuro, olhos, sorriso.
+			_r(c, Vector2(7, 9) * u, Vector2(22, 22) * u, COL_SKIN)
+			_r(c, Vector2(7, 4) * u, Vector2(22, 9) * u, Color(0.20, 0.14, 0.10))
+			_r(c, Vector2(7, 9) * u, Vector2(5, 6) * u, Color(0.20, 0.14, 0.10))
+			_r(c, Vector2(24, 9) * u, Vector2(5, 6) * u, Color(0.20, 0.14, 0.10))
+			_r(c, Vector2(12, 17) * u, Vector2(3, 4) * u, Color(0.12, 0.10, 0.08))
+			_r(c, Vector2(21, 17) * u, Vector2(3, 4) * u, Color(0.12, 0.10, 0.08))
+			_r(c, Vector2(14, 25) * u, Vector2(8, 2) * u, Color(0.55, 0.25, 0.20))
+			_r(c, Vector2(9, 31) * u, Vector2(18, 4) * u, Color(0.16, 0.55, 0.62))
+		# Ícones de recursos (grupo 1: a cápsula do topo usa estes
+		# ícones desenhados em vez dos quadrados coloridos — o
+		# mesmo traço dos ícones da Mochila e do caderno).
+		"madeira":
+			# Tronco: duas tábuas cruzadas + topo claro do corte.
+			_r(c, Vector2(3, 20) * u, Vector2(28, 9) * u, Color(0.58, 0.40, 0.20), -0.12)
+			_r(c, Vector2(6, 7) * u, Vector2(24, 8) * u, Color(0.45, 0.30, 0.16), 0.18)
+			_r(c, Vector2(27, 20) * u, Vector2(5, 9) * u, Color(0.72, 0.55, 0.32), -0.12)
+		"folhas":
+			# Folha: losango verde + nervura clara.
+			_r(c, Vector2(9, 9) * u, Vector2(18, 18) * u, COL_LEAF, PI * 0.25)
+			_r(c, Vector2(14, 14) * u, Vector2(8, 8) * u, Color(0.45, 0.70, 0.28), PI * 0.25)
+		"pedra":
+			# Pedra: bloco cinzento + pedra escura em cima.
+			_r(c, Vector2(5, 18) * u, Vector2(26, 14) * u, Color(0.55, 0.57, 0.62))
+			_r(c, Vector2(14, 8) * u, Vector2(12, 12) * u, Color(0.38, 0.40, 0.45))
+		"sucata":
+			# Sucata: chapa de metal + faixa azul dos destroços.
+			_r(c, Vector2(4, 14) * u, Vector2(28, 12) * u, Color(0.78, 0.80, 0.83))
+			_r(c, Vector2(4, 19) * u, Vector2(28, 4) * u, Color(0.25, 0.45, 0.65))
+			_r(c, Vector2(22, 6) * u, Vector2(8, 8) * u, Color(0.55, 0.58, 0.62))
+		"minerio":
+			# Minério: rocha escura + dois cristais roxos.
+			_r(c, Vector2(6, 18) * u, Vector2(24, 14) * u, Color(0.30, 0.30, 0.38))
+			_r(c, Vector2(12, 6) * u, Vector2(8, 14) * u, Color(0.72, 0.45, 0.85), 0.3)
+			_r(c, Vector2(22, 10) * u, Vector2(6, 10) * u, Color(0.85, 0.65, 0.95), -0.3)
+		_:
+			_r(c, Vector2(10, 10) * u, Vector2(16, 16) * u, COL_LEAF)
+
+
+static func _squash_kill(btn: Button) -> void:
+	if btn.has_meta("squash_tween"):
+		var tw: Tween = btn.get_meta("squash_tween") as Tween
+		if tw != null and tw.is_valid():
+			tw.kill()
+
+
+static func _squash_down(btn: Button) -> void:
+	# Premir: encolhe para 0,93 em 0,06 s.
+	if btn == null or not is_instance_valid(btn):
+		return
+	_squash_kill(btn)
+	btn.pivot_offset = btn.size * 0.5
+	var tw := btn.create_tween()
+	btn.set_meta("squash_tween", tw)
+	tw.tween_property(btn, "scale", Vector2(0.93, 0.93), 0.06).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+static func _squash_up(btn: Button) -> void:
+	# Soltar: volta a 1,0 em 0,12 s.
+	if btn == null or not is_instance_valid(btn):
+		return
+	_squash_kill(btn)
+	btn.pivot_offset = btn.size * 0.5
+	var tw := btn.create_tween()
+	btn.set_meta("squash_tween", tw)
+	tw.tween_property(btn, "scale", Vector2.ONE, 0.12).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+
+
+static func _is_botao_circular(btn: Button) -> bool:
+	# Um BotaoCircular já traz o estilo do guia (madeira +
+	# rebordo dourado, cena botao_circular.tscn): nunca se lhe
+	# aplica o tema antigo por cima (estragava o estilo, punha
+	# um segundo tween de escala e desenhava o ícone duas vezes).
+	# Verificação pelo caminho do script — sem depender da
+	# classe global estar registada na altura do parse.
+	var sc := btn.get_script() as Script
+	return sc != null and sc.resource_path == "res://botao_circular.gd"
+
+
+static func style_pill(btn: Button, icon: String = "") -> void:
+	# Pílula do guia (ex.: "Mover Fogueira"): as mesmas cores
+	# do botão circular — madeira #5A3E28 (alfa 235), rebordo
+	# dourado #C8A165 de 3 px — com raio 18 px (não 999) e
+	# margens 14/6. Premida: madeira #3E291A, rebordo #F0C987.
+	# Ícone desenhado à esquerda + texto num Label filho, como
+	# no style_button, para o ThemedButtons.set_text() continuar
+	# a funcionar ("Mover Fogueira" / "Mover Abrigo").
+	if btn == null:
+		return
+	if _is_botao_circular(btn):
+		return
+	if bool(btn.get_meta("themed", false)):
+		return
+	btn.set_meta("themed", true)
+	# Guia passo 4: sem contorno de foco no mobile e sem o toque
+	# vazar para a cena 3D (a pílula Mover era Button.new() sem
+	# focus_mode — o padrão do Button é FOCUS_ALL).
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	var tb_script: GDScript = load("res://themed_buttons.gd")
+	btn.button_down.connect(Callable(tb_script, "_squash_down").bind(btn))
+	btn.button_up.connect(Callable(tb_script, "_squash_up").bind(btn))
+	var normal := _flat(Color(0.353, 0.243, 0.157, 0.922), 18, Color(0.784, 0.631, 0.396), 3)
+	normal.content_margin_left = 14.0
+	normal.content_margin_right = 14.0
+	normal.content_margin_top = 6.0
+	normal.content_margin_bottom = 6.0
+	normal.shadow_color = Color(0, 0, 0, 0.431)
+	normal.shadow_size = 4
+	normal.shadow_offset = Vector2(0, 3)
+	var hover := _flat(Color(0.39, 0.27, 0.18, 0.922), 18, Color(0.784, 0.631, 0.396), 3)
+	hover.content_margin_left = 14.0
+	hover.content_margin_right = 14.0
+	hover.content_margin_top = 6.0
+	hover.content_margin_bottom = 6.0
+	hover.shadow_color = Color(0, 0, 0, 0.431)
+	hover.shadow_size = 4
+	hover.shadow_offset = Vector2(0, 3)
+	var pressed := _flat(Color(0.243, 0.161, 0.102, 0.980), 18, Color(0.941, 0.788, 0.529), 3)
+	pressed.content_margin_left = 14.0
+	pressed.content_margin_right = 14.0
+	pressed.content_margin_top = 6.0
+	pressed.content_margin_bottom = 6.0
+	pressed.shadow_color = Color(0, 0, 0, 0.235)
+	pressed.shadow_size = 1
+	pressed.shadow_offset = Vector2(0, 1)
+	var disabled := _flat(Color(0.45, 0.42, 0.38), 18, Color(0.7, 0.65, 0.55), 2)
+	var focus := _flat(Color(0, 0, 0, 0), 18)
+	btn.add_theme_stylebox_override("normal", normal)
+	btn.add_theme_stylebox_override("hover", hover)
+	btn.add_theme_stylebox_override("pressed", pressed)
+	btn.add_theme_stylebox_override("disabled", disabled)
+	btn.add_theme_stylebox_override("focus", focus)
+	btn.add_theme_color_override("font_color", COL_CREAM)
+	btn.add_theme_color_override("font_hover_color", Color(1, 1, 1))
+	btn.add_theme_color_override("font_disabled_color", Color(0.85, 0.82, 0.75))
+	btn.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
+	btn.add_theme_constant_override("shadow_offset_x", 1)
+	btn.add_theme_constant_override("shadow_offset_y", 1)
+	var label_text := btn.text
+	btn.text = ""
+	var h: float = btn.custom_minimum_size.y if btn.custom_minimum_size.y > 0.0 else 48.0
+	var isize := 34.0
+	if icon != "":
+		_draw_icon(btn, icon, Vector2(14, (h - isize) * 0.5), isize)
+	var lab := Label.new()
+	lab.name = "ThemedLabel"
+	lab.text = label_text
+	lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lab.set_anchors_preset(Control.PRESET_FULL_RECT)
+	lab.offset_left = 56.0
+	lab.offset_top = 0.0
+	lab.offset_right = -6.0
+	lab.offset_bottom = 0.0
+	lab.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	lab.add_theme_font_size_override("font_size", btn.get_theme_font_size("font_size"))
+	lab.add_theme_color_override("font_color", COL_CREAM)
+	lab.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
+	lab.add_theme_constant_override("shadow_offset_x", 1)
+	lab.add_theme_constant_override("shadow_offset_y", 1)
+	btn.add_child(lab)
+	btn.set_meta("themed_label", lab)
+
+
+static func style_button(btn: Button, kind: String, icon: String = "") -> void:
+	# Aplica o tema a um botão do HUD. kind: "primary" (turquesa,
+	# ação principal), "wood" (madeira, secundária), "dark"
+	# (folha escura, Pular/Agachar/Cancelar), "leaf" (folha).
+	if btn == null:
+		return
+	if _is_botao_circular(btn):
+		return
+	if bool(btn.get_meta("themed", false)):
+		return
+	btn.set_meta("themed", true)
+	# Guia passo 4: sem contorno de foco no mobile e sem o toque
+	# vazar para a cena 3D. Centralizado aqui para cobrir TODOS
+	# os botões temáticos (Mover, Equipar, Fechar, opções de
+	# sono, Guardar/Carregar...) — vários eram Button.new() sem
+	# focus_mode, e o padrão do Button é FOCUS_ALL.
+	btn.focus_mode = Control.FOCUS_NONE
+	btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	var tb_script: GDScript = load("res://themed_buttons.gd")
+	btn.button_down.connect(Callable(tb_script, "_squash_down").bind(btn))
+	btn.button_up.connect(Callable(tb_script, "_squash_up").bind(btn))
+	var bg := COL_TEAL
+	if kind == "wood":
+		bg = COL_WOOD
+	elif kind == "dark":
+		bg = COL_LEAF_DARK
+	elif kind == "leaf":
+		bg = COL_LEAF
+	var radius := 16
+	var icon_only := btn.text == "" and icon != ""
+	if icon_only:
+		var bw2: float = btn.size.x if btn.size.x > 0.0 else btn.custom_minimum_size.x
+		var bh2: float = btn.size.y if btn.size.y > 0.0 else btn.custom_minimum_size.y
+		radius = int(minf(bw2, bh2) * 0.5) if minf(bw2, bh2) > 0.0 else 36
+	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
+		var s: StyleBoxFlat
+		if state == "hover":
+			s = _flat(bg.lightened(0.12), radius, COL_SAND, 2)
+		elif state == "pressed":
+			s = _flat(bg.darkened(0.18), radius, COL_SAND, 2)
+		elif state == "disabled":
+			s = _flat(Color(0.45, 0.42, 0.38), radius, Color(0.7, 0.65, 0.55), 2)
+		elif state == "focus":
+			s = _flat(Color(0, 0, 0, 0), radius)
+		else:
+			s = _flat(bg, radius, COL_SAND, 3 if kind == "primary" else 2)
+		btn.add_theme_stylebox_override(state, s)
+	btn.add_theme_color_override("font_color", COL_CREAM)
+	btn.add_theme_color_override("font_hover_color", Color(1, 1, 1))
+	btn.add_theme_color_override("font_disabled_color", Color(0.85, 0.82, 0.75))
+	btn.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
+	btn.add_theme_constant_override("shadow_offset_x", 1)
+	btn.add_theme_constant_override("shadow_offset_y", 1)
+	var label_text := btn.text
+	btn.text = ""
+	if icon_only:
+		var sz := 44.0
+		var bw: float = btn.size.x if btn.size.x > 0.0 else btn.custom_minimum_size.x
+		var bh: float = btn.size.y if btn.size.y > 0.0 else btn.custom_minimum_size.y
+		if bw >= 96.0:
+			sz = 56.0
+		_draw_icon(btn, icon, Vector2((bw - sz) * 0.5, (bh - sz) * 0.5), sz)
+		return
+	# Ícone à esquerda (36 px) + texto num Label filho à direita.
+	var h: float = btn.custom_minimum_size.y if btn.custom_minimum_size.y > 0.0 else 68.0
+	var isize := 34.0 if h >= 64.0 else 28.0
+	_draw_icon(btn, icon, Vector2(14, (h - isize) * 0.5), isize)
+	var lab := Label.new()
+	lab.name = "ThemedLabel"
+	lab.text = label_text
+	lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lab.set_anchors_preset(Control.PRESET_FULL_RECT)
+	lab.offset_left = 56.0
+	lab.offset_top = 0.0
+	lab.offset_right = -6.0
+	lab.offset_bottom = 0.0
+	lab.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	lab.add_theme_font_size_override("font_size", btn.get_theme_font_size("font_size"))
+	lab.add_theme_color_override("font_color", COL_CREAM)
+	lab.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
+	lab.add_theme_constant_override("shadow_offset_x", 1)
+	lab.add_theme_constant_override("shadow_offset_y", 1)
+	btn.add_child(lab)
+	btn.set_meta("themed_label", lab)
+
+
+static func set_text(btn: Button, txt: String) -> void:
+	# Muda o texto de um botão temático (o Label filho, se existir).
+	if btn == null:
+		return
+	if btn.has_meta("themed_label"):
+		var lab: Label = btn.get_meta("themed_label") as Label
+		if lab != null:
+			lab.text = txt
+			return
+	btn.text = txt
+
+
+static func get_text(btn: Button) -> String:
+	if btn == null:
+		return ""
+	if btn.has_meta("themed_label"):
+		var lab: Label = btn.get_meta("themed_label") as Label
+		if lab != null:
+			return lab.text
+	return btn.text
