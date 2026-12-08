@@ -12,17 +12,17 @@ Sem combate, sem piratas, sem copiar nenhum jogo, personagem ou mundo existente.
 2. No Godot, **Importar** e selecione o `project.godot` desta pasta.
 3. Aguarde a reimportação terminar e pressione **Play** (a cena principal é `main.tscn`).
 
-> **Primeira abertura:** o `mesh_library.tres` (biblioteca de blocos do chão) não está no repositório porque é gerado por código e tem 12,4 MB. Antes de abrir o projeto pela primeira vez, regenere-o com:
+> **Nota:** a biblioteca de blocos do chão (`mesh_library.res`, formato binário do Godot, 2,5 MB) já está no repositório. Ela é gerada por código e é determinística — se algum dia precisar de a regenerar, use:
 > ```
 > godot --headless --path . -s res://tools/build_mesh_library.gd
 > ```
-> O ficheiro gerado é byte a byte igual ao original (texturas pintadas por código, sem assets externos). Depois disso, abra o projeto normalmente e pressione Play. As traduções compiladas do Gohud (`addons/gohud/i18n/*.translation`) também não estão no repositório e são regeneradas automaticamente na importação.
+> O ficheiro gerado tem os mesmos pixels do original (texturas pintadas por código, sem assets externos). As traduções compiladas do Gohud (`addons/gohud/i18n/*.translation`) não estão no repositório e são regeneradas automaticamente na importação.
 
 Configuração: renderizador **Mobile**, modo de escala `canvas_items`, janela 1280x720, câmara 3D ortográfica isométrica (~45°/45°), alvo de 60 FPS num celular intermediário.
 
 ## Como testar no celular
 
-Clone o repositório, regenere o `mesh_library.tres` com o comando da secção "Como abrir" acima, abra o `project.godot` no Godot instalado no aparelho (Galaxy S24, por exemplo) e pressione Play. Ainda não há APK exportado (os templates de exportação do Godot 4.7.2 não estão instalados neste ambiente).
+Clone o repositório, abra o `project.godot` no Godot instalado no aparelho (Galaxy S24, por exemplo) e pressione Play — o `mesh_library.res` já vem no repositório, não é preciso regenerar nada. Ainda não há APK exportado (os templates de exportação do Godot 4.7.2 não estão instalados neste ambiente).
 
 ## Estado atual
 

@@ -1,6 +1,13 @@
 extends SceneTree
 ## Gerador da MeshLibrary do Ilha de Aurora — versão máximo gráfico.
 ## Uso: godot --headless --path . -s res://tools/build_mesh_library.gd
+## Guarda a biblioteca em mesh_library.res (formato BINÁRIO do Godot).
+## Antes era mesh_library.tres (12,4 MB de texto: as 13 imagens 256x256
+## iam como listas decimais de bytes — ~2,6 MB de pixels viravam
+## 12,4 MB de texto, e o carregamento demorava 2,8 s só a fazer parse).
+## O .res binário tem 2,5 MB, carrega em ~5 ms e tem os pixels
+## byte a byte iguais (provado por MD5 das 17 texturas). Por isso o
+## .res ENTRA no repositório GitHub e o .tres foi abandonado.
 ## Tudo original e procedural: texturas 256x256 pintadas por código
 ## (tools/paint_textures.gd), mapas de normal e de rugosidade gerados
 ## do ruído, blocos chanfrados (tools/bevel_box.gd) e água com shader
@@ -152,7 +159,7 @@ func _init() -> void:
 			lib.set_item_mesh_cast_shadow(id, RenderingServer.SHADOW_CASTING_SETTING_OFF)
 		lib.set_item_shapes(id, d[3])
 
-	var err := ResourceSaver.save(lib, "res://mesh_library.tres")
+	var err := ResourceSaver.save(lib, "res://mesh_library.res")
 	print("build_mesh_library: save err=", err, " items=", lib.get_item_count())
 	for i in range(6):
 		print("  item ", i, " ", lib.get_item_name(i), " shapes=", lib.get_item_shapes(i).size() / 2)

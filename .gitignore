@@ -17,10 +17,12 @@ android/
 # a partir de addons/gohud/i18n/gohud.csv (importador csv_translation)
 addons/gohud/i18n/*.translation
 
-# mesh_library.tres — gerado por código (tools/build_mesh_library.gd);
-# é grande demais para o envio pelo conector do GitHub (12,4 MB) e é
-# regenerado byte a byte com: godot --headless --path . -s res://tools/build_mesh_library.gd
-mesh_library.tres
+# mesh_library.res — biblioteca de blocos do chão, em formato BINÁRIO
+# do Godot (2,5 MB). ENTRA no repositório: antes era mesh_library.tres
+# (12,4 MB de texto, listas decimais de bytes) e o conector do GitHub
+# recusava-o; o .res tem os mesmos pixels e carrega em ~5 ms em vez
+# de ~2,8 s. É gerado por código (tools/build_mesh_library.gd) e é
+# determinístico (mesmo MD5 em cada regeneração).
 
 # Builds e temporários
 build/
