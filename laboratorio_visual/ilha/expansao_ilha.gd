@@ -460,7 +460,9 @@ func _construir() -> void:
 	_rotulo("Canal", Vector3(-9.0, 2.4, 0.5), 56)
 	_rotulo("Planalto rochoso", Vector3(1.0, 4.6, -7.0), 64)
 	_rotulo("Costa sul", Vector3(-2.0, 3.4, 6.5), 56)
-	_rotulo("Ruínas — reservado (Etapa 3)", Vector3(3.0, 2.4, 1.5), 56)
+	# Rótulo "Ruínas — reservado (Etapa 3)" REMOVIDO na Etapa 4: a
+	# Etapa 3 já foi construída e o rótulo marcava uma reserva que
+	# já não existe (as ruínas estão no lugar).
 
 
 func _verificar_regras() -> void:

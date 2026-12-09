@@ -28,6 +28,13 @@ extends Node3D
 ## 0,52) + vertex colors CINZENTAS (topo +8%, faces quentes/frias,
 ## item 3) — NUNCA os tiles verde-escuros do GridMap. A decisão sobre
 ## a MeshLibrary só de laboratório fica no relatório (ver fim).
+## OTIMIZAÇÃO (Etapa 4): os 37 blocos visuais são fundidos em 2 ArrayMesh
+## (rocha + madeira, padrão do item 5) e os 26 colisores ficam como
+## StaticBody3D invisíveis (só BoxShape3D). Exceção: a BocaEscura fica
+## SEPARADA (1 MeshInstance3D + colisor) para a Etapa 4 a poder remover
+## (a caverna substitui-a pelo interior) — 36 fundidos + 1 separado.
+## A fusão preserva a rotação de cada bloco, a variação de desgaste
+## ±5% e a tinta por face (topo +8%, faces quentes/frias, item 3).
 ## Colisão: só caixas simples (BoxShape3D). A lista completa é
 ## impressa em _imprimir_resumo() e registada no relatório.
 ## Vento (item 8) SÓ na vegetação invasora — nunca em pedras, ruínas
@@ -63,6 +70,8 @@ var _nrm_grama: Texture2D
 var _rgh_grama: Texture2D
 var _pai: Node3D
 var _colisoes: Array = []
+var _fused_rocha: Array = []
+var _fused_madeira: Array = []
 var _n_blocos := 0
 var _n_multimesh := 0
 var _n_vento := 0
@@ -87,6 +96,7 @@ func _ready() -> void:
 	_construir_ruinas()
 	_construir_acessos()
 	_construir_vegetacao_invasora()
+	_construir_fundidos()
 	_construir_rotulos()
 	_imprimir_resumo()
 
@@ -169,39 +179,135 @@ func _caixa_colorida(tamanho: Vector3, cor: Color) -> ArrayMesh:
 
 
 func _bloco(nome: String, pos: Vector3, tamanho: Vector3, mat: Material, cor: Color, rot_y: float = 0.0, rot_x: float = 0.0, com_colisao: bool = true) -> Node3D:
-	# Um bloco de pedra/madeira: malha com vertex colors cinzentas +
-	# caixa de colisão simples (BoxShape3D), mesmo tamanho e rotação.
+	# Um bloco de pedra/madeira (Etapa 4: fundido em ArrayMesh).
+	# A malha visual vai para a lista de fusão (rocha ou madeira);
+	# o colisor, quando existe, fica como StaticBody3D invisível
+	# (só BoxShape3D), mesmo tamanho e rotação.
+	# Exceção: a BocaEscura fica SEPARADA (malha + colisor próprios)
+	# para a Etapa 4 (caverna) a poder removê-la.
 	# Variação de desgaste por bloco: ±5% determinístico (hash da posição).
 	var h := _hash2(int(pos.x * 10.0), int(pos.z * 10.0))
 	var c := cor * (0.95 + h * 0.10)
-	var corpo: Node3D
+	_n_blocos += 1
+	if nome == "BocaEscura":
+		var sb0 := StaticBody3D.new()
+		sb0.name = nome
+		sb0.position = pos
+		sb0.rotation = Vector3(rot_x, rot_y, 0.0)
+		var mi0 := MeshInstance3D.new()
+		mi0.mesh = _caixa_colorida(tamanho, c)
+		mi0.material_override = mat
+		sb0.add_child(mi0)
+		var cs0 := CollisionShape3D.new()
+		var forma0 := BoxShape3D.new()
+		forma0.size = tamanho
+		cs0.shape = forma0
+		sb0.add_child(cs0)
+		_pai.add_child(sb0)
+		_colisoes.append([nome, tamanho, pos, Vector2(rot_x, rot_y)])
+		return sb0
+	var espec := [tamanho, pos, Vector3(rot_x, rot_y, 0.0), c]
+	if mat == _mat_madeira:
+		_fused_madeira.append(espec)
+	else:
+		_fused_rocha.append(espec)
 	if com_colisao:
 		var sb := StaticBody3D.new()
 		sb.name = nome
 		sb.position = pos
 		sb.rotation = Vector3(rot_x, rot_y, 0.0)
-		var mi := MeshInstance3D.new()
-		mi.mesh = _caixa_colorida(tamanho, c)
-		mi.material_override = mat
-		sb.add_child(mi)
 		var cs := CollisionShape3D.new()
 		var forma := BoxShape3D.new()
 		forma.size = tamanho
 		cs.shape = forma
 		sb.add_child(cs)
-		corpo = sb
+		_pai.add_child(sb)
 		_colisoes.append([nome, tamanho, pos, Vector2(rot_x, rot_y)])
-	else:
+		return sb
+	return null
+
+
+func _tinta_face(cor: Color, n_mundo: Vector3) -> Color:
+	# Mesma tinta por face de _caixa_colorida (item 3), mas com a
+	# normal JÁ rodada (mundo): topo +8%, fundo 0,7, +X quente,
+	# -X fria, -Z mais escuro.
+	var c := cor
+	if n_mundo.y > 0.5:
+		c = c * 1.08
+	elif n_mundo.y < -0.5:
+		c = c * 0.7
+	elif n_mundo.x > 0.5:
+		c = Color(c.r * 1.05, c.g * 1.0, c.b * 0.95)
+	elif n_mundo.x < -0.5:
+		c = Color(c.r * 0.95, c.g * 0.98, c.b * 1.05)
+	elif n_mundo.z < -0.5:
+		c = c * 0.93
+	return c
+
+
+func _fundir_caixas_rot(caixas: Array) -> ArrayMesh:
+	# Funde BoxMesh com cor por vértice (ARRAY_COLOR, item 5),
+	# preservando a rotação de cada caixa (Basis YXZ, igual à
+	# rotação do Node3D) e a tinta por face (normal rodada).
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var tangents := PackedFloat32Array()
+	var uvs := PackedVector2Array()
+	var cores := PackedColorArray()
+	var indices := PackedInt32Array()
+	for caixa in caixas:
+		var tamanho: Vector3 = caixa[0]
+		var offset: Vector3 = caixa[1]
+		var rot: Vector3 = caixa[2]
+		var cor: Color = caixa[3]
+		var base_rot := Basis.from_euler(rot, EULER_ORDER_YXZ)
+		var box := BoxMesh.new()
+		box.size = tamanho
+		var src: Array = box.surface_get_arrays(0)
+		var base := verts.size()
+		var v: PackedVector3Array = src[Mesh.ARRAY_VERTEX]
+		var n: PackedVector3Array = src[Mesh.ARRAY_NORMAL]
+		var t: PackedFloat32Array = src[Mesh.ARRAY_TANGENT]
+		for i in range(v.size()):
+			verts.append(base_rot * v[i] + offset)
+			var nm := base_rot * n[i]
+			normals.append(nm)
+			cores.append(_tinta_face(cor, nm))
+			var tv := base_rot * Vector3(t[i * 4], t[i * 4 + 1], t[i * 4 + 2])
+			tangents.append_array([tv.x, tv.y, tv.z, t[i * 4 + 3]])
+		uvs.append_array(src[Mesh.ARRAY_TEX_UV])
+		var idx: PackedInt32Array = src[Mesh.ARRAY_INDEX]
+		for i in range(idx.size()):
+			indices.append(idx[i] + base)
+	var arr: Array = []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = normals
+	arr[Mesh.ARRAY_TANGENT] = tangents
+	arr[Mesh.ARRAY_COLOR] = cores
+	arr[Mesh.ARRAY_TEX_UV] = uvs
+	arr[Mesh.ARRAY_INDEX] = indices
+	var malha := ArrayMesh.new()
+	malha.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return malha
+
+
+func _construir_fundidos() -> void:
+	# 2 ArrayMesh visuais (rocha + madeira) para os 36 blocos
+	# fundidos; a BocaEscura fica fora (separada, ver _bloco).
+	if not _fused_rocha.is_empty():
+		var mi := MeshInstance3D.new()
+		mi.name = "RuinasFusaoRocha"
+		mi.mesh = _fundir_caixas_rot(_fused_rocha)
+		mi.material_override = _mat_rocha
+		_pai.add_child(mi)
+	if not _fused_madeira.is_empty():
 		var mi2 := MeshInstance3D.new()
-		mi2.name = nome
-		mi2.mesh = _caixa_colorida(tamanho, c)
-		mi2.material_override = mat
-		mi2.position = pos
-		mi2.rotation = Vector3(rot_x, rot_y, 0.0)
-		corpo = mi2
-	_pai.add_child(corpo)
-	_n_blocos += 1
-	return corpo
+		mi2.name = "RuinasFusaoMadeira"
+		mi2.mesh = _fundir_caixas_rot(_fused_madeira)
+		mi2.material_override = _mat_madeira
+		_pai.add_child(mi2)
+	print("ruinas: fusão — rocha=", _fused_rocha.size(), " madeira=", _fused_madeira.size(), " separados=1 (BocaEscura)")
 
 
 func _colisor(nome: String, pos: Vector3, tamanho: Vector3) -> void:
@@ -452,7 +558,10 @@ func _construir_rotulos() -> void:
 	# rótulos de 48 px sobre a zona pequena das ruínas (6×5 m)
 	# sobrepunham-se. "Arco" foi removido (o arco vê-se sozinho).
 	_rotulo("Ruínas — Etapa 3", Vector3(3.0, 6.0, 1.5), 96)
-	_rotulo("Entrada da caverna — Etapa 4", Vector3(3.0, 4.6, -2.0), 56)
+	# Rótulo "Entrada da caverna — Etapa 4" REMOVIDO na Etapa 4: a
+	# caverna já existe e a cena Caverna.tscn tem o seu próprio
+	# rótulo "Entrada — nível do chão" no mesmo sítio (os dois
+	# sobrepunham-se na vista geral).
 	_rotulo("Rampa — transitável a pé", Vector3(-0.7, 2.4, -1.0), 40)
 	_rotulo("Degraus 0,5 m — só com salto", Vector3(5.5, 3.2, -1.4), 40)
 	_rotulo("Altar", Vector3(4.3, 2.5, 2.0), 40)
@@ -461,6 +570,6 @@ func _construir_rotulos() -> void:
 
 func _imprimir_resumo() -> void:
 	# Resumo para o relatório da Etapa 3: contagens e colisões.
-	print("ruinas: blocos de pedra/madeira=", _n_blocos, " colisores=", _colisoes.size(), " instancias multimesh=", _n_multimesh, " (vento=", _n_vento, " standard=", _n_standard, ")")
+	print("ruinas: blocos de pedra/madeira=", _n_blocos, " fundidos=", _fused_rocha.size() + _fused_madeira.size(), " separados=1 (BocaEscura)", " colisores=", _colisoes.size(), " instancias multimesh=", _n_multimesh, " (vento=", _n_vento, " standard=", _n_standard, ")")
 	for c in _colisoes:
 		print("ruinas: colisao ", c[0], " tamanho=", c[1], " pos=", c[2], " rot=", c[3])
