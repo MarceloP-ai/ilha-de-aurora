@@ -57,7 +57,7 @@ light_energy = 1.2
 shadow_enabled = true
 
 [node name="Camera3D" type="Camera3D" parent="."]
-position = Vector3(0, 8, 9)
+position = Vector3(5.7, 8, 5.7)
 rotation = Vector3(-0.7853982, 0.7853982, 0)
 projection = 1
 size = 10

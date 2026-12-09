@@ -34,7 +34,7 @@ light_energy = 1.2
 shadow_enabled = true
 
 [node name="Camera3D" type="Camera3D" parent="."]
-position = Vector3(0, 6, 7)
+position = Vector3(4.2, 6, 4.2)
 rotation = Vector3(-0.7853982, 0.7853982, 0)
 projection = 1
 size = 8
@@ -57,4 +57,4 @@ position = Vector3(-1.5, 0.75, 0)
 position = Vector3(0, 2.6, 0)
 billboard = 1
 font_size = 48
-text = "Placeholder - Itens 8/9/10: ShaderMaterial, Godot Shader Language e VisualShader. Nenhum shader novo nesta tarefa."
+text = "Placeholder - Itens 8/9/10:\nShaderMaterial, Godot Shader Language e VisualShader.\nNenhum shader novo nesta tarefa."

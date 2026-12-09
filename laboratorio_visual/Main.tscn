@@ -228,7 +228,7 @@ mesh = SubResource("Box_metal_0p5x0p5x0p5")
 position = Vector3(2.6, 0.25, 1.2)
 
 [node name="Titulo" type="Label3D" parent="."]
-position = Vector3(0, 4.6, 0)
+position = Vector3(0, 6.0, 0)
 billboard = 1
 font_size = 96
 text = "Laboratorio Visual - Item 1"
