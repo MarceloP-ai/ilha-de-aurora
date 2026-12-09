@@ -3,12 +3,16 @@ class_name BotaoCircular
 ## Botão circular reutilizável do HUD — Ilha de Aurora.
 ## Guia do utilizador, aplicado tal como escrito, com três
 ## correções de bugs reais (ver notas abaixo) e com o ícone
-## desenhado do jogo ligado ao nó filho "Icone" (TextureRect):
-## os ícones continuam a ser os desenhados em themed_buttons.gd
-## (mão a pegar no tronco, martelo, seta, figura agachada,
-## cama+lua, seta curva, X, mochila, engrenagem, certo) — não
-## há Texture2D externo nem ícone genérico. Se um dia houver
-## uma textura, basta pôr em "icone_textura" e ela vence.
+## ligado ao nó filho "Icone" (TextureRect):
+## os 10 botões de comando usam agora TEXTURAS de 256 px
+## (res://ui/icons/icone_<nome>.png, geradas a 512 px e
+## reduzidas — supersampling — com gradiente de vinil), que
+## vencem o ícone desenhado: _aplicar_icone resolve a textura
+## pelo icone_nome e só usa o desenho de themed_buttons.gd
+## quando não há textura (fallback). Os ícones de recurso da
+## cápsula e os outros ícones desenhados continuam por código
+## em themed_buttons.gd. Se um dia houver uma textura externa
+## em "icone_textura", ela vence a resolvida pelo nome.
 ## O estilo (madeira #5A3E28 + rebordo dourado #C8A165, raio
 ## 999, sombra) vive na cena BotaoCircular.tscn, como no guia.
 ## A ação do InputMap ("acao_input") é o ÚNICO disparo da
@@ -41,6 +45,31 @@ var _tween: Tween
 var _acao_premida := false
 var _icone_base_offsets := Vector4.ZERO
 var _icone_base_guardado := false
+# Textura efetivamente mostrada neste botão (export icone_textura
+# ou resolvida pelo icone_nome em _textura_para): _mover_icone
+# desloca o Icone quando há textura, seja qual for a origem.
+var _tex_atual: Texture2D = null
+
+static var _tex_cache: Dictionary = {}
+
+
+static func _textura_para(nome: String) -> Texture2D:
+	# Resolve a textura 256 px do ícone de comando pelo nome
+	# (res://ui/icons/icone_<nome>.png). Cache estático: cada
+	# textura carrega-se uma vez por sessão. Se o ficheiro não
+	# existir, devolve null e o botão usa o ícone desenhado
+	# (fallback — nunca fica em branco nem rebenta).
+	if nome == "":
+		return null
+	if _tex_cache.has(nome):
+		return _tex_cache[nome] as Texture2D
+	var caminho := "res://ui/icons/icone_%s.png" % nome
+	if not ResourceLoader.exists(caminho):
+		_tex_cache[nome] = null
+		return null
+	var tex := load(caminho) as Texture2D
+	_tex_cache[nome] = tex
+	return tex
 
 
 func _ready() -> void:
@@ -68,14 +97,15 @@ func _ao_redimensionar() -> void:
 
 
 func _aplicar_icone() -> void:
-	# Ícone desenhado do jogo dentro do TextureRect "Icone"
-	# (que já tem as margens de 14 px do guia): um Control
-	# filho com o desenho à escala do interior do círculo.
-	# Conversão para Texture2D foi descartada — desenhar os
-	# ColorRects para uma imagem exigiria renderizar num
-	# SubViewport e esperar um quadro por botão, com risco de
-	# ícone em branco no primeiro quadro; o desenho direto é
-	# imediato, exato e é o que o guia permite como alternativa.
+	# Ícone do jogo dentro do TextureRect "Icone" (que já tem
+	# as margens de 14 px do guia): TEXTURA 256 px quando
+	# existe para o icone_nome (ou icone_textura externo), e
+	# só sem textura é que se usa o ícone desenhado em
+	# themed_buttons.gd. A textura vence SEMPRE: quando há
+	# textura, o holder desenhado é limpo e NÃO se desenha
+	# nada — sem ícone duplo nem órfãos. O desenho direto
+	# (ColorRects) continua a ser o fallback e é usado pelos
+	# ícones sem textura.
 	# CORREÇÃO (bug real, provado por teste): o holder
 	# "IconeDesenhado" é CRIADO UMA VEZ e REUTILIZADO em cada
 	# redesenho — nunca destruído e recriado. A versão anterior
@@ -91,8 +121,12 @@ func _aplicar_icone() -> void:
 	if not has_node("Icone"):
 		return
 	var icone := $Icone as TextureRect
-	if icone_textura != null:
-		icone.texture = icone_textura
+	var tex: Texture2D = icone_textura
+	if tex == null and icone_nome != "":
+		tex = _textura_para(icone_nome)
+	_tex_atual = tex
+	if tex != null:
+		icone.texture = tex
 		_limpar_icone_desenhado()
 		return
 	icone.texture = null
@@ -136,7 +170,7 @@ func _mover_icone(d: Vector2) -> void:
 	var holder := $Icone.get_node_or_null("IconeDesenhado") as Control
 	if holder != null:
 		holder.position = d
-	if icone_textura != null and _icone_base_guardado:
+	if _tex_atual != null and _icone_base_guardado:
 		var ic := $Icone as TextureRect
 		ic.offset_left = _icone_base_offsets.x + d.x
 		ic.offset_top = _icone_base_offsets.y + d.y
