@@ -1,0 +1,14 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://materiais/texturas/tex_agua.png" id="1_albedo"]
+[ext_resource type="Texture2D" path="res://materiais/texturas/nrm_agua.png" id="2_normal"]
+[ext_resource type="Texture2D" path="res://materiais/texturas/rgh_agua.png" id="3_rough"]
+
+[resource]
+transparency = 1
+albedo_color = Color(1, 1, 1, 0.78)
+albedo_texture = ExtResource("1_albedo")
+roughness = 0.14
+roughness_texture = ExtResource("3_rough")
+normal_texture = ExtResource("2_normal")
+texture_filter = 0

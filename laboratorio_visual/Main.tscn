@@ -1,0 +1,234 @@
+[gd_scene load_steps=38 format=3]
+
+[ext_resource type="StandardMaterial3D" path="res://materiais/material_terreno_grama.tres" id="1_grama"]
+[ext_resource type="StandardMaterial3D" path="res://materiais/material_terreno_areia.tres" id="1_areia"]
+[ext_resource type="StandardMaterial3D" path="res://materiais/material_agua_simples.tres" id="1_agua"]
+[ext_resource type="StandardMaterial3D" path="res://materiais/material_espuma.tres" id="1_espuma"]
+[ext_resource type="StandardMaterial3D" path="res://materiais/material_terreno_areia_clara.tres" id="1_areia_clara"]
+[ext_resource type="StandardMaterial3D" path="res://materiais/material_terreno_grama_escura.tres" id="1_grama_escura"]
+[ext_resource type="StandardMaterial3D" path="res://materiais/material_vegetacao_tronco.tres" id="1_tronco"]
+[ext_resource type="StandardMaterial3D" path="res://materiais/material_vegetacao_folha.tres" id="1_folha"]
+[ext_resource type="StandardMaterial3D" path="res://materiais/material_rocha.tres" id="1_rocha"]
+[ext_resource type="StandardMaterial3D" path="res://materiais/material_personagem_cabelo.tres" id="1_cabelo"]
+[ext_resource type="StandardMaterial3D" path="res://materiais/material_personagem_roupa.tres" id="1_roupa"]
+[ext_resource type="StandardMaterial3D" path="res://materiais/material_personagem_pele.tres" id="1_pele"]
+[ext_resource type="StandardMaterial3D" path="res://materiais/material_objeto_madeira.tres" id="1_madeira"]
+[ext_resource type="StandardMaterial3D" path="res://materiais/material_objeto_telha.tres" id="1_telha"]
+[ext_resource type="StandardMaterial3D" path="res://materiais/material_objeto_metal.tres" id="1_metal"]
+
+[sub_resource type="Environment" id="Env"]
+background_mode = 1
+background_color = Color(0.62, 0.78, 0.92, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.75, 0.82, 0.92, 1)
+ambient_light_energy = 0.7
+
+[sub_resource type="BoxMesh" id="Box_grama_7x1x4"]
+material = ExtResource("1_grama")
+size = Vector3(7, 1, 4)
+
+[sub_resource type="BoxMesh" id="Box_areia_7x1x2"]
+material = ExtResource("1_areia")
+size = Vector3(7, 1, 2)
+
+[sub_resource type="BoxMesh" id="Box_agua_7x0p3x2"]
+material = ExtResource("1_agua")
+size = Vector3(7, 0.3, 2)
+
+[sub_resource type="BoxMesh" id="Box_espuma_7x0p06x0p5"]
+material = ExtResource("1_espuma")
+size = Vector3(7, 0.06, 0.5)
+
+[sub_resource type="BoxMesh" id="Box_areia_clara_1x1x1"]
+material = ExtResource("1_areia_clara")
+size = Vector3(1, 1, 1)
+
+[sub_resource type="BoxMesh" id="Box_grama_escura_1x1x1"]
+material = ExtResource("1_grama_escura")
+size = Vector3(1, 1, 1)
+
+[sub_resource type="CylinderMesh" id="Cyl_tronco_0p18x1p4"]
+material = ExtResource("1_tronco")
+top_radius = 0.18
+bottom_radius = 0.22
+height = 1.4
+radial_segments = 8
+
+[sub_resource type="BoxMesh" id="Box_folha_1p3x0p9x1p3"]
+material = ExtResource("1_folha")
+size = Vector3(1.3, 0.9, 1.3)
+
+[sub_resource type="BoxMesh" id="Box_folha_0p9x0p7x0p9"]
+material = ExtResource("1_folha")
+size = Vector3(0.9, 0.7, 0.9)
+
+[sub_resource type="BoxMesh" id="Box_folha_0p9x0p6x0p9"]
+material = ExtResource("1_folha")
+size = Vector3(0.9, 0.6, 0.9)
+
+[sub_resource type="BoxMesh" id="Box_folha_0p6x0p5x0p6"]
+material = ExtResource("1_folha")
+size = Vector3(0.6, 0.5, 0.6)
+
+[sub_resource type="BoxMesh" id="Box_rocha_0p8x0p7x0p7"]
+material = ExtResource("1_rocha")
+size = Vector3(0.8, 0.7, 0.7)
+
+[sub_resource type="BoxMesh" id="Box_rocha_0p45x0p4x0p45"]
+material = ExtResource("1_rocha")
+size = Vector3(0.45, 0.4, 0.45)
+
+[sub_resource type="BoxMesh" id="Box_cabelo_0p2x0p5x0p22"]
+material = ExtResource("1_cabelo")
+size = Vector3(0.2, 0.5, 0.22)
+
+[sub_resource type="BoxMesh" id="Box_roupa_0p55x0p6x0p32"]
+material = ExtResource("1_roupa")
+size = Vector3(0.55, 0.6, 0.32)
+
+[sub_resource type="BoxMesh" id="Box_pele_0p16x0p5x0p16"]
+material = ExtResource("1_pele")
+size = Vector3(0.16, 0.5, 0.16)
+
+[sub_resource type="BoxMesh" id="Box_pele_0p6x0p55x0p55"]
+material = ExtResource("1_pele")
+size = Vector3(0.6, 0.55, 0.55)
+
+[sub_resource type="BoxMesh" id="Box_cabelo_0p64x0p22x0p59"]
+material = ExtResource("1_cabelo")
+size = Vector3(0.64, 0.22, 0.59)
+
+[sub_resource type="BoxMesh" id="Box_madeira_0p15x1p3x0p15"]
+material = ExtResource("1_madeira")
+size = Vector3(0.15, 1.3, 0.15)
+
+[sub_resource type="BoxMesh" id="Box_telha_1p5x0p1x1p1"]
+material = ExtResource("1_telha")
+size = Vector3(1.5, 0.1, 1.1)
+
+[sub_resource type="BoxMesh" id="Box_metal_0p5x0p5x0p5"]
+material = ExtResource("1_metal")
+size = Vector3(0.5, 0.5, 0.5)
+
+[node name="LaboratorioVisual" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env")
+
+[node name="Sol" type="DirectionalLight3D" parent="."]
+rotation = Vector3(-0.9, 0.5, 0)
+light_color = Color(1, 0.95, 0.85, 1)
+light_energy = 1.2
+shadow_enabled = true
+
+[node name="Camera3D" type="Camera3D" parent="."]
+position = Vector3(11, 15, 11)
+rotation = Vector3(-0.7853982, 0.7853982, 0)
+projection = 1
+size = 14
+current = true
+far = 100.0
+
+[node name="ChaoGrama" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_grama_7x1x4")
+position = Vector3(0, -0.5, -1.5)
+
+[node name="ChaoAreia" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_areia_7x1x2")
+position = Vector3(0, -0.5, 1.5)
+
+[node name="Agua" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_agua_7x0p3x2")
+position = Vector3(0, -0.15, 3.5)
+
+[node name="Espuma" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_espuma_7x0p06x0p5")
+position = Vector3(0, 0.03, 2.75)
+
+[node name="AreiaClara" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_areia_clara_1x1x1")
+position = Vector3(-2, 0.5, -2.5)
+
+[node name="GramaEscura" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_grama_escura_1x1x1")
+position = Vector3(2, 0.5, -2.5)
+
+[node name="Tronco_-2.2_-1.8" type="MeshInstance3D" parent="."]
+mesh = SubResource("Cyl_tronco_0p18x1p4")
+position = Vector3(-2.2, 0.7, -1.8)
+
+[node name="Copa_-2.2_-1.8" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_folha_1p3x0p9x1p3")
+position = Vector3(-2.2, 1.85, -1.8)
+
+[node name="CopaTopo_-2.2_-1.8" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_folha_0p9x0p7x0p9")
+position = Vector3(-2.2, 2.5, -1.8)
+
+[node name="Arbusto_2.2_-1.8" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_folha_0p9x0p6x0p9")
+position = Vector3(2.2, 0.3, -1.8)
+
+[node name="ArbustoTopo_2.2_-1.8" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_folha_0p6x0p5x0p6")
+position = Vector3(2.2, 0.75, -1.8)
+
+[node name="Rocha" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_rocha_0p8x0p7x0p7")
+position = Vector3(1.2, 0.35, 0.2)
+rotation = Vector3(0, 0.5, 0)
+
+[node name="RochaPequena" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_rocha_0p45x0p4x0p45")
+position = Vector3(1.9, 0.2, 0.9)
+rotation = Vector3(0, 1.1, 0)
+
+[node name="PernaE" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_cabelo_0p2x0p5x0p22")
+position = Vector3(-0.12, 0.25, 1.2)
+
+[node name="PernaD" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_cabelo_0p2x0p5x0p22")
+position = Vector3(0.12, 0.25, 1.2)
+
+[node name="Torso" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_roupa_0p55x0p6x0p32")
+position = Vector3(0, 0.8, 1.2)
+
+[node name="BracoE" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_pele_0p16x0p5x0p16")
+position = Vector3(-0.38, 0.8, 1.2)
+
+[node name="BracoD" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_pele_0p16x0p5x0p16")
+position = Vector3(0.38, 0.8, 1.2)
+
+[node name="Cabeca" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_pele_0p6x0p55x0p55")
+position = Vector3(0, 1.4, 1.2)
+
+[node name="Cabelo" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_cabelo_0p64x0p22x0p59")
+position = Vector3(0, 1.72, 1.2)
+
+[node name="PosteE" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_madeira_0p15x1p3x0p15")
+position = Vector3(-3.1, 0.65, 1.2)
+
+[node name="PosteD" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_madeira_0p15x1p3x0p15")
+position = Vector3(-2.1, 0.65, 1.2)
+
+[node name="Telhado" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_telha_1p5x0p1x1p1")
+position = Vector3(-2.6, 1.35, 1.2)
+
+[node name="CaixaMetal" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_metal_0p5x0p5x0p5")
+position = Vector3(2.6, 0.25, 1.2)
+
+[node name="Titulo" type="Label3D" parent="."]
+position = Vector3(0, 4.6, 0)
+billboard = 1
+font_size = 96
+text = "Laboratorio Visual - Item 1"

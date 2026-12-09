@@ -1,0 +1,18 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://materiais/texturas/tex_espuma.png" id="1_albedo"]
+[ext_resource type="Texture2D" path="res://materiais/texturas/nrm_espuma.png" id="2_normal"]
+[ext_resource type="Texture2D" path="res://materiais/texturas/rgh_espuma.png" id="3_rough"]
+
+[resource]
+transparency = 1
+albedo_color = Color(1, 1, 1, 0.42)
+albedo_texture = ExtResource("1_albedo")
+roughness = 0.4
+roughness_texture = ExtResource("3_rough")
+emission_enabled = true
+emission = Color(0.45, 0.68, 0.82, 1)
+emission_energy_multiplier = 0.05
+emission_texture = ExtResource("1_albedo")
+normal_texture = ExtResource("2_normal")
+texture_filter = 0
