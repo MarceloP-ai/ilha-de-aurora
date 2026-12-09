@@ -1,0 +1,93 @@
+[gd_scene load_steps=12 format=3]
+
+[ext_resource type="StandardMaterial3D" path="res://materiais/material_terreno_grama.tres" id="1_grama"]
+[ext_resource type="StandardMaterial3D" path="res://materiais/material_vegetacao_tronco.tres" id="1_tronco"]
+[ext_resource type="StandardMaterial3D" path="res://materiais/material_vegetacao_folha.tres" id="1_folha"]
+
+[sub_resource type="Environment" id="Env"]
+background_mode = 1
+background_color = Color(0.62, 0.78, 0.92, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.75, 0.82, 0.92, 1)
+ambient_light_energy = 0.7
+
+[sub_resource type="BoxMesh" id="Box_grama_9x1x6"]
+material = ExtResource("1_grama")
+size = Vector3(9, 1, 6)
+
+[sub_resource type="CylinderMesh" id="Cyl_tronco_0p216x1p68"]
+material = ExtResource("1_tronco")
+top_radius = 0.216
+bottom_radius = 0.264
+height = 1.68
+radial_segments = 8
+
+[sub_resource type="BoxMesh" id="Box_folha_1p56x1p08x1p56"]
+material = ExtResource("1_folha")
+size = Vector3(1.56, 1.08, 1.56)
+
+[sub_resource type="BoxMesh" id="Box_folha_1p08x0p84x1p08"]
+material = ExtResource("1_folha")
+size = Vector3(1.08, 0.84, 1.08)
+
+[sub_resource type="CylinderMesh" id="Cyl_tronco_0p162x1p26"]
+material = ExtResource("1_tronco")
+top_radius = 0.162
+bottom_radius = 0.198
+height = 1.26
+radial_segments = 8
+
+[sub_resource type="BoxMesh" id="Box_folha_1p1700000000000002x0p81x1p1700000000000002"]
+material = ExtResource("1_folha")
+size = Vector3(1.1700000000000002, 0.81, 1.1700000000000002)
+
+[sub_resource type="BoxMesh" id="Box_folha_0p81x0p63x0p81"]
+material = ExtResource("1_folha")
+size = Vector3(0.81, 0.63, 0.81)
+
+[node name="Arvores" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env")
+
+[node name="Sol" type="DirectionalLight3D" parent="."]
+rotation = Vector3(-0.9, 0.5, 0)
+light_color = Color(1, 0.95, 0.85, 1)
+light_energy = 1.2
+shadow_enabled = true
+
+[node name="Camera3D" type="Camera3D" parent="."]
+position = Vector3(0, 8, 9)
+rotation = Vector3(-0.7853982, 0.7853982, 0)
+projection = 1
+size = 10
+current = true
+far = 100.0
+
+[node name="Chao" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_grama_9x1x6")
+position = Vector3(0, -0.5, 0)
+
+[node name="Tronco_-2.5_-0.5" type="MeshInstance3D" parent="."]
+mesh = SubResource("Cyl_tronco_0p216x1p68")
+position = Vector3(-2.5, 0.84, -0.5)
+
+[node name="Copa_-2.5_-0.5" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_folha_1p56x1p08x1p56")
+position = Vector3(-2.5, 2.22, -0.5)
+
+[node name="CopaTopo_-2.5_-0.5" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_folha_1p08x0p84x1p08")
+position = Vector3(-2.5, 3.0, -0.5)
+
+[node name="Tronco_2_0.5" type="MeshInstance3D" parent="."]
+mesh = SubResource("Cyl_tronco_0p162x1p26")
+position = Vector3(2, 0.63, 0.5)
+
+[node name="Copa_2_0.5" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_folha_1p1700000000000002x0p81x1p1700000000000002")
+position = Vector3(2, 1.665, 0.5)
+
+[node name="CopaTopo_2_0.5" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_folha_0p81x0p63x0p81")
+position = Vector3(2, 2.25, 0.5)

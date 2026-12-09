@@ -1,0 +1,65 @@
+[gd_scene load_steps=8 format=3]
+
+[ext_resource type="StandardMaterial3D" path="res://materiais/material_terreno_areia.tres" id="1_areia"]
+[ext_resource type="StandardMaterial3D" path="res://materiais/material_rocha.tres" id="1_rocha"]
+
+[sub_resource type="Environment" id="Env"]
+background_mode = 1
+background_color = Color(0.62, 0.78, 0.92, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.75, 0.82, 0.92, 1)
+ambient_light_energy = 0.7
+
+[sub_resource type="BoxMesh" id="Box_areia_8x1x6"]
+material = ExtResource("1_areia")
+size = Vector3(8, 1, 6)
+
+[sub_resource type="BoxMesh" id="Box_rocha_1p2x1p0x1p0"]
+material = ExtResource("1_rocha")
+size = Vector3(1.2, 1.0, 1.0)
+
+[sub_resource type="BoxMesh" id="Box_rocha_0p8x0p7x0p7"]
+material = ExtResource("1_rocha")
+size = Vector3(0.8, 0.7, 0.7)
+
+[sub_resource type="BoxMesh" id="Box_rocha_0p45x0p4x0p45"]
+material = ExtResource("1_rocha")
+size = Vector3(0.45, 0.4, 0.45)
+
+[node name="Pedras" type="Node3D"]
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env")
+
+[node name="Sol" type="DirectionalLight3D" parent="."]
+rotation = Vector3(-0.9, 0.5, 0)
+light_color = Color(1, 0.95, 0.85, 1)
+light_energy = 1.2
+shadow_enabled = true
+
+[node name="Camera3D" type="Camera3D" parent="."]
+position = Vector3(0, 7, 8)
+rotation = Vector3(-0.7853982, 0.7853982, 0)
+projection = 1
+size = 9
+current = true
+far = 100.0
+
+[node name="Chao" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_areia_8x1x6")
+position = Vector3(0, -0.5, 0)
+
+[node name="RochaGrande" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_rocha_1p2x1p0x1p0")
+position = Vector3(-2, 0.5, -1)
+rotation = Vector3(0, 0.4, 0)
+
+[node name="RochaMedia" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_rocha_0p8x0p7x0p7")
+position = Vector3(0.5, 0.35, 0.5)
+rotation = Vector3(0, 1.0, 0)
+
+[node name="RochaPequena" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_rocha_0p45x0p4x0p45")
+position = Vector3(2.5, 0.2, -0.5)
+rotation = Vector3(0, 0.2, 0)

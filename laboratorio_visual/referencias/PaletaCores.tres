@@ -1,0 +1,6 @@
+[gd_resource type="Resource" script_class="PaletaCores" format=3]
+
+[ext_resource type="Script" path="res://laboratorio_visual/referencias/paleta_cores.gd" id="1_v33so"]
+
+[resource]
+script = ExtResource("1_v33so")
