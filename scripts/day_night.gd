@@ -10,6 +10,7 @@ extends Node3D
 ## Não mexe no modelo do Nino — isso fica para uma passada posterior.
 
 const IlhaGohud := preload("res://ui/ilha_gohud.gd")
+const ThemedButtons := preload("res://ui/themed_buttons.gd")
 
 const CYCLE_LENGTH := 240.0
 const START_HOUR := 8.0
@@ -52,6 +53,10 @@ var _label: Label = null
 var _clock_panel: PanelContainer = null
 var _clock_icon: ColorRect = null
 var _clock_rays: Array = []
+# Ícone do relógio em textura (sol dia / sol entardecer / lua):
+# mostra-se quando há textura e esconde-se o disco desenhado;
+# sem textura, fica o disco + raios desenhados (fallback).
+var _clock_tex: TextureRect = null
 var _time := 0.0
 var _night_factor := 0.0
 var _fire_level := 0
@@ -142,6 +147,15 @@ func setup(sun: DirectionalLight3D, world_env: WorldEnvironment, fire_light: Omn
 	icon_wrap.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	icon_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	clock_row.add_child(icon_wrap)
+	# Textura do relógio (sol dia / entardecer / lua), por cima
+	# do desenho: vence-o quando existe (ver apply_time).
+	_clock_tex = TextureRect.new()
+	_clock_tex.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_clock_tex.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_clock_tex.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_clock_tex.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_clock_tex.visible = false
+	icon_wrap.add_child(_clock_tex)
 	_clock_icon = ColorRect.new()
 	_clock_icon.position = Vector2(5, 5)
 	_clock_icon.size = Vector2(10, 10)
@@ -363,15 +377,40 @@ func apply_time(hour: float) -> void:
 		var mm: int = int((h - float(hh)) * 60.0)
 		_label.text = "%02d:%02d" % [hh, mm]
 	if _clock_icon != null:
-		var icol := Color(1.0, 0.85, 0.35)
-		if _night_factor > 0.7:
-			icol = Color(0.85, 0.90, 1.0)
-		elif get_phase_name() in ["Pôr do sol", "Amanhecer"]:
-			icol = Color(1.0, 0.60, 0.25)
-		_clock_icon.color = icol
-		for ray in _clock_rays:
-			(ray as ColorRect).color = icol
-			(ray as ColorRect).visible = _night_factor <= 0.7
+		# Textura do relógio pela fase: lua à noite, sol
+		# laranja ao pôr-do-sol/amanhecer, sol amarelo de dia.
+		# Sem textura, fica o disco + raios desenhados (fallback).
+		var tex_nome := "sol"
+		# CORREÇÃO (auditoria do passe de ícones): a fase vence
+		# o fator noite — antes o teste night_factor > 0,7 corria
+		# primeiro e a lua vencia a partir das ~18:15; e faltava
+		# "Entardecer" (19:00–21:00) na lista, por isso essa fase
+		# nunca chegava ao sol_entardecer. Agora o entardecer
+		# mostra o sol laranja das ~17:00 às ~21:00.
+		if get_phase_name() in ["Pôr do sol", "Entardecer", "Amanhecer"]:
+			tex_nome = "sol_entardecer"
+		elif _night_factor > 0.7:
+			tex_nome = "lua"
+		var tex := ThemedButtons._textura_para(tex_nome)
+		if tex != null and _clock_tex != null:
+			_clock_tex.texture = tex
+			_clock_tex.visible = true
+			_clock_icon.visible = false
+			for ray in _clock_rays:
+				(ray as ColorRect).visible = false
+		else:
+			if _clock_tex != null:
+				_clock_tex.visible = false
+			_clock_icon.visible = true
+			var icol := Color(1.0, 0.85, 0.35)
+			if get_phase_name() in ["Pôr do sol", "Entardecer", "Amanhecer"]:
+				icol = Color(1.0, 0.60, 0.25)
+			elif _night_factor > 0.7:
+				icol = Color(0.85, 0.90, 1.0)
+			_clock_icon.color = icol
+			for ray in _clock_rays:
+				(ray as ColorRect).color = icol
+				(ray as ColorRect).visible = _night_factor <= 0.7
 
 
 func _process(delta: float) -> void:

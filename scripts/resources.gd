@@ -952,6 +952,23 @@ func _nb_nav_button(text: String) -> Button:
 	return btn
 
 
+func _nb_textura(parent: Control, tex: Texture2D) -> TextureRect:
+	# Ilustração do caderno em textura 256 px, centrada com
+	# margem de 8 px dentro do quadrado de papel (110 px).
+	var tr := TextureRect.new()
+	tr.texture = tex
+	tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+	tr.offset_left = 8.0
+	tr.offset_top = 8.0
+	tr.offset_right = -8.0
+	tr.offset_bottom = -8.0
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(tr)
+	return tr
+
+
 func _nb_rect(parent: Control, pos: Vector2, size: Vector2, color: Color, rot: float = 0.0) -> ColorRect:
 	var r := ColorRect.new()
 	r.color = color
@@ -968,7 +985,22 @@ func _nb_rect(parent: Control, pos: Vector2, size: Vector2, color: Color, rot: f
 func _nb_draw_tool(c: Control, tid: String) -> void:
 	# Desenho grande da ferramenta (110 px), no estilo dos ícones
 	# desenhados do inventário e dos botões temáticos, para se
-	# tocar no desenho para criar.
+	# tocar no desenho para criar. Textura primeiro (256 px):
+	# sem textura, cai no desenho por código abaixo.
+	var tex := ThemedButtons._textura_para(tid)
+	if tex != null:
+		var tr := TextureRect.new()
+		tr.texture = tex
+		tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+		tr.offset_left = 8.0
+		tr.offset_top = 8.0
+		tr.offset_right = -8.0
+		tr.offset_bottom = -8.0
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.add_child(tr)
+		return
 	match tid:
 		"machado":
 			_nb_rect(c, Vector2(48, 26), Vector2(14, 76), Color(0.45, 0.30, 0.16))
@@ -1012,16 +1044,26 @@ func _nb_icon(kind: String) -> Control:
 		"machado", "picareta", "facao", "pa":
 			_nb_draw_tool(c, kind)
 		"tocha":
-			_nb_rect(c, Vector2(48, 56), Vector2(14, 48), Color(0.45, 0.30, 0.16))
-			_nb_rect(c, Vector2(36, 8), Vector2(38, 54), Color(1.0, 0.55, 0.15))
-			_nb_rect(c, Vector2(46, 24), Vector2(18, 34), Color(1.0, 0.85, 0.35))
+			# Textura primeiro (chama 3D); sem ela, o desenho.
+			var tex_tocha := ThemedButtons._textura_para("tocha")
+			if tex_tocha != null:
+				_nb_textura(c, tex_tocha)
+			else:
+				_nb_rect(c, Vector2(48, 56), Vector2(14, 48), Color(0.45, 0.30, 0.16))
+				_nb_rect(c, Vector2(36, 8), Vector2(38, 54), Color(1.0, 0.55, 0.15))
+				_nb_rect(c, Vector2(46, 24), Vector2(18, 34), Color(1.0, 0.85, 0.35))
 		"fogueira":
-			_nb_rect(c, Vector2(14, 88), Vector2(20, 14), Color(0.45, 0.47, 0.52))
-			_nb_rect(c, Vector2(45, 92), Vector2(20, 14), Color(0.45, 0.47, 0.52))
-			_nb_rect(c, Vector2(76, 88), Vector2(20, 14), Color(0.45, 0.47, 0.52))
-			_nb_rect(c, Vector2(38, 30), Vector2(34, 62), Color(1.0, 0.55, 0.15))
-			_nb_rect(c, Vector2(47, 48), Vector2(16, 40), Color(1.0, 0.85, 0.35))
-			_nb_rect(c, Vector2(28, 78), Vector2(54, 10), Color(0.45, 0.30, 0.16), 0.15)
+			# Textura primeiro (chama 3D); sem ela, o desenho.
+			var tex_fogo := ThemedButtons._textura_para("fogueira")
+			if tex_fogo != null:
+				_nb_textura(c, tex_fogo)
+			else:
+				_nb_rect(c, Vector2(14, 88), Vector2(20, 14), Color(0.45, 0.47, 0.52))
+				_nb_rect(c, Vector2(45, 92), Vector2(20, 14), Color(0.45, 0.47, 0.52))
+				_nb_rect(c, Vector2(76, 88), Vector2(20, 14), Color(0.45, 0.47, 0.52))
+				_nb_rect(c, Vector2(38, 30), Vector2(34, 62), Color(1.0, 0.55, 0.15))
+				_nb_rect(c, Vector2(47, 48), Vector2(16, 40), Color(1.0, 0.85, 0.35))
+				_nb_rect(c, Vector2(28, 78), Vector2(54, 10), Color(0.45, 0.30, 0.16), 0.15)
 		"cama":
 			_nb_rect(c, Vector2(8, 62), Vector2(94, 26), Color(0.25, 0.55, 0.25))
 			_nb_rect(c, Vector2(12, 48), Vector2(30, 18), Color(0.55, 0.75, 0.40))

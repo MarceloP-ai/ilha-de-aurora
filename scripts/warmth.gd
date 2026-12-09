@@ -247,16 +247,9 @@ func _set_icon(kind: String) -> void:
 	for child in _icon_wrap.get_children():
 		child.queue_free()
 	if kind == "floco":
-		# Floco: três barras cruzadas em azul pálido.
-		for rot in [0.0, 1.047, -1.047]:
-			var bar := ColorRect.new()
-			bar.color = Color(0.65, 0.80, 1.0)
-			bar.position = Vector2(10, 1)
-			bar.size = Vector2(2, 20)
-			bar.pivot_offset = Vector2(1, 10)
-			bar.rotation = rot
-			bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			_icon_wrap.add_child(bar)
+		# Floco: _draw_icon resolve a textura (icone_frio.png)
+		# e só desenha as três barras cruzadas se não houver.
+		ThemedButtons._draw_icon(_icon_wrap, "floco", Vector2(0, 0), 22.0)
 	else:
 		ThemedButtons._draw_icon(_icon_wrap, "fogueira", Vector2(0, 0), 22.0)
 

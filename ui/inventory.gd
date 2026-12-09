@@ -374,6 +374,22 @@ func _rect(parent: Control, pos: Vector2, size: Vector2, color: Color, rot: floa
 
 
 func _make_icon(kind: String) -> Control:
+	# Textura primeiro (256 px, estilo da prancha): se há uma
+	# textura para este item, mostra-se ela a 60 px; sem textura
+	# (ex.: "cama", "abrigo"), cai no desenho por código abaixo.
+	var tex := ThemedButtons._textura_para(kind)
+	if tex != null:
+		var c0 := Control.new()
+		c0.custom_minimum_size = Vector2(60, 60)
+		c0.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var tr := TextureRect.new()
+		tr.texture = tex
+		tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c0.add_child(tr)
+		return c0
 	var c := Control.new()
 	c.custom_minimum_size = Vector2(60, 60)
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE

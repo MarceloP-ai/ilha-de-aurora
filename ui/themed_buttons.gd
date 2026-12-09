@@ -23,6 +23,54 @@ const COL_METAL := Color(0.72, 0.74, 0.78)
 const COL_FLAME := Color(1.0, 0.55, 0.15)
 const COL_MOON := Color(1.0, 0.85, 0.35)
 
+# Texturas de ícones (256 px, estilo da prancha de referência:
+# volume 3D, sombra suave, brilho de vinil). _draw_icon tenta
+# SEMPRE a textura primeiro e só desenha por código quando não
+# há textura (fallback — nunca fica em branco). É isto que liga
+# as texturas à cápsula de recursos, ao chip da ferramenta, aos
+# botões temáticos (Configurações, Guardar, etc.), ao calor e
+# ao caderno — sem tocar em cada chamada. Os botões circulares
+# (BotaoCircular) já resolvem as suas texturas sozinhos.
+static var _tex_cache: Dictionary = {}
+
+
+static func _textura_para(nome: String) -> Texture2D:
+	if nome == "":
+		return null
+	if _tex_cache.has(nome):
+		return _tex_cache[nome] as Texture2D
+	var ficheiro := ""
+	match nome:
+		"madeira":
+			ficheiro = "icone_recurso_madeira.png"
+		"folhas":
+			ficheiro = "icone_recurso_folhas.png"
+		"pedra":
+			ficheiro = "icone_recurso_pedra.png"
+		"sucata":
+			ficheiro = "icone_recurso_sucata.png"
+		"minerio":
+			ficheiro = "icone_recurso_minerio.png"
+		"sol":
+			ficheiro = "icone_sol_dia.png"
+		"sol_entardecer":
+			ficheiro = "icone_sol_entardecer.png"
+		"lua":
+			ficheiro = "icone_lua.png"
+		"fogueira", "calor":
+			ficheiro = "icone_calor.png"
+		"floco":
+			ficheiro = "icone_frio.png"
+		_:
+			ficheiro = "icone_%s.png" % nome
+	var caminho := "res://ui/icons/" + ficheiro
+	if not ResourceLoader.exists(caminho):
+		_tex_cache[nome] = null
+		return null
+	var tex := load(caminho) as Texture2D
+	_tex_cache[nome] = tex
+	return tex
+
 
 static func _flat(bg: Color, radius: int, border: Color = Color(0, 0, 0, 0), border_w: int = 0) -> StyleBoxFlat:
 	var s := StyleBoxFlat.new()
@@ -96,6 +144,20 @@ static func _draw_icon(parent: Control, icon: String, pos: Vector2, size: float)
 	c.size = Vector2(size, size)
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(c)
+	# Textura primeiro: se há uma textura 256 px para este ícone,
+	# mostra-se ela (nítida a qualquer tamanho) e não se desenha
+	# nada — sem ícone duplo. Sem textura, cai no desenho por
+	# código abaixo (fallback).
+	var tex := _textura_para(icon)
+	if tex != null:
+		var tr := TextureRect.new()
+		tr.texture = tex
+		tr.set_anchors_preset(Control.PRESET_FULL_RECT)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.add_child(tr)
+		return
 	match icon:
 		"coletar":
 			# Mão (pele) a pegar num tronco castanho.
@@ -235,6 +297,16 @@ static func _draw_icon(parent: Control, icon: String, pos: Vector2, size: float)
 			_r(c, Vector2(6, 18) * u, Vector2(24, 14) * u, Color(0.30, 0.30, 0.38))
 			_r(c, Vector2(12, 6) * u, Vector2(8, 14) * u, Color(0.72, 0.45, 0.85), 0.3)
 			_r(c, Vector2(22, 10) * u, Vector2(6, 10) * u, Color(0.85, 0.65, 0.95), -0.3)
+		"calor":
+			# Chama (fallback desenhado do ícone de calor).
+			_r(c, Vector2(13, 12) * u, Vector2(10, 18) * u, COL_FLAME)
+			_r(c, Vector2(15, 18) * u, Vector2(6, 12) * u, COL_MOON)
+		"floco":
+			# Floco de neve (fallback desenhado): três barras
+			# cruzadas em azul pálido.
+			_r(c, Vector2(17, 3) * u, Vector2(2, 30) * u, Color(0.65, 0.80, 1.0), 0.0)
+			_r(c, Vector2(17, 3) * u, Vector2(2, 30) * u, Color(0.65, 0.80, 1.0), 1.047)
+			_r(c, Vector2(17, 3) * u, Vector2(2, 30) * u, Color(0.65, 0.80, 1.0), -1.047)
 		_:
 			_r(c, Vector2(10, 10) * u, Vector2(16, 16) * u, COL_LEAF)
 
