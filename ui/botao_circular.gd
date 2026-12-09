@@ -39,11 +39,17 @@ const ThemedButtons := preload("res://ui/themed_buttons.gd")
 
 var _tween: Tween
 var _acao_premida := false
+var _icone_base_offsets := Vector4.ZERO
+var _icone_base_guardado := false
 
 
 func _ready() -> void:
 	if has_node("Icone") and icone_textura:
 		$Icone.texture = icone_textura
+	if has_node("Icone"):
+		var ic := $Icone as TextureRect
+		_icone_base_offsets = Vector4(ic.offset_left, ic.offset_top, ic.offset_right, ic.offset_bottom)
+		_icone_base_guardado = true
 
 	pivot_offset = size * 0.5
 	resized.connect(func(): pivot_offset = size * 0.5)
@@ -70,6 +76,18 @@ func _aplicar_icone() -> void:
 	# SubViewport e esperar um quadro por botão, com risco de
 	# ícone em branco no primeiro quadro; o desenho direto é
 	# imediato, exato e é o que o guia permite como alternativa.
+	# CORREÇÃO (bug real, provado por teste): o holder
+	# "IconeDesenhado" é CRIADO UMA VEZ e REUTILIZADO em cada
+	# redesenho — nunca destruído e recriado. A versão anterior
+	# fazia queue_free() + add_child() a cada resize: quando o
+	# place_arc_button mudava os offsets em dois passos, o
+	# "resized" disparava 2x no mesmo quadro e o 2.º clear não
+	# encontrava o holder recriado (o Godot renomeia o duplicado
+	# para "@Control@NNNN" enquanto o antigo aguarda o free) —
+	# Criar/Dormir/Cancelar/Rotacionar ficavam com DOIS holders
+	# órfãos "@Control@" (ícone desenhado 2x) e sem nenhum
+	# "IconeDesenhado" (o _mover_icone do pressionar não os
+	# achava). Reutilizar o holder acaba com a corrida.
 	if not has_node("Icone"):
 		return
 	var icone := $Icone as TextureRect
@@ -78,30 +96,75 @@ func _aplicar_icone() -> void:
 		_limpar_icone_desenhado()
 		return
 	icone.texture = null
+	var holder := $Icone.get_node_or_null("IconeDesenhado") as Control
+	if holder == null:
+		holder = Control.new()
+		holder.name = "IconeDesenhado"
+		holder.set_anchors_preset(Control.PRESET_FULL_RECT)
+		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		icone.add_child(holder)
 	_limpar_icone_desenhado()
 	if icone_nome == "":
 		return
-	var holder := Control.new()
-	holder.name = "IconeDesenhado"
-	holder.set_anchors_preset(Control.PRESET_FULL_RECT)
-	holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	icone.add_child(holder)
 	var lado := minf(icone.size.x, icone.size.y)
 	if lado <= 0.0:
 		lado = 40.0
-	ThemedButtons._draw_icon(holder, icone_nome, Vector2.ZERO, lado)
+	# Margem interna limpa: o "Icone" (TextureRect) já tem 14 px
+	# de margem em cada lado no .tscn (botão 96 px -> área 68 px;
+	# botão 68 px -> área 40 px) e o desenho ocupava quase toda
+	# essa área (glifo a ~18/16 px da borda do botão). O desenho
+	# passa a usar só 80% da área, centrado — caixa de desenho
+	# 54 px no primário e 32 px no secundário, glifo a ~24 px /
+	# ~20 px da borda do botão, sem nunca tocar no rebordo
+	# dourado. O espaço livre (sombra de 1,3 u por glifo, ver
+	# ThemedButtons._r) também cabe dentro da margem.
+	var lado_desenho := lado * 0.80
+	var origem := (Vector2(lado, lado) - Vector2(lado_desenho, lado_desenho)) * 0.5
+	ThemedButtons._draw_icon(holder, icone_nome, origem, lado_desenho)
+
+
+func _mover_icone(d: Vector2) -> void:
+	# Deslocamento VISUAL do ícone ao pressionar (~2 px para
+	# baixo/direita, volta ao soltar): só mexe na posição do
+	# desenho, nunca na área de toque nem na ação — o disparo
+	# continua a ser o InputEventAction de _ao_pressionar /
+	# _soltar_acao (correção 4 do dd0811d, intacta). Se o botão
+	# for escondido enquanto premido, o _notification repõe o
+	# ícone em (0, 0) junto com a escala.
+	if not has_node("Icone"):
+		return
+	var holder := $Icone.get_node_or_null("IconeDesenhado") as Control
+	if holder != null:
+		holder.position = d
+	if icone_textura != null and _icone_base_guardado:
+		var ic := $Icone as TextureRect
+		ic.offset_left = _icone_base_offsets.x + d.x
+		ic.offset_top = _icone_base_offsets.y + d.y
+		ic.offset_right = _icone_base_offsets.z + d.x
+		ic.offset_bottom = _icone_base_offsets.w + d.y
 
 
 func _limpar_icone_desenhado() -> void:
+	# Limpa SÓ o conteúdo do holder canónico, com free()
+	# imediato (nunca queue_free): o holder em si é reutilizado
+	# por _aplicar_icone, por isso duas chamadas no mesmo quadro
+	# não criam duplicados nem deixam órfãos "@Control@".
+	# Só se libertam os ColorRects do desenho — nunca o botão
+	# nem o emissor do sinal "resized" — por isso é seguro
+	# chamar isto dentro do callback de resize.
 	if not has_node("Icone"):
 		return
-	for child in $Icone.get_children():
-		if child.name == "IconeDesenhado":
-			child.queue_free()
+	var holder := $Icone.get_node_or_null("IconeDesenhado") as Control
+	if holder == null:
+		return
+	var filhos: Array[Node] = holder.get_children()
+	for filho in filhos:
+		filho.free()
 
 
 func _ao_pressionar() -> void:
 	_animar_escala(Vector2(0.90, 0.90), 0.08)
+	_mover_icone(Vector2(2, 2))
 	# CORREÇÃO 1 (bug do guia, provado por teste): o
 	# Input.action_press() do guia NÃO despacha nenhum evento
 	# — só muda o estado da ação (Input.is_action_pressed
@@ -122,6 +185,7 @@ func _ao_pressionar() -> void:
 
 func _ao_soltar() -> void:
 	_animar_escala(Vector2.ONE, 0.14)
+	_mover_icone(Vector2.ZERO)
 	_soltar_acao()
 
 
@@ -161,6 +225,7 @@ func _soltar_acao() -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_VISIBILITY_CHANGED and not visible:
 		_soltar_acao()
+		_mover_icone(Vector2.ZERO)
 		if _tween and _tween.is_valid():
 			_tween.kill()
 		scale = Vector2.ONE

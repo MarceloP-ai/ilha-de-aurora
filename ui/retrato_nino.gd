@@ -28,6 +28,11 @@ func _ready() -> void:
 func _draw() -> void:
 	var c := size * 0.5
 	var r := minf(size.x, size.y) * 0.5
+	# Sombra de contraste por trás de todo o retrato (círculo
+	# escuro ligeiramente deslocado para baixo): separa a cabeça
+	# do painel escuro e dá profundidade ao círculo — o mesmo
+	# tratamento de sombra dos ícones dos botões.
+	draw_circle(c + Vector2(0, r * 0.05), r * 0.98, Color(0.08, 0.05, 0.03, 0.55))
 	# Camisa (turquesa) só a aparecer em baixo, como gola.
 	draw_circle(Vector2(c.x, size.y + r * 0.55), r * 0.62, COL_SHIRT)
 	# Cabelo: círculo escuro por trás, mais acima que o rosto.
@@ -49,3 +54,6 @@ func _draw() -> void:
 	draw_circle(c + Vector2(r * 0.58, r * 0.32), r * 0.13, COL_CHEEK)
 	# Sorriso: arco, não retângulo.
 	draw_arc(c + Vector2(0, r * 0.28), r * 0.34, PI * 0.15, PI * 0.85, 16, COL_SMILE, r * 0.08)
+	# Realce luminoso no topo/esquerda do rosto (luz de cima):
+	# um arco claro e fino sobre a franja, como nos ícones.
+	draw_arc(c + Vector2(0, r * 0.08), r * 0.80, PI * 1.05, PI * 1.45, 12, Color(1.0, 0.96, 0.85, 0.30), r * 0.07)

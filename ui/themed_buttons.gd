@@ -40,6 +40,29 @@ static func _flat(bg: Color, radius: int, border: Color = Color(0, 0, 0, 0), bor
 
 
 static func _r(parent: Control, pos: Vector2, size: Vector2, color: Color, rot: float = 0.0) -> ColorRect:
+	# Cada retângulo do ícone leva três camadas, sempre na mesma
+	# ordem: (1) sombra de contraste escura, deslocada 1,3 u para
+	# baixo/direita, por trás do traço — é ela que separa o ícone
+	# da madeira escura do botão; (2) o traço principal, na cor do
+	# ícone; (3) um filete luminoso no topo do traço (luz de
+	# cima/esquerda, alfa baixo), que dá o relevo de brinquedo.
+	# A sombra e o filete usam o mesmo pivot/rotação do traço,
+	# por isso os ícones rodados (martelo, X, setas) mantêm o
+	# volume. "u" aqui é a unidade do ícone (size do desenho /
+	# 36); a sombra/filete escalam com o ícone, por isso o mesmo
+	# traço lê-se a 24 px (cápsula) e a 68 px (botão primário).
+	var u := 1.0
+	if parent != null and parent.size.x > 0.0:
+		u = parent.size.x / 36.0
+	var sombra := ColorRect.new()
+	sombra.color = Color(0.08, 0.05, 0.03, 0.55)
+	sombra.position = pos + Vector2(1.3, 1.3) * u
+	sombra.size = size
+	sombra.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if rot != 0.0:
+		sombra.pivot_offset = size * 0.5
+		sombra.rotation = rot
+	parent.add_child(sombra)
 	var r := ColorRect.new()
 	r.color = color
 	r.position = pos
@@ -49,6 +72,17 @@ static func _r(parent: Control, pos: Vector2, size: Vector2, color: Color, rot: 
 		r.pivot_offset = size * 0.5
 		r.rotation = rot
 	parent.add_child(r)
+	var alt := minf(size.y * 0.22, 1.2 * u)
+	if alt >= 0.5:
+		var luz := ColorRect.new()
+		luz.color = Color(1.0, 0.96, 0.85, 0.32)
+		luz.position = pos
+		luz.size = Vector2(size.x, alt)
+		luz.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if rot != 0.0:
+			luz.pivot_offset = size * 0.5
+			luz.rotation = rot
+		parent.add_child(luz)
 	return r
 
 
@@ -387,11 +421,17 @@ static func style_button(btn: Button, kind: String, icon: String = "") -> void:
 	var label_text := btn.text
 	btn.text = ""
 	if icon_only:
-		var sz := 44.0
+		# Ícone solto no botão: 52 px num botão de 96 px e 38 px
+		# num botão de 68 px — margem limpa de 22 px / 15 px até
+		# à borda, para o glifo nunca encostar no rebordo
+		# (antes 56/44 px, margem de 20/12 px). O desenho em si
+		# ocupa ~89% desta caixa (ver _draw_icon), por isso o
+		# glifo fica a ~24/17 px da borda do botão.
+		var sz := 38.0
 		var bw: float = btn.size.x if btn.size.x > 0.0 else btn.custom_minimum_size.x
 		var bh: float = btn.size.y if btn.size.y > 0.0 else btn.custom_minimum_size.y
 		if bw >= 96.0:
-			sz = 56.0
+			sz = 52.0
 		_draw_icon(btn, icon, Vector2((bw - sz) * 0.5, (bh - sz) * 0.5), sz)
 		return
 	# Ícone à esquerda (36 px) + texto num Label filho à direita.
