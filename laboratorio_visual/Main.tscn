@@ -231,4 +231,4 @@ position = Vector3(2.6, 0.25, 1.2)
 position = Vector3(0, 6.0, 0)
 billboard = 1
 font_size = 96
-text = "Laboratorio Visual - Item 1"
+text = "Laboratorio Visual - Item 2"

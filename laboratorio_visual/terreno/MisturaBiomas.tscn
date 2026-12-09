@@ -40,10 +40,10 @@ light_energy = 1.2
 shadow_enabled = true
 
 [node name="Camera3D" type="Camera3D" parent="."]
-position = Vector3(6.4, 9, 6.4)
+position = Vector3(6.5, 9.7, 7.5)
 rotation = Vector3(-0.7853982, 0.7853982, 0)
 projection = 1
-size = 10
+size = 12
 current = true
 far = 100.0
 
@@ -110,3 +110,35 @@ position = Vector3(0.5, 0.5, 1.5)
 [node name="Celula_3_3" type="MeshInstance3D" parent="."]
 mesh = SubResource("Box_grama_escura_1x1x1")
 position = Vector3(1.5, 0.5, 1.5)
+
+[node name="Celula_4_0" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_areia_1x1x1")
+position = Vector3(-1.5, 0.5, 2.5)
+
+[node name="Celula_4_1" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_grama_1x1x1")
+position = Vector3(-0.5, 0.5, 2.5)
+
+[node name="Celula_4_2" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_grama_1x1x1")
+position = Vector3(0.5, 0.5, 2.5)
+
+[node name="Celula_4_3" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_areia_1x1x1")
+position = Vector3(1.5, 0.5, 2.5)
+
+[node name="Celula_5_0" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_grama_1x1x1")
+position = Vector3(-1.5, 0.5, 3.5)
+
+[node name="Celula_5_1" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_grama_1x1x1")
+position = Vector3(-0.5, 0.5, 3.5)
+
+[node name="Celula_5_2" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_areia_1x1x1")
+position = Vector3(0.5, 0.5, 3.5)
+
+[node name="Celula_5_3" type="MeshInstance3D" parent="."]
+mesh = SubResource("Box_areia_1x1x1")
+position = Vector3(1.5, 0.5, 3.5)
