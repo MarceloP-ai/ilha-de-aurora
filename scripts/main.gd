@@ -161,7 +161,19 @@ func _land_r(x: int, z: int) -> float:
 	return sqrt(ex * ex + ez * ez) + (_hash2(x, z) - 0.5) * 0.24
 
 func _is_land(x: int, z: int) -> bool:
-	return _land_r(x, z) <= 1.0
+	# Terra = dentro do raio com jitter. Uma célula de terra sem
+	# nenhum vizinho de terra (4 vizinhos) é um bloco órfão no mar:
+	# o mapa tinha 6 — (-13,0), (-12,-5), (-2,-13), (1,-12),
+	# (4,12) e (10,7) — e o de (4,12)/(10,7) lia-se como um cubo
+	# de areia sozinho dentro da água na captura do telemóvel.
+	# Células órfãs contam como água (e as vizinhas deixam de ser
+	# espuma, porque já não há terra ao lado).
+	if _land_r(x, z) > 1.0:
+		return false
+	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		if _land_r(x + d.x, z + d.y) <= 1.0:
+			return true
+	return false
 
 func _ready() -> void:
 	# Gohud (plugin): tema da Ilha + área segura, ANTES de montar
@@ -182,10 +194,20 @@ func _ready() -> void:
 	if not has_node("BaseIlha"):
 		_build_base()
 	else:
-		# A base cresceu com o mapa: 15.5 -> 33.5.
+		# A base cresceu com o mapa: 15.5 -> 33.5 -> 33.0, centrada.
+		# (Antes saía 1.25 para lá da grelha de um lado e só 0.25
+		# do outro; agora sai 0.5 de cada lado, simétrica.) A cor
+		# também se fixa aqui: a base está embutida na cena com o
+		# material antigo (cinza-azulado), e o _build_base() — que
+		# define a cor azul-turquesa — nunca corre quando a base
+		# já existe na cena.
 		var bm := ($BaseIlha as MeshInstance3D).mesh as BoxMesh
 		if bm != null:
-			bm.size = Vector3(33.5, 1.5, 33.5)
+			bm.size = Vector3(33.0, 1.5, 33.0)
+			var bmat := bm.material as StandardMaterial3D
+			if bmat != null:
+				bmat.albedo_color = Color(0.10, 0.30, 0.40, 1)
+		($BaseIlha as MeshInstance3D).position = Vector3(0, -1.75, 0)
 	# Adereços: reconstruir se faltarem ou se os salvos estiverem
 	# vazios (sem filhos — ver nota no cabeçalho). Em modo embed
 	# (tools/embed_island.gd) NÃO construir adereços: o pack achata
@@ -813,8 +835,9 @@ func _build_island() -> void:
 				continue
 			var r := _land_r(x, z)
 			var h := _hash2(x * 3 + 1, z * 5 + 2)
-			if r <= 1.0:
-				# Terra.
+			if _is_land(x, z):
+				# Terra (órfãs excluídas por _is_land: sem vizinho de
+				# terra, a célula é água — ver _is_land).
 				if r > 0.85:
 					# Anel de praia na costa.
 					grid_map.set_cell_item(Vector3i(x, 0, z), ITEM_SAND_LIGHT if h < 0.25 else ITEM_SAND)
@@ -845,17 +868,25 @@ func _build_island() -> void:
 
 func _build_base() -> void:
 	# Base/plinto escuro sob a ilha: a ilha deixa de flutuar no vazio.
+	# Cor azul-turquesa profunda (antes cinza-azulado 0.22,0.25,0.32):
+	# a base aparece para lá da grelha de água como uma faixa, e o
+	# cinza lia-se como uma faixa sem textura a cortar a água. Na
+	# família do turquesa, a faixa lê-se como água profunda. Tamanho
+	# 33.5 -> 33.0 e centro em (0,-1.75,0): antes a base saía 1.25
+	# para lá da grelha de um lado e só 0.25 do outro; agora sai
+	# 0.5 de cada lado, simétrica, e continua a cobrir a grelha
+	# toda (32x32, de -16 a 16).
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.22, 0.25, 0.32, 1)
+	mat.albedo_color = Color(0.10, 0.30, 0.40, 1)
 	mat.roughness = 1.0
 	var base := MeshInstance3D.new()
 	base.name = "BaseIlha"
 	var base_mesh := BoxMesh.new()
 	base_mesh.material = mat
-	base_mesh.size = Vector3(33.5, 1.5, 33.5)
+	base_mesh.size = Vector3(33.0, 1.5, 33.0)
 	base.mesh = base_mesh
 	# Topo da base a y=-1.0 (fundo da água), centro a -1.75.
-	base.position = Vector3(-0.5, -1.75, -0.5)
+	base.position = Vector3(0, -1.75, 0)
 	add_child(base)
 	base.owner = self
 
@@ -1361,8 +1392,12 @@ func _process(delta: float) -> void:
 			_last_nf = nf
 			_last_sunset = sunset
 			if _foam_mat != null:
-				_foam_mat.albedo_color = Color(lerpf(1.0, 0.45, nf), lerpf(1.0, 0.55, nf), lerpf(1.0, 0.70, nf), lerpf(0.60, 0.45, nf))
-				_foam_mat.emission_energy_multiplier = lerpf(0.12, 0.0, nf)
+				# Espuma azul e discreta, de dia e de noite: alfa
+				# 0.42 -> 0.30 à noite (antes 0.60 -> 0.45) e emissão
+				# 0.05 -> 0 (antes 0.12 -> 0). A espuma nunca volta
+				# a ler como neve, nem ao entardecer nem à noite.
+				_foam_mat.albedo_color = Color(lerpf(1.0, 0.45, nf), lerpf(1.0, 0.55, nf), lerpf(1.0, 0.70, nf), lerpf(0.42, 0.30, nf))
+				_foam_mat.emission_energy_multiplier = lerpf(0.05, 0.0, nf)
 			if _dust_mat != null:
 				_dust_mat.albedo_color = Color(1.0, 0.95, 0.75, lerpf(0.55, 0.12, nf))
 			if _water_mat != null:

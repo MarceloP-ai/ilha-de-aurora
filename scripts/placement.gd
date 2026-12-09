@@ -537,10 +537,23 @@ func _hash2(x: int, z: int) -> float:
 
 
 func _is_land(x: int, z: int) -> bool:
+	# Mesmo critério do main.gd: uma célula de terra sem nenhum
+	# vizinho de terra é um bloco órfão no mar e conta como água
+	# (6 órfãs removidas do mapa: ver _is_land no main.gd).
 	var ex := float(x) / 12.0
 	var ez := float(z) / 12.0
 	var r := sqrt(ex * ex + ez * ez) + (_hash2(x, z) - 0.5) * 0.24
-	return r <= 1.0
+	if r > 1.0:
+		return false
+	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+		var nx: int = x + d.x
+		var nz: int = z + d.y
+		var nex := float(nx) / 12.0
+		var nez := float(nz) / 12.0
+		var nr := sqrt(nex * nex + nez * nez) + (_hash2(nx, nz) - 0.5) * 0.24
+		if nr <= 1.0:
+			return true
+	return false
 
 
 func _rects_overlap(c1: Vector2, h1: Vector2, c2: Vector2, h2: Vector2) -> bool:

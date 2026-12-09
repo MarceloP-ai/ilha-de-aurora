@@ -66,8 +66,12 @@ func _init() -> void:
 	var tex_grass_dark := Paint.to_texture(Paint.albedo_grass(12, Color(0.23, 0.53, 0.25), Color(0.28, 0.61, 0.30), Color(0.33, 0.68, 0.34)))
 	var tex_sand := Paint.to_texture(Paint.albedo_sand(23, Color(0.80, 0.68, 0.46), Color(0.88, 0.76, 0.55), Color(0.94, 0.84, 0.64)))
 	var tex_sand_light := Paint.to_texture(Paint.albedo_sand(24, Color(0.84, 0.73, 0.52), Color(0.91, 0.80, 0.60), Color(0.96, 0.86, 0.67)))
-	var tex_water := Paint.to_texture(Paint.albedo_water(37, Color(0.10, 0.68, 0.75), Color(0.14, 0.74, 0.80), Color(0.22, 0.82, 0.86)))
-	var tex_foam := Paint.to_texture(Paint.albedo_foam(41, Color(0.42, 0.68, 0.78), Color(0.60, 0.80, 0.86), Color(0.82, 0.92, 0.96)))
+	var tex_water := Paint.to_texture(Paint.albedo_water(37, Color(0.11, 0.70, 0.77), Color(0.14, 0.74, 0.80), Color(0.18, 0.78, 0.83)))
+	# Espuma: cores bem mais azuis e escuras (antes quase branca:
+	# escuro 0.42,0.68,0.78 / base 0.60,0.80,0.86 / claro
+	# 0.82,0.92,0.96). A película cobria células inteiras da costa
+	# com uma textura quase branca — lia-se como placa de neve.
+	var tex_foam := Paint.to_texture(Paint.albedo_foam(41, Color(0.28, 0.52, 0.66), Color(0.40, 0.66, 0.78), Color(0.58, 0.78, 0.88)))
 
 	# --- Mapas de normal (relevo SUAVE) e de rugosidade ---
 	# Força reduzida (grama 1.6 -> 0.8, areia 1.2 -> 0.6): com a
@@ -77,8 +81,11 @@ func _init() -> void:
 	# como textura subtil, não como sombra.
 	var nrm_grass := Paint.to_texture(Paint.normal_map(11, 0.8))
 	var nrm_sand := Paint.to_texture(Paint.normal_map(23, 0.6))
-	var nrm_water := Paint.to_texture(Paint.normal_map(37, 0.6))
-	var nrm_foam := Paint.to_texture(Paint.normal_map(41, 0.8))
+	# Normal da água mais suave (0.6 -> 0.35): a textura repete-se
+	# igual em cada célula do GridMap, e o relevo forte marcava a
+	# grelha como um xadrez na superfície da água.
+	var nrm_water := Paint.to_texture(Paint.normal_map(37, 0.35))
+	var nrm_foam := Paint.to_texture(Paint.normal_map(41, 0.5))
 	var rgh_grass := Paint.to_texture(Paint.roughness_map(51, 0.82, 0.16))
 	var rgh_sand := Paint.to_texture(Paint.roughness_map(52, 0.92, 0.10))
 	var rgh_water := Paint.to_texture(Paint.roughness_map(53, 0.14, 0.06))
@@ -97,16 +104,20 @@ func _init() -> void:
 	var mat_sand_light_top := _std_material(tex_sand_light, nrm_sand, rgh_sand, 1.0, 1.0, top_tint)
 	var mat_grass_top := _std_material(tex_grass, nrm_grass, rgh_grass, 1.0, 1.0, top_tint)
 	var mat_grass_dark_top := _std_material(tex_grass_dark, nrm_grass, rgh_grass, 1.0, 1.0, top_tint)
-	var mat_foam := _std_material(tex_foam, nrm_foam, rgh_foam, 0.4, 0.60)
+	# Espuma: película fina e azul, nunca branca. Alfa 0.60 -> 0.42
+	# (a película cobria células inteiras da costa com 60% de uma
+	# textura quase branca — lia-se como placa de neve) e emissão
+	# 0.12 -> 0.05 com cor mais azul.
+	var mat_foam := _std_material(tex_foam, nrm_foam, rgh_foam, 0.4, 0.42)
 	# Espuma: emissão MUITO suave com a própria textura — a emissão
 	# é o que a deixava branca a brilhar à noite (a emissão não
-	# escurece com a luz). Era 0.35; agora 0.12, e o main.gd ainda
-	# a leva a 0 à noite com o fator noite. Alfa 0.72 -> 0.60 e
-	# textura mais azul-escura, para não ler como placa branca.
+	# escurece com a luz). Era 0.35; agora 0.05, e o main.gd ainda
+	# a leva a 0 à noite com o fator noite. Alfa 0.72 -> 0.60 ->
+	# 0.42 e textura mais azul-escura, para não ler como placa branca.
 	mat_foam.emission_enabled = true
 	mat_foam.emission_texture = tex_foam
-	mat_foam.emission = Color(0.60, 0.80, 0.88)
-	mat_foam.emission_energy_multiplier = 0.12
+	mat_foam.emission = Color(0.45, 0.68, 0.82)
+	mat_foam.emission_energy_multiplier = 0.05
 
 	# Água: ShaderMaterial com o shader próprio (ondas + fresnel).
 	var water_shader: Shader = load("res://shaders/water.gdshader")
@@ -115,6 +126,10 @@ func _init() -> void:
 	mat_water.set_shader_parameter("albedo_texture", tex_water)
 	mat_water.set_shader_parameter("normal_texture", nrm_water)
 	mat_water.set_shader_parameter("alpha", 0.78)
+	# Fixar o valor no material (não só no default do shader):
+	# get_shader_parameter devolve null para parâmetros nunca
+	# definidos, e a auditoria lê o valor daqui. 0.03 -> 0.015.
+	mat_water.set_shader_parameter("wave_amount", 0.015)
 
 	var lib := MeshLibrary.new()
 	var ground_shape := BoxShape3D.new()

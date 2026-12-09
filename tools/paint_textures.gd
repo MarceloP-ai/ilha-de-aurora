@@ -119,7 +119,10 @@ static func albedo_water(seed: int, dark: Color, base: Color, light: Color) -> I
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed * 7 + 5
 	# Listras de onda suaves: linhas horizontais onduladas mais claras.
-	for i in range(42):
+	# Contraste reduzido (0.45 -> 0.18) e menos listras (42 -> 28):
+	# a textura repete-se igual em cada célula do GridMap, e as
+	# listras fortes marcavam a grelha como um xadrez na água.
+	for i in range(28):
 		var y0 := rng.randi_range(0, SIZE - 1)
 		var phase := rng.randf() * TAU
 		var amp := rng.randf_range(1.0, 3.0)
@@ -127,33 +130,36 @@ static func albedo_water(seed: int, dark: Color, base: Color, light: Color) -> I
 			var y := y0 + int(sin(float(x) * 0.045 + phase) * amp)
 			if y >= 0 and y < SIZE:
 				var cur := img.get_pixel(x, y)
-				img.set_pixel(x, y, _mix(cur, light, 0.45))
+				img.set_pixel(x, y, _mix(cur, light, 0.18))
 	# Algumas listras mais escuras, para profundidade.
-	for i in range(18):
+	for i in range(12):
 		var y0 := rng.randi_range(0, SIZE - 1)
 		var phase := rng.randf() * TAU
 		for x in range(SIZE):
 			var y := y0 + int(cos(float(x) * 0.03 + phase) * 2.0)
 			if y >= 0 and y < SIZE:
 				var cur := img.get_pixel(x, y)
-				img.set_pixel(x, y, _mix(cur, dark, 0.35))
+				img.set_pixel(x, y, _mix(cur, dark, 0.12))
 	return img
 
 static func albedo_foam(seed: int, dark: Color, base: Color, light: Color) -> Image:
 	var img := _base_image(seed, dark, base, light)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed * 7 + 9
-	# Bolhas de espuma: pontinhos azul-brancos suaves (nunca branco
+	# Bolhas de espuma: pontinhos azul-água suaves (nunca branco
 	# puro — o branco puro com emissão é o que lia como neve/gelo
-	# à noite), mais densos e com alguns grupos maiores.
-	for i in range(600):
+	# à noite), mais densos e com alguns grupos maiores. Reduzido
+	# (600 -> 260, grupos 60 -> 24) e mais azul (0.88,0.94,0.98 ->
+	# 0.66,0.82,0.90): a espuma lia como placas de neve porque a
+	# textura era quase branca e cheia de bolhas brancas.
+	for i in range(260):
 		var x := rng.randi_range(0, SIZE - 1)
 		var y := rng.randi_range(0, SIZE - 1)
-		_dot(img, x, y, Color(0.88, 0.94, 0.98, 1.0), 0 if rng.randf() < 0.7 else 1)
-	for i in range(60):
+		_dot(img, x, y, Color(0.66, 0.82, 0.90, 1.0), 0 if rng.randf() < 0.7 else 1)
+	for i in range(24):
 		var x := rng.randi_range(2, SIZE - 3)
 		var y := rng.randi_range(2, SIZE - 3)
-		_dot(img, x, y, Color(0.88, 0.94, 0.98, 1.0), 2)
+		_dot(img, x, y, Color(0.66, 0.82, 0.90, 1.0), 1)
 	return img
 
 static func normal_map(seed: int, strength: float) -> Image:
