@@ -57,4 +57,4 @@ position = Vector3(-1.5, 0.75, 0)
 position = Vector3(0, 2.6, 0)
 billboard = 1
 font_size = 48
-text = "Placeholder - Itens 8/9/10:\nShaderMaterial, Godot Shader Language e VisualShader.\nNenhum shader novo nesta tarefa."
+text = "VentoVegetacao — ver ShaderMaterial.tscn (item 8):\nshader de vento leve só para vegetação."
