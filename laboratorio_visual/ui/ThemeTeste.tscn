@@ -1,0 +1,11 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Theme" path="res://laboratorio_visual/ui/TemaBase.tres" id="1_tema"]
+[ext_resource type="Script" path="res://laboratorio_visual/ui/theme_teste.gd" id="2_script"]
+
+[node name="ThemeTeste" type="Control"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme = ExtResource("1_tema")
+script = ExtResource("2_script")
