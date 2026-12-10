@@ -22,7 +22,12 @@ extends Node3D
 ##   - A BocaEscura da Etapa 3 é REMOVIDA (nó + colisor) — era um
 ##     tampão temporário; a entrada fica aberta para o interior.
 ## PAREDES E TETO: BoxMesh + material_rocha.tres + vertex colors
-## CINZENTAS (item 3), fundidas num SÓ ArrayMesh (padrão do item 5);
+## CINZENTAS (item 3), fundidas em ArrayMesh (padrão do item 5).
+## O teto (2 lajes + 5 afloramentos + 4 estalactites) é uma malha
+## SEPARADA (CavernaTeto, material próprio transparente) para a
+## Tarefa 5E poder desvanecê-lo quando o Nino está dentro da
+## caverna; o resto da casca (paredes, estalagmites, baú) fica
+## numa só malha (CavernaCasca) e nunca desvanece.
 ## o gradiente (item 4, GradientTexture2D criado em runtime) faz a
 ## transição entrada iluminada → fundo escuro: no chão, como textura
 ## de albedo da laje; nas paredes/teto, como tinta por vértice
@@ -59,9 +64,11 @@ var _grad: Gradient
 var _pai: Node3D
 var _colisoes: Array = []
 var _shell: Array = []
+var _teto: Array = []
 var _tochas_madeira: Array = []
 var _chamas: Array = []
 var _cristais: Array = []
+var _mat_teto: StandardMaterial3D
 var _n_celulas_y1 := 0
 var _n_celulas_y0 := 0
 var _n_instancias_ocultas := 0
@@ -76,6 +83,12 @@ func _ready() -> void:
 	_rng.seed = 61
 	_mat_rocha = _vc_material(MAT_ROCHA)
 	_mat_madeira = _vc_material(MAT_MADEIRA)
+	# Tarefa 5E: material PRÓPRIO do teto, com transparência alfa
+	# ligada (mesma ideia do telhado do abrigo em main.gd) — é
+	# este material que o exploracao.gd desvanece quando o Nino
+	# está dentro da caverna. O material da casca fica opaco.
+	_mat_teto = _vc_material(MAT_ROCHA)
+	_mat_teto.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_grad = _gradiente_caverna()
 	_pai = Node3D.new()
 	_pai.name = "CavernaConteudo"
@@ -285,33 +298,54 @@ func _construir_caverna() -> void:
 	_shell.append([Vector3(4.95, 2.5, 0.5), Vector3(6.0, 2.25, -2.3), Vector3.ZERO, pedra, 1]) # sul este
 	# --- Teto (y 3,5..4,0, 2 lajes), modo 1 (o topo fica pedra normal
 	# pela regra do produto escalar; a face de baixo leva gradiente).
-	_shell.append([Vector3(5.75, 0.5, 6.75), Vector3(0.125, 3.75, -5.375), Vector3.ZERO, pedra, 1])
-	_shell.append([Vector3(5.75, 0.5, 6.75), Vector3(5.875, 3.75, -5.375), Vector3.ZERO, pedra, 1])
+	# Tarefa 5E: as lajes, os afloramentos e as estalactites vão
+	# para o array _teto (malha própria CavernaTeto, ver abaixo) —
+	# são o que o exploracao.gd desvanece quando o Nino está
+	# dentro da caverna. As estalactites penduram-se do teto, por
+	# isso desvanecem com ele (senão ficavam a flutuar no ar);
+	# as estalagmites ficam na casca (estão no chão).
+	_teto.append([Vector3(5.75, 0.5, 6.75), Vector3(0.125, 3.75, -5.375), Vector3.ZERO, pedra, 1])
+	_teto.append([Vector3(5.75, 0.5, 6.75), Vector3(5.875, 3.75, -5.375), Vector3.ZERO, pedra, 1])
 	# --- Afloramentos no teto (quebram a silhueta do monte), modo 0.
-	_shell.append([Vector3(1.0, 0.8, 0.8), Vector3(0.0, 4.4, -4.0), Vector3(0, 0.4, 0), pedra, 0])
-	_shell.append([Vector3(1.2, 0.7, 0.9), Vector3(6.0, 4.35, -7.0), Vector3(0, -0.3, 0), pedra, 0])
-	_shell.append([Vector3(0.9, 0.9, 0.9), Vector3(3.0, 4.45, -5.5), Vector3(0, 0.9, 0), pedra, 0])
-	_shell.append([Vector3(1.0, 0.7, 0.8), Vector3(-1.0, 4.35, -7.5), Vector3(0, 0.2, 0), pedra, 0])
-	_shell.append([Vector3(0.9, 0.8, 1.0), Vector3(7.5, 4.4, -3.5), Vector3(0, -0.6, 0), pedra, 0])
+	_teto.append([Vector3(1.0, 0.8, 0.8), Vector3(0.0, 4.4, -4.0), Vector3(0, 0.4, 0), pedra, 0])
+	_teto.append([Vector3(1.2, 0.7, 0.9), Vector3(6.0, 4.35, -7.0), Vector3(0, -0.3, 0), pedra, 0])
+	_teto.append([Vector3(0.9, 0.9, 0.9), Vector3(3.0, 4.45, -5.5), Vector3(0, 0.9, 0), pedra, 0])
+	_teto.append([Vector3(1.0, 0.7, 0.8), Vector3(-1.0, 4.35, -7.5), Vector3(0, 0.2, 0), pedra, 0])
+	_teto.append([Vector3(0.9, 0.8, 1.0), Vector3(7.5, 4.4, -3.5), Vector3(0, -0.6, 0), pedra, 0])
 	# --- Estalactites (penduradas, y 2,9..3,5) e estalagmites
 	# (no chão, y 1,0..1,6), modo 2 — sempre gradiente (estão
 	# dentro da caverna). Sem colisores: decorativas, encostadas
 	# às paredes e fora do caminho central (x 2,5..3,5).
 	for p in [Vector3(0.0, 3.2, -4.0), Vector3(5.5, 3.2, -6.0), Vector3(1.5, 3.2, -7.0), Vector3(6.5, 3.2, -3.5)]:
-		_shell.append([Vector3(0.3, 0.6, 0.3), p, Vector3.ZERO, pedra, 2])
+		_teto.append([Vector3(0.3, 0.6, 0.3), p, Vector3.ZERO, pedra, 2])
 	for p in [Vector3(0.5, 1.3, -7.8), Vector3(7.0, 1.3, -4.0), Vector3(-1.0, 1.3, -5.5), Vector3(6.8, 1.3, -7.5)]:
 		_shell.append([Vector3(0.35, 0.6, 0.35), p, Vector3.ZERO, pedra, 2])
 	# --- Baú de pedra da recompensa (3,0; -7,6), modo 2.
 	_shell.append([Vector3(1.2, 0.5, 0.8), Vector3(3.0, 1.25, -7.6), Vector3.ZERO, pedra, 2])
 	_shell.append([Vector3(1.4, 0.2, 1.0), Vector3(3.0, 1.6, -7.6), Vector3.ZERO, pedra, 2])
 	_shell.append([Vector3(0.4, 0.3, 0.4), Vector3(3.0, 1.85, -7.6), Vector3.ZERO, pedra, 2])
-	# --- Malha fundida da casca (paredes + teto + afloramentos +
-	# estalactites + estalagmites + baú): 1 draw call.
+	# --- Malha fundida da casca (paredes + estalagmites + baú):
+	# 1 draw call. O teto (lajes + afloramentos + estalactites)
+	# é outra malha, ver abaixo (Tarefa 5E).
 	var mi := MeshInstance3D.new()
 	mi.name = "CavernaCasca"
 	mi.mesh = _fundir_caverna(_shell)
 	mi.material_override = _mat_rocha
 	_pai.add_child(mi)
+	# --- Teto separado (Tarefa 5E): 2 lajes + 5 afloramentos +
+	# 4 estalactites numa só malha (CavernaTeto), com material
+	# próprio transparente (_mat_teto). É SÓ esta malha que o
+	# exploracao.gd desvanece quando o Nino está dentro da
+	# caverna — paredes, chão, baú, tochas e cristais nunca
+	# desvanecem. O colisor do teto (ColisorTeto) continua
+	# sólido mesmo com o teto desvanecido, e a sombra do teto
+	# também continua: o interior mantém-se escuro com as
+	# poças de luz quente das 2 OmniLights, como na Etapa 4.
+	var mi_teto := MeshInstance3D.new()
+	mi_teto.name = "CavernaTeto"
+	mi_teto.mesh = _fundir_caverna(_teto)
+	mi_teto.material_override = _mat_teto
+	_pai.add_child(mi_teto)
 	# --- Chão: laje de pedra 11×0,5×6,5 (topo exato y=1,0) com a
 	# textura do gradiente como albedo (claro na porta → escuro
 	# no fundo). A orientação do UV do topo é verificada na captura
@@ -382,7 +416,7 @@ func _construir_caverna() -> void:
 	_colisor("ColisorParedeSulOeste", Vector3(0.0, 2.25, -2.3), Vector3(4.95, 2.5, 0.5))
 	_colisor("ColisorParedeSulEste", Vector3(6.0, 2.25, -2.3), Vector3(4.95, 2.5, 0.5))
 	_colisor("ColisorBau", Vector3(3.0, 1.5, -7.6), Vector3(1.4, 1.0, 1.0))
-	print("caverna: casca fundida=", _shell.size(), " caixas em 1 malha; tochas=3; cristais=3; colisores=", _colisoes.size())
+	print("caverna: casca fundida=", _shell.size(), " caixas em 1 malha; teto=", _teto.size(), " caixas em 1 malha; tochas=3; cristais=3; colisores=", _colisoes.size())
 
 
 func _construir_luzes() -> void:

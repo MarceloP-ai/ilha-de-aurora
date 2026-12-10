@@ -48,10 +48,13 @@ extends Node3D
 ##   A ilha principal (main.tscn) mantém 12,5 em todos os lados.
 ## - A sonda de rota usa um corpo de prova com a cápsula exata
 ##   do Nino (r=0,325, h=2,21 com a escala 1,3).
-## - A câmara isométrica do jogo esconde o Nino dentro da
-##   caverna (o teto fica entre a câmara e ele). Só registado;
-##   a solução proposta é o desvanecimento do teto, como o
-##   telhado do abrigo (_update_roof_fade em main.gd).
+## - A câmara isométrica do jogo escondia o Nino dentro da
+##   caverna (o teto fica entre a câmara e ele). Tarefa 5E: o
+##   teto da caverna (malha própria CavernaTeto, material
+##   transparente) desvanece para alfa 0,10 quando o Nino está
+##   dentro da pegada da caverna, com histerese na borda e
+##   transição suave — mesma ideia do _update_roof_fade do
+##   telhado do abrigo em main.gd, implementada aqui.
 ##
 ## Roda-se com "Run Current Scene" (F6) — NÃO é a main_scene.
 
@@ -66,7 +69,34 @@ const PONTE_Z := 0.0
 const PONTE_LARGURA := 2.0
 const PONTE_TOPO := 2.7
 
+# Teto da caverna (Tarefa 5E): pegada GLOBAL do interior.
+# O setor tem offset +26 X: interior local x -1,95..7,95 →
+# global 24,05..33,95; z -2,05..-7,95; chão y=1,0.
+# ENTRAR é mais pequeno que SAIR (histerese de 0,5–1,0 m):
+# o estado só muda ao cruzar um dos retângulos, por isso
+# andar na borda da porta não cintila. O fade só acontece
+# com o Nino no CHÃO da caverna (y<1,6) e só sai quando ele
+# está bem acima (y>2,6): o salto dentro da caverna leva os
+# pés a y≈2,41 e NÃO pode restaurar o teto a meio do salto.
+const TETO_ENTRAR_X0 := 24.0
+const TETO_ENTRAR_X1 := 34.0
+const TETO_ENTRAR_Z0 := -8.0
+const TETO_ENTRAR_Z1 := -2.0
+const TETO_SAIR_X0 := 23.0
+const TETO_SAIR_X1 := 35.0
+const TETO_SAIR_Z0 := -9.0
+const TETO_SAIR_Z1 := -1.0
+const TETO_Y_ENTRAR := 1.6
+const TETO_Y_SAIR := 2.6
+const TETO_ALFA_DENTRO := 0.10
+const TETO_ALFA_FORA := 1.0
+const TETO_VELOCIDADE := 3.0
+
 var _mat_madeira: StandardMaterial3D
+var _nino_teto: CharacterBody3D
+var _mat_teto: StandardMaterial3D
+var _teto_dentro := false
+var _teto_alfa := 1.0
 
 
 func _ready() -> void:
@@ -81,7 +111,59 @@ func _ready() -> void:
 	_construir_ponte()
 	_liberar_travessia()
 	_construir_guarda_norte()
+	_preparar_teto_caverna()
 	print("exploracao: ilha + setor ligados (offset +26 X, ponte z=0, topo y=2,7)")
+
+
+func _process(delta: float) -> void:
+	_update_teto_caverna(delta)
+
+
+func _preparar_teto_caverna() -> void:
+	# Tarefa 5E: localizar o Nino e o material do teto da
+	# caverna (malha própria CavernaTeto, em
+	# Setor/CavernaConteudo — o Setor é a instância da
+	# Caverna.tscn, cujo script constrói o CavernaConteudo
+	# como filho direto). Se não existirem, o fade fica
+	# desligado (erro registado, sem quebrar a cena).
+	_nino_teto = get_node_or_null("Ilha/Nino") as CharacterBody3D
+	var teto := get_node_or_null("Setor/CavernaConteudo/CavernaTeto") as MeshInstance3D
+	if teto != null:
+		_mat_teto = teto.material_override as StandardMaterial3D
+	if _nino_teto == null or _mat_teto == null:
+		push_error("exploracao: teto da caverna não encontrado para o fade (Nino=", _nino_teto != null, ", material=", _mat_teto != null, ")")
+		return
+	print("exploracao: fade do teto da caverna pronto (alfa inicial=", _mat_teto.albedo_color.a, ")")
+
+
+func _update_teto_caverna(delta: float) -> void:
+	# Teto que desvanece — mesma ideia do _update_roof_fade de
+	# main.gd (telhado do abrigo): a câmara isométrica vê a
+	# caverna de cima, por isso o teto tapa o Nino lá dentro.
+	# Quando o Nino está dentro da pegada da caverna (e no chão,
+	# y<1,6), o teto desvanece para alfa 0,10; fora, volta a 1,0.
+	# A saída exige y>2,6 (histerese em y): o salto dentro da
+	# caverna leva os pés a y≈2,41 e não restaura o teto.
+	# A transição é suave (3,0/s, ~0,3 s) e o alfa só se escreve
+	# quando ainda não chegou ao alvo (não suja o material a
+	# cada quadro). Só a malha CavernaTeto desvanece — paredes,
+	# chão, baú, tochas e cristais nunca são tocados.
+	if _nino_teto == null or _mat_teto == null:
+		return
+	var p := _nino_teto.position
+	if not _teto_dentro:
+		if p.x >= TETO_ENTRAR_X0 and p.x <= TETO_ENTRAR_X1 and p.z >= TETO_ENTRAR_Z0 and p.z <= TETO_ENTRAR_Z1 and p.y < TETO_Y_ENTRAR:
+			_teto_dentro = true
+	else:
+		if p.x < TETO_SAIR_X0 or p.x > TETO_SAIR_X1 or p.z < TETO_SAIR_Z0 or p.z > TETO_SAIR_Z1 or p.y > TETO_Y_SAIR:
+			_teto_dentro = false
+	var alvo := TETO_ALFA_DENTRO if _teto_dentro else TETO_ALFA_FORA
+	var novo := move_toward(_teto_alfa, alvo, delta * TETO_VELOCIDADE)
+	if not is_equal_approx(novo, _teto_alfa):
+		_teto_alfa = novo
+		var c := _mat_teto.albedo_color
+		c.a = novo
+		_mat_teto.albedo_color = c
 
 
 func _liberar_travessia() -> void:

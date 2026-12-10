@@ -323,10 +323,25 @@ Nenhuma queda em nenhum teste (o Nino ficou sempre no chão). As três paragens 
 
 ### Como rodar no S24 (atualizado)
 
-Os passos da Etapa 5 mantêm-se (pull da `main`, Godot 4.7.2, reimportação, abrir `laboratorio_visual/ilha/Exploracao.tscn`, **Run Current Scene (F6)**), mas o ponto 5 está resolvido: **o Nino já atravessa a ponte e explora o setor a pé** — não é preciso mais nenhuma mudança. Registar FPS após 30 s, estabilidade, artefactos, espuma, e se o teto da caverna tapa o Nino.
+Os passos da Etapa 5 mantêm-se (pull da `main`, Godot 4.7.2, reimportação, abrir `laboratorio_visual/ilha/Exploracao.tscn`, **Run Current Scene (F6)**), mas o ponto 5 está resolvido: **o Nino já atravessa a ponte e explora o setor a pé** — não é preciso mais nenhuma mudança. Registar FPS após 30 s, estabilidade, artefactos, espuma, e se o Nino se vê bem dentro da caverna com o teto desvanecido (Tarefa 5E, ver abaixo).
 
 ### Riscos / limitações (5D)
 
 - O limite leste 35,0 é um clamp invisível: a 35,0 o Nino pára sem parede visível (a borda da grelha). É o comportamento pretendido nesta cena de laboratório.
-- A câmara do jogo continua a tapar o Nino dentro da caverna (proposta: desvanecer o teto como o telhado do abrigo; decisão do Marcelo).
 - A demonstração do clamp no motor da sonda mudou de via (costa sul do setor); a rota completa não mudou.
+
+## Tarefa 5E — Desvanecer o teto da caverna (resolvido)
+
+**Problema:** a câmara isométrica do jogo fica por cima do teto da caverna e tapava o Nino lá dentro.
+
+**Solução (só laboratório, produção intacta):**
+- `caverna.gd`: o teto (2 lajes + 5 afloramentos + 4 estalactites) saiu da casca fundida para a sua própria malha, `CavernaTeto`, com material próprio transparente (`TRANSPARENCY_ALPHA`). As estalactites desvanecem com o teto (penduram-se dele — senão ficavam a flutuar no ar); as estalagmites ficam na casca (estão no chão). O resto da casca (paredes, estalagmites, baú) continua numa só malha opaca e nunca desvanece.
+- `exploracao.gd`: `_update_teto_caverna(delta)`, a cada quadro — mesma ideia do `_update_roof_fade` do telhado do abrigo em `main.gd` (lida, não editada): quando o Nino está dentro da pegada da caverna, o alfa do material do teto anima para 0,10; fora, volta a 1,0. Transição suave a 3,0/s (~0,3 s); o alfa só se escreve quando ainda não chegou ao alvo.
+- **Histerese:** retângulo de ENTRAR (x 24..34, z -8..-2) mais pequeno que o de SAIR (x 23..35, z -9..-1); em y, entrar <1,6 e sair >2,6 — o salto dentro da caverna leva os pés a y≈2,41 e não restaura o teto a meio do salto. Andar na borda da porta não cintila (sonda: 0 inversões de direção em 120 quadros).
+- O colisor do teto continua sólido e a sombra do teto continua: o interior mantém-se escuro com as poças de luz quente das 2 OmniLights. Observado na captura: com o teto desvanecido o interior fica mais claro (o sol chega ao chão), o que ajuda a ver o Nino — efeito registado, não é um defeito.
+
+**Testes (sonda `sonda_5e.gd`, Nino real, VM): 19/19 OK** — fora: alfa 1,0; dentro: 0,10; histerese nos dois sentidos (z=-1,5 dá 0,10 vindo de dentro e 1,0 vindo de fora); salto dentro da caverna sem restaurar o teto (alfa máx. 0,100); borda sem cintilação; casca/chão/tochas/cristais nunca afetados. Dois achados da sonda, honestos: (1) em headless os process frames correm mais depressa que a física — a espera do acordar tem de ser em physics frames; (2) o salto dentro da caverna é limitado pelo teto (pés máx. y=1,29 — cabeça a 3,50, o fundo do teto; o Nino tem 2,21 m e o teto está a 2,5 m do chão).
+
+**Desempenho (VM, Xvfb/opengl3, mesma câmara da Etapa 5):** cena combinada **829 draw calls**, 945 objetos, 628.328 primitivas — contra 823–827 na Etapa 5 (**+2 a +6 draw calls**, o custo da malha do teto separada).
+
+**Captura:** `ilha-de-aurora-lab-exploracao-caverna-nino.png` — Nino visível dentro da caverna, teto desvanecido, cristais, chamas e baú visíveis, HUD intacto.
