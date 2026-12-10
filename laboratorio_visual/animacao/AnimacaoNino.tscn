@@ -1,0 +1,52 @@
+[gd_scene load_steps=6 format=3 uid="uid://animacaonino1"]
+
+[ext_resource type="Script" path="res://laboratorio_visual/animacao/animacao_nino.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/nino.tscn" id="2"]
+[ext_resource type="StandardMaterial3D" path="res://materiais/material_terreno_areia.tres" id="3"]
+
+[sub_resource type="BoxMesh" id="Chao"]
+material = ExtResource("3")
+size = Vector3(10, 0.2, 10)
+
+[sub_resource type="Environment" id="Ambiente"]
+background_mode = 1
+background_color = Color(0.62, 0.83, 0.94, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.9, 0.95, 1, 1)
+ambient_light_energy = 0.7
+
+[node name="AnimacaoNino" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Nino" parent="." instance=ExtResource("2")]
+position = Vector3(0, 1, 0)
+scale = Vector3(1.3, 1.3, 1.3)
+
+[node name="Chao" type="MeshInstance3D" parent="."]
+position = Vector3(0, -0.1, 0)
+mesh = SubResource("Chao")
+
+[node name="Sol" type="DirectionalLight3D" parent="."]
+position = Vector3(0, 8, 0)
+rotation = Vector3(-0.9, 0.6, 0)
+shadow_enabled = true
+light_energy = 1.0
+
+[node name="Ambiente" type="WorldEnvironment" parent="."]
+environment = SubResource("Ambiente")
+
+[node name="Camera3D" type="Camera3D" parent="."]
+position = Vector3(5, 7.07, 5)
+rotation = Vector3(-0.7853982, 0.7853982, 0)
+projection = 1
+size = 5.0
+far = 100.0
+current = true
+
+[node name="RotuloEstado" type="Label3D" parent="."]
+position = Vector3(0, 3.0, 0)
+billboard = 1
+font_size = 72
+pixel_size = 0.01
+outline_size = 12
+text = "PARADO"
