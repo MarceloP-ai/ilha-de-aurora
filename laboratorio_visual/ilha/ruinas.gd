@@ -365,20 +365,32 @@ func _construir_ruinas() -> void:
 	_bloco("BauCaixa", Vector3(5.5, CHAO_Y + 0.3, 0.5), Vector3(0.9, 0.6, 0.6), _mat_rocha, cinzento, 0.0, 0.0, false)
 	_bloco("BauTampa", Vector3(5.5, CHAO_Y + 0.675, 0.5), Vector3(0.95, 0.15, 0.65), _mat_rocha, cinzento, 0.0, 0.0, false)
 	_colisor("ColisorBau", Vector3(5.5, CHAO_Y + 0.375, 0.5), Vector3(0.95, 0.75, 0.65))
-	# --- Fogueira apagada (1,5; 3,0): anel de 6 pedras + 3 troncos
+	# --- Fogueira apagada (1,5; 3,5): anel de 6 pedras + 3 troncos
 	# cruzados, SEM luz e SEM chama. Um só colisor baixo.
+	# MOVIDA 0,5 m para sul na Etapa 5: a fogueira estava a
+	# (1,5; 3,0), colada atrás da brecha da parede oeste
+	# (z 2,0..3,0) e a janela entre West_B (z=2,0) e a fogueira
+	# (z=2,55) tinha 0,55 m — o Nino (0,65 m) não passava.
+	# A (1,5; 3,5) a brecha fica livre e a fogueira continua
+	# dentro das ruínas, junto à parede oeste.
 	for i in range(6):
 		var a := TAU * float(i) / 6.0
-		_bloco("FogueiraPedra_%d" % i, Vector3(1.5 + cos(a) * 0.45, CHAO_Y + 0.1, 3.0 + sin(a) * 0.45), Vector3(0.25, 0.2, 0.25), _mat_rocha, cinzento, 0.0, 0.0, false)
+		_bloco("FogueiraPedra_%d" % i, Vector3(1.5 + cos(a) * 0.45, CHAO_Y + 0.1, 3.5 + sin(a) * 0.45), Vector3(0.25, 0.2, 0.25), _mat_rocha, cinzento, 0.0, 0.0, false)
 	for i in range(3):
-		_bloco("FogueiraTronco_%d" % i, Vector3(1.5, CHAO_Y + 0.15, 3.0), Vector3(0.55, 0.12, 0.12), _mat_madeira, COR_MADEIRA_ESCURA, TAU * float(i) / 3.0, 0.0, false)
-	_colisor("ColisorFogueira", Vector3(1.5, CHAO_Y + 0.15, 3.0), Vector3(0.9, 0.3, 0.9))
+		_bloco("FogueiraTronco_%d" % i, Vector3(1.5, CHAO_Y + 0.15, 3.5), Vector3(0.55, 0.12, 0.12), _mat_madeira, COR_MADEIRA_ESCURA, TAU * float(i) / 3.0, 0.0, false)
+	_colisor("ColisorFogueira", Vector3(1.5, CHAO_Y + 0.15, 3.5), Vector3(0.9, 0.3, 0.9))
 	# --- Entrada da caverna (3,0; -2,0), virada a sul, no sopé do
 	# planalto: ombreiras + lintel. Vão de 1,6 m de largura
-	# (faces internas 2,5..3,5) e 2,0 m de altura (y 1,0..3,0).
-	_bloco("EntradaOmbreira_E", Vector3(2.3, CHAO_Y + 1.0, -2.0), Vector3(0.4, 2.0, 0.6), _mat_rocha, cinzento)
-	_bloco("EntradaOmbreira_D", Vector3(3.7, CHAO_Y + 1.0, -2.0), Vector3(0.4, 2.0, 0.6), _mat_rocha, cinzento)
-	_bloco("EntradaLintel", Vector3(3.0, CHAO_Y + 2.25, -2.0), Vector3(2.2, 0.5, 0.6), _mat_rocha, cinzento)
+	# (faces internas 2,5..3,5) e 2,5 m de altura (y 1,0..3,5).
+	# ALTURA CORRIGIDA na Etapa 5: o vão tinha 2,0 m, mas o Nino
+	# real tem 2,21 m de altura (cápsula 1,7 m × escala 1,3 do nó
+	# em main.tscn; o topo da cabeça é ~3,2 com o chão a y=1,0,
+	# ver main.gd:1040) — não passava pela porta nem cabia sob o
+	# teto da caverna (ver caverna.gd). Ombreiras e lintel subiram
+	# 0,5 m; a largura (1,0 m livre) não mudou.
+	_bloco("EntradaOmbreira_E", Vector3(2.3, CHAO_Y + 1.25, -2.0), Vector3(0.4, 2.5, 0.6), _mat_rocha, cinzento)
+	_bloco("EntradaOmbreira_D", Vector3(3.7, CHAO_Y + 1.25, -2.0), Vector3(0.4, 2.5, 0.6), _mat_rocha, cinzento)
+	_bloco("EntradaLintel", Vector3(3.0, CHAO_Y + 2.75, -2.0), Vector3(2.2, 0.5, 0.6), _mat_rocha, cinzento)
 	# Boca escura: plano de pedra quase preto, COM colisão — a
 	# entrada fica BLOQUEADA até à Etapa 4 (o interior ainda não
 	# existe; atravessá-la seria cair no vazio).
@@ -393,11 +405,21 @@ func _construir_acessos() -> void:
 	# planalto (y=2,0), na face sul do planalto (z=-1,5).
 	# (a) RAMPA transitável a pé, a x=-0,7 (a oeste das ruínas, fora
 	# da parede oeste): subida 1,0 m em 3,0 m de percurso, 18,4° <
-	# 45° (floor_max_angle do Nino). Laje 1,2×0,3×3,2 rodada 0,3218
-	# rad sobre X; o extremo sul fica ao nível do chão (y=1,0) e o
-	# extremo norte funde-se com o topo do planalto (y=2,0).
+	# 45° (floor_max_angle do Nino). CORREÇÃO DA ETAPA 5: a rampa
+	# da Etapa 3 (de z=0,6 a z=-2,6) NÃO era transitável a pé —
+	# a sonda provou que o Nino (cápsula 2,21 m) parava a
+	# z=-0,675, com a cápsula encostada à face sul do planalto
+	# (z=-1,0, topo y=2,0) enquanto os pés ainda estavam a
+	# y=1,42: a rampa só chegava a y=2,0 DEPOIS da face. A rampa
+	# nova começa mais a sul (z=2,325) e chega a y=2,0 a
+	# z=-0,675 — 0,325 a sul da face (o raio da cápsula) — e um
+	# patamar plano (topo y=2,02) liga a rampa ao planalto, sem
+	# degrau (0,02 < 0,1 de floor_snap) e sem z-fighting com o
+	# topo do planalto (y=2,0). Laje 1,2×0,3×3,16 rodada 0,3218
+	# rad sobre X; o extremo sul fica ao nível do chão (y=1,0).
 	var cinzento := Color(1.0, 1.0, 1.0)
-	_bloco("RampaPlanalto", Vector3(-0.7, 1.35, -1.0), Vector3(1.2, 0.3, 3.2), _mat_rocha, cinzento, 0.0, 0.3218)
+	_bloco("RampaPlanalto", Vector3(-0.7, 1.358, 0.778), Vector3(1.2, 0.3, 3.162), _mat_rocha, cinzento, 0.0, 0.3218)
+	_bloco("PatamarPlanalto", Vector3(-0.7, 1.93, -1.125), Vector3(1.2, 0.18, 0.9), _mat_rocha, cinzento)
 	# (b) DEGRAUS de 0,5 m, a x=5,5 — SÓ COM SALTO (0,5 > 0,1 de
 	# floor_snap; cada degrau pede um salto de 0,5 m, altura máx.
 	# do salto 1,41 m). Degrau 1: topo y=1,5. Degrau 2: topo y=2,0,
@@ -565,7 +587,7 @@ func _construir_rotulos() -> void:
 	_rotulo("Rampa — transitável a pé", Vector3(-0.7, 2.4, -1.0), 40)
 	_rotulo("Degraus 0,5 m — só com salto", Vector3(5.5, 3.2, -1.4), 40)
 	_rotulo("Altar", Vector3(4.3, 2.5, 2.0), 40)
-	_rotulo("Fogueira apagada", Vector3(1.5, 2.0, 3.0), 40)
+	_rotulo("Fogueira apagada", Vector3(1.5, 2.0, 3.5), 40)
 
 
 func _imprimir_resumo() -> void:

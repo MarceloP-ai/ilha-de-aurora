@@ -270,32 +270,34 @@ func _colisor(nome: String, pos: Vector3, tamanho: Vector3) -> void:
 
 func _construir_caverna() -> void:
 	# Interior livre x -1,95..7,95 × z -2,05..-7,95 (9,9×5,9 m),
-	# chão y=1,0, teto y=3,0 (2,0 m livres — o Nino tem 1,7 m).
-	# As paredes exteriores são recuadas 0,05 m para dentro para
-	# não haver faces coplanares com as células do planalto
-	# (z-fighting). Tudo fundido em poucas malhas (item 5).
+	# chão y=1,0, teto y=3,5 (2,5 m livres — o Nino real tem
+	# 2,21 m: cápsula 1,7 m × escala 1,3 do nó em main.tscn, topo
+	# da cabeça ~3,2 com o chão a y=1,0, ver main.gd:1040).
+	# ALTURA CORRIGIDA na Etapa 5: o teto estava a y=3,0 (2,0 m
+	# livres) e a porta a 2,0 m — o Nino não passava nem cabia.
+	# Paredes e teto subiram 0,5 m; o resto não mudou.
 	var pedra := Color(1.0, 1.0, 1.0)
-	# --- Paredes (y 1,0..3,0, 0,5 de espessura), modo 1.
-	_shell.append([Vector3(0.5, 2.0, 6.0), Vector3(-2.2, 2.0, -5.5), Vector3.ZERO, pedra, 1]) # oeste
-	_shell.append([Vector3(0.5, 2.0, 6.0), Vector3(8.2, 2.0, -5.5), Vector3.ZERO, pedra, 1]) # este
-	_shell.append([Vector3(11.0, 2.0, 0.5), Vector3(3.0, 2.0, -8.2), Vector3.ZERO, pedra, 1]) # norte
-	_shell.append([Vector3(4.95, 2.0, 0.5), Vector3(0.0, 2.0, -2.3), Vector3.ZERO, pedra, 1]) # sul oeste
-	_shell.append([Vector3(4.95, 2.0, 0.5), Vector3(6.0, 2.0, -2.3), Vector3.ZERO, pedra, 1]) # sul este
-	# --- Teto (y 3,0..3,5, 2 lajes), modo 1 (o topo fica pedra normal
+	# --- Paredes (y 1,0..3,5, 0,5 de espessura), modo 1.
+	_shell.append([Vector3(0.5, 2.5, 6.0), Vector3(-2.2, 2.25, -5.5), Vector3.ZERO, pedra, 1]) # oeste
+	_shell.append([Vector3(0.5, 2.5, 6.0), Vector3(8.2, 2.25, -5.5), Vector3.ZERO, pedra, 1]) # este
+	_shell.append([Vector3(11.0, 2.5, 0.5), Vector3(3.0, 2.25, -8.2), Vector3.ZERO, pedra, 1]) # norte
+	_shell.append([Vector3(4.95, 2.5, 0.5), Vector3(0.0, 2.25, -2.3), Vector3.ZERO, pedra, 1]) # sul oeste
+	_shell.append([Vector3(4.95, 2.5, 0.5), Vector3(6.0, 2.25, -2.3), Vector3.ZERO, pedra, 1]) # sul este
+	# --- Teto (y 3,5..4,0, 2 lajes), modo 1 (o topo fica pedra normal
 	# pela regra do produto escalar; a face de baixo leva gradiente).
-	_shell.append([Vector3(5.75, 0.5, 6.75), Vector3(0.125, 3.25, -5.375), Vector3.ZERO, pedra, 1])
-	_shell.append([Vector3(5.75, 0.5, 6.75), Vector3(5.875, 3.25, -5.375), Vector3.ZERO, pedra, 1])
+	_shell.append([Vector3(5.75, 0.5, 6.75), Vector3(0.125, 3.75, -5.375), Vector3.ZERO, pedra, 1])
+	_shell.append([Vector3(5.75, 0.5, 6.75), Vector3(5.875, 3.75, -5.375), Vector3.ZERO, pedra, 1])
 	# --- Afloramentos no teto (quebram a silhueta do monte), modo 0.
-	_shell.append([Vector3(1.0, 0.8, 0.8), Vector3(0.0, 3.9, -4.0), Vector3(0, 0.4, 0), pedra, 0])
-	_shell.append([Vector3(1.2, 0.7, 0.9), Vector3(6.0, 3.85, -7.0), Vector3(0, -0.3, 0), pedra, 0])
-	_shell.append([Vector3(0.9, 0.9, 0.9), Vector3(3.0, 3.95, -5.5), Vector3(0, 0.9, 0), pedra, 0])
-	_shell.append([Vector3(1.0, 0.7, 0.8), Vector3(-1.0, 3.85, -7.5), Vector3(0, 0.2, 0), pedra, 0])
-	_shell.append([Vector3(0.9, 0.8, 1.0), Vector3(7.5, 3.9, -3.5), Vector3(0, -0.6, 0), pedra, 0])
-	# --- Estalactites (penduradas, y 2,4..3,0) e estalagmites
+	_shell.append([Vector3(1.0, 0.8, 0.8), Vector3(0.0, 4.4, -4.0), Vector3(0, 0.4, 0), pedra, 0])
+	_shell.append([Vector3(1.2, 0.7, 0.9), Vector3(6.0, 4.35, -7.0), Vector3(0, -0.3, 0), pedra, 0])
+	_shell.append([Vector3(0.9, 0.9, 0.9), Vector3(3.0, 4.45, -5.5), Vector3(0, 0.9, 0), pedra, 0])
+	_shell.append([Vector3(1.0, 0.7, 0.8), Vector3(-1.0, 4.35, -7.5), Vector3(0, 0.2, 0), pedra, 0])
+	_shell.append([Vector3(0.9, 0.8, 1.0), Vector3(7.5, 4.4, -3.5), Vector3(0, -0.6, 0), pedra, 0])
+	# --- Estalactites (penduradas, y 2,9..3,5) e estalagmites
 	# (no chão, y 1,0..1,6), modo 2 — sempre gradiente (estão
 	# dentro da caverna). Sem colisores: decorativas, encostadas
 	# às paredes e fora do caminho central (x 2,5..3,5).
-	for p in [Vector3(0.0, 2.7, -4.0), Vector3(5.5, 2.7, -6.0), Vector3(1.5, 2.7, -7.0), Vector3(6.5, 2.7, -3.5)]:
+	for p in [Vector3(0.0, 3.2, -4.0), Vector3(5.5, 3.2, -6.0), Vector3(1.5, 3.2, -7.0), Vector3(6.5, 3.2, -3.5)]:
 		_shell.append([Vector3(0.3, 0.6, 0.3), p, Vector3.ZERO, pedra, 2])
 	for p in [Vector3(0.5, 1.3, -7.8), Vector3(7.0, 1.3, -4.0), Vector3(-1.0, 1.3, -5.5), Vector3(6.8, 1.3, -7.5)]:
 		_shell.append([Vector3(0.35, 0.6, 0.35), p, Vector3.ZERO, pedra, 2])
@@ -310,10 +312,16 @@ func _construir_caverna() -> void:
 	mi.mesh = _fundir_caverna(_shell)
 	mi.material_override = _mat_rocha
 	_pai.add_child(mi)
-	# --- Chão: laje de pedra 11×0,5×6 (topo exato y=1,0) com a
+	# --- Chão: laje de pedra 11×0,5×6,5 (topo exato y=1,0) com a
 	# textura do gradiente como albedo (claro na porta → escuro
 	# no fundo). A orientação do UV do topo é verificada na captura
 	# (amostragem de pixels na porta e no fundo).
+	# COMPRIMENTO CORRIGIDO na Etapa 5 (era 6,0, z -8,5..-2,5):
+	# entre a soleira da porta (células GridMap a z=-2, topo 1,0)
+	# e a laje havia um vão de 0,5 m (z -2,5..-2,0) sem chão —
+	# a sonda caiu nele (pés a y=0,88) e ficou encravada entre
+	# a soleira e a laje. A laje agora vai até z=-2,0, à face
+	# da soleira, sem degrau e sem sobreposição.
 	var tex := GradientTexture2D.new()
 	tex.gradient = _grad
 	tex.width = 256
@@ -326,10 +334,10 @@ func _construir_caverna() -> void:
 	var chao := MeshInstance3D.new()
 	chao.name = "CavernaChao"
 	var malha_chao := BoxMesh.new()
-	malha_chao.size = Vector3(11.0, 0.5, 6.0)
+	malha_chao.size = Vector3(11.0, 0.5, 6.5)
 	chao.mesh = malha_chao
 	chao.material_override = mat_chao
-	chao.position = Vector3(3.0, 0.75, -5.5)
+	chao.position = Vector3(3.0, 0.75, -5.25)
 	_pai.add_child(chao)
 	# --- Tochas decorativas (só EMISSÃO, sem luz): 3, nas paredes
 	# oeste, este e norte. Pau de madeira + chama emissiva.
@@ -366,13 +374,13 @@ func _construir_caverna() -> void:
 	mi_cristal.material_override = mat_cristal
 	_pai.add_child(mi_cristal)
 	# --- Colisores (só caixas): chão, teto, 5 paredes, baú.
-	_colisor("ColisorChao", Vector3(3.0, 0.75, -5.5), Vector3(11.0, 0.5, 6.0))
-	_colisor("ColisorTeto", Vector3(3.0, 3.25, -5.375), Vector3(11.5, 0.5, 6.75))
-	_colisor("ColisorParedeOeste", Vector3(-2.2, 2.0, -5.5), Vector3(0.5, 2.0, 6.0))
-	_colisor("ColisorParedeEste", Vector3(8.2, 2.0, -5.5), Vector3(0.5, 2.0, 6.0))
-	_colisor("ColisorParedeNorte", Vector3(3.0, 2.0, -8.2), Vector3(11.0, 2.0, 0.5))
-	_colisor("ColisorParedeSulOeste", Vector3(0.0, 2.0, -2.3), Vector3(4.95, 2.0, 0.5))
-	_colisor("ColisorParedeSulEste", Vector3(6.0, 2.0, -2.3), Vector3(4.95, 2.0, 0.5))
+	_colisor("ColisorChao", Vector3(3.0, 0.75, -5.25), Vector3(11.0, 0.5, 6.5))
+	_colisor("ColisorTeto", Vector3(3.0, 3.75, -5.375), Vector3(11.5, 0.5, 6.75))
+	_colisor("ColisorParedeOeste", Vector3(-2.2, 2.25, -5.5), Vector3(0.5, 2.5, 6.0))
+	_colisor("ColisorParedeEste", Vector3(8.2, 2.25, -5.5), Vector3(0.5, 2.5, 6.0))
+	_colisor("ColisorParedeNorte", Vector3(3.0, 2.25, -8.2), Vector3(11.0, 2.5, 0.5))
+	_colisor("ColisorParedeSulOeste", Vector3(0.0, 2.25, -2.3), Vector3(4.95, 2.5, 0.5))
+	_colisor("ColisorParedeSulEste", Vector3(6.0, 2.25, -2.3), Vector3(4.95, 2.5, 0.5))
 	_colisor("ColisorBau", Vector3(3.0, 1.5, -7.6), Vector3(1.4, 1.0, 1.0))
 	print("caverna: casca fundida=", _shell.size(), " caixas em 1 malha; tochas=3; cristais=3; colisores=", _colisoes.size())
 
@@ -402,15 +410,16 @@ func _construir_luzes() -> void:
 
 func _construir_ocluidor() -> void:
 	# OccluderInstance3D com a caixa do volume da caverna
-	# (x -2,5..8,5, y 1,0..3,5, z -2,5..-8,5): da vista geral, o
+	# (x -2,5..8,5, y 1,0..4,0, z -2,5..-8,5): da vista geral, o
 	# interior fica atrás do teto e pode ser cortado pelo occlusion
 	# culling. Só no laboratório — o project.godot não é alterado.
+	# (Etapa 5: teto subiu de 3,5 para 4,0 — a caixa acompanha.)
 	var occ := ArrayOccluder3D.new()
 	occ.vertices = PackedVector3Array([
 		Vector3(-2.5, 1.0, -2.5), Vector3(8.5, 1.0, -2.5),
-		Vector3(8.5, 3.5, -2.5), Vector3(-2.5, 3.5, -2.5),
+		Vector3(8.5, 4.0, -2.5), Vector3(-2.5, 4.0, -2.5),
 		Vector3(-2.5, 1.0, -8.5), Vector3(8.5, 1.0, -8.5),
-		Vector3(8.5, 3.5, -8.5), Vector3(-2.5, 3.5, -8.5),
+		Vector3(8.5, 4.0, -8.5), Vector3(-2.5, 4.0, -8.5),
 	])
 	occ.indices = PackedInt32Array([
 		0, 1, 2, 0, 2, 3, # sul
