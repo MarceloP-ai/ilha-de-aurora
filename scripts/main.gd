@@ -3,10 +3,15 @@ extends Node3D
 ## Monta o chão com GridMap: ilha andável de ~24x24 no meio (zonas
 ## ligadas por caminhos — clareira central, floresta ao norte, praia
 ## larga ao sul, morro a leste, costa de destroços a oeste), água em
-## volta com espuma na beira, os adereços da praia, as construções
-## (abrigo, fogueira e destroços do avião — sempre em runtime),
-## a base da ilha, nuvens, partículas de poeira, segue o Nino com
-## a câmara isométrica e lê o joystick + teclado.
+## volta com espuma na beira, os adereços da praia, a base da
+## ilha, nuvens, partículas de poeira, segue o Nino com a câmara
+## isométrica e lê o joystick + teclado.
+## Tarefa 6B: as 3 construções prontas (abrigo, fogueira e
+## destroços do avião) NÃO são construídas no arranque — a praia
+## fica limpa. Os construtores (_build_shelter, _build_campfire,
+## _build_wreckage) ficam PRESERVADOS em baixo, sem serem
+## chamados, para uso futuro; o jogador volta a construir
+## abrigo/fogueira pelo sistema de posicionamento (placement.gd).
 ## Regra de colisão: a água NÃO é andável — a célula de água/espuma tem
 ## uma forma de colisão alta que bloqueia na beira; o clamp da ilha no
 ## Nino é só segurança, não é a parede principal. Topo do chão = y 1.0.
@@ -71,19 +76,28 @@ var _titulo_label: Label = null
 var _last_nf := -1.0
 var _last_sunset := -1.0
 # Telhados em cache: o _update_roof_fade duplicava a lista de
-# telhados (_shelter_roofs.duplicate() + append_array) e reescrevia
-# o alfa dos materiais a cada quadro; agora a lista combinada só
-# se reconstrói quando muda o número de abrigos colocados e o alfa
-# só se escreve quando ainda não chegou ao alvo.
+# telhados e reescrevia o alfa dos materiais a cada quadro; agora
+# a lista combinada só se reconstrói quando muda o número de
+# abrigos colocados e o alfa só se escreve quando ainda não
+# chegou ao alvo.
+# Tarefa 6B: só telhados de abrigos COLOCADOS (placement.gd) —
+# o abrigo original já não existe, por isso o _shelter_roofs
+# (só preenchido pelo construtor preservado _build_shelter)
+# já não entra no cache.
 var _roofs_cache: Array = []
 var _roofs_cache_placed_count := -1
-# Telhados de abrigo (o original + os colocados): cada entrada é
-# {"node": StaticBody3D do abrigo, "mats": [telhado, cumeeira]}.
-# Desvanecem quando o Nino está dentro do abrigo (ver
-# _update_roof_fade) para o interior — e a cama — se verem.
+# Telhados do abrigo original (PRESERVADO — Tarefa 6B): cada
+# entrada é {"node": StaticBody3D do abrigo, "mats": [telhado,
+# cumeeira]}. Só é preenchido se _build_shelter voltar a correr;
+# o fade dos abrigos colocados vive em _update_roof_fade.
 var _shelter_roofs: Array = []
 var _fire_flames: Array[Dictionary] = []
+# Tarefa 6B: _fire_flames só é preenchido pelo construtor
+# preservado _build_campfire (não corre no arranque); as chamas
+# das fogueiras COLOCADAS são animadas em placement.gd.
 var _fire_light: OmniLight3D = null
+# Tarefa 6B: _fire_light fica null (a fogueira original já não
+# existe); o day_night.gd já trata luz null (ver setup).
 var _day_night: Node = null
 var _resources: Node = null
 var _tools: Node = null
@@ -95,7 +109,6 @@ const BotaoCircularScene := preload("res://scenes/botao_circular.tscn")
 
 var _jump_btn: BotaoCircular = null
 var _crouch_btn: BotaoCircular = null
-var _fire_flame_scale := 1.0
 var _portrait_panel: Control = null
 var _settings_btn: BotaoCircular = null
 var _settings_root: Control = null
@@ -220,10 +233,12 @@ func _ready() -> void:
 			if has_node(n):
 				(get_node(n) as Node).free()
 		_build_props()
-	# Construções: sempre em runtime (como os adereços), nunca
-	# embutidas na cena — o pack achata filhos criados em runtime.
-	if not embed_mode and not has_node("Abrigo"):
-		_build_constructions()
+	# Construções (Tarefa 6B): o abrigo, a fogueira e os destroços
+	# do avião JÁ NÃO são construídos no arranque — a praia fica
+	# limpa. Os construtores (_build_shelter, _build_campfire,
+	# _build_wreckage) ficam preservados em baixo, sem serem
+	# chamados. Não reconstruir aqui: has_node("Abrigo") seria
+	# sempre falso e _build_constructions() voltaria a pôr tudo.
 	_build_clouds()
 	# Ciclo dia/noite (day_night.gd): sol/lua, céu, estrelas, fogueira.
 	# Criado em runtime, como os adereços e as construções.
@@ -817,7 +832,8 @@ func _apply_safe_area_margins(m: Vector4) -> void:
 func set_fire_level(level: int) -> void:
 	# Fogueira forte (crafting): chamas maiores + luz mais forte
 	# (a luz passa pelo ciclo dia/noite, que soma o nível à base).
-	_fire_flame_scale = 1.0 + 0.18 * float(clampi(level, 0, 3))
+	# Tarefa 6B: sem a fogueira original, só o nível do ciclo
+	# dia/noite é atualizado (alcance/energia do calor da noite).
 	if _day_night != null and _day_night.has_method("set_fire_level"):
 		_day_night.set_fire_level(level)
 
@@ -1021,14 +1037,19 @@ func _box_part(parent: Node, local_pos: Vector3, size: Vector3, mat: Material, c
 		shape.owner = self
 	return mesh
 
-func _build_constructions() -> void:
-	# As 3 construções estáticas (sem sistema de construção):
-	# abrigo, fogueira e destroços do avião. Todas em runtime,
-	# como os adereços — nunca embutidas na cena (ver _ready).
-	_build_shelter()
-	_build_campfire()
-	_build_wreckage()
-
+# ============================================================
+# PRESERVADO — Tarefa 6B: os 3 construtores em baixo
+# (_build_shelter, _build_campfire, _build_wreckage) + os
+# ajudantes _flame_material e _make_fire_particles são os
+# RECURSOS-FONTE das 3 estruturas — NÃO há ficheiros .tscn/.res
+# separados para elas (são construídas em código, em runtime).
+# NÃO apagar: para voltar a pô-las na praia basta chamar
+# _build_shelter() / _build_campfire() / _build_wreckage() no
+# _ready. O _build_constructions() (que as chamava as 3) foi
+# removido na 6B; o abrigo/fogueira colocáveis pelo jogador
+# vivem em placement.gd (_build_shelter_parts /
+# _build_campfire_parts) e não dependem daqui.
+# ============================================================
 func _build_shelter() -> void:
 	# Abrigo simples na clareira central, em (3, -2): 4 postes de
 	# madeira, paredes dos fundos e dos lados em tábuas, frente
@@ -1082,8 +1103,10 @@ func _update_roof_fade(delta: float) -> void:
 	# está debaixo do telhado (pegada do telhado, 3,9x2,9, no
 	# referencial do abrigo — que pode ter sido movido/rodado),
 	# o telhado desvanece para alfa 0,10; fora, volta a 1,0.
-	# Vale para o abrigo original e para abrigos colocados
-	# (placement.gd regista os telhados deles).
+	# Tarefa 6B: vale SÓ para abrigos COLOCADOS
+	# (placement.gd regista os telhados deles) — o abrigo
+	# original já não existe e o _shelter_roofs já não entra
+	# no cache.
 	# PERF: a lista combinada de telhados vive em cache e só se
 	# reconstrói quando muda o número de abrigos colocados (antes
 	# era duplicate() + append_array() a cada quadro); e o alfa
@@ -1095,8 +1118,7 @@ func _update_roof_fade(delta: float) -> void:
 	if _placement != null and _placement.has_method("get_shelter_roofs"):
 		placed_roofs = _placement.get_shelter_roofs()
 	if placed_roofs.size() != _roofs_cache_placed_count:
-		_roofs_cache = _shelter_roofs.duplicate()
-		_roofs_cache.append_array(placed_roofs)
+		_roofs_cache = placed_roofs.duplicate()
 		_roofs_cache_placed_count = placed_roofs.size()
 	for entry in _roofs_cache:
 		var node: Node3D = entry["node"]
@@ -1414,14 +1436,10 @@ func _process(delta: float) -> void:
 		var top: MeshInstance3D = _sway_nodes[j]
 		top.rotation.z = sin(_time * 0.8 + _sway_phases[j]) * 0.03
 		top.rotation.x = cos(_time * 0.6 + _sway_phases[j]) * 0.02
-	# Fogueira: chamas tremeluzindo. A energia da luz da fogueira é
-	# controlada pelo ciclo dia/noite (day_night.gd) — de dia é
-	# discreta, à noite é a luz principal — por isso não se mexe
-	# aqui em _fire_light.light_energy.
-	for f in _fire_flames:
-		var flame: MeshInstance3D = f["node"]
-		var s: float = 1.0 + sin(_time * 9.0 + float(f["phase"])) * 0.12 + sin(_time * 17.0 + float(f["phase"]) * 2.0) * 0.06
-		flame.scale = Vector3(s, 1.0 + (s - 1.0) * 1.6, s) * _fire_flame_scale
+	# Tarefa 6B: o tremeluzir das chamas da fogueira ORIGINAL
+	# foi removido com ela (_fire_flames fica vazio — só o
+	# construtor preservado _build_campfire o preencheria). As
+	# chamas das fogueiras COLOCADAS tremeluzem em placement.gd.
 	# Câmara segue o Nino suavemente, mantendo o mesmo deslocamento
 	# isométrico (45° de rotação, ~45° de inclinação).
 	var target_position: Vector3 = nino.position + CAMERA_OFFSET
