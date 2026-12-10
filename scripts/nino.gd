@@ -41,7 +41,11 @@ const CROUCH_SPEED := 2.5
 const GRAVITY := 20.0
 const JUMP_VELOCITY := 7.5
 # Segurança: fora da água (a água bloqueia antes, em |x|,|z| ~ 11.5).
-const ISLAND_LIMIT := 12.5
+# Exportado (Tarefa 5D): a ilha principal usa 12.5 em todos os
+# lados; a cena de exploração liberta só o leste com
+# island_limit_east (-1.0 = usa island_limit).
+@export var island_limit := 12.5
+@export var island_limit_east := -1.0
 
 var move_direction := Vector3.ZERO
 var _walk_phase := 0.0
@@ -371,8 +375,10 @@ func move(input_direction: Vector2, delta: float) -> void:
 		_squash_t = 0.18
 	_was_on_floor = is_on_floor()
 	# Segurança: se por algum motivo sair da ilha, volta para dentro.
-	position.x = clamp(position.x, -ISLAND_LIMIT, ISLAND_LIMIT)
-	position.z = clamp(position.z, -ISLAND_LIMIT, ISLAND_LIMIT)
+	# island_limit_east >= 0 liberta só o leste (exploração).
+	var limite_leste := island_limit_east if island_limit_east >= 0.0 else island_limit
+	position.x = clamp(position.x, -island_limit, limite_leste)
+	position.z = clamp(position.z, -island_limit, island_limit)
 	# Virar de frente para a direção do movimento, com giro suave.
 	if direction.length() > 0.1:
 		var target_yaw := atan2(direction.x, direction.z)

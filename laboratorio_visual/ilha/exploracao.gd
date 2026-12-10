@@ -36,13 +36,18 @@ extends Node3D
 ##   instância do setor neste script. As 2 OmniLights da caverna
 ##   ficam (iluminação interior, parte do desenho da Etapa 4).
 ##
-## LIMITAÇÕES CONHECIDAS (ver nota ExploracaoEtapa5.md):
-## - O Nino NÃO consegue sair da ilha: nino.gd prende a posição
-##   a ±12,5 (ISLAND_LIMIT) em cada move() — a ponte começa a
-##   x=11,5 e ele pára a x=12,5. A correção mínima é uma linha
-##   em produção (ISLAND_LIMIT 12,5 → 40,0), a aprovar pelo
-##   Marcelo. A sonda de rota usa um corpo de prova com a
-##   cápsula exata do Nino (r=0,325, h=2,21 com a escala 1,3).
+## TRAVESSIA (Tarefa 5D, ver nota ExploracaoEtapa5.md):
+## - nino.gd exporta island_limit (12,5) e island_limit_east
+##   (-1,0 = usa island_limit). Esta cena define
+##   island_limit_east = 35,0 SÓ nesta instância do Nino: a
+##   terra do setor acaba a x=35,5 (célula local x=9, centro
+##   global 35); 40,0 deixaria-o andar para fora da grelha e
+##   cair no vazio (as bases não têm colisão). Oeste, sul e
+##   norte mantêm 12,5; a borda norte do setor (z=-8,5, sem
+##   água) é fechada pela GuardaNorte invisível, só no lab.
+##   A ilha principal (main.tscn) mantém 12,5 em todos os lados.
+## - A sonda de rota usa um corpo de prova com a cápsula exata
+##   do Nino (r=0,325, h=2,21 com a escala 1,3).
 ## - A câmara isométrica do jogo esconde o Nino dentro da
 ##   caverna (o teto fica entre a câmara e ele). Só registado;
 ##   a solução proposta é o desvanecimento do teto, como o
@@ -74,7 +79,44 @@ func _ready() -> void:
 	_limpar_setor()
 	_ajustar_base_setor()
 	_construir_ponte()
+	_liberar_travessia()
+	_construir_guarda_norte()
 	print("exploracao: ilha + setor ligados (offset +26 X, ponte z=0, topo y=2,7)")
+
+
+func _liberar_travessia() -> void:
+	# Tarefa 5D: libertar só o leste, só nesta instância do Nino.
+	# A ilha principal mantém island_limit = 12,5 em todos os
+	# lados (o default do @export em nino.gd). Leste = 35,0: a
+	# terra do setor acaba a x=35,5 e a cápsula do Nino tem
+	# r=0,325 — a 35,0 ele fica com o pé todo sobre a terra.
+	# Oeste, sul e norte mantêm 12,5 (a água bloqueia antes,
+	# a ~11,5, e o clamp é o travão de segurança).
+	var nino := get_node_or_null("Ilha/Nino")
+	if nino == null:
+		push_error("exploracao: Nino não encontrado para libertar a travessia")
+		return
+	nino.set("island_limit_east", 35.0)
+	print("exploracao: travessia libertada — island_limit_east = 35,0 (Nino em ", nino.position, ")")
+
+
+func _construir_guarda_norte() -> void:
+	# Tarefa 5D: o setor não tem água a norte — a terra acaba a
+	# z=-8,5 e depois é vazio (as bases não têm colisão). A ilha
+	# precisa de z até -12,5, por isso um clamp não resolve:
+	# guarda invisível, só no laboratório, à face norte da terra
+	# do setor (x 16..36, y 0..4,5 — cobre o chão y=1,0 e o topo
+	# do planalto y=2,0 com o Nino de 2,21 m).
+	var sb := StaticBody3D.new()
+	sb.name = "GuardaNorte"
+	sb.position = Vector3(26.0, 2.25, -8.75)
+	var cs := CollisionShape3D.new()
+	var forma := BoxShape3D.new()
+	forma.size = Vector3(20.0, 4.5, 0.5)
+	cs.shape = forma
+	sb.add_child(cs)
+	add_child(sb)
+	print("exploracao: guarda norte construída (x 16..36, z=-8,75, y 0..4,5)")
 
 
 func _limpar_setor() -> void:

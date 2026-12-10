@@ -43,10 +43,15 @@ extends Node
 ##   A medição de draw calls NÃO é feita aqui: em --headless
 ##   não há frames renderizados e os contadores ficam a 0.
 ##   Mede-se à parte com sonda_etapa4.gd sob Xvfb.
-## - Depois: demonstração do clamp do Nino (ISLAND_LIMIT ±12,5
-##   em nino.gd): teleporta o Nino para (8, 1, -0,5) e simula
-##   "andar para leste" com Input.action_press("move_right"),
-##   registando (t, x, y, z, no_chão) a cada 0,5 s.
+## - Depois: demonstração do clamp do Nino (island_limit 12,5;
+##   na exploração, island_limit_east 35,0 — Tarefa 5D):
+##   teleporta o Nino para (24, 1, 5,5), na costa sul do setor,
+##   e simula "andar para leste" com Input.action_press(
+##   "move_right"), registando (t, x, y, z, no_chão) a cada
+##   0,5 s. A demonstração dura 9 s: acordar (~1,5 s) +
+##   atravessar até x=35,0 a 5 m/s. (A via z=0, usada na
+##   Etapa 5, já não serve: o Nino bate no LADO da rampa do
+##   planalto a x≈24,4 — geometria pré-existente da Etapa 3.)
 ## - Por fim: mede draw calls da cena combinada com uma câmara
 ##   de vista geral (medido em _process, 30 frames depois de a
 ##   câmara ficar current, para a renderização acontecer).
@@ -184,10 +189,10 @@ func _passo_rota(delta: float) -> void:
 		_nino_t = 0.0
 		_nino_max_x = -999.0
 		_nino_amostras.clear()
-		_nino.position = Vector3(8.0, 1.0, 0.0)
+		_nino.position = Vector3(24.0, 1.0, 5.5)
 		_nino.velocity = Vector3.ZERO
 		Input.action_press("move_right")
-		print("motor_sonda: demonstração do clamp — Nino a (8,1,0), a andar para leste")
+		print("motor_sonda: demonstração do clamp — Nino a (24,1,5,5), na costa sul do setor, a andar para leste")
 		return
 	var wp: Array = _pontos[_idx]
 	var alvo: Vector3 = wp[1]
@@ -234,9 +239,9 @@ func _passo_nino(delta: float) -> void:
 	_nino_max_x = maxf(_nino_max_x, _nino.position.x)
 	if int(_nino_t * 60.0) % 30 == 0 and _nino_amostras.size() < int(_nino_t * 2.0) + 1:
 		_nino_amostras.append("t=%.1f pos=%s chão=%s" % [_nino_t, str(_nino.position), str(_nino.is_on_floor())])
-	if _nino_t >= 6.0:
+	if _nino_t >= 9.0:
 		Input.action_release("move_right")
-		print("motor_sonda: CLAMP Nino — x máx atingido: %.2f (limite 12,5); amostras:" % _nino_max_x)
+		print("motor_sonda: CLAMP Nino — x máx atingido: %.2f (limite leste 35,0); amostras:" % _nino_max_x)
 		for a in _nino_amostras:
 			print("  ", a)
 		_fase = "medir"

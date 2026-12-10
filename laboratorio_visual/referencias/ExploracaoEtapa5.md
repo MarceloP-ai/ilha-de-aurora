@@ -273,3 +273,60 @@ no S24 da Etapa 5 (percurso completo a pé, FPS, câmara dentro da
 caverna, espuma) em conjunto com a validação pendente dos Itens
 2–8 e das Etapas 1–4. Itens 9, 10 e 11 continuam em pausa; a água
 refinada continua por adotar.
+
+## Tarefa 5D — Libertar a travessia só na exploração (2026-12-10)
+
+**Decisão aprovada pelo Marcelo, implementada com um ajuste de segurança:** em vez de `ISLAND_LIMIT` 12,5 → 40,0 em todos os lados (o que deixaria o Nino cair no vazio a leste e a norte do setor), a travessia foi libertada **só no eixo leste e só na cena de exploração**.
+
+### A mudança (produção, 1 ficheiro)
+
+`scripts/nino.gd` (único ficheiro de produção alterado nesta tarefa):
+
+- Linha 44: `const ISLAND_LIMIT := 12.5` → `@export var island_limit := 12.5` + `@export var island_limit_east := -1.0` (-1,0 = usa `island_limit`).
+- Linhas 374–375 (agora 378–381): o clamp usa `island_limit` em oeste/sul/norte e `island_limit_east` no leste.
+- MD5: `813f460dc2d3e482fdd0455959272783` → `e760008061924fb81a08d531110dccfb`.
+- Mais nada no ficheiro mudou; `main.tscn` não define as propriedades (o default 12,5 aplica-se) e `main.gd` não as toca.
+
+### Porquê 35,0 e não 40,0 no leste
+
+- A terra do setor acaba a x=35,5 (célula local x=9, centro global 35); a cápsula do Nino tem r=0,325. A 35,0 ele fica com o pé todo sobre a terra; a 40,0 andava para fora da grelha e caía no vazio — as bases da maquete (`BaseIlha`, `BaseSetor`) são só `MeshInstance3D`, sem colisão.
+- O muro da água pára-o antes do clamp em oeste/sul (a ~11,68); o clamp é o travão de segurança.
+
+### Segurança contra quedas (só no laboratório)
+
+- **GuardaNorte invisível** (`exploracao.gd`, `StaticBody3D` sem malha, x 16..36, z=-8,75, y 0..4,5): o setor não tem água a norte — a terra acaba a z=-8,5 e depois é vazio. A ilha precisa de z até -12,5, por isso um clamp não resolve. A guarda fecha a borda norte do setor.
+- Oeste/sul/norte da ilha mantêm 12,5; sul do setor é fechado pelo muro da água (z=7); oeste do setor, pelo canal.
+- `exploracao.gd` define `island_limit_east = 35.0` **só na instância do Nino da exploração** (`Ilha/Nino`), em `_ready()`.
+
+### Provas (Nino real, sonda `laboratorio_visual/ferramentas/sonda_5d.gd`, VM)
+
+| Teste | Resultado |
+|---|---|
+| main: `island_limit` / `island_limit_east` | 12,5 / -1,0 (defaults) |
+| main: leste, praia sul (z=5) | pára a x=9,67 — muro da água (célula (10,5), face a x=10,0), ≤12,5, no chão |
+| exploração: `island_limit` / `island_limit_east` | 12,5 / 35,0 (só nesta instância) |
+| exploração: leste, costa sul do setor (z=5,5) | pára a **x=35,00 exatos (clamp)**, no chão |
+| exploração: norte, topo do planalto | pára a **z=-8,17 (guarda)**, no chão, y≈2,0 |
+| exploração: oeste, faixa z=-5 | pára a x=-7,09 — Pedra5 (-8,-5), adereço pré-existente, ≥-12,5, no chão |
+| exploração: sul, faixa x=3 | pára a z=10,67 — muro da água (célula (3,11), face a z=11,0), ≤12,5, no chão |
+
+Nenhuma queda em nenhum teste (o Nino ficou sempre no chão). As três paragens a oeste/sul/leste na ilha são o muro da água e adereços pré-existentes, não o clamp — o comportamento da ilha principal é idêntico ao de antes.
+
+### Rota completa (sonda `sonda_etapa5.gd`, VM)
+
+- **34/34 waypoints OK**, ida e volta (spawn → ponte → rampa → planalto → ruínas → caverna → spawn).
+- Demonstração do clamp do Nino real (agora a partir da costa sul do setor): **x máx 35,00 (limite leste 35,0)**. Nota: a via z=0, usada na Etapa 5, já não serve para a demonstração — o Nino bate no LADO da rampa do planalto a x≈24,4 (geometria pré-existente da Etapa 3); a rota contorna-a pela brecha oeste.
+
+### Desempenho (VM, Xvfb/opengl3, câmara 31,30,17 size 30)
+
+- Cena combinada: **draw calls 823–827 (último 827)**, objetos 939–943, primitivas 627764–628316 — **idêntico à Etapa 5**. A guarda norte tem 0 draw calls (só colisão, sem malha).
+
+### Como rodar no S24 (atualizado)
+
+Os passos da Etapa 5 mantêm-se (pull da `main`, Godot 4.7.2, reimportação, abrir `laboratorio_visual/ilha/Exploracao.tscn`, **Run Current Scene (F6)**), mas o ponto 5 está resolvido: **o Nino já atravessa a ponte e explora o setor a pé** — não é preciso mais nenhuma mudança. Registar FPS após 30 s, estabilidade, artefactos, espuma, e se o teto da caverna tapa o Nino.
+
+### Riscos / limitações (5D)
+
+- O limite leste 35,0 é um clamp invisível: a 35,0 o Nino pára sem parede visível (a borda da grelha). É o comportamento pretendido nesta cena de laboratório.
+- A câmara do jogo continua a tapar o Nino dentro da caverna (proposta: desvanecer o teto como o telhado do abrigo; decisão do Marcelo).
+- A demonstração do clamp no motor da sonda mudou de via (costa sul do setor); a rota completa não mudou.
