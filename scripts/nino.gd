@@ -61,9 +61,10 @@ const JUMP_VELOCITY := 7.5
 # Exportado (Tarefa 5D): a ilha principal usa 30.5 em todos os
 # lados (Fase 1, ilha 60x60: era 12.5); a cena de exploração
 # liberta só o leste com island_limit_east (-1.0 = usa
-# island_limit). NOTA Fase 1: o valor 35,0 da exploração
-# (laboratorio_visual/ilha/exploracao.gd) ficou DENTRO da ilha
-# nova — o setor tem de ser re-medido antes de voltar a usar.
+# island_limit). Fase 2: o setor foi re-medido (offset +46 X) e
+# main.gd define island_limit_east = 55,0 em produção; o valor
+# 35,0 da exploração (offset +26) ficou dentro da ilha nova e
+# já não se usa.
 @export var island_limit := 30.5
 @export var island_limit_east := -1.0
 

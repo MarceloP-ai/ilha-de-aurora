@@ -143,6 +143,51 @@ var _fps_text_t := 0.0
 var _fps_avg := 0.0
 var _fps_worst_ms := 0.0
 
+# Fase 2 — setor (ruínas + caverna) integrado em produção.
+# Geometria MEDIDA (sonda medir_fase2.gd), não assumida:
+# - A ilha 60x60 acaba a terra a x=29 (z=0, face da água a 30)
+#   e a água acaba a x=36 (última célula de água x=35).
+# - O setor (laboratorio_visual/ilha/Caverna.tscn, que inclui
+#   Ruínas + Expansão) tem o canal de água local x -10..-8 e a
+#   terra local x -7..9. Com offset +46 em X: canal global
+#   36..38 (contínuo com a água da ilha, sem vão nem sobreposição)
+#   e terra global 39..55. O offset +26 da exploração ficou
+#   DENTRO da ilha nova — não pode ser reutilizado.
+# - A ponte é a z=0,0, tabuleiro y=2,7 (0,2 acima do topo medido
+#   do muro da água/espuma, y=2,5), x 29,5..39,5 (10 m), com
+#   rampas de 30° nas duas pontas, como na Etapa 5.
+# - island_limit_east = 55,0 (regra da Tarefa 5D: centro da
+#   última célula de terra do setor, 55,5, menos 0,5 — a cápsula
+#   do Nino tem r=0,325 e a 55,0 fica com o pé todo sobre a terra).
+# - A GuardaNorte fecha a borda norte do setor (z=-8,5, sem água).
+# - O fade do teto da caverna é a lógica da Tarefa 5E, com os
+#   retângulos deslocados +20 em X (offset 26 -> 46).
+const SETOR_OFFSET_X := 46.0
+const SETOR_LIMITE_LESTE := 55.0
+const SETOR_MAT_MADEIRA := "res://materiais/material_objeto_madeira.tres"
+const PONTE_X0 := 29.5
+const PONTE_X1 := 39.5
+const PONTE_Z := 0.0
+const PONTE_LARGURA := 2.0
+const PONTE_TOPO := 2.7
+const TETO_ENTRAR_X0 := 44.0
+const TETO_ENTRAR_X1 := 54.0
+const TETO_ENTRAR_Z0 := -8.0
+const TETO_ENTRAR_Z1 := -2.0
+const TETO_SAIR_X0 := 43.0
+const TETO_SAIR_X1 := 55.0
+const TETO_SAIR_Z0 := -9.0
+const TETO_SAIR_Z1 := -1.0
+const TETO_Y_ENTRAR := 1.6
+const TETO_Y_SAIR := 2.6
+const TETO_ALFA_DENTRO := 0.10
+const TETO_ALFA_FORA := 1.0
+const TETO_VELOCIDADE := 3.0
+var _mat_madeira_setor: StandardMaterial3D
+var _mat_teto_setor: StandardMaterial3D
+var _teto_dentro := false
+var _teto_alfa := 1.0
+
 
 func play_sound(sound_name: String) -> void:
 	if _sound != null and _sound.has_method("play"):
@@ -336,6 +381,12 @@ func _ready() -> void:
 	# Câmara: posição inicial e olhar para o centro da ilha.
 	camera.position = nino.position + CAMERA_OFFSET
 	camera.look_at(nino.position, Vector3.UP)
+	# Fase 2: ligar o setor (ruínas + caverna) já instanciado em
+	# main.tscn como "Setor" — ponte, guarda norte, limite leste
+	# e fade do teto da caverna. Em modo embed não corre (como os
+	# adereços: os filhos runtime não se embutem na cena salva).
+	if not embed_mode:
+		_integrar_setor()
 
 
 func _settings_cfg_path() -> String:
@@ -1146,6 +1197,269 @@ func _update_roof_fade(delta: float) -> void:
 				m.albedo_color = c
 
 
+func _integrar_setor() -> void:
+	# Fase 2: o setor (ruínas + caverna) já vem instanciado em
+	# main.tscn como "Setor" (Caverna.tscn, offset +46 X) — aqui
+	# só se faz a ligação, como a exploracao.gd fazia no lab:
+	# limpar a luz/ambiente/câmara/rótulos do laboratório, ajustar
+	# a base, construir a ponte e a guarda norte, libertar o leste
+	# e preparar o fade do teto da caverna. Os scripts do setor
+	# (caverna.gd, ruinas.gd, expansao_ilha.gd) continuam a ser
+	# os do laboratório — produção depende deles, sem cópia.
+	var m := load(SETOR_MAT_MADEIRA) as StandardMaterial3D
+	_mat_madeira_setor = m.duplicate() as StandardMaterial3D
+	_mat_madeira_setor.vertex_color_use_as_albedo = true
+	_limpar_setor()
+	_ajustar_base_setor()
+	_construir_ponte()
+	_liberar_travessia()
+	_construir_guarda_norte()
+	_preparar_teto_caverna()
+	print("main: setor integrado (offset +46 X, ponte z=0, topo y=2,7, limite leste 55,0)")
+
+
+func _limpar_setor() -> void:
+	# O setor usa a luz e o ambiente DO JOGO: remover o Sol, o
+	# WorldEnvironment, a câmara e TODOS os rótulos do laboratório
+	# da instância do setor. (As OmniLights da caverna ficam.)
+	var expansao := get_node_or_null("Setor/Ruinas/Expansao") as Node
+	if expansao == null:
+		push_error("main: Expansao não encontrada no setor")
+		return
+	for nome in ["Sol", "WorldEnvironment", "Camera3D"]:
+		var n := expansao.get_node_or_null(nome)
+		if n != null:
+			n.queue_free()
+			print("main: removido do setor: ", nome)
+	var setor := get_node_or_null("Setor") as Node
+	var rotulos := _remover_rotulos_recursivo(setor, 0)
+	print("main: rótulos de laboratório removidos do setor: ", rotulos)
+
+
+func _remover_rotulos_recursivo(no: Node, contagem: int) -> int:
+	for filho in no.get_children():
+		if filho is Label3D:
+			contagem += 1
+			filho.queue_free()
+		else:
+			contagem = _remover_rotulos_recursivo(filho, contagem)
+	return contagem
+
+
+func _ajustar_base_setor() -> void:
+	# Base do setor 21×17, centro local (-0,5, -0,5) → com o
+	# offset +46, arestas x 35..56. A base da ilha acaba a 36,5:
+	# deslocar +1,5 em X para as bases se encontrarem a 36,5,
+	# sem sobreposição (z-fighting submerso) nem lacuna.
+	var base := get_node_or_null("Setor/Ruinas/Expansao/BaseSetor") as Node3D
+	if base == null:
+		push_error("main: BaseSetor não encontrada")
+		return
+	base.position.x += 1.5
+	print("main: BaseSetor deslocada +1,5 X (aresta a 36,5)")
+
+
+func _construir_ponte() -> void:
+	# PONTE ELEVADA a y=2,7, centro z=0,0 (mesma geometria da
+	# Etapa 5, com as medidas novas da ilha 60x60): a água e a
+	# espuma têm colisão 1×4×1 cujo TOPO MEDIDO é y=+2,5 e a face
+	# oeste da água, a z=0, é x=30,0 (última terra x=29). O
+	# tabuleiro x 29,5..39,5 (10 m) passa 0,2 acima do muro e
+	# cobre a água da ilha (30..35) e o canal do setor (36..38);
+	# a rampa do setor só começa a descer a x=39,5, já sobre a
+	# terra do setor (que começa a x=39). Rampas de 30° nas duas
+	# pontas, niveladas com a areia (topo y=1,0): ilha
+	# x 26,56..29,5, setor x 39,5..42,44; subida 1,7 m em 2,94 m.
+	var pai := Node3D.new()
+	pai.name = "Ponte"
+	add_child(pai)
+	var caixas: Array = []
+	# Tabuleiro: 22 tábuas de destroço (0,42×0,18×1,8), topo y=2,7.
+	var comp := PONTE_X1 - PONTE_X0
+	var n_t := 22
+	var larg_t := comp / float(n_t)
+	for i in range(n_t):
+		var cx := PONTE_X0 + larg_t * (float(i) + 0.5)
+		var tom := 0.92 + 0.08 * _hash2(i, 7)
+		caixas.append([Vector3(larg_t - 0.03, 0.18, 1.8),
+			Vector3(cx, PONTE_TOPO - 0.09, PONTE_Z), Vector3.ZERO,
+			Color(tom, tom, tom)])
+	# Rampas (30° = 0,5236 rad): superfície de (26,56; 1,0) a
+	# (29,5; 2,7) e de (39,5; 2,7) a (42,44; 1,0). Caixa
+	# 3,4×0,18×2,0 rodada ±30° sobre Z; o centro fica 0,104
+	# abaixo da superfície (metade da espessura / cos 30°).
+	caixas.append([Vector3(3.4, 0.18, 2.0), Vector3(28.03, 1.746, PONTE_Z),
+		Vector3(0, 0, 0.5236), Color(1.0, 1.0, 1.0)])
+	caixas.append([Vector3(3.4, 0.18, 2.0), Vector3(40.97, 1.746, PONTE_Z),
+		Vector3(0, 0, -0.5236), Color(1.0, 1.0, 1.0)])
+	# Postes nos 4 cantos do tabuleiro, fora do caminho, da água
+	# (y=0) até acima das guardas (y=3,7). Guardas no topo.
+	for px in [PONTE_X0 + 0.2, PONTE_X1 - 0.2]:
+		for pz in [PONTE_Z - 1.05, PONTE_Z + 1.05]:
+			caixas.append([Vector3(0.18, 3.7, 0.18),
+				Vector3(px, 1.85, pz), Vector3.ZERO,
+				Color(0.85, 0.85, 0.85)])
+	for gz in [PONTE_Z - 0.94, PONTE_Z + 0.94]:
+		caixas.append([Vector3(10.0, 0.12, 0.12),
+			Vector3(34.5, 3.54, gz), Vector3.ZERO,
+			Color(0.9, 0.9, 0.9)])
+	var malha := _fundir_caixas_setor(caixas)
+	var mi := MeshInstance3D.new()
+	mi.name = "Tabuas"
+	mi.mesh = malha
+	mi.material_override = _mat_madeira_setor
+	pai.add_child(mi)
+	# Colisores (só caixas): tabuleiro, 2 rampas, 2 guardas.
+	_colisor_setor(pai, "ColisorTabuleiro", Vector3(34.5, PONTE_TOPO - 0.09, PONTE_Z),
+		Vector3(comp, 0.18, PONTE_LARGURA), Vector3.ZERO)
+	_colisor_setor(pai, "ColisorRampaIlha", Vector3(28.03, 1.746, PONTE_Z),
+		Vector3(3.4, 0.18, 2.0), Vector3(0, 0, 0.5236))
+	_colisor_setor(pai, "ColisorRampaSetor", Vector3(40.97, 1.746, PONTE_Z),
+		Vector3(3.4, 0.18, 2.0), Vector3(0, 0, -0.5236))
+	for gz in [PONTE_Z - 0.94, PONTE_Z + 0.94]:
+		_colisor_setor(pai, "ColisorGuarda_%s" % str(gz), Vector3(34.5, 3.15, gz),
+			Vector3(comp, 0.9, 0.12), Vector3.ZERO)
+	print("main: ponte construída — tabuleiro 10×2 m a y=2,7, ",
+		"rampas 30° nas duas pontas, 22 tábuas, 4 postes, ",
+		"5 colisores")
+
+
+func _colisor_setor(pai: Node, nome: String, pos: Vector3, tamanho: Vector3, rot: Vector3) -> void:
+	var sb := StaticBody3D.new()
+	sb.name = nome
+	sb.position = pos
+	sb.rotation = rot
+	var cs := CollisionShape3D.new()
+	var forma := BoxShape3D.new()
+	forma.size = tamanho
+	cs.shape = forma
+	sb.add_child(cs)
+	pai.add_child(sb)
+
+
+func _fundir_caixas_setor(caixas: Array) -> ArrayMesh:
+	# Igual ao item 5 / Etapa 3 (_fundir_caixas_rot): funde
+	# BoxMesh com cor por vértice, preservando a rotação de cada
+	# caixa (Basis YXZ). Cada caixa: [tamanho, offset, rot, cor].
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var tangents := PackedFloat32Array()
+	var uvs := PackedVector2Array()
+	var cores := PackedColorArray()
+	var indices := PackedInt32Array()
+	for caixa in caixas:
+		var tamanho: Vector3 = caixa[0]
+		var offset: Vector3 = caixa[1]
+		var rot: Vector3 = caixa[2]
+		var cor: Color = caixa[3]
+		var base_rot := Basis.from_euler(rot, EULER_ORDER_YXZ)
+		var box := BoxMesh.new()
+		box.size = tamanho
+		var src: Array = box.surface_get_arrays(0)
+		var base := verts.size()
+		var v: PackedVector3Array = src[Mesh.ARRAY_VERTEX]
+		var n: PackedVector3Array = src[Mesh.ARRAY_NORMAL]
+		var t: PackedFloat32Array = src[Mesh.ARRAY_TANGENT]
+		for i in range(v.size()):
+			verts.append(base_rot * v[i] + offset)
+			normals.append(base_rot * n[i])
+			cores.append(cor)
+			var tv := base_rot * Vector3(t[i * 4], t[i * 4 + 1], t[i * 4 + 2])
+			tangents.append_array([tv.x, tv.y, tv.z, t[i * 4 + 3]])
+		uvs.append_array(src[Mesh.ARRAY_TEX_UV])
+		var idx: PackedInt32Array = src[Mesh.ARRAY_INDEX]
+		for i in range(idx.size()):
+			indices.append(idx[i] + base)
+	var arr: Array = []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = normals
+	arr[Mesh.ARRAY_TANGENT] = tangents
+	arr[Mesh.ARRAY_COLOR] = cores
+	arr[Mesh.ARRAY_TEX_UV] = uvs
+	arr[Mesh.ARRAY_INDEX] = indices
+	var malha := ArrayMesh.new()
+	malha.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return malha
+
+
+func _liberar_travessia() -> void:
+	# Fase 2: libertar só o leste, em produção (mesma ideia da
+	# Tarefa 5D, agora como omissão da cena integrada). Leste =
+	# 55,0: a terra do setor acaba a x=55,5 (célula local x=9,
+	# centro global 55,5) e a cápsula do Nino tem r=0,325 — a
+	# 55,0 ele fica com o pé todo sobre a terra. Oeste, sul e
+	# norte mantêm 30,5 (a água bloqueia antes e o clamp é o
+	# travão de segurança).
+	if nino == null:
+		push_error("main: Nino não encontrado para libertar a travessia")
+		return
+	nino.set("island_limit_east", SETOR_LIMITE_LESTE)
+	print("main: travessia libertada — island_limit_east = 55,0 (Nino em ", nino.position, ")")
+
+
+func _construir_guarda_norte() -> void:
+	# Fase 2: o setor não tem água a norte — a terra acaba a
+	# z=-8,5 e depois é vazio (as bases não têm colisão). Guarda
+	# invisível à face norte da terra do setor (x 36..56, y 0..4,5
+	# — cobre o chão y=1,0 e o topo do planalto y=2,0 com o Nino
+	# de 2,21 m). A ilha precisa de z até -30,5, por isso um
+	# clamp não resolve.
+	var sb := StaticBody3D.new()
+	sb.name = "GuardaNorte"
+	sb.position = Vector3(46.0, 2.25, -8.75)
+	var cs := CollisionShape3D.new()
+	var forma := BoxShape3D.new()
+	forma.size = Vector3(20.0, 4.5, 0.5)
+	cs.shape = forma
+	sb.add_child(cs)
+	add_child(sb)
+	print("main: guarda norte construída (x 36..56, z=-8,75, y 0..4,5)")
+
+
+func _preparar_teto_caverna() -> void:
+	# Fase 2 (Tarefa 5E, agora em produção): localizar o material
+	# do teto da caverna (malha própria CavernaTeto, em
+	# Setor/CavernaConteudo). Se não existir, o fade fica
+	# desligado (erro registado, sem quebrar a cena).
+	var teto := get_node_or_null("Setor/CavernaConteudo/CavernaTeto") as MeshInstance3D
+	if teto != null:
+		_mat_teto_setor = teto.material_override as StandardMaterial3D
+	if nino == null or _mat_teto_setor == null:
+		push_error("main: teto da caverna não encontrado para o fade (Nino=", nino != null, ", material=", _mat_teto_setor != null, ")")
+		return
+	print("main: fade do teto da caverna pronto (alfa inicial=", _mat_teto_setor.albedo_color.a, ")")
+
+
+func _update_teto_caverna(delta: float) -> void:
+	# Teto que desvanece — mesma ideia do _update_roof_fade
+	# (telhado do abrigo): a câmara isométrica vê a caverna de
+	# cima, por isso o teto tapa o Nino lá dentro. Quando o Nino
+	# está dentro da pegada da caverna (e no chão, y<1,6), o teto
+	# desvanece para alfa 0,10; fora, volta a 1,0. A saída exige
+	# y>2,6 (histerese em y): o salto dentro da caverna leva os
+	# pés a y≈2,41 e não restaura o teto. A transição é suave
+	# (3,0/s, ~0,3 s) e o alfa só se escreve quando ainda não
+	# chegou ao alvo. Só a malha CavernaTeto desvanece — paredes,
+	# chão, baú, tochas e cristais nunca são tocados.
+	if nino == null or _mat_teto_setor == null:
+		return
+	var p: Vector3 = nino.position
+	if not _teto_dentro:
+		if p.x >= TETO_ENTRAR_X0 and p.x <= TETO_ENTRAR_X1 and p.z >= TETO_ENTRAR_Z0 and p.z <= TETO_ENTRAR_Z1 and p.y < TETO_Y_ENTRAR:
+			_teto_dentro = true
+	else:
+		if p.x < TETO_SAIR_X0 or p.x > TETO_SAIR_X1 or p.z < TETO_SAIR_Z0 or p.z > TETO_SAIR_Z1 or p.y > TETO_Y_SAIR:
+			_teto_dentro = false
+	var alvo := TETO_ALFA_DENTRO if _teto_dentro else TETO_ALFA_FORA
+	var novo := move_toward(_teto_alfa, alvo, delta * TETO_VELOCIDADE)
+	if not is_equal_approx(novo, _teto_alfa):
+		_teto_alfa = novo
+		var c := _mat_teto_setor.albedo_color
+		c.a = novo
+		_mat_teto_setor.albedo_color = c
+
+
 func _flame_material(color: Color, energy: float) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = color
@@ -1371,6 +1685,7 @@ func _process(delta: float) -> void:
 	_time += delta
 	_update_fps_monitor(delta)
 	_update_roof_fade(delta)
+	_update_teto_caverna(delta)
 	# Botões de ação (Pular/Agachar): escondem-se com a Mochila
 	# aberta, com o caderno de criação aberto ou a dormir — antes
 	# ficavam por cima do painel de equipamento e, com o caderno

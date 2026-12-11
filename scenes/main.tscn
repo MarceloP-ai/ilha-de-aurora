@@ -5,6 +5,7 @@
 [ext_resource type="MeshLibrary" path="res://mesh_library.res" id="3"]
 [ext_resource type="Script" path="res://ui/joystick.gd" id="4"]
 [ext_resource type="Script" path="res://scripts/nino.gd" id="4_lquwl"]
+[ext_resource type="PackedScene" path="res://laboratorio_visual/ilha/Caverna.tscn" id="5"]
 
 [sub_resource type="ProceduralSkyMaterial" id="SkyMat"]
 sky_top_color = Color(0.25, 0.55, 0.9, 1)
@@ -151,3 +152,6 @@ metadata/ilha_safe_base = Vector4(32, -272, 272, -32)
 [node name="BaseIlha" type="MeshInstance3D" parent="." unique_id=450262805]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.75, 0)
 mesh = SubResource("BoxMesh_272bh")
+
+[node name="Setor" parent="." instance=ExtResource("5")]
+position = Vector3(46, 0, 0)
