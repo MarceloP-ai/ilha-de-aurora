@@ -26,7 +26,8 @@ Clone o repositório, abra o `project.godot` no Godot instalado no aparelho (Gal
 
 ## Estado atual
 
-- **Mapa:** GridMap 32x32 (1.024 células), ilha andável de ~24x24 com clareira central, floresta a norte, praia larga a sul, morro a leste e destroços a oeste, ligados por caminhos de areia.
+- **Mapa:** GridMap 72x72 (5.184 células), ilha andável de 60x60 com 2.793 m² de terra, clareira central, floresta a norte, praia larga a sul, morro a leste e destroços a oeste, ligados por caminhos de areia. O setor de expansão está integrado na cena principal (`main.tscn`, offset +46 X): ruínas de pedra com arco e altar, caverna com teto que desvanece quando o Nino entra, e uma ponte de 10 m a y=2,7 sobre o mar, com o limite leste do Nino em 55,0.
+- **Visual:** vento na vegetação (força 0,7, copas a balançar com a base presa), cores de vértice nos blocos do chão (areia, grama e variantes com variação por ruído), vegetação da ilha principal em MultiMesh (22 adereços em 6 MultiMesh), água turquesa com espuma e ondas lentas, sombras suaves coloridas.
 - **Construções:** a praia começa limpa — o abrigo, a fogueira e os destroços do avião **não** existem no arranque (os construtores originais estão preservados no código, mas não correm). O jogador reconstrói o abrigo e a fogueira com o sistema de posicionamento (fantasma translúcido verde/vermelho, confirmar/cancelar, rotação); a costa de destroços a oeste continua a existir como local da primeira missão ("Chegar aos destroços do avião", posição fixa).
 - **Ciclo dia/noite:** 240 segundos por dia, sol/lua, estrelas, fogueira mais forte à noite.
 - **Coleta e crafting:** 30 nós finitos por sessão (madeira, folhas, pedra, sucata) mais rocha dura e pontos de areia; caderno de crafting com 4 páginas (ferramentas, fogo e luz, abrigo, reparar).
@@ -34,7 +35,7 @@ Clone o repositório, abra o `project.godot` no Godot instalado no aparelho (Gal
 - **Missões:** "A primeira noite" — chegar aos destroços, coletar 3 recursos, criar uma tocha, criar a cama de folhas e dormir na cama à noite (até de manhã, 2h ou 4h).
 - **Sobrevivência noturna leve:** calor 0–100 à noite; longe do calor o Nino sente frio, treme e, se chegar a 0 por ~10 s, desmaia e acorda no abrigo às 06:00, sem perder nada.
 - **Inventário:** "Mochila do Nino" com o personagem 3D, slots de equipamento (mão direita/esquerda, cabeça, peito), arrastar para equipar e abas de filtro (Tudo / Recursos / Ferramentas).
-- **Guardar/carregar:** save nativo em ConfigFile (`user://ilha_save.cfg`), com autosave silencioso de 60 s; sons gerados em código, sem ficheiros de áudio.
+- **Guardar/carregar:** save nativo em ConfigFile (`user://ilha_save.cfg`), com autosave silencioso de 60 s; sons gerados em código, sem ficheiros de áudio. Save v2 (ilha 60x60): um save v1 (ilha 32x32) ainda carrega e migra — a posição do Nino é escalada ×2,5 e a âncora da fogueira por omissão (6, 2) passa a (15, 5).
 - **HUD:** retrato circular do Nino, cápsula de recursos com ícones desenhados em código (25 ícones, PNGs 256x256 transparentes em `ui/icons/`, gerados a partir da paleta de 17 cores do jogo), pílula de objetivo, relógio com sol/lua, botões circulares de madeira com borda dourada em arco para o polegar, joystick virtual translúcido.
 
 ## Add-ons
