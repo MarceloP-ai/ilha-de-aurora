@@ -525,7 +525,7 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 			# Rocha dura: pedra escura grande com cristais roxos de
 			# minério a brilhar — só a picareta a parte.
 			var dark := _mat(Color(0.30, 0.30, 0.38))
-			var crystal := _mat(Color(0.72, 0.45, 0.85), 0.5, 1.5)
+			var crystal := _mat(Color(0.72, 0.45, 0.85), 0.5, 2.0)
 			_box(visual, Vector3(0, 0.30, 0), Vector3(0.75, 0.60, 0.75), dark, 0.3)
 			_box(visual, Vector3(-0.15, 0.68, 0.1), Vector3(0.22, 0.28, 0.22), crystal, 0.5)
 			_box(visual, Vector3(0.20, 0.62, -0.12), Vector3(0.16, 0.22, 0.16), crystal, -0.4)

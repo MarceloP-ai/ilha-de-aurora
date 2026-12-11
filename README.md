@@ -18,7 +18,7 @@ Sem combate, sem piratas, sem copiar nenhum jogo, personagem ou mundo existente.
 > ```
 > O ficheiro gerado tem os mesmos pixels do original (texturas pintadas por código, sem assets externos). As traduções compiladas do Gohud (`addons/gohud/i18n/*.translation`) não estão no repositório e são regeneradas automaticamente na importação.
 
-Configuração: renderizador **Mobile**, modo de escala `canvas_items`, janela 1280x720, câmara 3D ortográfica isométrica (~45°/45°), alvo de 60 FPS num celular intermediário.
+Configuração: renderizador **Mobile**, modo de escala `canvas_items`, janela 1280x720, câmara 3D ortográfica isométrica (~45°/45°), MSAA 3D 4x (`msaa_3d=2` no `project.godot` — o valor é o índice do enum: 0 desligado, 1 = 2x, 2 = 4x, 3 = 8x), sombra direcional PSSM 2, alvo de 60 FPS num celular intermediário.
 
 ## Como testar no celular
 
@@ -27,7 +27,7 @@ Clone o repositório, abra o `project.godot` no Godot instalado no aparelho (Gal
 ## Estado atual
 
 - **Mapa:** GridMap 32x32 (1.024 células), ilha andável de ~24x24 com clareira central, floresta a norte, praia larga a sul, morro a leste e destroços a oeste, ligados por caminhos de areia.
-- **Construções:** abrigo de madeira com telhado de folhas, fogueira com anel de pedras e destroços do avião — com colisão real. As construções podem ser posicionadas e rodadas no mapa (fantasma translúcido verde/vermelho, confirmar/cancelar).
+- **Construções:** a praia começa limpa — o abrigo, a fogueira e os destroços do avião **não** existem no arranque (os construtores originais estão preservados no código, mas não correm). O jogador reconstrói o abrigo e a fogueira com o sistema de posicionamento (fantasma translúcido verde/vermelho, confirmar/cancelar, rotação); a costa de destroços a oeste continua a existir como local da primeira missão ("Chegar aos destroços do avião", posição fixa).
 - **Ciclo dia/noite:** 240 segundos por dia, sol/lua, estrelas, fogueira mais forte à noite.
 - **Coleta e crafting:** 30 nós finitos por sessão (madeira, folhas, pedra, sucata) mais rocha dura e pontos de areia; caderno de crafting com 4 páginas (ferramentas, fogo e luz, abrigo, reparar).
 - **Ferramentas:** machado, picareta, facão e pá, cada uma com animação própria; dureza por material e durabilidade (reparo com madeira + minério).
@@ -35,7 +35,7 @@ Clone o repositório, abra o `project.godot` no Godot instalado no aparelho (Gal
 - **Sobrevivência noturna leve:** calor 0–100 à noite; longe do calor o Nino sente frio, treme e, se chegar a 0 por ~10 s, desmaia e acorda no abrigo às 06:00, sem perder nada.
 - **Inventário:** "Mochila do Nino" com o personagem 3D, slots de equipamento (mão direita/esquerda, cabeça, peito), arrastar para equipar e abas de filtro (Tudo / Recursos / Ferramentas).
 - **Guardar/carregar:** save nativo em ConfigFile (`user://ilha_save.cfg`), com autosave silencioso de 60 s; sons gerados em código, sem ficheiros de áudio.
-- **HUD:** retrato circular do Nino, cápsula de recursos com ícones desenhados, pílula de objetivo, relógio com sol/lua, botões circulares de madeira com borda dourada em arco para o polegar, joystick virtual translúcido.
+- **HUD:** retrato circular do Nino, cápsula de recursos com ícones desenhados em código (25 ícones, PNGs 256x256 transparentes em `ui/icons/`, gerados a partir da paleta de 17 cores do jogo), pílula de objetivo, relógio com sol/lua, botões circulares de madeira com borda dourada em arco para o polegar, joystick virtual translúcido.
 
 ## Add-ons
 

@@ -339,7 +339,7 @@ func apply_time(hour: float) -> void:
 		_env.ambient_light_energy = ambient
 		_env.fog_light_color = fog_color
 		_env.fog_light_energy = fog_energy
-		_env.glow_intensity = lerpf(0.35, 0.5, _night_factor)
+		_env.glow_intensity = lerpf(0.65, 0.8, _night_factor)
 	# Estrelas: só à noite, com o alfa a acompanhar o fator noite.
 	if _stars != null:
 		_stars.visible = _night_factor > 0.02

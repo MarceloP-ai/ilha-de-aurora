@@ -22,9 +22,9 @@ ambient_light_source = 3
 ambient_light_energy = 0.45
 tonemap_mode = 4
 glow_enabled = true
-glow_intensity = 0.35
+glow_intensity = 0.65
 glow_strength = 0.8
-glow_bloom = 0.05
+glow_bloom = 0.18
 fog_enabled = true
 fog_light_color = Color(0.6, 0.78, 0.92, 1)
 fog_light_energy = 0.5
@@ -78,6 +78,7 @@ light_bake_mode = 1
 shadow_enabled = true
 shadow_opacity = 0.85
 shadow_blur = 1.5
+directional_shadow_mode = 1
 directional_shadow_max_distance = 120.0
 
 [node name="LightmapGI" type="LightmapGI" parent="." unique_id=828614191]

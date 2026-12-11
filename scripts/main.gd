@@ -1226,14 +1226,15 @@ func _build_campfire() -> void:
 		body.add_child(log)
 		log.owner = self
 	# Chamas: 3 caixas emissivas (laranja, amarela, pálida) —
-	# MENORES e com MENOS emissão do que antes (2.5/3.0/3.0):
-	# com o glow + AgX, a chama estourava para um cubo branco
+	# emissão subida na Onda 1 (1.8/1.9/1.5 -> 2.2/2.3/1.8) para
+	# acompanhar o glow mais forte (0.65/0.18); antes, com o glow
+	# + AgX, a chama a 2.5/3.0 estourava para um cubo branco
 	# ao meio-dia (visível na captura 11:21 do Marcelo). Agora
 	# lê-se laranja/amarela, como chama, de dia e à noite.
 	var flame_defs: Array = [
-		[Vector3(0, 1.58, 0), Vector3(0.42, 0.62, 0.42), Color(1, 0.38, 0.06, 1), 1.8],
-		[Vector3(0, 1.74, 0), Vector3(0.28, 0.50, 0.28), Color(1, 0.70, 0.18, 1), 1.9],
-		[Vector3(0, 1.88, 0), Vector3(0.13, 0.34, 0.13), Color(1, 0.80, 0.30, 1), 1.5],
+		[Vector3(0, 1.58, 0), Vector3(0.42, 0.62, 0.42), Color(1, 0.38, 0.06, 1), 2.2],
+		[Vector3(0, 1.74, 0), Vector3(0.28, 0.50, 0.28), Color(1, 0.70, 0.18, 1), 2.3],
+		[Vector3(0, 1.88, 0), Vector3(0.13, 0.34, 0.13), Color(1, 0.80, 0.30, 1), 1.8],
 	]
 	for i in flame_defs.size():
 		var fpos: Vector3 = flame_defs[i][0]
