@@ -38,8 +38,11 @@ func _caixa(pos: Vector3, tamanho: Vector3, mat: Material) -> MeshInstance3D:
 	mi.position = pos
 	return mi
 
-# Laje plana com UV repetido: 1 tile de textura por 2,5 m.
-func _laje_uv_repetido(pos: Vector3, largura: float, profundidade: float, mat: Material) -> MeshInstance3D:
+# Laje plana com UV repetido: 1 tile de textura por `tile` m.
+# tile = 4,0 m na maqueta do teto: com 2,5 m as células Voronoi
+# (7 por tile) ficavam com ~0,36 m e liam como "pedras de calçada";
+# com 4,0 m ficam com ~0,57 m, como na caixa de referência 4x4 m.
+func _laje_uv_repetido(pos: Vector3, largura: float, profundidade: float, mat: Material, tile: float = 2.5) -> MeshInstance3D:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_normal(Vector3.UP)
@@ -47,9 +50,9 @@ func _laje_uv_repetido(pos: Vector3, largura: float, profundidade: float, mat: M
 	var hz := profundidade * 0.5
 	var cantos := [
 		[Vector3(-hx, 0, -hz), Vector2(0, 0)],
-		[Vector3(hx, 0, -hz), Vector2(largura / 2.5, 0)],
-		[Vector3(hx, 0, hz), Vector2(largura / 2.5, profundidade / 2.5)],
-		[Vector3(-hx, 0, hz), Vector2(0, profundidade / 2.5)],
+		[Vector3(hx, 0, -hz), Vector2(largura / tile, 0)],
+		[Vector3(hx, 0, hz), Vector2(largura / tile, profundidade / tile)],
+		[Vector3(-hx, 0, hz), Vector2(0, profundidade / tile)],
 	]
 	for c in cantos:
 		st.set_uv(c[1])
@@ -95,7 +98,7 @@ func _ready() -> void:
 	var rocha_atual: Material = load("res://materiais/material_rocha.tres")
 	var rocha_nova := _novo_material("rocha")
 	add_child(_caixa(Vector3(-3.2, 0.15, 8.0), Vector3(10, 0.3, 6), rocha_atual))
-	add_child(_laje_uv_repetido(Vector3(8.0, 0.15, 8.0), 10.0, 6.0, rocha_nova))
+	add_child(_laje_uv_repetido(Vector3(8.0, 0.15, 8.0), 10.0, 6.0, rocha_nova, 4.0))
 	add_child(_rotulo("Teto ANTES", Vector3(-3.2, 1.2, 11.5)))
 	add_child(_rotulo("Teto DEPOIS", Vector3(8.0, 1.2, 11.5)))
 	# Maqueta do planalto: grama escura nova com afloramentos de rocha nova.

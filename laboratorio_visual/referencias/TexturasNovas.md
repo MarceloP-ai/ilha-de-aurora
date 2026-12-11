@@ -84,3 +84,48 @@ mostra as duas coisas juntas: rocha nova + UV repetido (1 tile por 2,5 m).
 
 - `~/workspace/godot/ilha-de-aurora-texturas-novas.png` (vista geral)
 - `~/workspace/godot/ilha-de-aurora-texturas-novas-closeup.png` (rocha/relva)
+
+## 8. Aplicação em produção (2026-12-11, aprovada pelo Marcelo)
+
+- **Correção Voronoi (lab, antes de cozer):** células 9 → 7, warp do
+  fundo 1.0 → 1.6, warp dos estratos 6.0 → 9.0, fendas gap/5.0 →
+  gap/4.5. Recaptura do laboratório confirmou: a caixa DEPOIS lê como
+  rocha rachada. Com UV repetido a 2,5 m as células ficavam com
+  ~0,36 m e voltavam a ler como "pedras de calçada" — o tile passou
+  a **4,0 m** (células ~0,57 m, como na caixa de referência 4x4 m);
+  a maqueta do laboratório foi atualizada para 4,0 m e recapturada.
+- **Bake:** `tools/cozer_texturas_novas.gd` (backup dos PNGs v1 em
+  `/tmp/texturas-v1-backup/`), 11 PNGs, 734.022 bytes, 3,5 s:
+  tex/nrm/rgh de rocha, grama e areia + tex de grama escura e areia
+  clara (nrm/rgh partilhados com grama/areia, decisão do Item 2).
+  Médias: rocha (0,41, 0,43, 0,47) — próxima do albedo liso antigo
+  (0,45, 0,47, 0,52), por isso a troca de brilho é neutra.
+- **material_rocha.tres:** ganhou `albedo_texture` (tex_rocha.png,
+  novo), `albedo_color` 1.14/1.12/1.06 (igual aos terrenos) e
+  `vertex_color_use_as_albedo = true`. Antes só tinha normal +
+  roughness com albedo liso 0,45.
+- **UV do teto da caverna (produção):** `_fundir_caverna` ganhou
+  `uv_tile` opcional; o teto (`CavernaTeto`) usa 4,0 m — as lajes
+  de 5,75×6,75 m passam a mostrar fendas/estratos em vez da laje
+  lisa. A casca mantém UV 0..1. Captura das ruínas confirma: o
+  teto já não é uma laje cinzenta lisa.
+- **Afloramentos do planalto (7 caixas): NÃO adicionados.** O teto
+  com textura + a relva nova já mudam a leitura do setor; o topo
+  do planalto está quase todo coberto pelo teto, e as caixas
+  ficariam junto à rampa/rota — ficam como opção futura se o S24
+  ainda achar o planalto demasiado verde.
+- **mesh_library.res:** regenerada com o construtor novo — MD5
+  **idêntico** (d305673d…), porque a biblioteca referencia os
+  `.tres` por caminho e os `.tres` do terreno não mudaram; o
+  material_rocha não faz parte da biblioteca. **Nenhum upload
+  binário da biblioteca necessário.**
+- **PNGs novos (11) pendem de upload via web-UI** (snapshot só
+  aceita texto): tex_rocha/nrm_rocha/rgh_rocha, tex_grama/nrm_grama/
+  rgh_grama, tex_grama_escura, tex_areia/nrm_areia/rgh_areia,
+  tex_areia_clara (+ tex_rocha.png.import vai no snapshot).
+- **Auditoria:** 6C headless 0 erros (missões 0→5, crafting, calor,
+  save/load v2); terreno dia 557 dc / close-up 185 dc (antes 557 /
+  186); Fase 9: hud 356, dia 569, noite 563/361, praia 538, ruínas
+  388, caverna 357, vento 166 — iguais aos valores de base. Píxeis
+  do terreno antes/depois: média 3,8/255 (dia) e 4,5/255 (close-up)
+  — diferente por desenho, como esperado.

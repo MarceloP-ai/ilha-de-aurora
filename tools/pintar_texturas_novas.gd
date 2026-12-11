@@ -7,6 +7,9 @@ extends RefCounted
 ##   - domain warp (o ruído é amostrado em coordenadas deformadas por outro
 ##     campo — quebra a repetição e dá formas orgânicas);
 ##   - rocha com fendas Voronoi + estratos horizontais + manchas de musgo;
+##     correção 2026-12-11 (aplicação em produção): células Voronoi 9 -> 7,
+##     warp do fundo 1.0 -> 1.6, warp dos estratos 6.0 -> 9.0, fendas
+##     gap/5.0 -> gap/4.5 — as células liam como "pedras de calçada".
 ##   - normal maps mais fortes na rocha (as fendas são relevo real);
 ##   - areia com ondulações (ripples) deformadas pelo warp.
 ## Uso: as funções devolvem Image; a cena do laboratório constrói
@@ -105,7 +108,7 @@ static func _voro_field(seed: int, cells: int) -> Array:
 					elif d < f2:
 						f2 = d
 			var gap := sqrt(f2) - sqrt(f1)
-			var c := clampf(1.0 - gap / 5.0, 0.0, 1.0)
+			var c := clampf(1.0 - gap / 4.5, 0.0, 1.0)
 			c = c * c
 			fenda[y * VORO + x] = c
 			altura[y * VORO + x] = 1.0 - c * 0.75
@@ -145,8 +148,8 @@ static func albedo_rocha() -> Image:
 	var cinza_escuro := Color(0.30, 0.31, 0.35)
 	var cinza := Color(0.45, 0.47, 0.52)
 	var cinza_claro := Color(0.62, 0.64, 0.68)
-	var img := _base_warped(61, cinza_escuro, cinza, cinza_claro, 1.0)
-	var voro := _voro_field(61, 9)
+	var img := _base_warped(61, cinza_escuro, cinza, cinza_claro, 1.6)
+	var voro := _voro_field(61, 7)
 	var fenda: PackedFloat32Array = voro[0]
 	var warp := _field(61 + 77, 0.30, 2)
 	var rng := RandomNumberGenerator.new()
@@ -155,7 +158,7 @@ static func albedo_rocha() -> Image:
 	for y in range(SIZE):
 		for x in range(SIZE):
 			var w := _sample(warp, x, y) - 0.5
-			var s := 0.5 + 0.5 * sin(float(y) * 0.22 + w * 6.0)
+			var s := 0.5 + 0.5 * sin(float(y) * 0.22 + w * 9.0)
 			var cur := img.get_pixel(x, y)
 			var alvo := cinza_escuro if s < 0.5 else cinza_claro
 			img.set_pixel(x, y, _mix(cur, alvo, absf(s - 0.5) * 0.35))
@@ -178,7 +181,7 @@ static func albedo_rocha() -> Image:
 	return img
 
 static func height_rocha() -> PackedFloat32Array:
-	var voro := _voro_field(61, 9)
+	var voro := _voro_field(61, 7)
 	var altura: PackedFloat32Array = voro[1]
 	var fbm := _field(61, 0.9, 4)
 	var h := PackedFloat32Array()
@@ -314,7 +317,7 @@ static func roughness_map(seed: int, base: float, variation: float) -> Image:
 	return img
 
 static func roughness_rocha() -> Image:
-	var voro := _voro_field(61, 9)
+	var voro := _voro_field(61, 7)
 	var fenda: PackedFloat32Array = voro[0]
 	var f := _field(61, 0.7, 4)
 	var img := Image.create(SIZE, SIZE, false, Image.FORMAT_L8)

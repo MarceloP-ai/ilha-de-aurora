@@ -218,10 +218,19 @@ func _tinta_caverna(cor_base: Color, pos_mundo: Vector3, n_mundo: Vector3, modo:
 	return c * _grad.sample(t)
 
 
-func _fundir_caverna(caixas: Array) -> ArrayMesh:
+func _fundir_caverna(caixas: Array, uv_tile: float = 0.0) -> ArrayMesh:
 	# Igual a _fundir_caixas_rot da Etapa 3 (item 5), com a tinta
 	# da caverna por vértice (posição no mundo + normal rodada).
 	# Caixa = [tamanho, offset, rot, cor_base, modo_gradiente].
+	# uv_tile > 0: repete o UV da textura — 1 tile por uv_tile m
+	# (texturas novas, 2026-12-11). Sem isto, uma laje de 5,75 m
+	# com UV 0..1 estica a textura 256 até ficar lisa (o defeito
+	# da captura do S24). A escala usa a normal LOCAL da face
+	# (antes da rotação) e o tamanho da caixa: face ±X mede
+	# (z, y), face ±Y mede (x, z), face ±Z mede (x, y). Só o
+	# teto usa uv_tile = 4,0 (células Voronoi com ~0,57 m, como
+	# na caixa de referência 4x4 m do laboratório); a casca
+	# mantém UV 0..1 (caixas de ~1 m, sem esticamento).
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var tangents := PackedFloat32Array()
@@ -242,6 +251,7 @@ func _fundir_caverna(caixas: Array) -> ArrayMesh:
 		var v: PackedVector3Array = src[Mesh.ARRAY_VERTEX]
 		var n: PackedVector3Array = src[Mesh.ARRAY_NORMAL]
 		var t: PackedFloat32Array = src[Mesh.ARRAY_TANGENT]
+		var suv: PackedVector2Array = src[Mesh.ARRAY_TEX_UV]
 		for i in range(v.size()):
 			var pm := base_rot * v[i] + offset
 			var nm := base_rot * n[i]
@@ -250,7 +260,16 @@ func _fundir_caverna(caixas: Array) -> ArrayMesh:
 			cores.append(_tinta_caverna(cor, pm, nm, modo))
 			var tv := base_rot * Vector3(t[i * 4], t[i * 4 + 1], t[i * 4 + 2])
 			tangents.append_array([tv.x, tv.y, tv.z, t[i * 4 + 3]])
-		uvs.append_array(src[Mesh.ARRAY_TEX_UV])
+			var uv := suv[i]
+			if uv_tile > 0.0:
+				var ln := n[i]
+				if absf(ln.x) > 0.5:
+					uv = Vector2(uv.x * tamanho.z / uv_tile, uv.y * tamanho.y / uv_tile)
+				elif absf(ln.y) > 0.5:
+					uv = Vector2(uv.x * tamanho.x / uv_tile, uv.y * tamanho.z / uv_tile)
+				else:
+					uv = Vector2(uv.x * tamanho.x / uv_tile, uv.y * tamanho.y / uv_tile)
+			uvs.append(uv)
 		var idx: PackedInt32Array = src[Mesh.ARRAY_INDEX]
 		for i in range(idx.size()):
 			indices.append(idx[i] + base)
@@ -343,7 +362,7 @@ func _construir_caverna() -> void:
 	# poças de luz quente das 2 OmniLights, como na Etapa 4.
 	var mi_teto := MeshInstance3D.new()
 	mi_teto.name = "CavernaTeto"
-	mi_teto.mesh = _fundir_caverna(_teto)
+	mi_teto.mesh = _fundir_caverna(_teto, 4.0)
 	mi_teto.material_override = _mat_teto
 	_pai.add_child(mi_teto)
 	# --- Chão: laje de pedra 11×0,5×6,5 (topo exato y=1,0) com a
