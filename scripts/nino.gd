@@ -35,6 +35,23 @@ extends CharacterBody3D
 ##   um pequeno "squash" ao aterrar. Não pula agachado, deitado,
 ##   a colocar, nem a acordar. A água continua bloqueada pela
 ##   colisão — não dá para pular por cima dela.
+## AnimationTree (Onda 2 item 3, faseado — só Parado/Andar/Pular):
+## a árvore SÓ mistura as poses de locomoção e SÓ é dona das
+## pernas e do tronco (rotação/posição/escala do CorpoGrupo). O
+## CÓDIGO decide o estado (travel a partir de move_direction /
+## is_on_floor) e continua dono dos braços (balanço e segurar a
+## -1,0 rad), da cabeça (olhar/piscar), dos pivôs (seguem o
+## tronco) e de todos os estados especiais (deitar/acordar/
+## dormir, pegar, colocar, golpes, agachar, tremer, squash). O
+## _animate original fica como FALLBACK: com a árvore desligada
+## (_usar_arvore = false) ou a ceder (estado especial), ele volta
+## a animar pernas e tronco como antes — nada dele foi apagado.
+## A árvore só assume quando a pose do código já está perto da
+## pose da árvore (pernas/tronco ~0), via playback.start() — sem
+## salto a partir de pose parada obsoleta. Pular NÃO anima a
+## posição Y do Nino (a física é dona do salto). Braços livres
+## com a árvore ativa seguem as pernas reais em oposição, para
+## o balanço continuar sincronizado; no ar ficam a -0,6.
 
 const SPEED := 5.0
 const CROUCH_SPEED := 2.5
@@ -66,6 +83,26 @@ const SWING_DUR := 0.55
 # Braço direito levantado para a frente a segurar a tocha:
 # rotation.x = -1.0 rad (~57°) leva a mão para a frente e para cima.
 const TORCH_ARM_ROT_X := -1.0
+
+# AnimationTree (Onda 2 item 3): tempos de mistura (xfade) das
+# transições, em segundos — os mesmos do protótipo do laboratório
+# (laboratorio_visual/animacao/animacao_nino.gd), já medidos lá
+# (maior salto de perna 0,188 rad/passo durante o blend).
+const XFADE_PARADO_ANDAR := 0.20
+const XFADE_ANDAR_PARADO := 0.20
+const XFADE_ANDAR_PULAR := 0.15
+const XFADE_PULAR_ANDAR := 0.20
+const XFADE_PULAR_PARADO := 0.25
+const XFADE_PARADO_PULAR := 0.15
+
+# AnimationTree: nós construídos em _ready; a árvore começa
+# desligada e só assume por _animate (ver o bloco da árvore lá).
+var _usar_arvore := true
+var _anim_player: AnimationPlayer
+var _arvore: AnimationTree
+var _playback: AnimationNodeStateMachinePlayback
+var _arvore_ativa := false
+var _estado_arvore := ""
 
 # Durações das animações novas.
 const WAKE_DUR := 1.5
@@ -267,12 +304,197 @@ func _ready() -> void:
 		arm_right.rotation.x = -LIE_ROT
 		head_group.rotation.x = -LIE_ROT
 		_lie_amount = 1.0
+	# AnimationTree (Onda 2 item 3): constrói a biblioteca e a
+	# máquina de estados; a árvore fica DESLIGADA até o _animate
+	# a ativar (o Nino começa deitado — a árvore não pode escrever
+	# a pose de Parado por cima da intro).
+	_construir_arvore_animacao()
 
 func _disable_gi(node: Node) -> void:
 	for child in node.get_children():
 		if child is MeshInstance3D:
 			(child as MeshInstance3D).gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 		_disable_gi(child)
+
+# --- AnimationTree (Onda 2 item 3, faseado) ---
+# Construção em runtime, como no protótipo do laboratório
+# (laboratorio_visual/animacao/animacao_nino.gd): AnimationPlayer
+# com a raiz no próprio Nino (faixas "PernaEsquerda:rotation:x",
+# etc.) + AnimationTree com AnimationNodeStateMachine Parado /
+# Andar / Pular. Diferenças para o protótipo (produção):
+# - a árvore NÃO tem faixas de braços (o código continua dono
+#   dos braços: balanço, segurar a -1,0, golpes, pegar/colocar);
+# - NÃO tem faixas de cabeça nem de olhos (olhar/piscar no código);
+# - Pular NÃO anima "Nino:position:y" (o salto é física de verdade:
+#   velocity.y 7,5 / gravidade 20 — a árvore só faz pernas/tronco).
+# - Sem start_node (não existe na 4.7.2 — atribuir dá SCRIPT ERROR):
+#   a transição Start -> Parado existe, mas só dispara com
+#   playback.start("Parado") depois de active = true (ver _animate:
+#   a árvore só é ativada quando assume, já no estado desejado).
+func _construir_arvore_animacao() -> void:
+	_anim_player = $AnimationPlayer as AnimationPlayer
+	_arvore = $AnimationTree as AnimationTree
+	if _anim_player == null or _arvore == null:
+		push_warning("nino: AnimationPlayer/AnimationTree em falta — _animate assume tudo")
+		_usar_arvore = false
+		return
+	_anim_player.root_node = NodePath("..")
+	var lib := AnimationLibrary.new()
+	lib.add_animation("Parado", _anim_arvore_parado())
+	lib.add_animation("Andar", _anim_arvore_andar())
+	lib.add_animation("Pular", _anim_arvore_pular())
+	_anim_player.add_animation_library("", lib)
+	var sm := AnimationNodeStateMachine.new()
+	var n_parado := AnimationNodeAnimation.new()
+	n_parado.animation = "Parado"
+	var n_andar := AnimationNodeAnimation.new()
+	n_andar.animation = "Andar"
+	var n_pular := AnimationNodeAnimation.new()
+	n_pular.animation = "Pular"
+	sm.add_node("Parado", n_parado)
+	sm.add_node("Andar", n_andar)
+	sm.add_node("Pular", n_pular)
+	_arvore_transicao(sm, "Start", "Parado", 0.0)
+	_arvore_transicao(sm, "Parado", "Andar", XFADE_PARADO_ANDAR)
+	_arvore_transicao(sm, "Andar", "Parado", XFADE_ANDAR_PARADO)
+	_arvore_transicao(sm, "Andar", "Pular", XFADE_ANDAR_PULAR)
+	_arvore_transicao(sm, "Pular", "Andar", XFADE_PULAR_ANDAR)
+	_arvore_transicao(sm, "Pular", "Parado", XFADE_PULAR_PARADO)
+	_arvore_transicao(sm, "Parado", "Pular", XFADE_PARADO_PULAR)
+	_arvore.tree_root = sm
+	_arvore.anim_player = NodePath("../AnimationPlayer")
+	_arvore.active = false
+	_playback = _arvore.get("parameters/playback") as AnimationNodeStateMachinePlayback
+	if _playback == null:
+		push_warning("nino: playback da AnimationTree nulo — _animate assume tudo")
+		_usar_arvore = false
+
+
+func _arvore_transicao(sm: AnimationNodeStateMachine, de: String, para: String, xfade: float) -> void:
+	var tr := AnimationNodeStateMachineTransition.new()
+	tr.xfade_time = xfade
+	sm.add_transition(de, para, tr)
+
+
+func _arvore_chave(anim: Animation, caminho: String, tempos: Array, valores: Array) -> void:
+	var tr := anim.add_track(Animation.TYPE_VALUE)
+	anim.track_set_path(tr, NodePath(caminho))
+	for i in range(tempos.size()):
+		anim.track_insert_key(tr, float(tempos[i]), valores[i])
+
+
+func _anim_arvore_parado() -> Animation:
+	# Parado (2,0 s, loop): respiração (CorpoGrupo scale.y
+	# 1,00-1,02 — os mesmos valores do _animate), pernas e tronco
+	# parados. Sem braços/cabeça/olhos (ficam no código).
+	var a := Animation.new()
+	a.length = 2.0
+	a.loop_mode = Animation.LOOP_LINEAR
+	_arvore_chave(a, "PernaEsquerda:rotation:x", [0.0, 2.0], [0.0, 0.0])
+	_arvore_chave(a, "PernaDireita:rotation:x", [0.0, 2.0], [0.0, 0.0])
+	_arvore_chave(a, "CorpoGrupo:rotation:x", [0.0, 2.0], [0.0, 0.0])
+	_arvore_chave(a, "CorpoGrupo:position:y", [0.0, 2.0], [0.0, 0.0])
+	_arvore_chave(a, "CorpoGrupo:scale:y", [0.0, 1.0, 2.0], [1.0, 1.02, 1.0])
+	return a
+
+
+func _anim_arvore_andar() -> Animation:
+	# Andar (0,8 s, loop): pernas ±0,55 rad em oposição, tronco
+	# inclinado 0,07 rad, balanço vertical 0,05 m — os mesmos
+	# valores do _animate (swing 0.55, body_rot 0.07,
+	# body_y |sin|*0.05). Sem braços (ficam no código, a seguir
+	# as pernas reais em oposição).
+	var a := Animation.new()
+	a.length = 0.8
+	a.loop_mode = Animation.LOOP_LINEAR
+	var t := [0.0, 0.2, 0.4, 0.6, 0.8]
+	_arvore_chave(a, "PernaEsquerda:rotation:x", t, [0.0, 0.55, 0.0, -0.55, 0.0])
+	_arvore_chave(a, "PernaDireita:rotation:x", t, [0.0, -0.55, 0.0, 0.55, 0.0])
+	_arvore_chave(a, "CorpoGrupo:rotation:x", [0.0, 0.8], [0.07, 0.07])
+	_arvore_chave(a, "CorpoGrupo:position:y", t, [0.0, 0.05, 0.0, 0.05, 0.0])
+	_arvore_chave(a, "CorpoGrupo:scale:y", [0.0, 0.8], [1.0, 1.0])
+	return a
+
+
+func _anim_arvore_pular() -> Animation:
+	# Pular (0,7 s, sem loop): pernas encolhidas a -0,9 rad e
+	# tronco a esticar ao aterrar (scale.y 1,06) — os mesmos
+	# valores do _animate no ar. SEM "position:y" do Nino: o salto
+	# é física (velocity.y/gravidade no move()), a árvore não
+	# pode escrever a altura. Sem braços (o código põe-nos a -0,6
+	# no ar, como antes).
+	var a := Animation.new()
+	a.length = 0.7
+	a.loop_mode = Animation.LOOP_NONE
+	_arvore_chave(a, "PernaEsquerda:rotation:x", [0.0, 0.15, 0.5, 0.7], [0.0, -0.9, -0.9, -0.2])
+	_arvore_chave(a, "PernaDireita:rotation:x", [0.0, 0.15, 0.5, 0.7], [0.0, -0.9, -0.9, -0.2])
+	_arvore_chave(a, "CorpoGrupo:rotation:x", [0.0, 0.25, 0.7], [0.05, 0.12, 0.0])
+	_arvore_chave(a, "CorpoGrupo:position:y", [0.0, 0.7], [0.0, 0.0])
+	_arvore_chave(a, "CorpoGrupo:scale:y", [0.0, 0.1, 0.7], [1.0, 1.06, 1.0])
+	return a
+
+
+# Estado que o CÓDIGO quer (a árvore só mistura): no ar é Pular,
+# a andar é Andar, parado é Parado. Chamado só quando a árvore
+# pode conduzir (locomoção pura — ver _animate).
+func _estado_arvore_desejado(moving: bool) -> String:
+	if not is_on_floor():
+		return "Pular"
+	if moving:
+		return "Andar"
+	return "Parado"
+
+
+# A árvore só assume quando a pose do código já está perto da
+# pose da árvore (pernas e tronco ~0, escala ~1): o _animate
+# interpola a partir da pose atual, mas a árvore aplica a pose
+# do estado — entregar longe do zero seria um salto (a perna a
+# -1,0 do agachar para 0 do Parado, por exemplo). A andar, a
+# entrega espera pelo zero do balanço (duas vezes por ciclo).
+func _arvore_pronta_para_assumir() -> bool:
+	return absf(leg_left.rotation.x) < 0.08 and absf(leg_right.rotation.x) < 0.08 and absf(body_group.rotation.x) < 0.08 and absf(body_group.position.y) < 0.08 and body_group.scale.y > 0.97
+
+
+# Interruptor do FALLBACK: com a árvore desligada, o _animate
+# volta a animar pernas e tronco como antes (nada dele foi
+# apagado). Usado pelas sondas de auditoria e, se a integração
+# regredir, para voltar ao código só.
+func set_usar_arvore(v: bool) -> void:
+	_usar_arvore = v
+	if not v and _arvore_ativa:
+		if _arvore != null:
+			_arvore.active = false
+		_arvore_ativa = false
+		_estado_arvore = ""
+
+
+# --- Interface para sondas e auditoria ---
+func get_estado_arvore() -> String:
+	return _estado_arvore
+
+
+func is_arvore_ativa() -> bool:
+	return _arvore_ativa
+
+
+func is_usando_arvore() -> bool:
+	return _usar_arvore
+
+
+func get_rotacao_perna_esquerda() -> float:
+	return leg_left.rotation.x
+
+
+func get_rotacao_perna_direita() -> float:
+	return leg_right.rotation.x
+
+
+func get_rotacao_braco_direito() -> float:
+	return arm_right.rotation.x
+
+
+func get_rotacao_braco_esquerdo() -> float:
+	return arm_left.rotation.x
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and (event as InputEventKey).echo:
@@ -412,9 +634,48 @@ func _animate(delta: float) -> void:
 		_idle_time += delta
 	var swing := sin(_walk_phase) * 0.55 if moving else 0.0
 	var t := minf(delta * 10.0, 1.0)
+	# --- AnimationTree (Onda 2 item 3): o CÓDIGO decide, a
+	# árvore só mistura. A árvore só conduz em locomoção pura
+	# (de pé, sem pegar/colocar/golpe/agachar/tremer/squash nem
+	# deitado/a acordar/a dormir/a subir para a cama): em tudo o
+	# resto ela cede (active = false) e o _animate abaixo volta a
+	# ser dono de pernas e tronco como antes (FALLBACK intacto).
+	# Ao assumir, usa playback.start() no estado desejado — nunca
+	# travel() a partir da pose parada obsoleta — e só assume com
+	# a pose do código perto da pose da árvore (sem salto).
+	var arvore_pode := _usar_arvore and _playback != null and lie < 0.05 and not _intro_lying and not _waking and not _sleeping and not _going_to_bed and _pickup_t <= 0.0 and _place_t <= 0.0 and _swing_t <= 0.0 and not _crouch_held and not _shivering and _squash_t <= 0.0
+	if arvore_pode:
+		var desejado := _estado_arvore_desejado(moving)
+		if not _arvore_ativa:
+			if _arvore_pronta_para_assumir():
+				_arvore.active = true
+				_arvore_ativa = true
+				_playback.start(desejado)
+				_estado_arvore = desejado
+		elif desejado != _estado_arvore:
+			_playback.travel(desejado)
+			_estado_arvore = desejado
+	elif _arvore_ativa:
+		_arvore.active = false
+		_arvore_ativa = false
+		_estado_arvore = ""
 	# Alvos base (andar / parado).
 	var leg_l := swing
 	var leg_r := -swing
+	# Braços LIVRES com a árvore ativa: seguem as pernas REAIS
+	# em oposição (lidas do pivô — a árvore escreveu-as no quadro
+	# anterior), para o balanço continuar sincronizado com as
+	# pernas da árvore; no ar ficam a -0,6, como o código fazia.
+	# Sem árvore ativa, o balanço vem do _walk_phase, como antes.
+	var livre_l := -swing
+	var livre_r := swing
+	if _arvore_ativa:
+		if _estado_arvore == "Pular":
+			livre_l = -0.6
+			livre_r = -0.6
+		else:
+			livre_l = -leg_left.rotation.x
+			livre_r = -leg_right.rotation.x
 	# SEGURAR COMO A TOCHA: com ferramenta equipada, o braço
 	# direito fica LEVANTADO a -1,0 rad a segurá-la — como o braço
 	# da tocha — e NÃO balança ao andar. Antes o braço balançava
@@ -422,8 +683,10 @@ func _animate(delta: float) -> void:
 	# paralela a ele, e lia-se como grudada (foto 09:19). A tocha
 	# na esquerda (quando há ferramenta) mantém o braço esquerdo
 	# levantado, como já era; sem ferramenta, a tocha fica na direita.
-	var arm_l := TORCH_ARM_ROT_X if _torch_left else -swing
-	var arm_r := TORCH_ARM_ROT_X if (_tool_equipped or (_has_torch and not _torch_left)) else swing
+	# (Com a árvore ativa, livre_l/livre_r vêm das pernas reais;
+	# sem ela, vêm do balanço do _walk_phase — o segurar é igual.)
+	var arm_l := TORCH_ARM_ROT_X if _torch_left else livre_l
+	var arm_r := TORCH_ARM_ROT_X if (_tool_equipped or (_has_torch and not _torch_left)) else livre_r
 	var body_rot := 0.07 if moving else 0.0
 	var body_twist := 0.0
 	# Tremer de frio: vibração leve do tronco (só de pé, parado
@@ -542,14 +805,20 @@ func _animate(delta: float) -> void:
 	body_rot = lerpf(body_rot, -LIE_ROT, lie)
 	body_y = lerpf(body_y, 0.0, lie)
 	# Aplicar (lerp rápido — o _lie_amount já é gradual).
-	leg_left.rotation.x = lerpf(leg_left.rotation.x, leg_l, t)
-	leg_right.rotation.x = lerpf(leg_right.rotation.x, leg_r, t)
+	# Com a árvore ATIVA, pernas e tronco são dela (rotação.x e
+	# posição.y do CorpoGrupo, escala): o código NÃO os escreve —
+	# escrever os dois seria uma luta a cada quadro. Braços e
+	# torção do tronco são sempre do código (a árvore não tem
+	# essas faixas). Sem árvore ativa, tudo como antes (FALLBACK).
+	if not _arvore_ativa:
+		leg_left.rotation.x = lerpf(leg_left.rotation.x, leg_l, t)
+		leg_right.rotation.x = lerpf(leg_right.rotation.x, leg_r, t)
+		body_group.rotation.x = lerpf(body_group.rotation.x, body_rot, t)
+		body_group.position.y = lerpf(body_group.position.y, body_y, t)
+		body_group.scale = body_scale
 	arm_left.rotation.x = lerpf(arm_left.rotation.x, arm_l, t)
 	arm_right.rotation.x = lerpf(arm_right.rotation.x, arm_r, t)
-	body_group.rotation.x = lerpf(body_group.rotation.x, body_rot, t)
 	body_group.rotation.y = lerpf(body_group.rotation.y, body_twist, t)
-	body_group.position.y = lerpf(body_group.position.y, body_y, t)
-	body_group.scale = body_scale
 	# PIVÔS SEGUEM O TRONCO (correção dos dois bugs):
 	# os braços e a cabeça são filhos diretos do Nino, NÃO do
 	# CorpoGrupo. Antes, só o tronco baixava (body_y) e rodava

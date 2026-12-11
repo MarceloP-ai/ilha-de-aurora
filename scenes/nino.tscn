@@ -329,3 +329,9 @@ gi_mode = 0
 cast_shadow = 0
 position = Vector3(0, 0.02, 0)
 mesh = SubResource("BoxSombra")
+
+[node name="AnimationPlayer" type="AnimationPlayer" parent="."]
+
+[node name="AnimationTree" type="AnimationTree" parent="."]
+active = false
+anim_player = NodePath("../AnimationPlayer")
