@@ -269,23 +269,10 @@ func _apply_filter() -> void:
 		(_slot_panels[k] as PanelContainer).visible = _is_key_visible(k)
 
 
-func _tab_style(selected: bool) -> StyleBoxFlat:
+func _tab_style(selected: bool) -> StyleBox:
 	# Aba selecionada: folha com rebordo dourado; as outras:
-	# madeira com rebordo de areia.
-	var s := StyleBoxFlat.new()
-	if selected:
-		s.bg_color = Color(0.32, 0.58, 0.18)
-		s.set_border_width_all(3)
-	else:
-		s.bg_color = Color(0.55, 0.36, 0.18)
-		s.set_border_width_all(2)
-	s.border_color = Color(0.93, 0.86, 0.68)
-	s.set_corner_radius_all(10)
-	s.content_margin_left = 10.0
-	s.content_margin_right = 10.0
-	s.content_margin_top = 6.0
-	s.content_margin_bottom = 6.0
-	return s
+	# madeira com rebordo de areia. (TemaBase: Aba / AbaSelecionada.)
+	return IlhaGohud.estilo_box("AbaSelecionada" if selected else "Aba", "normal")
 
 
 func _update_tab_styles() -> void:
@@ -325,39 +312,23 @@ func _refresh_equipment() -> void:
 			_equip_btn.visible = false
 
 
-func _flat(bg: Color, radius: int, border: Color = Color(0, 0, 0, 0), border_w: int = 0) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = bg
-	s.set_corner_radius_all(radius)
-	if border_w > 0:
-		s.set_border_width_all(border_w)
-		s.border_color = border
-	return s
-
-
 func _wood_button(btn: Button) -> void:
-	btn.add_theme_stylebox_override("normal", _flat(Color(0.55, 0.36, 0.18), 10))
-	btn.add_theme_stylebox_override("hover", _flat(Color(0.65, 0.44, 0.24), 10))
-	btn.add_theme_stylebox_override("pressed", _flat(Color(0.45, 0.28, 0.13), 10))
-	btn.add_theme_stylebox_override("disabled", _flat(Color(0.45, 0.42, 0.38), 10))
+	# Botão de madeira simples do TemaBase (sem rebordo, raio 10).
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		btn.add_theme_stylebox_override(state, IlhaGohud.estilo_box("BotaoMadeiraSimples", state))
 	btn.add_theme_color_override("font_color", Color(1, 0.97, 0.88))
 	btn.add_theme_color_override("font_hover_color", Color(1, 1, 1))
 
 
-func _slot_style(selected: bool, dim: bool = false) -> StyleBoxFlat:
+func _slot_style(selected: bool, dim: bool = false) -> StyleBox:
 	# Cartão da grelha com relevo: sombra suave por baixo e
 	# rebordo claro — o cartão lê-se como "levantado" do pano.
-	var s: StyleBoxFlat
+	# (TemaBase: SlotMochila / SlotMochilaSel / SlotMochilaDim.)
 	if dim:
-		s = _flat(COL_SLOT_DIM, 12, Color(0.55, 0.45, 0.30, 0.4), 2)
-	elif selected:
-		s = _flat(COL_SLOT, 12, COL_ACCENT, 3)
-	else:
-		s = _flat(COL_SLOT, 12, COL_WOOD_LIGHT, 2)
-	s.shadow_color = Color(0, 0, 0, 0.28)
-	s.shadow_size = 4
-	s.shadow_offset = Vector2(0, 2)
-	return s
+		return IlhaGohud.estilo_box("SlotMochilaDim", "panel")
+	if selected:
+		return IlhaGohud.estilo_box("SlotMochilaSel", "panel")
+	return IlhaGohud.estilo_box("SlotMochila", "panel")
 
 
 func _rect(parent: Control, pos: Vector2, size: Vector2, color: Color, rot: float = 0.0) -> ColorRect:
@@ -693,14 +664,15 @@ func _slot_item_for(slot: String) -> String:
 	return ""
 
 
-func _equip_slot_style(state: String) -> StyleBoxFlat:
+func _equip_slot_style(state: String) -> StyleBox:
 	# Lugares CIRCULARES (grupo 2): raio 42 num painel 84x84.
 	# normal / ok (cabe) / bad (não cabe).
+	# (TemaBase: SlotEquipamento / Ok / Mau.)
 	if state == "ok":
-		return _flat(COL_SLOT_EQ, 42, COL_OK, 3)
+		return IlhaGohud.estilo_box("SlotEquipamentoOk", "panel")
 	if state == "bad":
-		return _flat(COL_SLOT_EQ, 42, COL_BAD, 3)
-	return _flat(COL_SLOT_EQ, 42, COL_WOOD_LIGHT, 2)
+		return IlhaGohud.estilo_box("SlotEquipamentoMau", "panel")
+	return IlhaGohud.estilo_box("SlotEquipamento", "panel")
 
 
 func _update_drag_highlight() -> void:
@@ -921,7 +893,7 @@ func _equip_slot(parent: Control, key: String, title: String, pos: Vector2, dim:
 	slot.position = pos + Vector2(0, 20)
 	slot.size = Vector2(84, 84)
 	slot.custom_minimum_size = Vector2(84, 84)
-	slot.add_theme_stylebox_override("panel", _flat(COL_SLOT_DIM if dim else COL_SLOT_EQ, 42, COL_WOOD_LIGHT, 2))
+	slot.add_theme_stylebox_override("panel", IlhaGohud.estilo_box("SlotMochilaDim" if dim else "SlotEquipamento", "panel"))
 	parent.add_child(slot)
 	_equip_slot_panels[key] = slot
 	var v := VBoxContainer.new()
@@ -977,12 +949,7 @@ func _build_ui(canvas: CanvasLayer) -> void:
 	var frame := PanelContainer.new()
 	frame.custom_minimum_size = Vector2(1180, 660)
 	_frame = frame
-	frame.add_theme_stylebox_override("panel", _flat(COL_WOOD, 20, Color(0.93, 0.86, 0.68), 2))
-	var frame_style := frame.get_theme_stylebox("panel") as StyleBoxFlat
-	frame_style.content_margin_left = 10.0
-	frame_style.content_margin_right = 10.0
-	frame_style.content_margin_top = 10.0
-	frame_style.content_margin_bottom = 10.0
+	frame.add_theme_stylebox_override("panel", IlhaGohud.estilo_box("MolduraMochila", "panel"))
 	center.add_child(frame)
 	var main_row := HBoxContainer.new()
 	main_row.add_theme_constant_override("separation", 16)
@@ -990,11 +957,7 @@ func _build_ui(canvas: CanvasLayer) -> void:
 	# ---- LADO ESQUERDO: o personagem 3D e os equipamentos ----
 	var left_panel := PanelContainer.new()
 	_left_panel = left_panel
-	var left_cloth := _flat(Color(0.88, 0.80, 0.60), 14, COL_WOOD_LIGHT, 2)
-	left_cloth.content_margin_left = 14.0
-	left_cloth.content_margin_right = 14.0
-	left_cloth.content_margin_top = 12.0
-	left_cloth.content_margin_bottom = 12.0
+	var left_cloth := IlhaGohud.estilo_box("PanoPersonagem", "panel")
 	left_panel.add_theme_stylebox_override("panel", left_cloth)
 	main_row.add_child(left_panel)
 	var left := VBoxContainer.new()
@@ -1042,11 +1005,7 @@ func _build_ui(canvas: CanvasLayer) -> void:
 	# ---- LADO DIREITO: os itens ----
 	var right_panel := PanelContainer.new()
 	_right_panel = right_panel
-	var cloth := _flat(COL_CLOTH, 14, COL_WOOD_LIGHT, 2)
-	cloth.content_margin_left = 22.0
-	cloth.content_margin_right = 22.0
-	cloth.content_margin_top = 16.0
-	cloth.content_margin_bottom = 16.0
+	var cloth := IlhaGohud.estilo_box("PanoItens", "panel")
 	right_panel.add_theme_stylebox_override("panel", cloth)
 	main_row.add_child(right_panel)
 	var right := VBoxContainer.new()
@@ -1133,8 +1092,8 @@ func _build_ui(canvas: CanvasLayer) -> void:
 			bar.custom_minimum_size = Vector2(120, 10)
 			# Barra de durabilidade VERDE (grupo 2): fundo escuro
 			# de madeira + enchimento verde-folha.
-			bar.add_theme_stylebox_override("background", _flat(Color(0.25, 0.16, 0.08), 5))
-			bar.add_theme_stylebox_override("fill", _flat(Color(0.20, 0.72, 0.30), 5))
+			bar.add_theme_stylebox_override("background", IlhaGohud.estilo_box("BarraDurabilidade", "background"))
+			bar.add_theme_stylebox_override("fill", IlhaGohud.estilo_box("BarraDurabilidade", "fill"))
 			sv.add_child(bar)
 			_tool_bars[key] = bar
 		if key == "fogueira":

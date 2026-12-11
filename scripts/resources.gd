@@ -607,14 +607,8 @@ func _build_bed() -> void:
 
 
 func _panel_style() -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = Color(0, 0, 0, 0.45)
-	s.set_corner_radius_all(10)
-	s.content_margin_left = 12.0
-	s.content_margin_right = 12.0
-	s.content_margin_top = 8.0
-	s.content_margin_bottom = 8.0
-	return s
+	# PainelEscuro do TemaBase (preto 0.45, raio 10, margens 12/8).
+	return IlhaGohud.estilo_box("PainelEscuro", "panel") as StyleBoxFlat
 
 
 func _build_hud(canvas: CanvasLayer) -> void:
@@ -786,13 +780,7 @@ func _build_craft_panel(canvas: CanvasLayer) -> void:
 	var cover := PanelContainer.new()
 	cover.custom_minimum_size = Vector2(980, 660)
 	_nb_cover = cover
-	var cover_style := StyleBoxFlat.new()
-	cover_style.bg_color = Color(0.32, 0.21, 0.11)
-	cover_style.set_corner_radius_all(18)
-	cover_style.content_margin_left = 12.0
-	cover_style.content_margin_right = 12.0
-	cover_style.content_margin_top = 12.0
-	cover_style.content_margin_bottom = 12.0
+	var cover_style := IlhaGohud.estilo_box("CapaCaderno", "panel")
 	cover.add_theme_stylebox_override("panel", cover_style)
 	_panel_root.add_child(cover)
 	var book := HBoxContainer.new()
@@ -817,13 +805,7 @@ func _build_craft_panel(canvas: CanvasLayer) -> void:
 	var paper := PanelContainer.new()
 	paper.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	paper.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var paper_style := StyleBoxFlat.new()
-	paper_style.bg_color = Color(0.93, 0.86, 0.68)
-	paper_style.set_corner_radius_all(12)
-	paper_style.content_margin_left = 20.0
-	paper_style.content_margin_right = 20.0
-	paper_style.content_margin_top = 14.0
-	paper_style.content_margin_bottom = 14.0
+	var paper_style := IlhaGohud.estilo_box("PapelCaderno", "panel")
 	paper.add_theme_stylebox_override("panel", paper_style)
 	paper.gui_input.connect(_on_nb_gui_input)
 	book.add_child(paper)
@@ -933,20 +915,7 @@ func _nb_nav_button(text: String) -> Button:
 	btn.custom_minimum_size = Vector2(240, 56)
 	btn.add_theme_font_size_override("font_size", 19)
 	for state in ["normal", "hover", "pressed", "disabled"]:
-		var s := StyleBoxFlat.new()
-		match state:
-			"hover":
-				s.bg_color = Color(0.65, 0.44, 0.24)
-			"pressed":
-				s.bg_color = Color(0.45, 0.28, 0.13)
-			"disabled":
-				s.bg_color = Color(0.55, 0.50, 0.44)
-			_:
-				s.bg_color = Color(0.55, 0.36, 0.18)
-		s.set_corner_radius_all(14)
-		s.set_border_width_all(2)
-		s.border_color = Color(0.93, 0.86, 0.68)
-		btn.add_theme_stylebox_override(state, s)
+		btn.add_theme_stylebox_override(state, IlhaGohud.estilo_box("BotaoNavegacao", state))
 	btn.add_theme_color_override("font_color", Color(1.0, 0.97, 0.88))
 	btn.add_theme_color_override("font_disabled_color", Color(0.85, 0.82, 0.75))
 	return btn
@@ -1120,22 +1089,7 @@ func _nb_build_card(entry: Dictionary, page: int) -> void:
 	card.focus_mode = Control.FOCUS_NONE
 	card.custom_minimum_size = Vector2(436, 190)
 	for state in ["normal", "hover", "pressed", "disabled"]:
-		var s := StyleBoxFlat.new()
-		match state:
-			"hover":
-				s.bg_color = Color(0.99, 0.95, 0.82)
-			"pressed":
-				s.bg_color = Color(0.90, 0.84, 0.68)
-			_:
-				s.bg_color = Color(0.96, 0.91, 0.76)
-		s.set_corner_radius_all(12)
-		s.set_border_width_all(2)
-		s.border_color = Color(0.58, 0.40, 0.20)
-		s.content_margin_left = 10.0
-		s.content_margin_right = 10.0
-		s.content_margin_top = 8.0
-		s.content_margin_bottom = 8.0
-		card.add_theme_stylebox_override(state, s)
+		card.add_theme_stylebox_override(state, IlhaGohud.estilo_box("CartaoCaderno", state))
 	card.pressed.connect(_on_nb_card_pressed.bind(entry))
 	var h := HBoxContainer.new()
 	h.set_anchors_preset(Control.PRESET_FULL_RECT)

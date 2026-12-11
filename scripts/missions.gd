@@ -246,14 +246,8 @@ func _begin_sleep(target_hours: float) -> bool:
 
 
 func _panel_style() -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = Color(0, 0, 0, 0.45)
-	s.set_corner_radius_all(10)
-	s.content_margin_left = 12.0
-	s.content_margin_right = 12.0
-	s.content_margin_top = 8.0
-	s.content_margin_bottom = 8.0
-	return s
+	# PainelEscuro do TemaBase (preto 0.45, raio 10, margens 12/8).
+	return IlhaGohud.estilo_box("PainelEscuro", "panel") as StyleBoxFlat
 
 
 func _build_hud(canvas: CanvasLayer) -> void:

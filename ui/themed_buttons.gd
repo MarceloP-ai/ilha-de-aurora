@@ -11,6 +11,8 @@ extends RefCounted
 ## usa-se set_text() para mudar o texto depois (ex.: "Coletar (1/2)").
 ## Idempotente: chamar style_button duas vezes não duplica o ícone.
 
+const IlhaGohud := preload("res://ui/ilha_gohud.gd")
+
 const COL_WOOD := Color(0.55, 0.36, 0.18)
 const COL_WOOD_DARK := Color(0.42, 0.28, 0.14)
 const COL_SAND := Color(0.93, 0.86, 0.68)
@@ -72,19 +74,63 @@ static func _textura_para(nome: String) -> Texture2D:
 	return tex
 
 
-static func _flat(bg: Color, radius: int, border: Color = Color(0, 0, 0, 0), border_w: int = 0) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = bg
-	s.set_corner_radius_all(radius)
-	if border_w > 0:
-		s.set_border_width_all(border_w)
-		s.border_color = border
-	# Rebordo interior de madeira escura, como tábua talhada.
-	s.content_margin_left = 4.0
-	s.content_margin_right = 4.0
-	s.content_margin_top = 2.0
-	s.content_margin_bottom = 2.0
+static func _estilo_botao(tipo: String, estado: String, raio: int) -> StyleBox:
+	# Estilo do TemaBase para o tipo/estado, com o raio do botão.
+	# Os botões só com ícone usam raio = metade do lado (círculo).
+	# O "focus" é um StyleBoxEmpty (sem raio para aplicar).
+	var s := IlhaGohud.estilo_box(tipo, estado)
+	if s is StyleBoxFlat:
+		(s as StyleBoxFlat).set_corner_radius_all(raio)
 	return s
+
+
+static func _aplicar_cores_fonte(btn: Button, tipo: String) -> void:
+	# Cores de fonte do TemaBase para o tipo (creme, branco no
+	# hover, creme apagado quando desativado, sombra preta).
+	var tema := IlhaGohud.tema_base()
+	btn.add_theme_color_override("font_color", tema.get_color("font_color", tipo))
+	btn.add_theme_color_override("font_hover_color", tema.get_color("font_hover_color", tipo))
+	btn.add_theme_color_override("font_disabled_color", tema.get_color("font_disabled_color", tipo))
+	btn.add_theme_color_override("font_shadow_color", tema.get_color("font_shadow_color", tipo))
+	btn.add_theme_constant_override("shadow_offset_x", 1)
+	btn.add_theme_constant_override("shadow_offset_y", 1)
+
+
+static func _tipo_botao(kind: String) -> String:
+	# kind de produção -> tipo do TemaBase (mesmas cores de antes).
+	match kind:
+		"primary":
+			return "BotaoPrimario"
+		"dark":
+			return "BotaoEscuro"
+		"leaf":
+			return "BotaoFolha"
+		_:
+			return "BotaoMadeira"
+
+
+static func _rotulo(btn: Button, texto: String) -> void:
+	# Texto do botão num Label filho ("ThemedLabel"), para o ícone
+	# não tapar o texto; usa-se set_text() para mudar o texto
+	# depois (ex.: "Coletar (1/2)").
+	var lab := Label.new()
+	lab.name = "ThemedLabel"
+	lab.text = texto
+	lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lab.set_anchors_preset(Control.PRESET_FULL_RECT)
+	lab.offset_left = 56.0
+	lab.offset_top = 0.0
+	lab.offset_right = -6.0
+	lab.offset_bottom = 0.0
+	lab.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	lab.add_theme_font_size_override("font_size", btn.get_theme_font_size("font_size"))
+	lab.add_theme_color_override("font_color", COL_CREAM)
+	lab.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
+	lab.add_theme_constant_override("shadow_offset_x", 1)
+	lab.add_theme_constant_override("shadow_offset_y", 1)
+	btn.add_child(lab)
+	btn.set_meta("themed_label", lab)
 
 
 static func _r(parent: Control, pos: Vector2, size: Vector2, color: Color, rot: float = 0.0) -> ColorRect:
@@ -374,67 +420,24 @@ static func style_pill(btn: Button, icon: String = "") -> void:
 	var tb_script: GDScript = load("res://ui/themed_buttons.gd")
 	btn.button_down.connect(Callable(tb_script, "_squash_down").bind(btn))
 	btn.button_up.connect(Callable(tb_script, "_squash_up").bind(btn))
-	var normal := _flat(Color(0.353, 0.243, 0.157, 0.922), 18, Color(0.784, 0.631, 0.396), 3)
-	normal.content_margin_left = 14.0
-	normal.content_margin_right = 14.0
-	normal.content_margin_top = 6.0
-	normal.content_margin_bottom = 6.0
-	normal.shadow_color = Color(0, 0, 0, 0.431)
-	normal.shadow_size = 4
-	normal.shadow_offset = Vector2(0, 3)
-	var hover := _flat(Color(0.39, 0.27, 0.18, 0.922), 18, Color(0.784, 0.631, 0.396), 3)
-	hover.content_margin_left = 14.0
-	hover.content_margin_right = 14.0
-	hover.content_margin_top = 6.0
-	hover.content_margin_bottom = 6.0
-	hover.shadow_color = Color(0, 0, 0, 0.431)
-	hover.shadow_size = 4
-	hover.shadow_offset = Vector2(0, 3)
-	var pressed := _flat(Color(0.243, 0.161, 0.102, 0.980), 18, Color(0.941, 0.788, 0.529), 3)
-	pressed.content_margin_left = 14.0
-	pressed.content_margin_right = 14.0
-	pressed.content_margin_top = 6.0
-	pressed.content_margin_bottom = 6.0
-	pressed.shadow_color = Color(0, 0, 0, 0.235)
-	pressed.shadow_size = 1
-	pressed.shadow_offset = Vector2(0, 1)
-	var disabled := _flat(Color(0.45, 0.42, 0.38), 18, Color(0.7, 0.65, 0.55), 2)
-	var focus := _flat(Color(0, 0, 0, 0), 18)
+	var normal := IlhaGohud.estilo_box("Pilula", "normal")
+	var hover := IlhaGohud.estilo_box("Pilula", "hover")
+	var pressed := IlhaGohud.estilo_box("Pilula", "pressed")
+	var disabled := IlhaGohud.estilo_box("Pilula", "disabled")
+	var focus := IlhaGohud.estilo_box("Pilula", "focus")
 	btn.add_theme_stylebox_override("normal", normal)
 	btn.add_theme_stylebox_override("hover", hover)
 	btn.add_theme_stylebox_override("pressed", pressed)
 	btn.add_theme_stylebox_override("disabled", disabled)
 	btn.add_theme_stylebox_override("focus", focus)
-	btn.add_theme_color_override("font_color", COL_CREAM)
-	btn.add_theme_color_override("font_hover_color", Color(1, 1, 1))
-	btn.add_theme_color_override("font_disabled_color", Color(0.85, 0.82, 0.75))
-	btn.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
-	btn.add_theme_constant_override("shadow_offset_x", 1)
-	btn.add_theme_constant_override("shadow_offset_y", 1)
+	_aplicar_cores_fonte(btn, "Pilula")
 	var label_text := btn.text
 	btn.text = ""
 	var h: float = btn.custom_minimum_size.y if btn.custom_minimum_size.y > 0.0 else 48.0
 	var isize := 34.0
 	if icon != "":
 		_draw_icon(btn, icon, Vector2(14, (h - isize) * 0.5), isize)
-	var lab := Label.new()
-	lab.name = "ThemedLabel"
-	lab.text = label_text
-	lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lab.set_anchors_preset(Control.PRESET_FULL_RECT)
-	lab.offset_left = 56.0
-	lab.offset_top = 0.0
-	lab.offset_right = -6.0
-	lab.offset_bottom = 0.0
-	lab.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	lab.add_theme_font_size_override("font_size", btn.get_theme_font_size("font_size"))
-	lab.add_theme_color_override("font_color", COL_CREAM)
-	lab.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
-	lab.add_theme_constant_override("shadow_offset_x", 1)
-	lab.add_theme_constant_override("shadow_offset_y", 1)
-	btn.add_child(lab)
-	btn.set_meta("themed_label", lab)
+	_rotulo(btn, label_text)
 
 
 static func style_button(btn: Button, kind: String, icon: String = "") -> void:
@@ -458,13 +461,7 @@ static func style_button(btn: Button, kind: String, icon: String = "") -> void:
 	var tb_script: GDScript = load("res://ui/themed_buttons.gd")
 	btn.button_down.connect(Callable(tb_script, "_squash_down").bind(btn))
 	btn.button_up.connect(Callable(tb_script, "_squash_up").bind(btn))
-	var bg := COL_TEAL
-	if kind == "wood":
-		bg = COL_WOOD
-	elif kind == "dark":
-		bg = COL_LEAF_DARK
-	elif kind == "leaf":
-		bg = COL_LEAF
+	var tipo := _tipo_botao(kind)
 	var radius := 16
 	var icon_only := btn.text == "" and icon != ""
 	if icon_only:
@@ -472,24 +469,8 @@ static func style_button(btn: Button, kind: String, icon: String = "") -> void:
 		var bh2: float = btn.size.y if btn.size.y > 0.0 else btn.custom_minimum_size.y
 		radius = int(minf(bw2, bh2) * 0.5) if minf(bw2, bh2) > 0.0 else 36
 	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
-		var s: StyleBoxFlat
-		if state == "hover":
-			s = _flat(bg.lightened(0.12), radius, COL_SAND, 2)
-		elif state == "pressed":
-			s = _flat(bg.darkened(0.18), radius, COL_SAND, 2)
-		elif state == "disabled":
-			s = _flat(Color(0.45, 0.42, 0.38), radius, Color(0.7, 0.65, 0.55), 2)
-		elif state == "focus":
-			s = _flat(Color(0, 0, 0, 0), radius)
-		else:
-			s = _flat(bg, radius, COL_SAND, 3 if kind == "primary" else 2)
-		btn.add_theme_stylebox_override(state, s)
-	btn.add_theme_color_override("font_color", COL_CREAM)
-	btn.add_theme_color_override("font_hover_color", Color(1, 1, 1))
-	btn.add_theme_color_override("font_disabled_color", Color(0.85, 0.82, 0.75))
-	btn.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
-	btn.add_theme_constant_override("shadow_offset_x", 1)
-	btn.add_theme_constant_override("shadow_offset_y", 1)
+		btn.add_theme_stylebox_override(state, _estilo_botao(tipo, state, radius))
+	_aplicar_cores_fonte(btn, tipo)
 	var label_text := btn.text
 	btn.text = ""
 	if icon_only:
@@ -510,24 +491,7 @@ static func style_button(btn: Button, kind: String, icon: String = "") -> void:
 	var h: float = btn.custom_minimum_size.y if btn.custom_minimum_size.y > 0.0 else 68.0
 	var isize := 34.0 if h >= 64.0 else 28.0
 	_draw_icon(btn, icon, Vector2(14, (h - isize) * 0.5), isize)
-	var lab := Label.new()
-	lab.name = "ThemedLabel"
-	lab.text = label_text
-	lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	lab.set_anchors_preset(Control.PRESET_FULL_RECT)
-	lab.offset_left = 56.0
-	lab.offset_top = 0.0
-	lab.offset_right = -6.0
-	lab.offset_bottom = 0.0
-	lab.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	lab.add_theme_font_size_override("font_size", btn.get_theme_font_size("font_size"))
-	lab.add_theme_color_override("font_color", COL_CREAM)
-	lab.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
-	lab.add_theme_constant_override("shadow_offset_x", 1)
-	lab.add_theme_constant_override("shadow_offset_y", 1)
-	btn.add_child(lab)
-	btn.set_meta("themed_label", lab)
+	_rotulo(btn, label_text)
 
 
 static func set_text(btn: Button, txt: String) -> void:

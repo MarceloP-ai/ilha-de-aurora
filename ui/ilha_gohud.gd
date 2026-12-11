@@ -24,6 +24,46 @@ const COL_TEAL := Color(0.16, 0.55, 0.62)
 const COL_CREAM := Color(1.0, 0.97, 0.88)
 const COL_MOON := Color(1.0, 0.85, 0.35)
 
+# ---------- TemaBase.tres (Onda 2 item 2) ----------
+# Fonte única dos estilos do HUD de produção: todos os
+# StyleBoxFlat do HUD vêm daqui (duplicados quando o chamador
+# precisa de raio/alfa próprios) em vez de serem construídos
+# no código. Os tipos de produção (PainelHUD, BotaoPrimario,
+# BotaoMadeira, BotaoEscuro, BotaoFolha, Pilula, CapaCaderno,
+# PapelCaderno, CartaoCaderno, BotaoNavegacao, Aba,
+# AbaSelecionada, SlotMochila*, SlotEquipamento*, MolduraMochila,
+# PanoPersonagem, PanoItens, BarraDurabilidade,
+# BotaoMadeiraSimples) guardam os valores exatos que o código
+# usava antes — a migração não muda nenhuma cor, raio, rebordo
+# ou sombra. O tema do laboratório (Button, BotaoCircular,
+# PanelContainer) fica intacto.
+const TEMA_BASE_PATH := "res://laboratorio_visual/ui/TemaBase.tres"
+static var _tema_base: Theme = null
+
+
+static func tema_base() -> Theme:
+	if _tema_base == null:
+		_tema_base = load(TEMA_BASE_PATH) as Theme
+	return _tema_base
+
+
+static func estilo_box(tipo: String, estado: String) -> StyleBox:
+	# Cópia do estilo do tema: o original do .tres nunca é
+	# alterado (um raio/alfa mudado aqui mudaria todos os usos).
+	# Nota: o "focus" do tema é um StyleBoxEmpty, não um
+	# StyleBoxFlat — por isso o retorno é StyleBox e cada
+	# chamador só mexe no raio/cor quando for StyleBoxFlat.
+	var s := tema_base().get_stylebox(estado, tipo)
+	if s == null:
+		push_error("IlhaGohud: estilo em falta no TemaBase: " + tipo + "/" + estado)
+		return StyleBoxFlat.new()
+	return s.duplicate()
+
+
+static func cor_tema(tipo: String, nome: String) -> Color:
+	return tema_base().get_color(nome, tipo)
+
+
 static func apply_theme() -> void:
 	# GoConfig próprio da Ilha: preset default_dark (o mais neutro
 	# do Gohud) + overrides de cor da Ilha + área segura ligada.
@@ -55,11 +95,17 @@ static func apply_theme() -> void:
 # retrato, cápsula de recursos, objetivo, relógio, calor, avisos,
 # pílula Mover e painéis de configuração/sono — sem estilos mistos.
 static func hud_panel_style(radius: int = 20, alpha: float = 0.88) -> StyleBoxFlat:
-	var s := StyleBoxFlat.new()
-	s.bg_color = Color(0.16, 0.12, 0.08, alpha)
+	# PainelHUD do TemaBase (madeira escura 0.16,0.12,0.08 com
+	# rebordo de areia de 2 px) com o raio e o alfa do chamador.
+	# As margens ficam em -1 (padrão), como no StyleBoxFlat.new()
+	# antigo: cada chamador que precisa de margens põe as suas.
+	var s := estilo_box("PainelHUD", "panel") as StyleBoxFlat
+	if s == null:
+		return StyleBoxFlat.new()
 	s.set_corner_radius_all(radius)
-	s.set_border_width_all(2)
-	s.border_color = Color(0.93, 0.86, 0.68)
+	var bg := s.bg_color
+	bg.a = alpha
+	s.bg_color = bg
 	return s
 
 
