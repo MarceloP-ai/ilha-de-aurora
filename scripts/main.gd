@@ -1,6 +1,6 @@
 extends Node3D
-## Ilha de Aurora — cena principal (mapa grande, 32x32).
-## Monta o chão com GridMap: ilha andável de ~24x24 no meio (zonas
+## Ilha de Aurora — cena principal (mapa grande, 72x72).
+## Monta o chão com GridMap: ilha andável de ~60x60 no meio (zonas
 ## ligadas por caminhos — clareira central, floresta ao norte, praia
 ## larga ao sul, morro a leste, costa de destroços a oeste), água em
 ## volta com espuma na beira, os adereços da praia, a base da
@@ -28,7 +28,7 @@ extends Node3D
 const ThemedButtons := preload("res://ui/themed_buttons.gd")
 const IlhaGohud := preload("res://ui/ilha_gohud.gd")
 
-const ISLAND_HALF := 16
+const ISLAND_HALF := 36
 
 # Itens da MeshLibrary: 0 Areia, 1 Grama, 2 Agua, 3 Espuma,
 # 4 AreiaClara, 5 GramaEscura.
@@ -42,7 +42,8 @@ const ITEM_GRASS_DARK := 5
 # Morrinho de grama a leste (obstáculo alto, não escalável): células em y=1.
 # Fica uma célula ao norte do caminho leste-oeste (z=0) para não
 # fechar o caminho principal — o Nino contorna pelo norte ou pelo sul.
-const MOUND_CELLS: Array[Vector2i] = [Vector2i(8, -3), Vector2i(9, -3), Vector2i(8, -2), Vector2i(9, -2)]
+# Fase 1 (ilha 60x60): células da produção ×2,5.
+const MOUND_CELLS: Array[Vector2i] = [Vector2i(20, -8), Vector2i(21, -8), Vector2i(20, -7), Vector2i(21, -7)]
 
 const PROP_NAMES: Array[String] = ["Pedra1", "Pedra2", "Pedra3", "Pedra4", "Pedra5", "Pedra6", "Pedra7", "Arbusto1", "Arbusto2", "Arbusto3", "Arbusto4", "Arbusto5", "Arbusto6", "Destrocos1", "Destrocos2", "Destrocos3"]
 
@@ -166,11 +167,11 @@ func _hash2(x: int, z: int) -> float:
 	return s - floor(s)
 
 func _land_r(x: int, z: int) -> float:
-	# Distância elíptica normalizada (raio ~12 células) com jitter:
+	# Distância elíptica normalizada (raio ~30 células) com jitter:
 	# a costa fica irregular, não um quadrado perfeito. Ilha andável
-	# de ~24x24 no meio de um GridMap 32x32.
-	var ex := float(x) / 12.0
-	var ez := float(z) / 12.0
+	# de ~60x60 no meio de um GridMap 72x72.
+	var ex := float(x) / 30.0
+	var ez := float(z) / 30.0
 	return sqrt(ex * ex + ez * ez) + (_hash2(x, z) - 0.5) * 0.24
 
 func _is_land(x: int, z: int) -> bool:
@@ -207,7 +208,7 @@ func _ready() -> void:
 	if not has_node("BaseIlha"):
 		_build_base()
 	else:
-		# A base cresceu com o mapa: 15.5 -> 33.5 -> 33.0, centrada.
+		# A base cresceu com o mapa: 15.5 -> 33.5 -> 33.0 -> 73.0, centrada.
 		# (Antes saía 1.25 para lá da grelha de um lado e só 0.25
 		# do outro; agora sai 0.5 de cada lado, simétrica.) A cor
 		# também se fixa aqui: a base está embutida na cena com o
@@ -216,7 +217,7 @@ func _ready() -> void:
 		# já existe na cena.
 		var bm := ($BaseIlha as MeshInstance3D).mesh as BoxMesh
 		if bm != null:
-			bm.size = Vector3(33.0, 1.5, 33.0)
+			bm.size = Vector3(73.0, 1.5, 73.0)
 			var bmat := bm.material as StandardMaterial3D
 			if bmat != null:
 				bmat.albedo_color = Color(0.10, 0.30, 0.40, 1)
@@ -838,7 +839,7 @@ func set_fire_level(level: int) -> void:
 		_day_night.set_fire_level(level)
 
 func _build_island() -> void:
-	# x, z de -16 a 15 (32 x 32 = 1024 células no total).
+	# x, z de -36 a 35 (72 x 72 = 5184 células no total).
 	# Zonas (referência de desenho: mapas por trechos conectados,
 	# não um quadrado só): clareira central, floresta ao norte,
 	# praia larga ao sul, morro a leste, costa de destroços a oeste,
@@ -857,19 +858,19 @@ func _build_island() -> void:
 				if r > 0.85:
 					# Anel de praia na costa.
 					grid_map.set_cell_item(Vector3i(x, 0, z), ITEM_SAND_LIGHT if h < 0.25 else ITEM_SAND)
-				elif z >= 5:
+				elif z >= 12:
 					# Praia larga ao sul.
 					grid_map.set_cell_item(Vector3i(x, 0, z), ITEM_SAND_LIGHT if h < 0.25 else ITEM_SAND)
-				elif x <= -6:
+				elif x <= -15:
 					# Costa de destroços a oeste (areia).
 					grid_map.set_cell_item(Vector3i(x, 0, z), ITEM_SAND_LIGHT if h < 0.25 else ITEM_SAND)
-				elif z <= -5:
+				elif z <= -12:
 					# Floresta ao norte (grama escura).
 					grid_map.set_cell_item(Vector3i(x, 0, z), ITEM_GRASS_DARK if h < 0.6 else ITEM_GRASS)
 				elif r <= 0.3:
 					# Clareira central (spawn).
 					grid_map.set_cell_item(Vector3i(x, 0, z), ITEM_GRASS_DARK if h < 0.25 else ITEM_GRASS)
-				elif absi(x) <= 1 or absi(z) <= 1:
+				elif absi(x) <= 2 or absi(z) <= 2:
 					# Caminhos de areia ligando as zonas.
 					grid_map.set_cell_item(Vector3i(x, 0, z), ITEM_SAND_LIGHT if h < 0.25 else ITEM_SAND)
 				else:
@@ -888,10 +889,10 @@ func _build_base() -> void:
 	# a base aparece para lá da grelha de água como uma faixa, e o
 	# cinza lia-se como uma faixa sem textura a cortar a água. Na
 	# família do turquesa, a faixa lê-se como água profunda. Tamanho
-	# 33.5 -> 33.0 e centro em (0,-1.75,0): antes a base saía 1.25
-	# para lá da grelha de um lado e só 0.25 do outro; agora sai
-	# 0.5 de cada lado, simétrica, e continua a cobrir a grelha
-	# toda (32x32, de -16 a 16).
+	# 33.5 -> 33.0 -> 73.0 (Fase 1, ilha 60x60) e centro em (0,-1.75,0):
+	# antes a base saía 1.25 para lá da grelha de um lado e só 0.25
+	# do outro; agora sai 0.5 de cada lado, simétrica, e continua a
+	# cobrir a grelha toda (72x72, de -36 a 36).
 	var mat := StandardMaterial3D.new()
 	mat.albedo_color = Color(0.10, 0.30, 0.40, 1)
 	mat.roughness = 1.0
@@ -899,7 +900,7 @@ func _build_base() -> void:
 	base.name = "BaseIlha"
 	var base_mesh := BoxMesh.new()
 	base_mesh.material = mat
-	base_mesh.size = Vector3(33.0, 1.5, 33.0)
+	base_mesh.size = Vector3(73.0, 1.5, 73.0)
 	base.mesh = base_mesh
 	# Topo da base a y=-1.0 (fundo da água), centro a -1.75.
 	base.position = Vector3(0, -1.75, 0)
@@ -952,19 +953,22 @@ func _build_props() -> void:
 	var trunk_mat := _prop_material(Color(0.45, 0.30, 0.16, 1))
 	var wood_mat := _prop_material(Color(0.58, 0.40, 0.20, 1), 0.9)
 	# 7 pedras (topo do chão = y 1.0; centro = 1.0 + altura/2).
-	_add_prop("Pedra1", Vector3(-3, 1.35, 2), Vector3(1.0, 0.7, 0.9), rock_mat, 0.4)
+	# Fase 1 (ilha 60x60): posições da produção ×2,5.
+	_add_prop("Pedra1", Vector3(-7.5, 1.35, 5), Vector3(1.0, 0.7, 0.9), rock_mat, 0.4)
 	# Pedra2: era (3, -3), dentro da parede dos fundos do abrigo —
-	# afastada para (6.5, -4.5) ao adicionar as construções.
-	_add_prop("Pedra2", Vector3(6.5, 1.45, -4.5), Vector3(0.8, 0.9, 0.8), rock_dark, -0.3)
-	_add_prop("Pedra3", Vector3(2, 1.25, 4), Vector3(1.1, 0.5, 0.7), rock_mat, 0.9)
-	_add_prop("Pedra4", Vector3(-5, 1.3, -1), Vector3(0.7, 0.6, 0.8), rock_dark, 0.2)
-	_add_prop("Pedra5", Vector3(-8, 1.35, -5), Vector3(0.9, 0.7, 0.8), rock_mat, -0.5)
-	_add_prop("Pedra6", Vector3(9, 1.3, 6), Vector3(1.0, 0.6, 0.9), rock_dark, 0.7)
-	_add_prop("Pedra7", Vector3(-1, 1.3, 9), Vector3(0.8, 0.6, 0.8), rock_mat, 0.1)
+	# afastada para (6.5, -4.5) ao adicionar as construções;
+	# Fase 1: (6.5, -4.5) ×2,5 = (16.25, -11.25).
+	_add_prop("Pedra2", Vector3(16.25, 1.45, -11.25), Vector3(0.8, 0.9, 0.8), rock_dark, -0.3)
+	_add_prop("Pedra3", Vector3(5, 1.25, 10), Vector3(1.1, 0.5, 0.7), rock_mat, 0.9)
+	_add_prop("Pedra4", Vector3(-12.5, 1.3, -2.5), Vector3(0.7, 0.6, 0.8), rock_dark, 0.2)
+	_add_prop("Pedra5", Vector3(-20, 1.35, -12.5), Vector3(0.9, 0.7, 0.8), rock_mat, -0.5)
+	_add_prop("Pedra6", Vector3(22.5, 1.3, 15), Vector3(1.0, 0.6, 0.9), rock_dark, 0.7)
+	_add_prop("Pedra7", Vector3(-2.5, 1.3, 22.5), Vector3(0.8, 0.6, 0.8), rock_mat, 0.1)
 	# 6 arbustos: tronco + copa (colisão única da copa+tronco).
 	# A copa balança levemente com o vento (ver _process).
 	# 3 na floresta norte, 3 espalhados pela ilha.
-	for spec in [["Arbusto1", Vector3(-2, 0, -3)], ["Arbusto2", Vector3(4, 0, 1)], ["Arbusto3", Vector3(1, 0, -4)], ["Arbusto4", Vector3(-6, 0, -8)], ["Arbusto5", Vector3(2, 0, -9)], ["Arbusto6", Vector3(-9, 0, -3)]]:
+	# Fase 1 (ilha 60x60): posições da produção ×2,5.
+	for spec in [["Arbusto1", Vector3(-5, 0, -7.5)], ["Arbusto2", Vector3(10, 0, 2.5)], ["Arbusto3", Vector3(2.5, 0, -10)], ["Arbusto4", Vector3(-15, 0, -20)], ["Arbusto5", Vector3(5, 0, -22.5)], ["Arbusto6", Vector3(-22.5, 0, -7.5)]]:
 		var body := StaticBody3D.new()
 		body.name = spec[0]
 		body.position = spec[1]
@@ -997,11 +1001,13 @@ func _build_props() -> void:
 		top.owner = self
 		shape.owner = self
 	# 3 tábuas de destroço na areia (madeira, deitadas) — costa oeste.
-	_add_prop("Destrocos1", Vector3(-4, 1.09, 3), Vector3(1.8, 0.18, 0.45), wood_mat, 0.5)
+	# Fase 1 (ilha 60x60): posições da produção ×2,5.
+	_add_prop("Destrocos1", Vector3(-10, 1.09, 7.5), Vector3(1.8, 0.18, 0.45), wood_mat, 0.5)
 	# Destrocos2: era (-9, 1), debaixo da fuselagem — movido para
-	# (-6.5, 4.5), como detrito espalhado perto dos destroços.
-	_add_prop("Destrocos2", Vector3(-6.5, 1.09, 4.5), Vector3(1.5, 0.18, 0.4), wood_mat, -0.4)
-	_add_prop("Destrocos3", Vector3(-8, 1.09, -2), Vector3(1.6, 0.18, 0.45), wood_mat, 0.9)
+	# (-6.5, 4.5), como detrito espalhado perto dos destroços;
+	# Fase 1: (-6.5, 4.5) ×2,5 = (-16.25, 11.25).
+	_add_prop("Destrocos2", Vector3(-16.25, 1.09, 11.25), Vector3(1.5, 0.18, 0.4), wood_mat, -0.4)
+	_add_prop("Destrocos3", Vector3(-20, 1.09, -5), Vector3(1.6, 0.18, 0.45), wood_mat, 0.9)
 
 func _new_static_body(body_name: String, pos: Vector3, rot_y: float = 0.0) -> StaticBody3D:
 	# Corpo estático com colisão: os filhos recebem owner=self

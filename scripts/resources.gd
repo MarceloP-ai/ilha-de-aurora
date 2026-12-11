@@ -1,9 +1,9 @@
 extends Node3D
 ## Coleta e crafting simples — Ilha de Aurora.
-## 30 nós de recursos espalhados pela ilha (8 Madeira, 8 Folhas,
-## 8 Pedra, 6 Sucata), cada um com colisão e balanço subtil para se
+## 80 nós de recursos espalhados pela ilha (18 Madeira, 18 Folhas,
+## 16 Pedra, 14 Sucata, 4 Rocha dura, 10 Areia), cada um com colisão e balanço subtil para se
 ## ver que é coletável — SEM nomes flutuantes por cima (imersão) e
-## SEM respawn: um nó coletado fica coletado a sessão toda (30 nós
+## SEM respawn: um nó coletado fica coletado a sessão toda (80 nós
 ## finitos por sessão; numa sessão nova voltam todos). Perto de um
 ## nó (1.6) aparece o botão "Coletar" (ou a tecla E); o nó some.
 ## Os contadores ficam no topo, por baixo do título. Perto da
@@ -22,7 +22,7 @@ const BotaoCircularScene := preload("res://scenes/botao_circular.tscn")
 
 const COLLECT_RADIUS := 1.6
 const CRAFT_RADIUS := 3.0
-const FIRE_POS := Vector3(6.0, 1.0, 2.0)
+const FIRE_POS := Vector3(15.0, 1.0, 5.0)
 const FIRE_MAX_LEVEL := 3
 
 const TYPE_NAMES := {"madeira": "Madeira", "folhas": "Folhas", "pedra": "Pedra", "sucata": "Sucata", "minerio": "Minério", "rocha": "Rocha dura", "areia": "Monte de areia"}
@@ -38,28 +38,54 @@ const TYPE_COLORS := {
 # construções, a 1.5 de um adereço vizinho quando há relação
 # (folhas junto a arbustos, pedra junto a pedras, sucata junto
 # aos destroços do avião, madeira na floresta/praia).
+# Fase 1 (ilha 60x60): os 38 nós da produção ×2,5 (a rocha dura
+# foi para as 4 posições novas do plano) + 42 novos nas zonas
+# externas — 80 no total. O nó de pedra (9, 7.5) ×2,5 caía fora
+# da terra (22.5, 19) e foi para (20, 17), o vizinho em terra.
 const NODE_DEFS: Array = [
-	["madeira", Vector3(-4, 1, -6)], ["madeira", Vector3(0, 1, -7)],
-	["madeira", Vector3(5, 1, -7)], ["madeira", Vector3(-7, 1, -4)],
-	["madeira", Vector3(7, 1, -2)], ["madeira", Vector3(-2, 1, 6)],
-	["madeira", Vector3(8, 1, 4)], ["madeira", Vector3(-5, 1, 7)],
-	["folhas", Vector3(-2, 1, -4.5)], ["folhas", Vector3(4, 1, 2.5)],
-	["folhas", Vector3(1, 1, -5.5)], ["folhas", Vector3(-6, 1, -6.5)],
-	["folhas", Vector3(2, 1, -7.5)], ["folhas", Vector3(-9, 1, -4.5)],
-	["folhas", Vector3(0, 1, 3)], ["folhas", Vector3(6, 1, -6)],
-	["pedra", Vector3(-3, 1, 3.5)], ["pedra", Vector3(6.5, 1, -3)],
-	["pedra", Vector3(2, 1, 5.5)], ["pedra", Vector3(-5, 1, -2.5)],
-	["pedra", Vector3(-8, 1, -6.5)], ["pedra", Vector3(9, 1, 7.5)],
-	["pedra", Vector3(-1, 1, 7.5)], ["pedra", Vector3(10, 1, 0)],
-	["sucata", Vector3(-7, 1, 1)], ["sucata", Vector3(-7, 1, 3.5)],
-	["sucata", Vector3(-10, 1, 0)], ["sucata", Vector3(-10, 1, 4)],
-	["sucata", Vector3(-6, 1, 0)], ["sucata", Vector3(-11, 1, 2)],
+	["madeira", Vector3(-10, 1, -15)], ["madeira", Vector3(0, 1, -17.5)],
+	["madeira", Vector3(12.5, 1, -17.5)], ["madeira", Vector3(-17.5, 1, -10)],
+	["madeira", Vector3(17.5, 1, -5)], ["madeira", Vector3(-5, 1, 15)],
+	["madeira", Vector3(20, 1, 10)], ["madeira", Vector3(-12.5, 1, 17.5)],
+	["madeira", Vector3(-12, 1, -25.5)], ["madeira", Vector3(6, 1, -27.5)],
+	["madeira", Vector3(-0.5, 1, -7.5)], ["madeira", Vector3(5, 1, -14)],
+	["madeira", Vector3(-10, 1, -18.5)], ["madeira", Vector3(13.5, 1, -13.5)],
+	["madeira", Vector3(-6.5, 1, -22.5)], ["madeira", Vector3(3, 1, -25)],
+	["madeira", Vector3(11.5, 1, -25)], ["madeira", Vector3(-9.5, 1, -20.5)],
+	["folhas", Vector3(-5, 1, -11)], ["folhas", Vector3(10, 1, 6)],
+	["folhas", Vector3(2.5, 1, -14)], ["folhas", Vector3(-15, 1, -16)],
+	["folhas", Vector3(5, 1, -19)], ["folhas", Vector3(-22.5, 1, -11)],
+	["folhas", Vector3(0, 1, 7.5)], ["folhas", Vector3(15, 1, -15)],
+	["folhas", Vector3(4.5, 1, -20.5)], ["folhas", Vector3(8.5, 1, 5.5)],
+	["folhas", Vector3(23, 1, -7.5)], ["folhas", Vector3(4, 1, 6.5)],
+	["folhas", Vector3(-12.5, 1, -18)], ["folhas", Vector3(-1.5, 1, -20)],
+	["folhas", Vector3(-1, 1, -13.5)], ["folhas", Vector3(-14.5, 1, -5.5)],
+	["folhas", Vector3(-20, 1, -19)], ["folhas", Vector3(-6.5, 1, -15)],
+	["pedra", Vector3(-7.5, 1, 9)], ["pedra", Vector3(16, 1, -7.5)],
+	["pedra", Vector3(5, 1, 14)], ["pedra", Vector3(-12.5, 1, -6)],
+	["pedra", Vector3(-20, 1, -16)], ["pedra", Vector3(20, 1, 17)],
+	["pedra", Vector3(-2.5, 1, 19)], ["pedra", Vector3(25, 1, 0)],
+	["pedra", Vector3(4, 1, -3.5)], ["pedra", Vector3(27.5, 1, -12.5)],
+	["pedra", Vector3(4, 1, 0)], ["pedra", Vector3(14, 1, -2)],
+	["pedra", Vector3(-6, 1, 5.5)], ["pedra", Vector3(6.5, 1, 2)],
+	["pedra", Vector3(28.5, 1, -7.5)], ["pedra", Vector3(-3.5, 1, 11)],
+	["sucata", Vector3(-17.5, 1, 2.5)], ["sucata", Vector3(-17.5, 1, 9)],
+	["sucata", Vector3(-25, 1, 0)], ["sucata", Vector3(-25, 1, 10)],
+	["sucata", Vector3(-15, 1, 0)], ["sucata", Vector3(-27.5, 1, 5)],
+	["sucata", Vector3(-17.5, 1, 25)], ["sucata", Vector3(-15, 1, -7.5)],
+	["sucata", Vector3(-14.5, 1, -10.5)], ["sucata", Vector3(-17.5, 1, -5)],
+	["sucata", Vector3(-22, 1, 9.5)], ["sucata", Vector3(-14.5, 1, 14)],
+	["sucata", Vector3(-14.5, 1, 16)], ["sucata", Vector3(-29, 1, -3)],
 	# Rocha dura (minério): 4 nós no morro a leste — só com picareta.
-	["rocha", Vector3(7, 1, -4)], ["rocha", Vector3(10, 1, -3)],
-	["rocha", Vector3(7, 1, -1)], ["rocha", Vector3(10, 1, -2)],
-	# Montes de areia para escavar (pá): 4 na praia larga ao sul.
-	["areia", Vector3(-2, 1, 8)], ["areia", Vector3(2, 1, 9)],
-	["areia", Vector3(5, 1, 8)], ["areia", Vector3(-5, 1, 9)],
+	# Fase 1: posições novas do plano (junto ao morro).
+	["rocha", Vector3(18, 1, -10)], ["rocha", Vector3(25, 1, -8)],
+	["rocha", Vector3(18, 1, -3)], ["rocha", Vector3(25, 1, -5)],
+	# Montes de areia para escavar (pá): 10 na praia larga ao sul.
+	["areia", Vector3(-5, 1, 20)], ["areia", Vector3(5, 1, 22.5)],
+	["areia", Vector3(12.5, 1, 20)], ["areia", Vector3(-12.5, 1, 22.5)],
+	["areia", Vector3(-2, 1, 12.5)], ["areia", Vector3(6, 1, 20.5)],
+	["areia", Vector3(26, 1, 15.5)], ["areia", Vector3(23.5, 1, 12.5)],
+	["areia", Vector3(15, 1, 16)], ["areia", Vector3(-9, 1, 17)],
 ]
 
 const RECIPES: Array = [
@@ -373,7 +399,7 @@ func apply_save_data(d: Dictionary) -> void:
 	_fire_level = clampi(int(d.get("fire_level", 0)), 0, FIRE_MAX_LEVEL)
 	if _main != null and _main.has_method("set_fire_level"):
 		_main.set_fire_level(_fire_level)
-	var fp: Array = d.get("fire_pos", [6.0, 2.0])
+	var fp: Array = d.get("fire_pos", [15.0, 5.0])
 	if fp.size() >= 2:
 		_fire_pos = Vector3(float(fp[0]), 1.0, float(fp[1]))
 	_has_torch = bool(d.get("has_torch", false))

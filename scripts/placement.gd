@@ -33,20 +33,23 @@ const BUILD_DEFS := {
 }
 
 # Morrinho a leste (células em y=1): não se constrói em cima.
-const MOUND_CELLS: Array[Vector2i] = [Vector2i(8, -3), Vector2i(9, -3), Vector2i(8, -2), Vector2i(9, -2)]
+# Fase 1 (ilha 60x60): células da produção ×2,5.
+const MOUND_CELLS: Array[Vector2i] = [Vector2i(20, -8), Vector2i(21, -8), Vector2i(20, -7), Vector2i(21, -7)]
 # Adereços fixos [centro, metade]: pedras, arbustos, tábuas e os
 # destroços do avião (retângulo largo, a rotação ignora-se).
+# Fase 1 (ilha 60x60): centros da produção ×2,5 (as metades não
+# mudam — os adereços têm o mesmo tamanho).
 const PROP_RECTS: Array = [
-	[Vector2(-3, 2), Vector2(0.6, 0.55)], [Vector2(6.5, -4.5), Vector2(0.5, 0.5)],
-	[Vector2(2, 4), Vector2(0.6, 0.45)], [Vector2(-5, -1), Vector2(0.45, 0.5)],
-	[Vector2(-8, -5), Vector2(0.55, 0.5)], [Vector2(9, 6), Vector2(0.6, 0.55)],
-	[Vector2(-1, 9), Vector2(0.5, 0.5)],
-	[Vector2(-2, -3), Vector2(0.45, 0.45)], [Vector2(4, 1), Vector2(0.45, 0.45)],
-	[Vector2(1, -4), Vector2(0.45, 0.45)], [Vector2(-6, -8), Vector2(0.45, 0.45)],
-	[Vector2(2, -9), Vector2(0.45, 0.45)], [Vector2(-9, -3), Vector2(0.45, 0.45)],
-	[Vector2(-4, 3), Vector2(1.0, 0.35)], [Vector2(-6.5, 4.5), Vector2(0.85, 0.35)],
-	[Vector2(-8, -2), Vector2(0.9, 0.35)],
-	[Vector2(-9, 2), Vector2(2.2, 1.6)],
+	[Vector2(-7.5, 5), Vector2(0.6, 0.55)], [Vector2(16.25, -11.25), Vector2(0.5, 0.5)],
+	[Vector2(5, 10), Vector2(0.6, 0.45)], [Vector2(-12.5, -2.5), Vector2(0.45, 0.5)],
+	[Vector2(-20, -12.5), Vector2(0.55, 0.5)], [Vector2(22.5, 15), Vector2(0.6, 0.55)],
+	[Vector2(-2.5, 22.5), Vector2(0.5, 0.5)],
+	[Vector2(-5, -7.5), Vector2(0.45, 0.45)], [Vector2(10, 2.5), Vector2(0.45, 0.45)],
+	[Vector2(2.5, -10), Vector2(0.45, 0.45)], [Vector2(-15, -20), Vector2(0.45, 0.45)],
+	[Vector2(5, -22.5), Vector2(0.45, 0.45)], [Vector2(-22.5, -7.5), Vector2(0.45, 0.45)],
+	[Vector2(-10, 7.5), Vector2(1.0, 0.35)], [Vector2(-16.25, 11.25), Vector2(0.85, 0.35)],
+	[Vector2(-20, -5), Vector2(0.9, 0.35)],
+	[Vector2(-22, 5), Vector2(2.2, 1.6)],
 ]
 
 var _nino: Node3D = null
@@ -174,8 +177,8 @@ func get_save_data() -> Dictionary:
 	var fogueira: Node3D = _main.get_node_or_null("Fogueira") as Node3D
 	return {
 		"placed": placed,
-		"shelter": [float(abrigo.position.x), float(abrigo.position.z), float(rad_to_deg(abrigo.rotation.y))] if abrigo != null else [3.0, -2.0, 0.0],
-		"fire": [float(fogueira.position.x), float(fogueira.position.z), float(rad_to_deg(fogueira.rotation.y))] if fogueira != null else [6.0, 2.0, 0.0],
+		"shelter": [float(abrigo.position.x), float(abrigo.position.z), float(rad_to_deg(abrigo.rotation.y))] if abrigo != null else [8.0, -5.0, 0.0],
+		"fire": [float(fogueira.position.x), float(fogueira.position.z), float(rad_to_deg(fogueira.rotation.y))] if fogueira != null else [15.0, 5.0, 0.0],
 	}
 
 
@@ -199,8 +202,8 @@ func apply_save_data(d: Dictionary) -> void:
 	if d.is_empty():
 		return
 	# Originais primeiro (posição/rotação atuais).
-	var sh: Array = d.get("shelter", [3.0, -2.0, 0.0])
-	var fi: Array = d.get("fire", [6.0, 2.0, 0.0])
+	var sh: Array = d.get("shelter", [8.0, -5.0, 0.0])
+	var fi: Array = d.get("fire", [15.0, 5.0, 0.0])
 	var abrigo: Node3D = _main.get_node_or_null("Abrigo") as Node3D
 	var fogueira: Node3D = _main.get_node_or_null("Fogueira") as Node3D
 	if abrigo != null and sh.size() >= 3:
@@ -283,9 +286,10 @@ func setup(nino: Node3D, canvas: CanvasLayer, resources_node: Node, missions_nod
 	_missions = missions_node
 	_day_night = day_night_node
 	_main = main_node
-	# Abrigo original (3,-2) — entra na lista de abrigos para a
+	# Abrigo original (8,-5) — entra na lista de abrigos para a
 	# zona de entrada ficar sempre livre, mesmo depois de movido.
-	_shelters.append({"pos": Vector2(3, -2), "node": _main.get_node_or_null("Abrigo"), "rot": 0})
+	# Fase 1 (ilha 60x60): (3,-2) ×2,5.
+	_shelters.append({"pos": Vector2(8, -5), "node": _main.get_node_or_null("Abrigo"), "rot": 0})
 	_build_ui(canvas)
 
 
@@ -540,16 +544,17 @@ func _is_land(x: int, z: int) -> bool:
 	# Mesmo critério do main.gd: uma célula de terra sem nenhum
 	# vizinho de terra é um bloco órfão no mar e conta como água
 	# (6 órfãs removidas do mapa: ver _is_land no main.gd).
-	var ex := float(x) / 12.0
-	var ez := float(z) / 12.0
+	# Fase 1 (ilha 60x60): raio 12 -> 30.
+	var ex := float(x) / 30.0
+	var ez := float(z) / 30.0
 	var r := sqrt(ex * ex + ez * ez) + (_hash2(x, z) - 0.5) * 0.24
 	if r > 1.0:
 		return false
 	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
 		var nx: int = x + d.x
 		var nz: int = z + d.y
-		var nex := float(nx) / 12.0
-		var nez := float(nz) / 12.0
+		var nex := float(nx) / 30.0
+		var nez := float(nz) / 30.0
 		var nr := sqrt(nex * nex + nez * nez) + (_hash2(nx, nz) - 0.5) * 0.24
 		if nr <= 1.0:
 			return true
@@ -563,8 +568,8 @@ func _rects_overlap(c1: Vector2, h1: Vector2, c2: Vector2, h2: Vector2) -> bool:
 func _validate(cell: Vector2i, kind: String, rot_deg: int = 0) -> bool:
 	var half: Vector2 = _rotated_half(kind, rot_deg)
 	var c := Vector2(float(cell.x), float(cell.y))
-	# Dentro da ilha.
-	if absf(c.x) > 11.0 or absf(c.y) > 11.0:
+	# Dentro da ilha (margem ~1 m dentro do raio 30, como 11.0/12.0 antes).
+	if absf(c.x) > 27.5 or absf(c.y) > 27.5:
 		return false
 	# Terra em todos os pontos da pegada (centro + 4 cantos).
 	for p in [c, c + Vector2(-half.x, -half.y), c + Vector2(half.x, -half.y), c + Vector2(-half.x, half.y), c + Vector2(half.x, half.y)]:

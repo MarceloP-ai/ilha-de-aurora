@@ -57,11 +57,14 @@ const SPEED := 5.0
 const CROUCH_SPEED := 2.5
 const GRAVITY := 20.0
 const JUMP_VELOCITY := 7.5
-# Segurança: fora da água (a água bloqueia antes, em |x|,|z| ~ 11.5).
-# Exportado (Tarefa 5D): a ilha principal usa 12.5 em todos os
-# lados; a cena de exploração liberta só o leste com
-# island_limit_east (-1.0 = usa island_limit).
-@export var island_limit := 12.5
+# Segurança: fora da água (a água bloqueia antes, em |x|,|z| ~ 29.5).
+# Exportado (Tarefa 5D): a ilha principal usa 30.5 em todos os
+# lados (Fase 1, ilha 60x60: era 12.5); a cena de exploração
+# liberta só o leste com island_limit_east (-1.0 = usa
+# island_limit). NOTA Fase 1: o valor 35,0 da exploração
+# (laboratorio_visual/ilha/exploracao.gd) ficou DENTRO da ilha
+# nova — o setor tem de ser re-medido antes de voltar a usar.
+@export var island_limit := 30.5
 @export var island_limit_east := -1.0
 
 var move_direction := Vector3.ZERO

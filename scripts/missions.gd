@@ -17,7 +17,7 @@ const ThemedButtons := preload("res://ui/themed_buttons.gd")
 const IlhaGohud := preload("res://ui/ilha_gohud.gd")
 const BotaoCircularScene := preload("res://scenes/botao_circular.tscn")
 
-const WRECKAGE_POS := Vector3(-9.0, 1.0, 2.0)
+const WRECKAGE_POS := Vector3(-22.0, 1.0, 5.0)
 const WRECKAGE_RADIUS := 2.5
 const BED_RADIUS := 2.0
 const COLLECT_GOAL := 3

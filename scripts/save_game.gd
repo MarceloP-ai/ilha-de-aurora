@@ -17,7 +17,22 @@ extends Node
 ## ocupado: sem dormir, desmaiar, posicionar ou painéis abertos).
 
 const SAVE_PATH := "user://ilha_save.cfg"
-const SAVE_VERSION := 1
+# Fase 1 (ilha 60x60) — MIGRAÇÃO DE SAVE (decisão registada):
+# os saves v1 NÃO são invalidados. Ao carregar um save v1, a
+# posição do Nino é escalada ×2,5 (e limitada ao novo limite da
+# ilha, ±30,5) para ele acordar no mesmo lugar relativo da ilha
+# maior — sem isto, acordaria junto ao spawn ou dentro de água.
+# A âncora da fogueira também migra, MAS só quando ainda é o
+# valor por omissão v1 (6, 2): se for outro valor, é uma fogueira
+# COLOCADA pelo jogador e fica onde está (a terra antiga é
+# interior da terra nova, por isso continua em terra). Pelo mesmo
+# motivo, camas e construções colocadas NÃO são escaladas: ficam
+# nas coordenadas guardadas, que continuam válidas. Saves v2 já
+# guardam as coordenadas novas e carregam sem migração.
+const SAVE_VERSION := 2
+const SAVE_VERSION_OLD := 1
+const MIGRATE_SCALE := 2.5
+const MIGRATE_LIMIT := 30.5
 const AUTOSAVE_SECONDS := 60.0
 
 var _nino: Node3D = null
@@ -79,15 +94,26 @@ func load_game() -> bool:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) != OK:
 		return false
-	if int(cfg.get_value("meta", "version", 0)) != SAVE_VERSION:
+	# v1 = ilha 32x32 (migra, ver SAVE_VERSION_OLD); v2 = ilha
+	# 60x60; qualquer outra versão é rejeitada (não se adivinha).
+	var ver := int(cfg.get_value("meta", "version", 0))
+	if ver != SAVE_VERSION and ver != SAVE_VERSION_OLD:
 		return false
+	var migrating := ver == SAVE_VERSION_OLD
 	# Ordem: hora primeiro (o calor e as missões dependem dela),
 	# depois recursos (camas e nós), ferramentas, missões,
 	# construções e, por fim, a posição do Nino e o calor.
 	if _day_night != null:
 		_day_night.set_time_of_day(float(cfg.get_value("time", "hour", 8.0)))
 	if _resources != null and _resources.has_method("apply_save_data"):
-		_resources.apply_save_data(cfg.get_value("game", "resources", {}))
+		var res_data: Dictionary = cfg.get_value("game", "resources", {})
+		if migrating:
+			# Âncora da fogueira por omissão v1 (6, 2) -> (15, 5);
+			# fogueira colocada (outro valor) fica onde está.
+			var fp: Array = res_data.get("fire_pos", [15.0, 5.0])
+			if fp.size() >= 2 and is_equal_approx(float(fp[0]), 6.0) and is_equal_approx(float(fp[1]), 2.0):
+				res_data["fire_pos"] = [15.0, 5.0]
+		_resources.apply_save_data(res_data)
 	if _tools != null and _tools.has_method("apply_save_data"):
 		_tools.apply_save_data(cfg.get_value("game", "tools", {}))
 	if _missions != null and _missions.has_method("apply_save_data"):
@@ -95,7 +121,12 @@ func load_game() -> bool:
 	if _placement != null and _placement.has_method("apply_save_data"):
 		_placement.apply_save_data(cfg.get_value("game", "placement", {}))
 	if _nino != null:
-		_nino.position = Vector3(float(cfg.get_value("nino", "x", 0.0)), 1.0, float(cfg.get_value("nino", "z", 0.0)))
+		var nx := float(cfg.get_value("nino", "x", 0.0))
+		var nz := float(cfg.get_value("nino", "z", 0.0))
+		if migrating:
+			nx = clampf(nx * MIGRATE_SCALE, -MIGRATE_LIMIT, MIGRATE_LIMIT)
+			nz = clampf(nz * MIGRATE_SCALE, -MIGRATE_LIMIT, MIGRATE_LIMIT)
+		_nino.position = Vector3(nx, 1.0, nz)
 		_nino.rotation.y = float(cfg.get_value("nino", "rot", 0.0))
 	if _warmth != null and _warmth.has_method("debug_set_warmth"):
 		_warmth.debug_set_warmth(float(cfg.get_value("warmth", "value", 100.0)))
