@@ -47,6 +47,9 @@ const MOUND_CELLS: Array[Vector2i] = [Vector2i(20, -8), Vector2i(21, -8), Vector
 
 const PROP_NAMES: Array[String] = ["Pedra1", "Pedra2", "Pedra3", "Pedra4", "Pedra5", "Pedra6", "Pedra7", "Arbusto1", "Arbusto2", "Arbusto3", "Arbusto4", "Arbusto5", "Arbusto6", "Destrocos1", "Destrocos2", "Destrocos3"]
 
+# Fase 5: os 6 MultiMesh dos adereços (ver _build_props).
+const PROP_MM_NAMES: Array[String] = ["Pedra_MM_0", "Pedra_MM_1", "Tronco_MM", "Copa_MM_0", "Copa_MM_1", "Madeira_MM"]
+
 @onready var grid_map: GridMap = $GridMap
 @onready var nino = $Nino
 @onready var camera: Camera3D = $Camera3D
@@ -91,6 +94,12 @@ var _roofs_cache_placed_count := -1
 # o fade dos abrigos colocados vive em _update_roof_fade.
 var _shelter_roofs: Array = []
 var _fire_flames: Array[Dictionary] = []
+# Fase 5 — MultiMesh dos adereços (item 5): ruído da variação por
+# instância, FastNoiseLite Perlin seed 61, igual ao setor
+# (expansao_ilha.gd). Criado à primeira utilização em
+# _cor_instancia_mm, para não custar nada quando _build_props
+# não corre (modo embed).
+var _ruido_mm: FastNoiseLite = null
 # Tarefa 6B: _fire_flames só é preenchido pelo construtor
 # preservado _build_campfire (não corre no arranque); as chamas
 # das fogueiras COLOCADAS são animadas em placement.gd.
@@ -270,10 +279,22 @@ func _ready() -> void:
 	# (tools/embed_island.gd) NÃO construir adereços: o pack achata
 	# os filhos runtime e salva lixo na cena — os adereços são
 	# sempre construídos em runtime, e só o GridMap é embutido.
+	# Adereços: reconstruir se faltarem ou se os salvos estiverem
+	# vazios (sem filhos — ver nota no cabeçalho). Fase 5: os
+	# corpos de colisão têm sempre 1 filho (a forma), por isso o
+	# teste antigo (child_count > 0) já não chega — exige-se
+	# também os 6 MultiMesh dos visuais, senão uma cena
+	# re-embutida com os corpos mas sem os visuais deixava os
+	# adereços invisíveis sem reconstruir.
 	var embed_mode := bool(ProjectSettings.get_setting("ilha_de_aurora/embed_mode", false))
 	var props_ok := has_node("Pedra1") and ($Pedra1 as Node).get_child_count() > 0
+	for mm_nome in PROP_MM_NAMES:
+		props_ok = props_ok and has_node(mm_nome)
 	if not embed_mode and not props_ok:
 		for n in PROP_NAMES:
+			if has_node(n):
+				(get_node(n) as Node).free()
+		for n in PROP_MM_NAMES:
 			if has_node(n):
 				(get_node(n) as Node).free()
 		_build_props()
@@ -995,101 +1016,189 @@ func _vento_vegetacao(albedo: Color) -> ShaderMaterial:
 	m.set_shader_parameter("base_y", -0.3)
 	return m
 
-func _add_prop(name: String, pos: Vector3, size: Vector3, mat: Material, rot_y: float = 0.0) -> StaticBody3D:
-	# Adereço com colisão real: StaticBody3D + caixa de colisão do
-	# mesmo tamanho; o Nino desliza ao encostar (move_and_slide).
+func _add_colisor_caixa(nome: String, pos: Vector3, tamanho: Vector3, rot_y: float = 0.0, deslocamento: Vector3 = Vector3.ZERO) -> StaticBody3D:
+	# Fase 5 — SÓ colisão: o visual dos adereços passou a
+	# MultiMesh (ver _build_props / _multimesh_mm). O corpo mantém
+	# nome, posição, rotação e forma de colisão originais — o Nino
+	# desliza ao encostar (move_and_slide) exatamente como antes.
 	# Os filhos recebem owner=self para serem salvos no embed.
 	var body := StaticBody3D.new()
-	body.name = name
+	body.name = nome
 	body.position = pos
 	body.rotation.y = rot_y
-	var mesh := MeshInstance3D.new()
-	var box := BoxMesh.new()
-	box.material = mat
-	box.size = size
-	mesh.mesh = box
-	body.add_child(mesh)
 	var shape := CollisionShape3D.new()
 	var box_shape := BoxShape3D.new()
-	box_shape.size = size
+	box_shape.size = tamanho
 	shape.shape = box_shape
+	shape.position = deslocamento
 	body.add_child(shape)
 	# Owner SÓ depois de o corpo entrar na árvore: owner tem de ser
 	# um ancestral, senão o Godot rejeita ("Invalid owner") e o pack
 	# não salva os filhos (foi o bug dos adereços invisíveis).
 	add_child(body)
 	body.owner = self
-	mesh.owner = self
 	shape.owner = self
 	return body
 
+
+func _cor_instancia_mm(tipo: String, x: float, z: float) -> Color:
+	# Fase 5 — igual ao item 5 / setor (expansao_ilha.gd):
+	# variação subtil por instância, tons da paleta, FastNoiseLite
+	# Perlin seed 61. Só tem efeito nos materiais StandardMaterial
+	# (pedra, tronco, madeira multiplicam o albedo pela cor da
+	# instância); nas copas o shader de vento tem
+	# usar_cor_vertice=false (Fase 4) e ignora-a — fica registado
+	# aqui para quando o shader a passar a usar.
+	if _ruido_mm == null:
+		_ruido_mm = FastNoiseLite.new()
+		_ruido_mm.noise_type = FastNoiseLite.TYPE_PERLIN
+		_ruido_mm.seed = 61
+		_ruido_mm.frequency = 0.6
+		_ruido_mm.fractal_octaves = 2
+	var n := _ruido_mm.get_noise_2d(x * 0.6 + 30.0, z * 0.6 + 30.0)
+	match tipo:
+		"copa":
+			return Color(0.97 + n * 0.05, 1.0, 0.94 + n * 0.05)
+		"pedra":
+			var g := 0.92 + n * 0.08
+			return Color(g, g * 0.99, g * 1.02)
+		"tronco", "madeira":
+			return Color(0.95 + n * 0.06, 0.93 + n * 0.05, 0.91 + n * 0.05)
+	return Color.WHITE
+
+
+func _multimesh_mm(nome: String, malha: Mesh, mat: Material, dados: Array, tipo_cor: String) -> MultiMeshInstance3D:
+	# Fase 5 — igual ao item 5 / setor (expansao_ilha.gd:
+	# _multimesh): um MultiMesh por tipo+material; o
+	# visible_instance_count vive no recurso MultiMesh, não no nó.
+	# dados: [pos: Vector3, rot_y: float, escala: Vector3] — a
+	# escala é não-uniforme (pedras e tábuas têm tamanhos
+	# diferentes); a copa usa a malha com o tamanho exato
+	# 0,75×0,6×0,75 e escala 1, para o shader de vento da Fase 4
+	# (altura 0,6, base_y -0,3) ler o VERTEX.y exatamente como
+	# antes. Os 90 estrelas (day_night.gd) não são tocados.
+	var multi := MultiMesh.new()
+	multi.transform_format = MultiMesh.TRANSFORM_3D
+	multi.mesh = malha
+	multi.use_colors = true
+	multi.instance_count = dados.size()
+	for i in range(dados.size()):
+		var d: Array = dados[i]
+		var pos: Vector3 = d[0]
+		var rot_y: float = d[1]
+		var esc: Vector3 = d[2]
+		# ATENÇÃO: NÃO usar Basis.scaled() com escala não-uniforme
+		# — em Godot 4.7 ele mistura os fatores: Basis(UP, 0.4)
+		# .scaled((1.0, 0.7, 0.9)) dá x.z = −sin·0.9 e z.x =
+		# +sin·1.0 (os fatores trocados), o que rodava as pedras
+		# até +36° e alargava as tábuas de 0,45 para 0,95 m
+		# (provado em sonda). Com escala uniforme o erro não
+		# existe — por isso o setor (escala escalar) nunca o
+		# apanhou. Constrói-se a base à mão, coluna a coluna:
+		# rotação × escala, sem misturar os eixos.
+		var rot := Basis(Vector3.UP, rot_y)
+		var base := Basis(rot.x * esc.x, rot.y * esc.y, rot.z * esc.z)
+		multi.set_instance_transform(i, Transform3D(base, pos))
+		multi.set_instance_color(i, _cor_instancia_mm(tipo_cor, pos.x, pos.z))
+	var inst := MultiMeshInstance3D.new()
+	inst.name = nome
+	inst.multimesh = multi
+	inst.material_override = mat
+	add_child(inst)
+	inst.owner = self
+	return inst
+
 func _build_props() -> void:
+	# Fase 5 — MultiMesh (item 5) nos adereços da ilha principal:
+	# os 22 MeshInstance3D (7 pedras + 6 troncos + 6 copas +
+	# 3 tábuas) passam a 6 MultiMeshInstance3D (Pedra_MM_0/1,
+	# Tronco_MM, Copa_MM_0/1, Madeira_MM); as colisões ficam nos
+	# 16 StaticBody3D com os nomes, posições, rotações e formas
+	# originais. Nada muda de posição, tamanho, material ou cor.
+	# O setor já era MultiMesh desde a Fase 2 — não se toca nele.
 	var rock_mat := _prop_material(Color(0.45, 0.47, 0.52, 1))
 	var rock_dark := _prop_material(Color(0.35, 0.37, 0.42, 1))
 	# Fase 4: copas dos arbustos com o shader de vento do item 8
 	# (força 0,7, como no setor) — o tronco fica StandardMaterial,
 	# sem vento. As pedras e a madeira também ficam sem vento.
+	# A copa clara (Arbusto2) mantém o seu próprio material: são
+	# 2 MultiMesh de copa em vez de 1, para os parâmetros da Fase 4
+	# (albedo por material, usar_cor_vertice=false) ficarem
+	# exatamente iguais — a poupança de 1 draw call não valia
+	# mudar o material auditado.
 	var bush_mat := _vento_vegetacao(Color(0.22, 0.52, 0.24, 1))
 	var bush_light := _vento_vegetacao(Color(0.38, 0.68, 0.30, 1))
 	var trunk_mat := _prop_material(Color(0.45, 0.30, 0.16, 1))
 	var wood_mat := _prop_material(Color(0.58, 0.40, 0.20, 1), 0.9)
+	# Malhas unitárias: pedras, troncos e tábuas têm tamanhos
+	# diferentes e levam a escala por instância; a copa usa a
+	# malha com o tamanho exato (ver _multimesh_mm).
+	var caixa_unitaria := BoxMesh.new()
+	caixa_unitaria.size = Vector3.ONE
+	var copa_box := BoxMesh.new()
+	copa_box.size = Vector3(0.75, 0.6, 0.75)
 	# 7 pedras (topo do chão = y 1.0; centro = 1.0 + altura/2).
 	# Fase 1 (ilha 60x60): posições da produção ×2,5.
-	_add_prop("Pedra1", Vector3(-7.5, 1.35, 5), Vector3(1.0, 0.7, 0.9), rock_mat, 0.4)
-	# Pedra2: era (3, -3), dentro da parede dos fundos do abrigo —
-	# afastada para (6.5, -4.5) ao adicionar as construções;
-	# Fase 1: (6.5, -4.5) ×2,5 = (16.25, -11.25).
-	_add_prop("Pedra2", Vector3(16.25, 1.45, -11.25), Vector3(0.8, 0.9, 0.8), rock_dark, -0.3)
-	_add_prop("Pedra3", Vector3(5, 1.25, 10), Vector3(1.1, 0.5, 0.7), rock_mat, 0.9)
-	_add_prop("Pedra4", Vector3(-12.5, 1.3, -2.5), Vector3(0.7, 0.6, 0.8), rock_dark, 0.2)
-	_add_prop("Pedra5", Vector3(-20, 1.35, -12.5), Vector3(0.9, 0.7, 0.8), rock_mat, -0.5)
-	_add_prop("Pedra6", Vector3(22.5, 1.3, 15), Vector3(1.0, 0.6, 0.9), rock_dark, 0.7)
-	_add_prop("Pedra7", Vector3(-2.5, 1.3, 22.5), Vector3(0.8, 0.6, 0.8), rock_mat, 0.1)
-	# 6 arbustos: tronco + copa (colisão única da copa+tronco).
+	# [nome, pos, tamanho, rot_y, escura?]
+	var pedras: Array = [
+		["Pedra1", Vector3(-7.5, 1.35, 5), Vector3(1.0, 0.7, 0.9), 0.4, false],
+		# Pedra2: era (3, -3), dentro da parede dos fundos do abrigo —
+		# afastada para (6.5, -4.5) ao adicionar as construções;
+		# Fase 1: (6.5, -4.5) ×2,5 = (16.25, -11.25).
+		["Pedra2", Vector3(16.25, 1.45, -11.25), Vector3(0.8, 0.9, 0.8), -0.3, true],
+		["Pedra3", Vector3(5, 1.25, 10), Vector3(1.1, 0.5, 0.7), 0.9, false],
+		["Pedra4", Vector3(-12.5, 1.3, -2.5), Vector3(0.7, 0.6, 0.8), 0.2, true],
+		["Pedra5", Vector3(-20, 1.35, -12.5), Vector3(0.9, 0.7, 0.8), -0.5, false],
+		["Pedra6", Vector3(22.5, 1.3, 15), Vector3(1.0, 0.6, 0.9), 0.7, true],
+		["Pedra7", Vector3(-2.5, 1.3, 22.5), Vector3(0.8, 0.6, 0.8), 0.1, false],
+	]
+	var dados_pedra: Array = []
+	var dados_pedra_escura: Array = []
+	for spec in pedras:
+		_add_colisor_caixa(spec[0], spec[1], spec[2], spec[3])
+		if bool(spec[4]):
+			dados_pedra_escura.append([spec[1], spec[3], spec[2]])
+		else:
+			dados_pedra.append([spec[1], spec[3], spec[2]])
+	_multimesh_mm("Pedra_MM_0", caixa_unitaria, rock_mat, dados_pedra, "pedra")
+	_multimesh_mm("Pedra_MM_1", caixa_unitaria, rock_dark, dados_pedra_escura, "pedra")
+	# 6 arbustos: tronco + copa (colisão única da copa+tronco,
+	# forma 0,75×1,4×0,75 a (0, 1,7, 0)).
 	# A copa balança com o vento do shader (ver _vento_vegetacao):
 	# o balanço antigo por rotação no _process foi removido na
 	# Fase 4 — rodar a malha inteira movia também a base, e o
 	# shader já desloca só o topo, com a base presa ao chão.
 	# 3 na floresta norte, 3 espalhados pela ilha.
 	# Fase 1 (ilha 60x60): posições da produção ×2,5.
+	var dados_tronco: Array = []
+	var dados_copa: Array = []
+	var dados_copa_clara: Array = []
 	for spec in [["Arbusto1", Vector3(-5, 0, -7.5)], ["Arbusto2", Vector3(10, 0, 2.5)], ["Arbusto3", Vector3(2.5, 0, -10)], ["Arbusto4", Vector3(-15, 0, -20)], ["Arbusto5", Vector3(5, 0, -22.5)], ["Arbusto6", Vector3(-22.5, 0, -7.5)]]:
-		var body := StaticBody3D.new()
-		body.name = spec[0]
-		body.position = spec[1]
-		var trunk := MeshInstance3D.new()
-		var trunk_box := BoxMesh.new()
-		trunk_box.material = trunk_mat
-		trunk_box.size = Vector3(0.25, 0.5, 0.25)
-		trunk.mesh = trunk_box
-		trunk.position = Vector3(0, 1.25, 0)
-		body.add_child(trunk)
-		var top := MeshInstance3D.new()
-		var top_box := BoxMesh.new()
-		top_box.material = bush_light if spec[0] == "Arbusto2" else bush_mat
-		top_box.size = Vector3(0.75, 0.6, 0.75)
-		top.mesh = top_box
-		top.position = Vector3(0, 1.8, 0)
-		body.add_child(top)
-		var shape := CollisionShape3D.new()
-		var box_shape := BoxShape3D.new()
-		box_shape.size = Vector3(0.75, 1.4, 0.75)
-		shape.shape = box_shape
-		shape.position = Vector3(0, 1.7, 0)
-		body.add_child(shape)
-		# Owner só depois de o corpo entrar na árvore (ver _add_prop).
-		add_child(body)
-		body.owner = self
-		trunk.owner = self
-		top.owner = self
-		shape.owner = self
+		_add_colisor_caixa(spec[0], spec[1], Vector3(0.75, 1.4, 0.75), 0.0, Vector3(0, 1.7, 0))
+		dados_tronco.append([(spec[1] as Vector3) + Vector3(0, 1.25, 0), 0.0, Vector3(0.25, 0.5, 0.25)])
+		var copa_pos: Vector3 = (spec[1] as Vector3) + Vector3(0, 1.8, 0)
+		if spec[0] == "Arbusto2":
+			dados_copa_clara.append([copa_pos, 0.0, Vector3.ONE])
+		else:
+			dados_copa.append([copa_pos, 0.0, Vector3.ONE])
+	_multimesh_mm("Tronco_MM", caixa_unitaria, trunk_mat, dados_tronco, "tronco")
+	_multimesh_mm("Copa_MM_0", copa_box, bush_mat, dados_copa, "copa")
+	_multimesh_mm("Copa_MM_1", copa_box, bush_light, dados_copa_clara, "copa")
 	# 3 tábuas de destroço na areia (madeira, deitadas) — costa oeste.
 	# Fase 1 (ilha 60x60): posições da produção ×2,5.
-	_add_prop("Destrocos1", Vector3(-10, 1.09, 7.5), Vector3(1.8, 0.18, 0.45), wood_mat, 0.5)
-	# Destrocos2: era (-9, 1), debaixo da fuselagem — movido para
-	# (-6.5, 4.5), como detrito espalhado perto dos destroços;
-	# Fase 1: (-6.5, 4.5) ×2,5 = (-16.25, 11.25).
-	_add_prop("Destrocos2", Vector3(-16.25, 1.09, 11.25), Vector3(1.5, 0.18, 0.4), wood_mat, -0.4)
-	_add_prop("Destrocos3", Vector3(-20, 1.09, -5), Vector3(1.6, 0.18, 0.45), wood_mat, 0.9)
+	var tabuas: Array = [
+		["Destrocos1", Vector3(-10, 1.09, 7.5), Vector3(1.8, 0.18, 0.45), 0.5],
+		# Destrocos2: era (-9, 1), debaixo da fuselagem — movido para
+		# (-6.5, 4.5), como detrito espalhado perto dos destroços;
+		# Fase 1: (-6.5, 4.5) ×2,5 = (-16.25, 11.25).
+		["Destrocos2", Vector3(-16.25, 1.09, 11.25), Vector3(1.5, 0.18, 0.4), -0.4],
+		["Destrocos3", Vector3(-20, 1.09, -5), Vector3(1.6, 0.18, 0.45), 0.9],
+	]
+	var dados_madeira: Array = []
+	for spec in tabuas:
+		_add_colisor_caixa(spec[0], spec[1], spec[2], spec[3])
+		dados_madeira.append([spec[1], spec[3], spec[2]])
+	_multimesh_mm("Madeira_MM", caixa_unitaria, wood_mat, dados_madeira, "madeira")
 
 func _new_static_body(body_name: String, pos: Vector3, rot_y: float = 0.0) -> StaticBody3D:
 	# Corpo estático com colisão: os filhos recebem owner=self
