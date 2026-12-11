@@ -141,3 +141,30 @@ Em `~/workspace/godot/` (1280×720, Xvfb; FPS da VM ~7–8 é llvmpipe, não FPS
 Aprovação das correções: **R1** (afastar as 3 varas das tochas 0,05 m) e **R2 #11** (mover a flor
 de demonstração ~0,5 m para sul). Os restantes 20 pares de R2 ficam como estão, por decisão
 registada acima. Depois da aprovação, aplicar, auditar de novo e enviar.
+
+## 7. Correções aplicadas (2026-12-11, aprovadas pelo Marcelo)
+
+### R1 — varas das tochas afastadas 0,05 m (`laboratorio_visual/ilha/caverna.gd`)
+- Oeste x -1,85 → **-1,80**; este x 7,85 → **7,80**; norte z -7,85 → **-7,80**.
+- Margem final: chama a 0,01 m da parede (meia-largura 0,14 m).
+- Verificação analítica (`/tmp/analise_caixas_fundidas.py`, posições atualizadas):
+  **28 → 25 pares**; zero pares `chama <-> parede` — só restam os intencionais
+  (vara↔chama, troncos da fogueira cruzados, juntas das caixas fundidas).
+
+### R2 #11 — flor de demonstração movida (`laboratorio_visual/ilha/expansao_ilha.gd`)
+- Primeira tentativa (z 6,2 → 6,8) **não bastou**: a pedra rodada estende o seu AABB
+  até z=7,04, por isso restavam 0,51 m de sobreposição em z; para sul só sairia
+  a z>7,31, já sobre a água (célula z=7).
+- Posição final: **local (-6,5; 1,0; 5,0), global (39,5; 1,0; 5,0)** — na areia da
+  costa sul (célula z=5), fora do AABB da pedra (z máx. 5,27 < 5,54) e da flor
+  Flor_MM_1#4 (x máx. 39,77 < 39,90). As outras 7 flores da faixa não mexeram.
+- Verificação runtime (sonda `auditar_intersecoes.gd`, Xvfb): **21 → 20 pares** —
+  só os 20 pares de crescimento natural, com as mesmas posições e sobreposições
+  de antes; **#11 desapareceu**; ilha principal continua **0 pares**; 0 visuais
+  fora do colisor; órfãs 0; cápsula do Nino 2/10 (artefacto conhecido das rampas).
+- Capturas refeitas (1280×720, Xvfb; `auditar_intersecoes_capturas.gd` com a
+  câmara da flor apontada à nova posição): flor-pedra MD5 `1da4a5e88c18…`,
+  tocha-caverna MD5 `676293c3668b…`, geral MD5 `702a82fc80bb…`; draw calls dia 349.
+  0 SCRIPT ERROR (só os artefactos ALSA/Vulkan do ambiente).
+- MD5s dos 6 ficheiros de produção **idênticos** antes/depois (só os 2 scripts
+  do laboratório mudaram, como esperado).

@@ -394,7 +394,7 @@ func _construir_caverna() -> void:
 	_pai.add_child(chao)
 	# --- Tochas decorativas (só EMISSÃO, sem luz): 3, nas paredes
 	# oeste, este e norte. Pau de madeira + chama emissiva.
-	for p in [Vector3(-1.85, 1.9, -4.0), Vector3(7.85, 1.9, -5.5), Vector3(1.2, 1.9, -7.85)]:
+	for p in [Vector3(-1.80, 1.9, -4.0), Vector3(7.80, 1.9, -5.5), Vector3(1.2, 1.9, -7.80)]:
 		_tochas_madeira.append([Vector3(0.12, 0.5, 0.12), p, Vector3.ZERO, COR_MADEIRA_ESCURA, 2])
 		_chamas.append([Vector3(0.28, 0.4, 0.28), Vector3(p.x, 2.3, p.z), Vector3.ZERO, COR_CHAMA, 0])
 	var mi_pau := MeshInstance3D.new()

@@ -48,8 +48,9 @@ func _init() -> void:
 	await _captura("setor-vegetacao", 40)
 	cam2.queue_free()
 
-	# 3. Flor de demonstração dentro da pedra (40,1.3,6.2).
-	var cam3 := _cam_iso(Vector3(40.0, 1.3, 6.2), 6.0, 6.0)
+	# 3. Flor de demonstração movida (39.5,1.3,5.0) — antes dentro da
+	# pedra em (40,1.3,6.2); agora fora da faixa, na areia a norte da pedra.
+	var cam3 := _cam_iso(Vector3(39.5, 1.3, 5.0), 6.0, 6.0)
 	inst.add_child(cam3)
 	await _captura("flor-pedra", 40)
 	cam3.queue_free()

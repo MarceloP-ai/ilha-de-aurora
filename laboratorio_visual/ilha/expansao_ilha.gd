@@ -448,7 +448,14 @@ func _construir_vegetacao() -> void:
 	# costa sul, só 4 visíveis (padrão do item 5).
 	var demo: Array = []
 	for i in range(8):
-		demo.append([Vector3(-6.0 + float(i) * 1.0, 1.0, 6.2), 0.0, 1.0])
+		# #0 fora da faixa: a 0,6 m para sul (z 6,8) ainda sobrepunha o AABB
+		# da pedra Pedra_MM_1#3 (a pedra rodada estende-se até z=7,04; para
+		# sul só sairia a z>7,31, já sobre a água). Nova posição (-6,5; 5,0):
+		# continua na areia da costa sul (célula z=5), a 1,3 m da faixa,
+		# fora do AABB da pedra (z máx. 5,27 < 5,54) e da flor Flor_MM_1#4
+		# (x máx. 39,77 < 39,90). Verificado pela sonda de interseções.
+		var p := Vector3(-6.5, 1.0, 5.0) if i == 0 else Vector3(-6.0 + float(i) * 1.0, 1.0, 6.2)
+		demo.append([p, 0.0, 1.0])
 	pai.add_child(_multimesh("DemoFlores", flor, mat_flor, demo, "flor", 4))
 
 
