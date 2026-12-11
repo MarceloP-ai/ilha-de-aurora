@@ -65,8 +65,6 @@ var _time := 0.0
 # hash); com arrays tipados o acesso é direto e sem alocação.
 var _cloud_nodes: Array[Node3D] = []
 var _cloud_speeds: Array[float] = []
-var _sway_nodes: Array[MeshInstance3D] = []
-var _sway_phases: Array[float] = []
 # Título em cache: o _process ia buscar $CanvasLayer/Titulo por
 # caminho a cada quadro; agora guarda-se a referência no _ready.
 var _titulo_label: Label = null
@@ -968,6 +966,35 @@ func _prop_material(color: Color, roughness: float = 0.95, no_specular: bool = f
 		mat.specular_mode = BaseMaterial3D.SPECULAR_DISABLED
 	return mat
 
+func _vento_vegetacao(albedo: Color) -> ShaderMaterial:
+	# Fase 4 — vento do item 8 na vegetação de PRODUÇÃO (só copas
+	# dos arbustos da ilha principal; o setor já usa o mesmo
+	# shader com força 0.7 em expansao_ilha.gd).
+	# REUTILIZA o ficheiro do laboratório
+	# res://laboratorio_visual/shaders/vento_vegetacao.gdshader
+	# (não duplicado: a produção já depende do laboratório — o
+	# Setor é a cena Caverna.tscn do lab; mover o shader para
+	# shaders/ quebraria as referências do lab). Um ShaderMaterial
+	# por cor de copa; o shader é um só ficheiro.
+	# Copa BoxMesh 0,75×0,6×0,75: VERTEX.y local -0,3..0,3, por
+	# isso altura=0,6 e base_y=-0,3 — a base fica presa ao chão e
+	# o topo desloca no máximo 0,06 m × 0,7 ≈ 0,04 m.
+	var m := ShaderMaterial.new()
+	m.shader = load("res://laboratorio_visual/shaders/vento_vegetacao.gdshader") as Shader
+	m.set_shader_parameter("albedo_color", Vector4(albedo.r, albedo.g, albedo.b, 1.0))
+	m.set_shader_parameter("normal_texture", load("res://materiais/texturas/nrm_grama.png") as Texture2D)
+	m.set_shader_parameter("roughness_texture", load("res://materiais/texturas/rgh_grama.png") as Texture2D)
+	m.set_shader_parameter("roughness", 0.9)
+	m.set_shader_parameter("specular", 0.5)
+	m.set_shader_parameter("usar_cor_vertice", false)
+	m.set_shader_parameter("wind_strength", 0.7)
+	m.set_shader_parameter("wind_speed", 1.2)
+	m.set_shader_parameter("wind_amplitude", 0.06)
+	m.set_shader_parameter("wind_direction", Vector2(1.0, 0.35))
+	m.set_shader_parameter("altura", 0.6)
+	m.set_shader_parameter("base_y", -0.3)
+	return m
+
 func _add_prop(name: String, pos: Vector3, size: Vector3, mat: Material, rot_y: float = 0.0) -> StaticBody3D:
 	# Adereço com colisão real: StaticBody3D + caixa de colisão do
 	# mesmo tamanho; o Nino desliza ao encostar (move_and_slide).
@@ -999,8 +1026,11 @@ func _add_prop(name: String, pos: Vector3, size: Vector3, mat: Material, rot_y: 
 func _build_props() -> void:
 	var rock_mat := _prop_material(Color(0.45, 0.47, 0.52, 1))
 	var rock_dark := _prop_material(Color(0.35, 0.37, 0.42, 1))
-	var bush_mat := _prop_material(Color(0.22, 0.52, 0.24, 1))
-	var bush_light := _prop_material(Color(0.38, 0.68, 0.30, 1))
+	# Fase 4: copas dos arbustos com o shader de vento do item 8
+	# (força 0,7, como no setor) — o tronco fica StandardMaterial,
+	# sem vento. As pedras e a madeira também ficam sem vento.
+	var bush_mat := _vento_vegetacao(Color(0.22, 0.52, 0.24, 1))
+	var bush_light := _vento_vegetacao(Color(0.38, 0.68, 0.30, 1))
 	var trunk_mat := _prop_material(Color(0.45, 0.30, 0.16, 1))
 	var wood_mat := _prop_material(Color(0.58, 0.40, 0.20, 1), 0.9)
 	# 7 pedras (topo do chão = y 1.0; centro = 1.0 + altura/2).
@@ -1016,7 +1046,10 @@ func _build_props() -> void:
 	_add_prop("Pedra6", Vector3(22.5, 1.3, 15), Vector3(1.0, 0.6, 0.9), rock_dark, 0.7)
 	_add_prop("Pedra7", Vector3(-2.5, 1.3, 22.5), Vector3(0.8, 0.6, 0.8), rock_mat, 0.1)
 	# 6 arbustos: tronco + copa (colisão única da copa+tronco).
-	# A copa balança levemente com o vento (ver _process).
+	# A copa balança com o vento do shader (ver _vento_vegetacao):
+	# o balanço antigo por rotação no _process foi removido na
+	# Fase 4 — rodar a malha inteira movia também a base, e o
+	# shader já desloca só o topo, com a base presa ao chão.
 	# 3 na floresta norte, 3 espalhados pela ilha.
 	# Fase 1 (ilha 60x60): posições da produção ×2,5.
 	for spec in [["Arbusto1", Vector3(-5, 0, -7.5)], ["Arbusto2", Vector3(10, 0, 2.5)], ["Arbusto3", Vector3(2.5, 0, -10)], ["Arbusto4", Vector3(-15, 0, -20)], ["Arbusto5", Vector3(5, 0, -22.5)], ["Arbusto6", Vector3(-22.5, 0, -7.5)]]:
@@ -1037,8 +1070,6 @@ func _build_props() -> void:
 		top.mesh = top_box
 		top.position = Vector3(0, 1.8, 0)
 		body.add_child(top)
-		_sway_nodes.append(top)
-		_sway_phases.append(float(spec[0].hash() % 100) * 0.1)
 		var shape := CollisionShape3D.new()
 		var box_shape := BoxShape3D.new()
 		box_shape.size = Vector3(0.75, 1.4, 0.75)
@@ -1753,11 +1784,6 @@ func _process(delta: float) -> void:
 		cloud.position.x += _cloud_speeds[i] * delta
 		if cloud.position.x > 32.0:
 			cloud.position.x = -32.0
-	# Arbustos balançando levemente com o vento.
-	for j in _sway_nodes.size():
-		var top: MeshInstance3D = _sway_nodes[j]
-		top.rotation.z = sin(_time * 0.8 + _sway_phases[j]) * 0.03
-		top.rotation.x = cos(_time * 0.6 + _sway_phases[j]) * 0.02
 	# Tarefa 6B: o tremeluzir das chamas da fogueira ORIGINAL
 	# foi removido com ela (_fire_flames fica vazio — só o
 	# construtor preservado _build_campfire o preencheria). As
