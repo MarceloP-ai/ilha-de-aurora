@@ -10,3 +10,4 @@ albedo_texture = ExtResource("1_albedo")
 roughness_texture = ExtResource("3_rough")
 normal_texture = ExtResource("2_normal")
 texture_filter = 0
+vertex_color_use_as_albedo = true

@@ -22,28 +22,21 @@ extends SceneTree
 ## beira). Topo do chão andável = y 1.0. A malha da água é subida +0.5
 ## (topo em y=0, encostado na terra) e a da espuma +1.0 (película em
 ## y=0.03, sobre a água) — sem vão cinza entre a terra e a água.
-
-const Paint := preload("res://tools/paint_textures.gd")
-
-func _std_material(albedo: Texture2D, normal: Texture2D, rough: Texture2D, roughness: float, alpha: float, tint: Color = Color(1, 1, 1), vc: bool = false) -> StandardMaterial3D:
-	var mat := StandardMaterial3D.new()
-	mat.albedo_texture = albedo
-	# Vertex colors (Fase 3 / Itens 3-4): o flag é o que faz o
-	# shader multiplicar o albedo pela cor do vértice. Só os
-	# materiais do chão o têm a true; água (shader) e espuma não.
-	mat.vertex_color_use_as_albedo = vc
-	# Mapa de normal reativado (o teste provou que ele NÃO é a
-	# causa dos triângulos — a ArrayMesh era; com BoxMesh o
-	# chão sai limpo com ou sem normal). Força suave (0.8/0.6).
-	mat.normal_texture = normal
-	mat.roughness_texture = rough
-	mat.roughness = roughness
-	mat.albedo_color = Color(tint.r, tint.g, tint.b, alpha)
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	if alpha < 1.0:
-		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	return mat
-
+## Migração .tres (recomendação 3): os materiais do terreno já NÃO
+## são gémeos construídos aqui em código — o construtor carrega os
+## StandardMaterial3D do Item 1 em res://materiais/ (a única fonte
+## da verdade; mudar um .tres e regenerar muda o jogo). A sonda
+## sonda_tres_png.gd provou que os PNGs cozidos são píxel a píxel
+## iguais às texturas pintadas em memória (0 píxeis diferentes em
+## 14 texturas) e que os .tres já traziam os mesmos valores dos
+## gémeos (tinta de topo 1.14/1.12/1.06, roughness 1.0, filtro
+## NEAREST, espuma alfa 0.42 + emissão 0.05). Só faltava nos .tres
+## o flag vertex_color_use_as_albedo (Fase 3) — agora lá está.
+## Exceção: a ÁGUA continua com o ShaderMaterial (water.gdshader);
+## o material_agua_simples.tres é StandardMaterial3D e NÃO
+## equivale ao shader — fica só no laboratório. As texturas do
+## shader (albedo/normal) passam a ser os PNGs cozidos, que são
+## idênticos aos pintados em memória.
 
 func _caixa_colorida(caixa: BoxMesh, topo: Color, lados: Color, fundo: Color) -> ArrayMesh:
 	# Fase 3 (Item 3) — BoxMesh -> ArrayMesh com ARRAY_COLOR por face.
@@ -105,7 +98,7 @@ func _vc_normalizar(topo: Color, lados: Color) -> Array:
 	return [topo, lados]
 
 
-func _make_ground_box(mat_top: Material, mat_side: Material, topo: Color, lados: Color, fundo: Color) -> Mesh:
+func _make_ground_box(mat_top: Material, topo: Color, lados: Color, fundo: Color) -> Mesh:
 	# Bloco do chão: BoxMesh de 1 superfície (mat_top) convertido
 	# para ArrayMesh com vertex colors por face (Item 3). A ArrayMesh
 	# de 2 superfícies (topo mais claro / lados normais, grupo 3) foi
@@ -114,9 +107,9 @@ func _make_ground_box(mat_top: Material, mat_side: Material, topo: Color, lados:
 	# tangentes nem tirar o mapa de normal a corrigiram; só o BoxMesh
 	# sai limpo (a configuração da era dia.png / max-grafico.png). O
 	# topo mais claro fica como tinta uniforme no bloco todo
-	# (1.14) e a leitura dos degraus vem do sol, que já
-	# escurece as faces laterais — ver o render de teste.
-	# mat_side fica por usar (1 material por bloco).
+	# (1.14, vinda do .tres) e a leitura dos degraus vem do sol,
+	# que já escurece as faces laterais — ver o render de teste.
+	# 1 material por bloco (o .tres do chão já é o de topo).
 	var caixa := BoxMesh.new()
 	caixa.material = mat_top
 	caixa.size = Vector3(1, 1, 1)
@@ -129,73 +122,25 @@ func _make_box(mat: Material, size: Vector3) -> BoxMesh:
 	return mesh
 
 func _init() -> void:
-	# --- Texturas 256px pintadas (cores limpas, saturadas mas suaves) ---
-	var tex_grass := Paint.to_texture(Paint.albedo_grass(11, Color(0.27, 0.60, 0.28), Color(0.34, 0.70, 0.34), Color(0.42, 0.78, 0.40)))
-	var tex_grass_dark := Paint.to_texture(Paint.albedo_grass(12, Color(0.23, 0.53, 0.25), Color(0.28, 0.61, 0.30), Color(0.33, 0.68, 0.34)))
-	var tex_sand := Paint.to_texture(Paint.albedo_sand(23, Color(0.80, 0.68, 0.46), Color(0.88, 0.76, 0.55), Color(0.94, 0.84, 0.64)))
-	var tex_sand_light := Paint.to_texture(Paint.albedo_sand(24, Color(0.84, 0.73, 0.52), Color(0.91, 0.80, 0.60), Color(0.96, 0.86, 0.67)))
-	var tex_water := Paint.to_texture(Paint.albedo_water(37, Color(0.11, 0.70, 0.77), Color(0.14, 0.74, 0.80), Color(0.18, 0.78, 0.83)))
-	# Espuma: cores bem mais azuis e escuras (antes quase branca:
-	# escuro 0.42,0.68,0.78 / base 0.60,0.80,0.86 / claro
-	# 0.82,0.92,0.96). A película cobria células inteiras da costa
-	# com uma textura quase branca — lia-se como placa de neve.
-	var tex_foam := Paint.to_texture(Paint.albedo_foam(41, Color(0.28, 0.52, 0.66), Color(0.40, 0.66, 0.78), Color(0.58, 0.78, 0.88)))
-
-	# --- Mapas de normal (relevo SUAVE) e de rugosidade ---
-	# Força reduzida (grama 1.6 -> 0.8, areia 1.2 -> 0.6): com a
-	# base tangente errada o relevo forte escurecia e acinzentava
-	# o chão; mesmo com tangentes certas, o relevo forte num
-	# bloco de 1 m lido de longe só suja a cor. O relevo fica
-	# como textura subtil, não como sombra.
-	var nrm_grass := Paint.to_texture(Paint.normal_map(11, 0.8))
-	var nrm_sand := Paint.to_texture(Paint.normal_map(23, 0.6))
-	# Normal da água mais suave (0.6 -> 0.35): a textura repete-se
-	# igual em cada célula do GridMap, e o relevo forte marcava a
-	# grelha como um xadrez na superfície da água.
-	var nrm_water := Paint.to_texture(Paint.normal_map(37, 0.35))
-	var nrm_foam := Paint.to_texture(Paint.normal_map(41, 0.5))
-	var rgh_grass := Paint.to_texture(Paint.roughness_map(51, 0.82, 0.16))
-	var rgh_sand := Paint.to_texture(Paint.roughness_map(52, 0.92, 0.10))
-	var rgh_water := Paint.to_texture(Paint.roughness_map(53, 0.14, 0.06))
-	var rgh_foam := Paint.to_texture(Paint.roughness_map(54, 0.50, 0.20))
-
-	# --- Materiais ---
-	# Chão com vertex_color_use_as_albedo=true (Fase 3): sem o flag
-	# as cores de vértice não têm efeito nenhum. Água (ShaderMaterial)
-	# e espuma ficam como estão.
-	var mat_sand := _std_material(tex_sand, nrm_sand, rgh_sand, 1.0, 1.0, Color(1, 1, 1), true)
-	var mat_sand_light := _std_material(tex_sand_light, nrm_sand, rgh_sand, 1.0, 1.0, Color(1, 1, 1), true)
-	var mat_grass := _std_material(tex_grass, nrm_grass, rgh_grass, 1.0, 1.0, Color(1, 1, 1), true)
-	var mat_grass_dark := _std_material(tex_grass_dark, nrm_grass, rgh_grass, 1.0, 1.0, Color(1, 1, 1), true)
-	# Topos mais claros dos blocos do chão (grupo 3): a mesma
-	# textura, só com o albedo ~14% mais claro — o topo de cada
-	# bloco lê-se mais claro que as faces laterais.
-	var top_tint := Color(1.14, 1.12, 1.06)
-	var mat_sand_top := _std_material(tex_sand, nrm_sand, rgh_sand, 1.0, 1.0, top_tint, true)
-	var mat_sand_light_top := _std_material(tex_sand_light, nrm_sand, rgh_sand, 1.0, 1.0, top_tint, true)
-	var mat_grass_top := _std_material(tex_grass, nrm_grass, rgh_grass, 1.0, 1.0, top_tint, true)
-	var mat_grass_dark_top := _std_material(tex_grass_dark, nrm_grass, rgh_grass, 1.0, 1.0, top_tint, true)
-	# Espuma: película fina e azul, nunca branca. Alfa 0.60 -> 0.42
-	# (a película cobria células inteiras da costa com 60% de uma
-	# textura quase branca — lia-se como placa de neve) e emissão
-	# 0.12 -> 0.05 com cor mais azul.
-	var mat_foam := _std_material(tex_foam, nrm_foam, rgh_foam, 0.4, 0.42)
-	# Espuma: emissão MUITO suave com a própria textura — a emissão
-	# é o que a deixava branca a brilhar à noite (a emissão não
-	# escurece com a luz). Era 0.35; agora 0.05, e o main.gd ainda
-	# a leva a 0 à noite com o fator noite. Alfa 0.72 -> 0.60 ->
-	# 0.42 e textura mais azul-escura, para não ler como placa branca.
-	mat_foam.emission_enabled = true
-	mat_foam.emission_texture = tex_foam
-	mat_foam.emission = Color(0.45, 0.68, 0.82)
-	mat_foam.emission_energy_multiplier = 0.05
+	# --- Materiais do Item 1 (.tres, única fonte da verdade) ---
+	# Os 4 do chão já trazem a tinta de topo (1.14, 1.12, 1.06), o
+	# filtro NEAREST e o flag vertex_color_use_as_albedo (Fase 3);
+	# a espuma traz alfa 0.42 + emissão 0.05. Os gémeos em código
+	# foram removidos — mudar um .tres e regenerar muda o jogo.
+	var mat_sand_top: StandardMaterial3D = load("res://materiais/material_terreno_areia.tres")
+	var mat_sand_light_top: StandardMaterial3D = load("res://materiais/material_terreno_areia_clara.tres")
+	var mat_grass_top: StandardMaterial3D = load("res://materiais/material_terreno_grama.tres")
+	var mat_grass_dark_top: StandardMaterial3D = load("res://materiais/material_terreno_grama_escura.tres")
+	var mat_foam: StandardMaterial3D = load("res://materiais/material_espuma.tres")
 
 	# Água: ShaderMaterial com o shader próprio (ondas + fresnel).
+	# As texturas passam a ser os PNGs cozidos (idênticos aos
+	# pintados em memória — ver sonda_tres_png.gd).
 	var water_shader: Shader = load("res://shaders/water.gdshader")
 	var mat_water := ShaderMaterial.new()
 	mat_water.shader = water_shader
-	mat_water.set_shader_parameter("albedo_texture", tex_water)
-	mat_water.set_shader_parameter("normal_texture", nrm_water)
+	mat_water.set_shader_parameter("albedo_texture", load("res://materiais/texturas/tex_agua.png") as Texture2D)
+	mat_water.set_shader_parameter("normal_texture", load("res://materiais/texturas/nrm_agua.png") as Texture2D)
 	mat_water.set_shader_parameter("alpha", 0.78)
 	# Fixar o valor no material (não só no default do shader):
 	# get_shader_parameter devolve null para parâmetros nunca
@@ -248,12 +193,12 @@ func _init() -> void:
 		" areia=", topo_areia, "/", lados_areia)
 
 	var defs := [
-		[0, "Areia", _make_ground_box(mat_sand_top, mat_sand, topo_areia, lados_areia, fundo_vc), [ground_shape, Transform3D.IDENTITY]],
-		[1, "Grama", _make_ground_box(mat_grass_top, mat_grass, topo_grama, lados_grama, fundo_vc), [ground_shape, Transform3D.IDENTITY]],
+		[0, "Areia", _make_ground_box(mat_sand_top, topo_areia, lados_areia, fundo_vc), [ground_shape, Transform3D.IDENTITY]],
+		[1, "Grama", _make_ground_box(mat_grass_top, topo_grama, lados_grama, fundo_vc), [ground_shape, Transform3D.IDENTITY]],
 		[2, "Agua", _make_box(mat_water, Vector3(1, 1, 1)), [water_shape, water_shape_xform]],
 		[3, "Espuma", _make_box(mat_foam, Vector3(1, 0.06, 1)), [water_shape, water_shape_xform]],
-		[4, "AreiaClara", _make_ground_box(mat_sand_light_top, mat_sand_light, topo_areia_clara, lados_areia_clara, fundo_vc), [ground_shape, Transform3D.IDENTITY]],
-		[5, "GramaEscura", _make_ground_box(mat_grass_dark_top, mat_grass_dark, topo_grama_esc, lados_grama_esc, fundo_vc), [ground_shape, Transform3D.IDENTITY]],
+		[4, "AreiaClara", _make_ground_box(mat_sand_light_top, topo_areia_clara, lados_areia_clara, fundo_vc), [ground_shape, Transform3D.IDENTITY]],
+		[5, "GramaEscura", _make_ground_box(mat_grass_dark_top, topo_grama_esc, lados_grama_esc, fundo_vc), [ground_shape, Transform3D.IDENTITY]],
 	]
 	for d in defs:
 		var id: int = d[0]
