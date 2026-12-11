@@ -6,10 +6,11 @@ extends Node3D
 ## SEM respawn: um nó coletado fica coletado a sessão toda (80 nós
 ## finitos por sessão; numa sessão nova voltam todos). Perto de um
 ## nó (1.6) aparece o botão "Coletar" (ou a tecla E); o nó some.
-## Os contadores ficam no topo, por baixo do título. Perto da
-## fogueira (3.0) aparece o botão "Criar" (ou a tecla C), que abre
-## um painel com 3 receitas: Tocha, Fogueira forte (até Nv 3) e
-## Cama de folhas (uma vez, dentro do abrigo). A tocha vai para a
+## Os contadores ficam no topo, por baixo do título. Perto de uma
+## fogueira REAL colocada ou dos destroços do avião (3.0) aparece
+## o botão "Criar" (ou a tecla C), que abre um painel com 3
+## receitas: Tocha, Fogueira forte (até Nv 3, só com fogueira real)
+## e Cama de folhas (uma vez, dentro do abrigo). A tocha vai para a
 ## mão direita do Nino, que a segura levantada (ver nino.gd).
 ## Sem grelha de inventário, sem combate, sem Puff. As missões
 ## vivem em missions.gd e usam estes ganchos: get_total_collected()
@@ -22,7 +23,16 @@ const BotaoCircularScene := preload("res://scenes/botao_circular.tscn")
 
 const COLLECT_RADIUS := 1.6
 const CRAFT_RADIUS := 3.0
+# 6C: FIRE_POS era a fogueira ORIGINAL — que a 6B removeu da
+# praia. Não há fogueira original nenhuma na cena: _fire_pos é
+# só um valor herdado (legado, guardado no save por compat) e
+# NUNCA mais abre o crafting nem aquece (ver _near_fire e
+# warmth.gd). O crafting abre perto de uma fogueira REAL
+# colocada (placement.gd) ou junto aos DESTROÇOS do avião
+# (WRECKAGE_POS, igual a missions.gd) — é ali que o jogador
+# começa, e é ali que constrói a primeira fogueira.
 const FIRE_POS := Vector3(15.0, 1.0, 5.0)
+const WRECKAGE_POS := Vector3(-22.0, 1.0, 5.0)
 const FIRE_MAX_LEVEL := 3
 
 const TYPE_NAMES := {"madeira": "Madeira", "folhas": "Folhas", "pedra": "Pedra", "sucata": "Sucata", "minerio": "Minério", "rocha": "Rocha dura", "areia": "Monte de areia"}
@@ -253,14 +263,24 @@ func is_inventory_open() -> bool:
 
 
 func set_fire_pos(pos: Vector3) -> void:
-	# A fogueira original pode ser MOVIDA: o crafting continua a
-	# ser perto dela, no local novo (não no local antigo).
+	# Legado 6C: a fogueira original não existe (6B); o placement
+	# continua a chamar isto ao colocar/mover uma fogueira, mas
+	# _fire_pos já NÃO abre o crafting nem aquece — só fica
+	# guardado no save por compatibilidade com saves antigos.
 	_fire_pos = pos
 
 
 func get_fire_pos() -> Vector3:
-	# Posição atual da fogueira original (calor da noite, warmth.gd).
+	# Legado 6C: posição da última fogueira conhecida; NÃO é
+	# uma fogueira real — warmth.gd e _near_fire já não a usam.
 	return _fire_pos
+
+
+func has_real_fire() -> bool:
+	# Há alguma fogueira REAL colocada na ilha?
+	if _placement != null and _placement.has_method("get_fire_positions"):
+		return not (_placement.get_fire_positions() as Array).is_empty()
+	return false
 
 
 func can_afford(cost: Dictionary) -> bool:
@@ -401,6 +421,8 @@ func apply_save_data(d: Dictionary) -> void:
 		_main.set_fire_level(_fire_level)
 	var fp: Array = d.get("fire_pos", [15.0, 5.0])
 	if fp.size() >= 2:
+		# 6C: repõe-se por compatibilidade, mas _fire_pos já não
+		# abre o crafting nem aquece — só fogueiras reais contam.
 		_fire_pos = Vector3(float(fp[0]), 1.0, float(fp[1]))
 	_has_torch = bool(d.get("has_torch", false))
 	if _torch != null:
@@ -1228,6 +1250,10 @@ func _nb_entry_state(entry: Dictionary) -> Dictionary:
 				return {"state": "owned", "note": "Já tens uma tocha", "missing": ""}
 			if id == "fogueira" and _fire_level >= FIRE_MAX_LEVEL:
 				return {"state": "owned", "note": "Nível máximo (Nv 3)", "missing": ""}
+			if id == "fogueira" and not has_real_fire():
+				# 6C: sem fogueira real acesa, não há o que tornar
+				# mais forte — o cartão fica esbatido com o motivo.
+				return {"state": "missing", "note": "Precisas de uma fogueira acesa", "missing": "fogueira"}
 			if id == "cama" and _bed_built:
 				return {"state": "owned", "note": "Já construída — só há uma cama", "missing": ""}
 			var recipe := _recipe(id)
@@ -1491,9 +1517,15 @@ func _nearest_node() -> Dictionary:
 
 
 func _near_fire() -> bool:
-	# Perto da fogueira ORIGINAL — no local atual dela (ela pode
-	# ter sido movida com o sistema de posicionamento).
-	return _horizontal_dist(_nino.position, _fire_pos) <= CRAFT_RADIUS
+	# 6C: o crafting abre SÓ perto de uma fogueira REAL colocada
+	# ou junto aos destroços do avião (onde o jogador começa e
+	# constrói a primeira fogueira). A posição herdada _fire_pos
+	# (15,5) é um ponto vazio — já não conta.
+	if _placement != null and _placement.has_method("get_fire_positions"):
+		for fp in _placement.get_fire_positions():
+			if _horizontal_dist(_nino.position, fp) <= CRAFT_RADIUS:
+				return true
+	return _horizontal_dist(_nino.position, WRECKAGE_POS) <= CRAFT_RADIUS
 
 
 # ---------- dureza e ferramentas ----------
@@ -1643,6 +1675,11 @@ func _can_craft(rid: String) -> bool:
 	if rid == "cama" and _bed_built:
 		return false
 	if rid == "fogueira" and _fire_level >= FIRE_MAX_LEVEL:
+		return false
+	if rid == "fogueira" and not has_real_fire():
+		# 6C: "Fogueira mais forte" só faz sentido com uma
+		# fogueira REAL acesa — sem ela, a receita fica
+		# indisponível (o caderno mostra-a esbatida).
 		return false
 	for k in (recipe["cost"] as Dictionary):
 		if int(_inventory[k]) < int((recipe["cost"] as Dictionary)[k]):

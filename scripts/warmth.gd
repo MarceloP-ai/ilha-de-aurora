@@ -3,10 +3,14 @@ extends Node3D
 ## Só à noite (21:00–05:00) e só ACORDADO: um medidor de calor
 ## 0–100 que cai ~100 em 60 s longe do calor e enche em ~10–15 s
 ## perto dele. De dia nada muda; a dormir na cama a noite salta
-## sem punição, como hoje. Calor = fogueira original e colocadas
-## (alcance da luz à noite: 9,5 no Nv 0, até 12,5 no Nv 3),
-## tocha na mão (alcance 4,5, enche mais devagar) e dentro do
-## abrigo (lugar seguro). HUD discreta: ícone de chama/floco +
+## sem punição, como hoje. Calor = fogueiras COLOCADAS (alcance
+## da luz à noite: 9,5 no Nv 0, até 12,5 no Nv 3 — o nível da
+## fogueira forte aumenta o alcance das fogueiras reais), tocha na
+## mão (alcance 4,5, enche mais devagar) e dentro de um abrigo
+## COLOCADO (lugar seguro). 6C: a fogueira original não existe
+## (a 6B removeu-a da praia) — o ponto herdado (15,5) e o abrigo
+## fantasma (8,-5) JÁ NÃO aquecem nem contam para nada; só
+## construções reais contam. HUD discreta: ícone de chama/floco +
 ## barrinha fina (GoBar, como a de durabilidade) ao lado da
 ## pílula do objetivo, só à noite e só com calor < 100. A 25 ou
 ## menos: aviso + o Nino treme (só animação). Opção B, calor 0
@@ -153,22 +157,21 @@ func _heat_rate() -> float:
 	if _nino == null or _resources == null:
 		return 0.0
 	var p: Vector3 = _nino.position
-	# Fogueira original (no local atual — pode ter sido movida):
-	# alcance da luz à noite, 9,5 no Nv 0 até 12,5 no Nv 3.
+	# 6C: só fogueiras REAIS colocadas aquecem — o ponto herdado
+	# da fogueira original (15,5) é um ponto vazio e já não conta.
+	# O alcance é o da luz à noite (9,5 no Nv 0 até 12,5 no Nv 3);
+	# o nível da fogueira forte aumenta-o para as fogueiras reais.
 	var fire_range := 9.5
 	if _day_night != null and _day_night.has_method("get_fire_range"):
 		fire_range = float(_day_night.get_fire_range())
-	if _resources.has_method("get_fire_pos"):
-		if _horizontal_dist(p, _resources.get_fire_pos()) <= fire_range:
-			return REFILL_FIRE_PER_SEC
-	# Fogueiras colocadas: mesmo alcance noturno base (9,5),
-	# sem o bónus da fogueira forte (só a original sobe de nível).
 	if _placement != null and _placement.has_method("get_fire_positions"):
 		for fp in _placement.get_fire_positions():
-			if _horizontal_dist(p, fp) <= 9.5:
+			if _horizontal_dist(p, fp) <= fire_range:
 				return REFILL_FIRE_PER_SEC
-	# Dentro do abrigo: lugar seguro, mesmo que a fogueira
-	# tenha sido movida para longe (o abrigo, por si, aquece).
+	# Dentro de um abrigo REAL colocado: lugar seguro, mesmo que
+	# a fogueira tenha sido movida para longe (o abrigo, por si,
+	# aquece). Abrigos fantasmas (nó nulo) são filtrados em
+	# placement.gd — não chegam aqui.
 	if _inside_any_shelter(p):
 		return REFILL_FIRE_PER_SEC
 	# Tocha na mão: luz própria (alcance 4,5), enche mais devagar.
@@ -293,10 +296,10 @@ func _start_faint() -> void:
 
 func _faint_wake_spot() -> Vector3:
 	# Acordar NO ABRIGO: de preferência ao lado de uma cama que
-	# esteja DENTRO de um abrigo (mesma regra do acordar do sono:
-	# lado +Z da cama, a 1,0 do centro); senão, no centro do
-	# abrigo mais próximo; sem abrigos (impossível — o original
-	# existe sempre), no spawn.
+	# esteja DENTRO de um abrigo real colocado (mesma regra do
+	# acordar do sono: lado +Z da cama, a 1,0 do centro); senão,
+	# no centro do abrigo real mais próximo; sem abrigos reais
+	# (o original não existe desde a 6B), no spawn.
 	if _resources != null and _resources.has_method("get_bed_positions"):
 		for bp in _resources.get_bed_positions():
 			var bpos: Vector3 = bp

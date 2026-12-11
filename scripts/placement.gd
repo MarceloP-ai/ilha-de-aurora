@@ -93,9 +93,15 @@ func get_fire_positions() -> Array:
 
 
 func get_shelter_infos() -> Array:
-	# Abrigos (original + colocados): {"pos": Vector2, "node", "rot"}
-	# — o calor da noite (warmth.gd) usa-os para o "dentro do abrigo".
-	return _shelters.duplicate()
+	# Abrigos REAIS (colocados): {"pos": Vector2, "node", "rot"}
+	# — o calor da noite (warmth.gd) usa-os para o "dentro do
+	# abrigo". 6C: entradas com nó nulo (o abrigo fantasma da
+	# 6B, em (8,-5)) são filtradas — não aquecem nem bloqueiam.
+	var out: Array = []
+	for s in _shelters:
+		if s.get("node") != null:
+			out.append(s)
+	return out
 
 
 func find_wake_spot(bed_pos: Vector3, bed_rot: float) -> Vector3:
@@ -286,10 +292,14 @@ func setup(nino: Node3D, canvas: CanvasLayer, resources_node: Node, missions_nod
 	_missions = missions_node
 	_day_night = day_night_node
 	_main = main_node
-	# Abrigo original (8,-5) — entra na lista de abrigos para a
-	# zona de entrada ficar sempre livre, mesmo depois de movido.
+	# 6C: o abrigo ORIGINAL não existe desde a 6B — só entra na
+	# lista de abrigos se o nó existir de facto. Sem isto, um
+	# abrigo fantasma em (8,-5) com nó nulo aquecia o Nino à
+	# noite, bloqueava a validação do fantasma e o acordar.
 	# Fase 1 (ilha 60x60): (3,-2) ×2,5.
-	_shelters.append({"pos": Vector2(8, -5), "node": _main.get_node_or_null("Abrigo"), "rot": 0})
+	var abrigo_node: Node3D = _main.get_node_or_null("Abrigo")
+	if abrigo_node != null:
+		_shelters.append({"pos": Vector2(8, -5), "node": abrigo_node, "rot": 0})
 	_build_ui(canvas)
 
 
