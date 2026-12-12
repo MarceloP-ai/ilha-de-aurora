@@ -113,6 +113,7 @@ var _missions: Node = null
 var _placement: Node = null
 var _warmth: Node = null
 var _inventory: Node = null
+var _livro_templo: Node = null
 const BotaoCircularScene := preload("res://scenes/botao_circular.tscn")
 
 var _jump_btn: BotaoCircular = null
@@ -212,6 +213,9 @@ func is_sound_on() -> bool:
 
 func get_save_game() -> Node:
 	return _save_game
+
+func get_livro_templo() -> Node:
+	return _livro_templo
 
 func _hash2(x: int, z: int) -> float:
 	# Ruído determinístico 0..1 a partir da célula (mesma ilha sempre).
@@ -360,6 +364,15 @@ func _ready() -> void:
 		_inventory.name = "Inventario"
 		add_child(_inventory)
 		_inventory.setup($CanvasLayer, _resources, _placement, _missions, _tools, nino)
+	# Livro da Luz + puzzle das tochas (livro_templo.gd): livro
+	# sobre o altar das ruínas, habilidade que revela pegadas e
+	# símbolos, puzzle Sol/Lua/Estrela que abre a caverna.
+	# Aplicado do laboratório para o game base.
+	if not embed_mode:
+		_livro_templo = preload("res://scripts/livro_templo.gd").new()
+		_livro_templo.name = "LivroTemplo"
+		add_child(_livro_templo)
+		_livro_templo.setup(nino, $CanvasLayer, _resources, self)
 	# Guardar / Carregar (save_game.gd): ConfigFile nativo, sem
 	# plugin de save — guarda inventário, nós, ferramentas,
 	# missões, hora, calor, construções e posição do Nino.
@@ -368,7 +381,7 @@ func _ready() -> void:
 		_save_game = preload("res://scripts/save_game.gd").new()
 		_save_game.name = "GuardarJogo"
 		add_child(_save_game)
-		_save_game.setup(nino, _resources, _tools, _missions, _day_night, _placement, _warmth, self)
+		_save_game.setup(nino, _resources, _tools, _missions, _day_night, _placement, _warmth, self, _livro_templo)
 	# Botões de ação do Nino: Pular (Espaço) e Agachar (segurar,
 	# Q/Ctrl) — no canto inferior direito, por cima do Mover
 	# (-426..-358), sem tapar o joystick (canto inferior esquerdo).

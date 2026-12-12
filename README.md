@@ -34,9 +34,10 @@ Clone o repositório, abra o `project.godot` no Godot instalado no aparelho (Gal
 - **Ferramentas:** machado, picareta, facão e pá, cada uma com animação própria; dureza por material e durabilidade (reparo com madeira + minério).
 - **Missões:** "A primeira noite" — chegar aos destroços, coletar 3 recursos, criar uma tocha, criar a cama de folhas e dormir na cama à noite (até de manhã, 2h ou 4h).
 - **Sobrevivência noturna leve:** calor 0–100 à noite; longe do calor o Nino sente frio, treme e, se chegar a 0 por ~10 s, desmaia e acorda no abrigo às 06:00, sem perder nada.
+- **Livro da Luz e puzzle:** sobre o altar das ruínas flutua um livro que desbloqueia a habilidade da Luz (animação de coleta: o Nino levanta os braços, o livro voa até às mãos, abre com as páginas a virar, partículas douradas e feixe de luz). A Luz (botão no arco ou tecla L) revela pegadas e os símbolos Sol/Lua/Estrela sobre três braseiros; acender nessa ordem dissolve a barreira de luz da entrada da caverna. O estado guarda-se no save (`abilities/*`).
 - **Inventário:** "Mochila do Nino" com o personagem 3D, slots de equipamento (mão direita/esquerda, cabeça, peito), arrastar para equipar e abas de filtro (Tudo / Recursos / Ferramentas).
 - **Guardar/carregar:** save nativo em ConfigFile (`user://ilha_save.cfg`), com autosave silencioso de 60 s; sons gerados em código, sem ficheiros de áudio. Save v2 (ilha 60x60): um save v1 (ilha 32x32) ainda carrega e migra — a posição do Nino é escalada ×2,5 e a âncora da fogueira por omissão (6, 2) passa a (15, 5).
-- **HUD:** retrato circular do Nino, cápsula de recursos com ícones desenhados em código (25 ícones, PNGs 256x256 transparentes em `ui/icons/`, gerados a partir da paleta de 17 cores do jogo), pílula de objetivo, relógio com sol/lua, botões circulares de madeira com borda dourada em arco para o polegar, joystick virtual translúcido.
+- **HUD:** retrato circular do Nino, cápsula de recursos com ícones desenhados em código (26 ícones, PNGs 256x256 transparentes em `ui/icons/`, gerados a partir da paleta de 17 cores do jogo), pílula de objetivo, relógio com sol/lua, botões circulares de madeira com borda dourada em arco para o polegar, joystick virtual translúcido.
 
 ## Add-ons
 

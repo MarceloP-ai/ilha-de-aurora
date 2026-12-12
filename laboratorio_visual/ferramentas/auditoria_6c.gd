@@ -349,7 +349,9 @@ func _teste_missoes() -> void:
 		_falha("sono não começou junto à cama às 22:00")
 		return
 	var tentativas := 0
-	while tentativas < 40:
+	# Ciclo de 15 min: dormir a janela inteira leva ~20 s reais de
+	# avanco visivel (antes ~8 s) — a espera tem de acompanhar.
+	while tentativas < 160:
 		for i in range(30):
 			await physics_frame
 		tentativas += 1

@@ -43,10 +43,11 @@ var _day_night: Node = null
 var _placement: Node = null
 var _warmth: Node = null
 var _main: Node = null
+var _livro: Node = null
 var _autosave_t := 0.0
 
 
-func setup(nino: Node3D, resources_node: Node, tools_node: Node, missions_node: Node, day_night_node: Node, placement_node: Node, warmth_node: Node, main_node: Node) -> void:
+func setup(nino: Node3D, resources_node: Node, tools_node: Node, missions_node: Node, day_night_node: Node, placement_node: Node, warmth_node: Node, main_node: Node, livro_node: Node = null) -> void:
 	_nino = nino
 	_resources = resources_node
 	_tools = tools_node
@@ -55,6 +56,7 @@ func setup(nino: Node3D, resources_node: Node, tools_node: Node, missions_node: 
 	_placement = placement_node
 	_warmth = warmth_node
 	_main = main_node
+	_livro = livro_node
 
 
 func has_save() -> bool:
@@ -80,6 +82,11 @@ func save_game(quiet: bool = false) -> bool:
 		cfg.set_value("game", "missions", _missions.get_save_data())
 	if _placement != null and _placement.has_method("get_save_data"):
 		cfg.set_value("game", "placement", _placement.get_save_data())
+	if _livro != null and _livro.has_method("get_save_data"):
+		var ab: Dictionary = _livro.get_save_data()
+		cfg.set_value("abilities", "light_unlocked", bool(ab.get("light_unlocked", false)))
+		cfg.set_value("abilities", "light_puzzle_step", int(ab.get("light_puzzle_step", 0)))
+		cfg.set_value("abilities", "light_puzzle_solved", bool(ab.get("light_puzzle_solved", false)))
 	var err: int = cfg.save(SAVE_PATH)
 	if err != OK:
 		return false
@@ -120,6 +127,13 @@ func load_game() -> bool:
 		_missions.apply_save_data(cfg.get_value("game", "missions", {}))
 	if _placement != null and _placement.has_method("apply_save_data"):
 		_placement.apply_save_data(cfg.get_value("game", "placement", {}))
+	if _livro != null and _livro.has_method("apply_save_data"):
+		# Saves antigos sem abilities/*: false/0 (livro por ler).
+		_livro.apply_save_data({
+			"light_unlocked": bool(cfg.get_value("abilities", "light_unlocked", false)),
+			"light_puzzle_step": int(cfg.get_value("abilities", "light_puzzle_step", 0)),
+			"light_puzzle_solved": bool(cfg.get_value("abilities", "light_puzzle_solved", false)),
+		})
 	if _nino != null:
 		var nx := float(cfg.get_value("nino", "x", 0.0))
 		var nz := float(cfg.get_value("nino", "z", 0.0))

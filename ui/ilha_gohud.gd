@@ -245,6 +245,10 @@ static func arc_centers(vp: Vector2, m: Vector4) -> Dictionary:
 		"pular": p + Vector2(0.0, -r),
 		"agachar": p + Vector2(-r * 0.7071, -r * 0.7071),
 		"rotacionar": p + Vector2(-r2 * 0.3827, -r2 * 0.9239),
+		# Luz (habilidade do Livro da Luz): segundo anel a 22,5°,
+		# entre Criar (0°) e Agachar (45°) — nenhuma ranhura
+		# aprovada muda; folga mínima ~119 px aos vizinhos.
+		"luz": p + Vector2(-r2 * 0.9239, -r2 * 0.3827),
 	}
 
 

@@ -1716,6 +1716,17 @@ func _horizontal_dist(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
 
 
+func get_nearest_node_distance() -> float:
+	# Distância horizontal ao nó coletável mais perto (999 sem
+	# nenhum no raio de coleta). O livro_templo.gd usa isto para
+	# o "interagir" ir para o alvo mais perto: nunca coletar um
+	# recurso e ler o livro no mesmo toque.
+	var n := _nearest_node()
+	if n.is_empty():
+		return 999.0
+	return _horizontal_dist(_nino.position, n["pos"])
+
+
 func _nearest_node() -> Dictionary:
 	var best := {}
 	var best_d := COLLECT_RADIUS

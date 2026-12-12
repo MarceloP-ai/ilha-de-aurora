@@ -2,14 +2,14 @@ extends SceneTree
 ## Auditoria Fase 9 — varredura final da integração lab -> produção.
 ## Re-verifica tudo o que as Fases 1-8 deixaram (ilha 60x60, setor,
 ## MultiMesh, vento, vertex colors, estrelas, mesh_library, spawn,
-## missões passo 0, calor, save/load, ícones 25/25, colisão) e soma:
+## missões passo 0, calor, save/load, ícones 26/26, colisão) e soma:
 ## - migração de save v1 -> v2 (posição do Nino ×2,5; âncora da
 ##   fogueira (6,2) -> (15,5); outro fire_pos fica onde está);
 ## - save/load v2 com o Nino longe do spawn (ida e volta exata);
 ## - calor à noite junto à âncora invisível movida (15,1,5):
 ##   aquece (registo honesto — a 6C não re-fez as âncoras);
-## - nós de pedra em (4,1,0) e (25,1,0) no corredor z=0
-##   spawn->ponte (só registo, NÃO se movem);
+## - corredor z=0 spawn->ponte livre de nós de pedra (as pedras
+##   de (4,1,0)/(25,1,0) foram movidas para z=2 depois da Fase 9);
 ## - divergência do estado desativado do botão circular
 ##   (TemaBase circ_d vs botao_circular.tscn — decisão pendente).
 ## Nada é alterado no projeto, exceto o teste de save, que escreve
@@ -320,9 +320,9 @@ func _verificar_icones() -> void:
 			n += 1
 		f = dir.get_next()
 	dir.list_dir_end()
-	print("icones PNG em ui/icons/ = ", n, " (esperado 25)")
-	if n != 25:
-		_falha("deviam ser 25 icones, sao %d" % n)
+	print("icones PNG em ui/icons/ = ", n, " (esperado 26)")
+	if n != 26:
+		_falha("deviam ser 26 icones, sao %d" % n)
 
 
 func _verificar_nos_pedra_corredor() -> void:
@@ -339,9 +339,9 @@ func _verificar_nos_pedra_corredor() -> void:
 			pilha.append(filho)
 	for a in achados:
 		print("no de pedra no corredor: ", a)
-	print("nos de pedra em (4,1,0)/(25,1,0) encontrados=", achados.size(), " (esperado 2)")
-	if achados.size() != 2:
-		_falha("deviam existir 2 nos de pedra no corredor z=0, encontrados %d" % achados.size())
+	print("nos de pedra em (4,1,0)/(25,1,0) encontrados=", achados.size(), " (esperado 0)")
+	if achados.size() != 0:
+		_falha("corredor z=0 devia estar livre de nos de pedra, encontrados %d" % achados.size())
 
 
 func _verificar_botao_desativado() -> void:

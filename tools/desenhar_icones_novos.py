@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Desenha os 25 icones da Ilha de Aurora EM CODIGO (PIL) — previa.
+"""Desenha os 26 icones da Ilha de Aurora EM CODIGO (PIL) — previa.
 
 Um unico sistema de desenho compartilhado: mesma grade (36 unidades, como
 o _draw_icon de ui/themed_buttons.gd), mesma paleta (PaletaCores.tres,
 17 cores — nenhuma cor fora da paleta, so tintas/tons derivados),
 mesmo contorno arredondado, mesma sombra colorida e mesmo brilho de vinil.
 
-Saida: 25 PNG 256x256 RGBA com fundo transparente em OUT_DIR.
+Saida: 26 PNG 256x256 RGBA com fundo transparente em OUT_DIR.
 Nao toca em ui/icons/ nem em nenhum ficheiro de producao.
 """
 import math
@@ -391,6 +391,33 @@ def ic_tocha(d):
     ell(d, 13.5, 17.5, 9, 4.5, MAD_CLARA, outline=shade(MAD_CLARA, 0.6))
     flame(d, 18, 19, 14, 17)
 
+def ic_luz(d):
+    # Livro da Luz aberto com o sol a nascer das paginas:
+    # capa turquesa, paginas creme, disco dourado com raios.
+    for a in (-115, -90, -65):
+        rad = math.radians(a)
+        x0 = 18 + math.cos(rad) * 7.5
+        y0 = 13.5 + math.sin(rad) * 7.5
+        x1 = 18 + math.cos(rad) * 11.5
+        y1 = 13.5 + math.sin(rad) * 11.5
+        thick_line(d, (x0, y0), (x1, y1), DOURADO, 3.6)
+    ell(d, 12.5, 8, 11, 11, DOURADO, outline=shade(DOURADO, 0.6))
+    ell(d, 15.5, 10.5, 3.5, 3.5, CREME)
+    # Capa aberta (duas metades) + paginas por cima.
+    poly(d, [(18, 21), (5, 17.5), (5, 30), (18, 33.5)], CAMISA,
+         outline=shade(CAMISA, 0.55))
+    poly(d, [(18, 21), (31, 17.5), (31, 30), (18, 33.5)], CAMISA,
+         outline=shade(CAMISA, 0.55))
+    poly(d, [(18, 22.5), (7.5, 19.5), (7.5, 29.5), (18, 32)], CREME,
+         outline=shade(CREME, 0.72))
+    poly(d, [(18, 22.5), (28.5, 19.5), (28.5, 29.5), (18, 32)], CREME,
+         outline=shade(CREME, 0.72))
+    thick_line(d, (18, 22.5), (18, 32), shade(CREME, 0.72), 1.6)
+    thick_line(d, (10, 23.5), (15.5, 25), DOURADO, 1.8)
+    thick_line(d, (10, 26.5), (15.5, 28), DOURADO, 1.8)
+    thick_line(d, (20.5, 25), (26, 23.5), DOURADO, 1.8)
+    thick_line(d, (20.5, 28), (26, 26.5), DOURADO, 1.8)
+
 ICONS = {
     "icone_agachar": ic_agachar,
     "icone_calor": ic_calor,
@@ -417,6 +444,7 @@ ICONS = {
     "icone_sol_dia": ic_sol_dia,
     "icone_sol_entardecer": ic_sol_entardecer,
     "icone_tocha": ic_tocha,
+    "icone_luz": ic_luz,
 }
 
 def main():

@@ -150,6 +150,18 @@ var _going_to_bed := false
 # corpo vibra levemente quando o calor está a 25 ou menos.
 var _shivering := false
 var _shiver_phase := 0.0
+# Coleta do Livro da Luz (livro_templo.gd): API pública
+# begin_book_pickup/set_book_arms/end_book_pickup. Bloqueia o
+# movimento, vira para o altar e levanta os dois braços a
+# -1,18 rad (tocha na esquerda / ferramenta na direita
+# acompanham os pivôs e ficam verticais, como sempre — a
+# compensação de rotação da tocha/ferramenta já existe).
+# _book_amount interpola a pose em _animate; o tronco continua
+# a pivotar no quadril, ligado às pernas.
+var _book_block := false
+var _book_yaw := 0.0
+var _book_arms := false
+var _book_amount := 0.0
 
 
 func set_shivering(v: bool) -> void:
@@ -184,11 +196,47 @@ func set_tool_equipped(v: bool) -> void:
 	_tool_equipped = v
 
 
+func begin_book_pickup(yaw: float) -> bool:
+	# Começa a coleta do livro: parado, virado para o altar,
+	# braços levantados. Devolve false se estiver deitado/a
+	# acordar/a dormir/a subir para a cama/a colocar.
+	if _intro_lying or _sleeping or _waking or _going_to_bed or _place_t > 0.0:
+		return false
+	_book_block = true
+	_book_yaw = yaw
+	_book_arms = true
+	_crouch_held = false
+	_jump_requested = false
+	velocity = Vector3.ZERO
+	move_direction = Vector3.ZERO
+	return true
+
+
+func set_book_arms(v: bool) -> void:
+	# Levanta/baixa os braços da coleta (o livro volta ao altar
+	# com os braços a descer; o movimento só volta no fim).
+	_book_arms = v
+
+
+func end_book_pickup() -> void:
+	# Fim da coleta: movimento devolvido, braços descem.
+	_book_block = false
+	_book_arms = false
+
+
+func is_book_pickup() -> bool:
+	return _book_block
+
+
+func get_book_amount() -> float:
+	return _book_amount
+
+
 func play_swing(kind: String) -> void:
 	# Golpe com a ferramenta (~0,55 s): machado/picareta (por cima),
 	# facão (golpe lateral) ou pá (cavar). Não bloqueia o movimento,
 	# mas bloqueia outra coleta até acabar (ver is_swinging).
-	if _intro_lying or _sleeping or _waking or _place_t > 0.0:
+	if _intro_lying or _sleeping or _waking or _place_t > 0.0 or _book_block:
 		return
 	_swing_kind = kind
 	_swing_t = SWING_DUR
@@ -200,7 +248,7 @@ func is_swinging() -> bool:
 
 func is_busy() -> bool:
 	# Ocupado: não pode andar, coletar nem criar.
-	return _intro_lying or _waking or _sleeping or _going_to_bed or _place_t > 0.0
+	return _intro_lying or _waking or _sleeping or _going_to_bed or _place_t > 0.0 or _book_block
 
 
 func is_lying() -> bool:
@@ -230,7 +278,7 @@ func climb_into_bed(bed_pos: Vector3, bed_rot: float) -> bool:
 	# 0,52 locais a mais, que era o descolamento.) A colisão desliga-se durante
 	# a subida e o sono (o corpo está sobre a cama, não no chão) e
 	# volta a ligar-se quando o acordar termina, ao lado da cama.
-	if _intro_lying or _waking or _sleeping or _going_to_bed or _place_t > 0.0:
+	if _intro_lying or _waking or _sleeping or _going_to_bed or _place_t > 0.0 or _book_block:
 		return false
 	var bed_x := Vector3(cos(bed_rot), 0.0, -sin(bed_rot))
 	_bed_from = position
@@ -273,14 +321,14 @@ func wake_up_to(target: Vector3) -> void:
 
 func play_pickup() -> void:
 	# Pegar item (~0,6 s). Pode tocar a andar — não bloqueia.
-	if _intro_lying or _sleeping or _waking:
+	if _intro_lying or _sleeping or _waking or _book_block:
 		return
 	_pickup_t = PICKUP_DUR
 
 
 func play_place() -> void:
 	# Colocar construção (~0,8 s). Bloqueia o movimento enquanto dura.
-	if _intro_lying or _sleeping or _waking:
+	if _intro_lying or _sleeping or _waking or _book_block:
 		return
 	_place_t = PLACE_DUR
 
@@ -292,7 +340,7 @@ func set_crouch(v: bool) -> void:
 func try_jump() -> void:
 	# O salto em si acontece no próximo move() (física): só se
 	# marca o pedido aqui — o botão/tecla não está no _physics_process.
-	if _intro_lying or _waking or _sleeping or _crouch_held or _place_t > 0.0:
+	if _intro_lying or _waking or _sleeping or _crouch_held or _place_t > 0.0 or _book_block:
 		return
 	_jump_requested = true
 
@@ -602,6 +650,12 @@ func move(input_direction: Vector2, delta: float) -> void:
 	# A colocar: parado (a física normal continua — está no chão).
 	if _place_t > 0.0:
 		direction = Vector3.ZERO
+	# Coleta do livro: parado e virado para o altar (a física
+	# normal continua — gravidade/chão; só o controlo é que não
+	# manda). Sem pausar a física da ilha.
+	if _book_block:
+		direction = Vector3.ZERO
+		rotation.y = lerp_angle(rotation.y, _book_yaw, minf(delta * 8.0, 1.0))
 	move_direction = direction
 	var speed := CROUCH_SPEED if (_crouch_held and _lie_amount < 0.05 and _place_t <= 0.0) else SPEED
 	velocity.x = direction.x * speed
@@ -667,7 +721,7 @@ func _animate(delta: float) -> void:
 	# Ao assumir, usa playback.start() no estado desejado — nunca
 	# travel() a partir da pose parada obsoleta — e só assume com
 	# a pose do código perto da pose da árvore (sem salto).
-	var arvore_pode := _usar_arvore and _playback != null and lie < 0.05 and not _intro_lying and not _waking and not _sleeping and not _going_to_bed and _pickup_t <= 0.0 and _place_t <= 0.0 and _swing_t <= 0.0 and not _crouch_held and not _shivering and _squash_t <= 0.0
+	var arvore_pode := _usar_arvore and _playback != null and lie < 0.05 and not _intro_lying and not _waking and not _sleeping and not _going_to_bed and _pickup_t <= 0.0 and _place_t <= 0.0 and _swing_t <= 0.0 and not _book_block and _book_amount <= 0.01 and not _crouch_held and not _shivering and _squash_t <= 0.0
 	if arvore_pode:
 		var desejado := _estado_arvore_desejado(moving)
 		if not _arvore_ativa:
@@ -817,6 +871,16 @@ func _animate(delta: float) -> void:
 	# Squash ao aterrar: achata-se um instante e volta.
 	if _squash_t > 0.0:
 		body_scale = Vector3(1.08, 0.85, 1.08)
+	# LIVRO DA LUZ: os dois braços levantados a -1,18 rad com
+	# abertura lateral, interpolados por _book_amount. A
+	# tocha/ferramenta acompanham os pivôs e a compensação de
+	# rotação existente mantém-nas verticais no mundo. O tronco
+	# não inclina: pivota no quadril, ligado às pernas.
+	_book_amount = move_toward(_book_amount, 1.0 if _book_arms else 0.0, delta * 2.2)
+	if _book_amount > 0.001:
+		arm_l = lerpf(arm_l, -1.18, _book_amount)
+		arm_r = lerpf(arm_r, -1.18, _book_amount)
+		body_rot = lerpf(body_rot, 0.0, _book_amount)
 	# DEITADO: mistura todas as poses para a pose deitado — corpo
 	# na horizontal (rotação -83° sobre o pivô nos pés), cabeça no
 	# extremo, pernas estendidas no chão a apontar para a cabeça
@@ -848,6 +912,8 @@ func _animate(delta: float) -> void:
 		body_group.scale = body_scale
 	arm_left.rotation.x = lerpf(arm_left.rotation.x, arm_l, t)
 	arm_right.rotation.x = lerpf(arm_right.rotation.x, arm_r, t)
+	arm_left.rotation.z = lerpf(arm_left.rotation.z, 0.16 * _book_amount, t)
+	arm_right.rotation.z = lerpf(arm_right.rotation.z, -0.16 * _book_amount, t)
 	body_group.rotation.y = lerpf(body_group.rotation.y, body_twist, t)
 	# PIVÔS SEGUEM O TRONCO: braços, cabeça e pernas são
 	# filhos diretos do Nino, NÃO do CorpoGrupo; cada pivô é o
