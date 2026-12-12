@@ -4,12 +4,14 @@ extends Node
 ## aprovado pelo Marcelo em 2026-12-11: "Pode aplicar o novo hud").
 ##
 ## O que o protótipo mudou e aqui se aplica:
-## 1) Uma só barra superior (retrato 64 + cápsula + objetivo +
-##    relógio + calor + FPS, gaps de 12 px) em vez de 5 pílulas
-##    flutuantes. As pílulas são as MESMAS da produção
-##    (RecursosHUD, MissoesHUD, Relogio, CalorHUD, MonitorFPS,
-##    RetratoNino), reparentadas para dentro da barra — nenhum
-##    sistema muda, só o invólucro.
+## 1) Uma só barra superior (objetivo + relógio + calor + FPS,
+##    gaps de 12 px) em vez de 5 pílulas flutuantes. As pílulas
+##    são as MESMAS da produção (MissoesHUD, Relogio, CalorHUD,
+##    MonitorFPS), reparentadas para dentro da barra — nenhum
+##    sistema muda, só o invólucro. O retrato do Nino e a
+##    cápsula de recursos saíram da barra por decisão do Marcelo
+##    (2026-12-12: "Tira o rosto e os itens, deixa só objetivo e
+##    relógio"); contagens e durabilidade vivem na Mochila.
 ## 2) Tocar numa pílula da barra abre a faixa de detalhe por
 ##    baixo da barra (texto completo do objetivo, FPS com o
 ##    pior quadro, etc.); tocar outra vez fecha.
@@ -30,17 +32,19 @@ extends Node
 ## - FPS: idem, lugar reservado quando desligado nas
 ##   Configurações; o texto da barra encurta para "N FPS · X ms"
 ##   e o "pior" vive na faixa de detalhe e na lista.
-## - Cápsula 372 px (protótipo 360): o chip da ferramenta real
-##   tem nome + barra de durabilidade, não só o número.
 ## - Objetivo 308 px (protótipo 360) com elipse: o texto
 ##   completo vive na faixa de detalhe e na lista.
+## - Barra limpa 784x56 encostada à esquerda (2026-12-12): sem
+##   retrato nem cápsula, a barra deixou de ser de largura total
+##   e encolheu para o conteúdo (objetivo 308 + relógio 104 +
+##   calor 148 + FPS 164, gaps de 12, margens de 12).
 ## - Painel de prioridades 144..440 (protótipo 144..476): o
 ##   joystick real (240x240) começa aos 448 px, não aos 484 da
 ##   zona de demonstração.
 ## - Joystick: sem zona/painel recolhível — o do protótipo era
 ##   demonstração; o real mantém tamanho e posição aprovados.
 ## - Título "Ilha de Aurora": sai do canto (não existe no
-##   protótipo); vive no detalhe do retrato.
+##   protótipo).
 ## - Configurações e Mochila (68 px) descem para baixo da barra
 ##   (96..164), à direita; a faixa de detalhe termina antes
 ##   deles para nunca os tapar.
@@ -120,11 +124,14 @@ func setup(main_node: Node, canvas: CanvasLayer, resources_node: Node, tools_nod
 func _construir_barra() -> void:
 	_barra = PanelContainer.new()
 	_barra.name = "BarraSuperior"
-	_barra.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	# Barra limpa (2026-12-12): largura do conteúdo, encostada
+	# à esquerda — objetivo 308 + relógio 104 + calor 148 +
+	# FPS 164 + 3 gaps de 12 + margens de 12 = 784x56.
+	_barra.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_barra.offset_left = 12.0
 	_barra.offset_top = 12.0
-	_barra.offset_right = -12.0
-	_barra.offset_bottom = 88.0
+	_barra.offset_right = 796.0
+	_barra.offset_bottom = 68.0
 	_barra.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var estilo := IlhaGohud.hud_panel_style(20, 0.88)
 	estilo.content_margin_left = 12.0
@@ -136,21 +143,27 @@ func _construir_barra() -> void:
 	var fila := HBoxContainer.new()
 	fila.name = "FilaBarra"
 	fila.add_theme_constant_override("separation", 12)
-	fila.alignment = BoxContainer.ALIGNMENT_CENTER
+	fila.alignment = BoxContainer.ALIGNMENT_BEGIN
 	fila.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_barra.add_child(fila)
-	# Ordem do protótipo: retrato, cápsula, objetivo, relógio,
-	# calor, FPS. Calor e FPS levam invólucro com lugar
-	# reservado: escondidos (dia/calor cheio/FPS desligado) a
-	# barra não salta.
-	_mover_pilula("RetratoNino", fila, Vector2(64, 64), "retrato", false)
-	_mover_pilula("RecursosHUD", fila, Vector2(372, 44), "capsula", false)
-	_mover_pilula("MissoesHUD", fila, Vector2(308, 36), "objetivo", false)
+	# Rosto e itens fora (decisão do Marcelo, 2026-12-12): o
+	# retrato e a cápsula de recursos escondem-se onde nascem —
+	# contagens e durabilidade vivem na Mochila (Inventário).
+	# Os nós ficam (os donos atualizam-nos sem erro), só não se
+	# veem nem recebem toques.
+	for nome_fora in ["RetratoNino", "RecursosHUD"]:
+		var fora := _canvas.get_node_or_null(nome_fora) as Control
+		if fora != null:
+			fora.visible = false
+			fora.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Ordem: objetivo, relógio, calor, FPS. Calor e FPS levam
+	# invólucro com lugar reservado: escondidos (dia/calor
+	# cheio/FPS desligado) a barra não salta.
+	_mover_pilula("MissoesHUD", fila, Vector2(308, 44), "objetivo", false)
 	_mover_pilula("Relogio", fila, Vector2(104, 44), "relogio", false)
 	_mover_pilula("CalorHUD", fila, Vector2(148, 44), "calor", true)
 	_mover_pilula("MonitorFPS", fila, Vector2(164, 44), "fps", true)
-	# Título flutuante sai (não existe no protótipo); o nome do
-	# jogo vive no detalhe do retrato.
+	# Título flutuante sai (não existe no protótipo).
 	var titulo := _canvas.get_node_or_null("Titulo") as Control
 	if titulo != null:
 		titulo.visible = false
@@ -183,8 +196,6 @@ func _mover_pilula(nome: String, fila: HBoxContainer, tamanho: Vector2, chave: S
 	pilula.custom_minimum_size = tamanho
 	pilula.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	pilula.mouse_filter = Control.MOUSE_FILTER_STOP
-	# O desenho do retrato transborda o círculo (camisa por
-	# baixo); dentro da barra isso lia-se fora dela.
 	pilula.clip_contents = true
 	_ignorar_filhos(pilula)
 	var c := chave
@@ -248,16 +259,6 @@ func _tocar_pilula(chave: String) -> void:
 
 func _texto_detalhe(chave: String) -> String:
 	match chave:
-		"retrato":
-			return "Ilha de Aurora — Nino, 19 anos, acorda na praia depois do acidente de avião."
-		"capsula":
-			var inv: Dictionary = _resources.call("get_inventory") if _resources != null else {}
-			var ferramenta := "Mãos"
-			if _tools != null and String(_tools.call("get_equipped")) != "":
-				ferramenta = "%s (%d)" % [String(_tools.call("get_tool_name", _tools.call("get_equipped"))), int(_tools.call("get_durability", _tools.call("get_equipped")))]
-			return "Madeira %d · Folhas %d · Pedra %d · Sucata %d · Minério %d · Ferramenta: %s" % [
-				int(inv.get("madeira", 0)), int(inv.get("folhas", 0)), int(inv.get("pedra", 0)),
-				int(inv.get("sucata", 0)), int(inv.get("minerio", 0)), ferramenta]
 		"objetivo":
 			if _missions != null and bool(_missions.call("is_done")):
 				return "«A primeira noite» completa — primeira noite passada!"
@@ -640,8 +641,8 @@ func _aplicar_margens() -> void:
 	if _barra != null:
 		_barra.offset_left = 12.0 + m.x
 		_barra.offset_top = 12.0 + m.y
-		_barra.offset_right = -12.0 - m.z
-		_barra.offset_bottom = 88.0 + m.y
+		_barra.offset_right = 796.0 + m.x
+		_barra.offset_bottom = 68.0 + m.y
 	if _detalhe_painel != null:
 		_detalhe_painel.offset_left = 12.0 + m.x
 		_detalhe_painel.offset_top = 96.0 + m.y

@@ -89,3 +89,26 @@ Capturas (fora do repositório): `ilha-de-aurora-hud-novo-dia.png`,
 - `ui/inventory.gd` — Mochila desce para baixo da barra
 - `laboratorio_visual/ferramentas/auditar_hud_novo.gd` (sonda)
 - `README.md` — linha do HUD atualizada
+
+## Barra limpa — sem rosto nem itens (2026-12-12)
+
+Decisão do Marcelo depois de testar no S24: "Não gostei da
+parte superior Rud com o rosto do personagem e dos itens,
+gostei do objetivo, relogio" → "Tira o rosto e os itens,
+deixa só objetivo e relógio".
+
+- Retrato do Nino (`RetratoNino`) e cápsula de recursos
+  (`RecursosHUD`) escondidos onde nascem (`visible = false`,
+  sem toques); os nós ficam para os donos os atualizarem sem
+  erro. Contagens e durabilidade da ferramenta vivem na
+  Mochila (aba Inventário).
+- Barra encolhe de 1256×76 (largura total) para **784×56**
+  encostada à esquerda: objetivo 308×44 + relógio 104×44 +
+  calor 148×44 + FPS 164×44, gaps de 12 px, margens de 12 px.
+  Calor (só noite e <100) e FPS mantêm lugar reservado — a
+  barra não salta ao ligar/desligar.
+- Faixa de detalhe perde as entradas retrato/cápsula; tocar
+  objetivo/relógio/calor/FPS continua a abrir/fechar.
+- Painel POR PRIORIDADE, Configurações/Mochila, dica de
+  posicionar e toast não mudam de sítio nem de conteúdo.
+- Sonda: `laboratorio_visual/ferramentas/auditar_hud_limpo.gd`.
