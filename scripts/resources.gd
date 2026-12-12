@@ -104,9 +104,11 @@ const NODE_DEFS: Array = [
 	# (2 Madeira + 2 Pedra) + Fogueira (3 Madeira + 2 Pedra) +
 	# Cama de folhas (4 Madeira + 4 Folhas) = 9/4/4. Entram no FIM
 	# da lista para os índices 0-79 dos saves antigos não mudarem.
-	# Palmeira/coqueiro: +2 Madeira + 2 Folhas cada (2 golpes à
-	# mão, 1 com machado). Rocha da praia: +2 Pedra cada (3 golpes
-	# à mão, 2 com picareta). Praia passa a 18 Madeira, 16 Folhas
+	# Palmeira/coqueiro: +2 Madeira + 2 Folhas cada (só com
+	# machado, 1 golpe — regra de 2026-12-12; os troncos e
+	# montes de folhas da praia dão o arranque à mão). Rocha da
+	# praia: +2 Pedra cada (3 golpes à mão, 2 com picareta).
+	# Praia passa a 18 Madeira, 16 Folhas
 	# e 15 Pedra — mais do dobro do necessário, sem atravessar a
 	# ilha. Posições em terra, fora da clareira do spawn, do
 	# corredor destroços/ponte e a >= 2,5 m dos nós/adereços
@@ -1054,6 +1056,16 @@ func _nearest_node() -> Dictionary:
 
 func _required_tool(rtype: String) -> String:
 	# Ferramenta OBRIGATÓRIA para o nó: sem ela, nem um golpe.
+	# Regra do Marcelo (2026-12-12): árvores e minérios só com
+	# ferramenta específica — palmeira/coqueiro (as árvores de pé
+	# coletáveis) só com MACHADO; rocha dura (minério) só com
+	# PICARETA. Troncos caídos ("madeira") e montes de folhas
+	# ("folhas") NÃO são árvores: continuam à mão, senão o
+	# primeiro machado (2 Madeira + 2 Pedra) era impossível de
+	# criar e a cadeia da primeira noite quebrava. Pedra comum,
+	# sucata e rocha da praia também continuam à mão.
+	if rtype == "palmeira" or rtype == "coqueiro":
+		return "machado"
 	if rtype == "rocha":
 		return "picareta"
 	if rtype == "areia":
@@ -1064,8 +1076,11 @@ func _required_tool(rtype: String) -> String:
 func _hits_needed(rtype: String, tool: String) -> int:
 	# Golpes para coletar o nó, com a ferramenta equipada (ou à mão).
 	match rtype:
-		"madeira", "palmeira", "coqueiro":
+		"madeira":
 			return 1 if tool == "machado" else 2
+		"palmeira", "coqueiro":
+			# Só com machado (ver _required_tool): 1 golpe.
+			return 1
 		"folhas":
 			return 1
 		"pedra", "rocha_praia":
@@ -1098,13 +1113,18 @@ func collect_nearest() -> bool:
 		return false
 	var rtype: String = n["type"]
 	var tool := get_equipped_tool()
-	# Nós que exigem ferramenta: à mão, nem um golpe — avisa.
+	# Nós que exigem ferramenta específica: sem ela equipada,
+	# nem um golpe — avisa e não desconta nada. O botão Coletar
+	# continua a aparecer junto ao nó; o toque dá este aviso.
 	var req := _required_tool(rtype)
 	if req != "" and tool != req:
-		if req == "picareta":
-			_show_toast("Precisas de uma picareta para a rocha dura")
-		else:
-			_show_toast("Precisas de uma pá para escavar a areia")
+		match req:
+			"machado":
+				_show_toast("Precisa de um machado para derrubar a árvore")
+			"picareta":
+				_show_toast("Precisa de uma picareta para o minério")
+			_:
+				_show_toast("Precisa de uma pá para escavar a areia")
 		return false
 	# Golpe: animação da ferramenta (ou pegar, à mão) + abanão do
 	# nó + gasto de durabilidade. O progresso vê-se no botão

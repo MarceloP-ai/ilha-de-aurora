@@ -23,12 +23,12 @@ const TOOL_DEFS := {
 	"machado": {
 		"name": "Machado", "cost": {"madeira": 2, "pedra": 2},
 		"dur_cost": 5,
-		"desc": "Machado — corta madeira depressa. 1 golpe por tronco.",
+		"desc": "Machado — derruba palmeiras e coqueiros (só com ele). Troncos caídos: 1 golpe.",
 	},
 	"picareta": {
 		"name": "Picareta", "cost": {"madeira": 3, "pedra": 3},
 		"dur_cost": 6,
-		"desc": "Picareta — parte pedra e rocha dura. Sem ela, a rocha não cede.",
+		"desc": "Picareta — extrai o minério da rocha dura (só com ela). Pedra comum: 2 golpes.",
 	},
 	"facao": {
 		"name": "Facão", "cost": {"madeira": 2, "sucata": 1},
