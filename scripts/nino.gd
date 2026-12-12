@@ -43,6 +43,16 @@ extends CharacterBody3D
 ## -1,0 rad), da cabeça (olhar/piscar), dos pivôs (seguem o
 ## tronco) e de todos os estados especiais (deitar/acordar/
 ## dormir, pegar, colocar, golpes, agachar, tremer, squash). O
+## PIVÔ NO QUADRIL (correção do levantar desconectado): o
+## CorpoGrupo pivota em (0, 0,52, 0) — o MESMO ponto dos pivôs
+## das pernas — e os filhos do tronco estão deslocados -0,52.
+## Antes o pivô era a origem (pés): ao levantar/pegar/colocar,
+## a base do tronco varria para longe dos quadris (excesso
+## medido 0,52 ao levantar, 0,22 ao pegar, em unidades locais)
+## e o tronco lia-se descolado das pernas. Com o pivô no
+## quadril, tronco e pernas rodam em torno do mesmo ponto em
+## todas as poses; a altura do quadril (body_y) é um desvio a
+## partir de HIP_Y e os pivôs das pernas ficam sempre nela.
 ## _animate original fica como FALLBACK: com a árvore desligada
 ## (_usar_arvore = false) ou a ceder (estado especial), ele volta
 ## a animar pernas e tronco como antes — nada dele foi apagado.
@@ -113,6 +123,11 @@ const WAKE_DUR := 1.5
 const PICKUP_DUR := 0.6
 const PLACE_DUR := 0.8
 const LIE_ROT := 1.45  # ~83°: corpo deitado na horizontal.
+# Pivô do tronco = quadril (mesmo ponto dos pivôs das pernas).
+const HIP_Y := 0.52
+# Altura do quadril deitado: a parte de baixo do tronco
+# (meia profundidade 0,19) descansa no chão/areia/cama.
+const LIE_HIP_Y := 0.17
 
 # Estados: deitado na intro, a acordar, a dormir na cama,
 # a pegar, a colocar, agachado, a pedir salto, squash ao aterrar.
@@ -150,9 +165,10 @@ var _wake_from := Vector3.ZERO
 var _wake_to := Vector3.ZERO
 var _wake_has_target := false
 # Altura do corpo deitado sobre a cama: o topo da cama está a
-# y=1,22 (corpo a y=1,0 + 0,22); com a origem a 1,38 o tronco
-# descansa sobre a cama e a cabeça sobre o travesseiro.
-const SLEEP_Y := 1.38
+# y=1,22 (corpo a y=1,0 + 0,22); com a origem a 1,25 o quadril
+# (LIE_HIP_Y x escala 1,3) põe a parte de baixo do tronco
+# sobre a cama e a cabeça sobre o travesseiro.
+const SLEEP_Y := 1.25
 
 
 func set_torch_equipped(v: bool) -> void:
@@ -204,18 +220,21 @@ func climb_into_bed(bed_pos: Vector3, bed_rot: float) -> bool:
 	# ao lugar de dormir, alinhado com a cama — cabeça no travesseiro.
 	# A cama tem 1,9 de comprimento ao longo do seu eixo X local e
 	# o travesseiro está no extremo -X (local x=-0,6). O corpo
-	# deitado estende-se 1,83 (cabeça) a partir da origem, ao longo
-	# do -Z local do Nino; com yaw = rot + 90°, o -Z local aponta
-	# para o -X da cama, por isso a origem fica a +1,20 do centro
-	# (cabeça a -0,63, mesmo sobre o travesseiro) e a y=1,38, com o
-	# tronco a descansar sobre a cama. A colisão desliga-se durante
+	# deitado estende-se ~1,83 (cabeça, já com a escala 1,3) a
+	# partir do quadril, ao longo do -Z local do Nino; com
+	# yaw = rot + 90°, o -Z local aponta para o -X da cama, por
+	# isso a origem fica a +0,52 do centro (cabeça sobre o
+	# travesseiro, pés a passar a ponta da cama) e a y=SLEEP_Y,
+	# com o tronco a descansar sobre a cama. (Antes do pivô no
+	# quadril a origem ficava a +1,20: o corpo deitado esticava
+	# 0,52 locais a mais, que era o descolamento.) A colisão desliga-se durante
 	# a subida e o sono (o corpo está sobre a cama, não no chão) e
 	# volta a ligar-se quando o acordar termina, ao lado da cama.
 	if _intro_lying or _waking or _sleeping or _going_to_bed or _place_t > 0.0:
 		return false
 	var bed_x := Vector3(cos(bed_rot), 0.0, -sin(bed_rot))
 	_bed_from = position
-	_bed_to = Vector3(bed_pos.x, SLEEP_Y, bed_pos.z) + bed_x * 1.20
+	_bed_to = Vector3(bed_pos.x, SLEEP_Y, bed_pos.z) + bed_x * 0.52
 	_bed_yaw_from = rotation.y
 	_bed_yaw_to = bed_rot + PI * 0.5
 	_bed_t = 0.0
@@ -240,7 +259,7 @@ func wake_up_to(target: Vector3) -> void:
 	# Acordar devagar e sair da cama: durante a subida (~1,5 s) o
 	# Nino desliza do lugar de dormir até ao lado da cama (o alvo
 	# é um sítio livre, sem paredes nem cama por perto) e desce
-	# de y=1,38 para o chão (y=1,0) — como quem se senta, vira as
+	# de y=SLEEP_Y para o chão (y=1,0) — como quem se senta, vira as
 	# pernas para o lado e se levanta. A colisão só volta a ligar
 	# quando a subida termina, já no alvo livre.
 	_sleeping = false
@@ -301,13 +320,14 @@ func _ready() -> void:
 	# nos primeiros quadros, com os braços a ficarem para trás).
 	if _intro_lying:
 		body_group.rotation.x = -LIE_ROT
-		body_group.position.y = 0.0
+		body_group.position.y = LIE_HIP_Y
 		leg_left.rotation.x = LIE_ROT
 		leg_right.rotation.x = LIE_ROT
 		arm_left.rotation.x = -LIE_ROT
 		arm_right.rotation.x = -LIE_ROT
 		head_group.rotation.x = -LIE_ROT
 		_lie_amount = 1.0
+		_seguir_tronco()
 	# AnimationTree (Onda 2 item 3): constrói a biblioteca e a
 	# máquina de estados; a árvore fica DESLIGADA até o _animate
 	# a ativar (o Nino começa deitado — a árvore não pode escrever
@@ -397,7 +417,7 @@ func _anim_arvore_parado() -> Animation:
 	_arvore_chave(a, "PernaEsquerda:rotation:x", [0.0, 2.0], [0.0, 0.0])
 	_arvore_chave(a, "PernaDireita:rotation:x", [0.0, 2.0], [0.0, 0.0])
 	_arvore_chave(a, "CorpoGrupo:rotation:x", [0.0, 2.0], [0.0, 0.0])
-	_arvore_chave(a, "CorpoGrupo:position:y", [0.0, 2.0], [0.0, 0.0])
+	_arvore_chave(a, "CorpoGrupo:position:y", [0.0, 2.0], [HIP_Y, HIP_Y])
 	_arvore_chave(a, "CorpoGrupo:scale:y", [0.0, 1.0, 2.0], [1.0, 1.02, 1.0])
 	return a
 
@@ -415,7 +435,7 @@ func _anim_arvore_andar() -> Animation:
 	_arvore_chave(a, "PernaEsquerda:rotation:x", t, [0.0, 0.55, 0.0, -0.55, 0.0])
 	_arvore_chave(a, "PernaDireita:rotation:x", t, [0.0, -0.55, 0.0, 0.55, 0.0])
 	_arvore_chave(a, "CorpoGrupo:rotation:x", [0.0, 0.8], [0.07, 0.07])
-	_arvore_chave(a, "CorpoGrupo:position:y", t, [0.0, 0.05, 0.0, 0.05, 0.0])
+	_arvore_chave(a, "CorpoGrupo:position:y", t, [HIP_Y, HIP_Y + 0.05, HIP_Y, HIP_Y + 0.05, HIP_Y])
 	_arvore_chave(a, "CorpoGrupo:scale:y", [0.0, 0.8], [1.0, 1.0])
 	return a
 
@@ -433,7 +453,7 @@ func _anim_arvore_pular() -> Animation:
 	_arvore_chave(a, "PernaEsquerda:rotation:x", [0.0, 0.15, 0.5, 0.7], [0.0, -0.9, -0.9, -0.2])
 	_arvore_chave(a, "PernaDireita:rotation:x", [0.0, 0.15, 0.5, 0.7], [0.0, -0.9, -0.9, -0.2])
 	_arvore_chave(a, "CorpoGrupo:rotation:x", [0.0, 0.25, 0.7], [0.05, 0.12, 0.0])
-	_arvore_chave(a, "CorpoGrupo:position:y", [0.0, 0.7], [0.0, 0.0])
+	_arvore_chave(a, "CorpoGrupo:position:y", [0.0, 0.7], [HIP_Y, HIP_Y])
 	_arvore_chave(a, "CorpoGrupo:scale:y", [0.0, 0.1, 0.7], [1.0, 1.06, 1.0])
 	return a
 
@@ -456,7 +476,7 @@ func _estado_arvore_desejado(moving: bool) -> String:
 # -1,0 do agachar para 0 do Parado, por exemplo). A andar, a
 # entrega espera pelo zero do balanço (duas vezes por ciclo).
 func _arvore_pronta_para_assumir() -> bool:
-	return absf(leg_left.rotation.x) < 0.08 and absf(leg_right.rotation.x) < 0.08 and absf(body_group.rotation.x) < 0.08 and absf(body_group.position.y) < 0.08 and body_group.scale.y > 0.97
+	return absf(leg_left.rotation.x) < 0.08 and absf(leg_right.rotation.x) < 0.08 and absf(body_group.rotation.x) < 0.08 and absf(body_group.position.y - HIP_Y) < 0.08 and body_group.scale.y > 0.97
 
 
 # Interruptor do FALLBACK: com a árvore desligada, o _animate
@@ -573,7 +593,7 @@ func move(input_direction: Vector2, delta: float) -> void:
 		move_direction = Vector3.ZERO
 		_animate(delta)
 		return
-	# A dormir: parado, sem gravidade (está sobre a cama, a y=1,38).
+	# A dormir: parado, sem gravidade (está sobre a cama).
 	if _sleeping:
 		move_direction = Vector3.ZERO
 		velocity = Vector3.ZERO
@@ -802,12 +822,18 @@ func _animate(delta: float) -> void:
 	# extremo, pernas estendidas no chão a apontar para a cabeça
 	# e braços ao lado do corpo, mãos junto aos quadris (rotação
 	# -83°: apontam para os pés, não para além da cabeça).
-	leg_l = lerpf(leg_l, LIE_ROT, lie)
-	leg_r = lerpf(leg_r, LIE_ROT, lie)
-	arm_l = lerpf(arm_l, -LIE_ROT, lie)
-	arm_r = lerpf(arm_r, -LIE_ROT, lie)
-	body_rot = lerpf(body_rot, -LIE_ROT, lie)
-	body_y = lerpf(body_y, 0.0, lie)
+	# Smoothstep na pose: o levantar/deitar arranca e assenta
+	# sem estalo (a velocidade da pose é zero nas pontas).
+	var lie_pose := lie * lie * (3.0 - 2.0 * lie)
+	leg_l = lerpf(leg_l, LIE_ROT, lie_pose)
+	leg_r = lerpf(leg_r, LIE_ROT, lie_pose)
+	arm_l = lerpf(arm_l, -LIE_ROT, lie_pose)
+	arm_r = lerpf(arm_r, -LIE_ROT, lie_pose)
+	body_rot = lerpf(body_rot, -LIE_ROT, lie_pose)
+	# body_y é desvio a partir do quadril (HIP_Y): deitado, o
+	# quadril desce para LIE_HIP_Y e tronco/pernas rodam em
+	# torno dele — ligados do princípio ao fim do levantar.
+	body_y = lerpf(body_y, LIE_HIP_Y - HIP_Y, lie_pose)
 	# Aplicar (lerp rápido — o _lie_amount já é gradual).
 	# Com a árvore ATIVA, pernas e tronco são dela (rotação.x e
 	# posição.y do CorpoGrupo, escala): o código NÃO os escreve —
@@ -818,50 +844,18 @@ func _animate(delta: float) -> void:
 		leg_left.rotation.x = lerpf(leg_left.rotation.x, leg_l, t)
 		leg_right.rotation.x = lerpf(leg_right.rotation.x, leg_r, t)
 		body_group.rotation.x = lerpf(body_group.rotation.x, body_rot, t)
-		body_group.position.y = lerpf(body_group.position.y, body_y, t)
+		body_group.position.y = lerpf(body_group.position.y, HIP_Y + body_y, t)
 		body_group.scale = body_scale
 	arm_left.rotation.x = lerpf(arm_left.rotation.x, arm_l, t)
 	arm_right.rotation.x = lerpf(arm_right.rotation.x, arm_r, t)
 	body_group.rotation.y = lerpf(body_group.rotation.y, body_twist, t)
-	# PIVÔS SEGUEM O TRONCO (correção dos dois bugs):
-	# os braços e a cabeça são filhos diretos do Nino, NÃO do
-	# CorpoGrupo. Antes, só o tronco baixava (body_y) e rodava
-	# (body_rot) e os pivôs ficavam parados em y 1,1/1,16, z 0:
-	# ao agachar, o tronco descia e a parte de cima ficava a
-	# flutuar; ao levantar, os ombros varriam de z -1,1 para 0
-	# enquanto os braços ficavam em z 0, desgrudados, e só no
-	# fim — quando tudo convergia para 0 — os braços "voltavam"
-	# de repente ao lugar. Agora cada pivô é o seu ponto de
-	# fixação no tronco, transformado pela rotação/posição REAL
-	# do tronco (já com lerp, acabada de aplicar): os braços e
-	# a cabeça movem-se SEMPRE com o tronco, sem atraso nem
-	# avanço — a agachar, a inclinar para pegar/colocar, a
-	# andar (balanço) e a levantar/deitar. Como tudo é contínuo
-	# em lie/body_rot, no fim do levantar as rotações dos braços
-	# já estão nos valores normais de idle — sem salto.
-	var br := body_group.rotation.x
-	var bt := body_group.rotation.y
-	var by := body_group.position.y
-	var bc := cos(br)
-	var bs := sin(br)
-	# Rotação do tronco em Y (torção do golpe do facão): os
-	# pivôs rodam com o tronco (Euler YXZ: Ry·Rx), senão os
-	# ombros ficavam desalinhados do tronco durante o golpe.
-	var btc := cos(bt)
-	var bts := sin(bt)
-	# Ombros: (±0,43, 1,1, 0) no tronco.
-	arm_left.position = Vector3(-0.43 * btc + 1.1 * bs * bts, 1.1 * bc + by, 0.43 * bts + 1.1 * bs * btc)
-	arm_right.position = Vector3(0.43 * btc + 1.1 * bs * bts, 1.1 * bc + by, -0.43 * bts + 1.1 * bs * btc)
-	# Cabeça: (0, 1,16, 0) no tronco.
-	head_group.position = Vector3(1.16 * bs * bts, 1.16 * bc + by, 1.16 * bs * btc)
-	# Pernas: os quadris baixam com o tronco (by), mas NÃO rodam
-	# com ele — as pernas dobram nos quadris e os pés ficam no
-	# chão (a dobra -1,0 compensa a descida, ver AGACHAR/COLOCAR).
-	var leg_y := lerpf(0.52 + by, 0.15, lie)
-	leg_left.position.y = leg_y
-	leg_right.position.y = leg_y
+	# PIVÔS SEGUEM O TRONCO: braços, cabeça e pernas são
+	# filhos diretos do Nino, NÃO do CorpoGrupo; cada pivô é o
+	# seu ponto de fixação, transformado pela rotação/altura
+	# REAL do tronco (já com lerp / escrita pela árvore).
+	_seguir_tronco()
 	# Cabeça: rotação de deitado (olhar ao redor só de pé, abaixo).
-	head_group.rotation.x = lerpf(0.0, -LIE_ROT, lie)
+	head_group.rotation.x = lerpf(0.0, -LIE_ROT, lie_pose)
 	# Olhar ao redor parado (só depois de 2 s parado e de pé).
 	var head_target := 0.0
 	if not moving and _idle_time > 2.0 and lie < 0.05:
@@ -883,3 +877,25 @@ func _animate(delta: float) -> void:
 	# cama — esconde-se enquanto ele está deitado e volta ao levantar.
 	if _shadow != null:
 		_shadow.visible = lie < 0.5
+
+
+# Braços/cabeça/pernas seguem o tronco (pivô no quadril):
+# os ombros ficam a (±0,43, +0,58) do quadril e a cabeça a
+# (0, +0,64); os pivôs das pernas ficam EXATAMENTE na altura
+# do quadril — é essa igualdade que mantém o tronco ligado
+# às pernas ao levantar, pegar, colocar e agachar. A torção
+# em Y (golpe do facão) roda os pivôs com o tronco (Euler
+# YXZ: Ry·Rx), senão os ombros desalinhavam durante o golpe.
+func _seguir_tronco() -> void:
+	var br := body_group.rotation.x
+	var bt := body_group.rotation.y
+	var hip_y := body_group.position.y
+	var bc := cos(br)
+	var bs := sin(br)
+	var btc := cos(bt)
+	var bts := sin(bt)
+	arm_left.position = Vector3(-0.43 * btc + 0.58 * bs * bts, hip_y + 0.58 * bc, 0.43 * bts + 0.58 * bs * btc)
+	arm_right.position = Vector3(0.43 * btc + 0.58 * bs * bts, hip_y + 0.58 * bc, -0.43 * bts + 0.58 * bs * btc)
+	head_group.position = Vector3(0.64 * bs * bts, hip_y + 0.64 * bc, 0.64 * bs * btc)
+	leg_left.position.y = hip_y
+	leg_right.position.y = hip_y
