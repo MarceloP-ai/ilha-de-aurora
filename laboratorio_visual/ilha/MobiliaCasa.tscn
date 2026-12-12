@@ -1,0 +1,9 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://laboratorio_visual/ilha/mobilia_casa.gd" id="1_mobilia"]
+[ext_resource type="PackedScene" path="res://laboratorio_visual/ilha/ConstrucaoModular.tscn" id="2_constr"]
+
+[node name="MobiliaCasa" type="Node3D"]
+script = ExtResource("1_mobilia")
+
+[node name="Construcao" parent="." instance=ExtResource("2_constr")]

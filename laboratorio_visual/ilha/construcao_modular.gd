@@ -716,8 +716,14 @@ func _montar_peca(kind: String, fantasma: bool) -> Node3D:
 				_fantasma_mat if fantasma else _mat_telhado)
 			mi.position = Vector3(0, TELHADO_BASE, 0)
 			raiz.add_child(mi)
-			_caixa(raiz, Vector3(0, TELHADO_BASE + 0.03, 0),
-				Vector3(1.2, 0.07, 1.2), m2)
+			# Beiral em moldura (4 tiras), nao laje cheia: a laje
+			# opaca tapava o interior mesmo com a piramide
+			# esmaecida (medido no teste de mobilia, 2026-12-12).
+			for lado in [-0.56, 0.56]:
+				_caixa(raiz, Vector3(lado, TELHADO_BASE + 0.03, 0),
+					Vector3(0.08, 0.07, 1.2), m2)
+				_caixa(raiz, Vector3(0, TELHADO_BASE + 0.03, lado),
+					Vector3(1.2, 0.07, 0.08), m2)
 	if fantasma:
 		for no in raiz.find_children("*", "MeshInstance3D", true, false):
 			(no as MeshInstance3D).cast_shadow = \
