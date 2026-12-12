@@ -1,0 +1,9 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://laboratorio_visual/ilha/livro_templo.gd" id="1_livro"]
+[ext_resource type="PackedScene" path="res://scenes/main.tscn" id="2_ilha"]
+
+[node name="LivroTemplo" type="Node3D"]
+script = ExtResource("1_livro")
+
+[node name="Ilha" parent="." instance=ExtResource("2_ilha")]
