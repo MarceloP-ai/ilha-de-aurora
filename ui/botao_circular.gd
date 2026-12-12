@@ -27,8 +27,9 @@ class_name BotaoCircular
 const ThemedButtons := preload("res://ui/themed_buttons.gd")
 
 ## TESTE (2026-12-12): arte de botão enviada pelo Marcelo para
-## Pular e Agachar (círculo castanho com rebordo dourado e figura
-## em bloco), como no teste do direcional. A arte já traz o anel,
+## Pular, Agachar e Mochila (círculo castanho com rebordo dourado
+## e figura em bloco / mochila de couro), como no teste do
+## direcional. A arte já traz o anel,
 ## por isso ocupa a FACE COMPLETA do botão (68x68, sem as margens
 ## de 14 px do ícone) e os StyleBox da cena são substituídos por
 ## vazios nesses dois botões — sem anel duplo. O feedback de
@@ -41,6 +42,7 @@ const USE_BUTTON_ART := true
 const BUTTON_ART := {
 	"pular": "res://ui/botao_pular.png",
 	"agachar": "res://ui/botao_agachar.png",
+	"mochila": "res://ui/botao_mochila.png",
 }
 
 @export var icone_textura: Texture2D:
@@ -155,7 +157,7 @@ func _aplicar_icone() -> void:
 	if not has_node("Icone"):
 		return
 	var icone := $Icone as TextureRect
-	# Arte de teste (Pular/Agachar): face completa, sem margens
+	# Arte de teste (Pular/Agachar/Mochila): face completa, sem margens
 	# e sem StyleBox por baixo (a arte já traz o anel dourado).
 	var arte: Texture2D = null
 	if icone_textura == null:
@@ -262,7 +264,7 @@ func _limpar_icone_desenhado() -> void:
 
 func _atualizar_estado_arte() -> void:
 	# Estados da arte de face completa (sem StyleBox): premido
-	# escurece, desativado esbate. Pular/Agachar nunca são
+	# escurece, desativado esbate. Pular/Agachar/Mochila nunca são
 	# desativados no jogo, mas o estado lê-se se um dia forem.
 	if not _arte_botao or not has_node("Icone"):
 		return
