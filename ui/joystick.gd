@@ -7,18 +7,44 @@ extends Control
 const RADIUS := 110.0
 const KNOB_RADIUS := 48.0
 
+## TESTE (2026-12-12): arte do direcional enviada pelo Marcelo
+## (anel castanho/dourado com octógono central). Base e manopla
+## são PNGs separados; a manopla é o octógono recortado.
+## Para reverter ao desenho em código: pôr false aqui (um passo).
+## Se os PNGs faltarem (clone antes do upload), cai para o
+## desenho em código automaticamente.
+const USE_IMAGE_ART := true
+const BASE_ART_PATH := "res://ui/joystick_direcional.png"
+const KNOB_ART_PATH := "res://ui/joystick_manopla.png"
+## Lado da manopla desenhada: proporção do octógono na arte
+## (433/973 do diâmetro da base de 220 px).
+const KNOB_ART_SIZE := 98.0
+
 var _dragging := false
 var _drag_id := -1
 var _knob_offset := Vector2.ZERO
+var _base_art: Texture2D
+var _knob_art: Texture2D
 
 func get_value() -> Vector2:
 	return _knob_offset / RADIUS
 
 func _ready() -> void:
 	custom_minimum_size = Vector2(240.0, 240.0)
+	if USE_IMAGE_ART:
+		if ResourceLoader.exists(BASE_ART_PATH):
+			_base_art = load(BASE_ART_PATH)
+		if ResourceLoader.exists(KNOB_ART_PATH):
+			_knob_art = load(KNOB_ART_PATH)
 
 func _draw() -> void:
 	var center := size * 0.5
+	if _base_art != null and _knob_art != null:
+		var d := RADIUS * 2.0
+		draw_texture_rect(_base_art, Rect2(center - Vector2(d, d) * 0.5, Vector2(d, d)), false)
+		var knob := center + _knob_offset
+		draw_texture_rect(_knob_art, Rect2(knob - Vector2(KNOB_ART_SIZE, KNOB_ART_SIZE) * 0.5, Vector2(KNOB_ART_SIZE, KNOB_ART_SIZE)), false)
+		return
 	# Base temática: pano de areia semitransparente com anel de
 	# folha verde (era branco genérico). Botão: madeira quente
 	# com rebordo de areia e uma folha pequena ao centro.
