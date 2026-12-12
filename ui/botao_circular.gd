@@ -27,8 +27,9 @@ class_name BotaoCircular
 const ThemedButtons := preload("res://ui/themed_buttons.gd")
 
 ## TESTE (2026-12-12): arte de botão enviada pelo Marcelo para
-## Pular, Agachar e Mochila (círculo castanho com rebordo dourado
-## e figura em bloco / mochila de couro), como no teste do
+## Pular, Agachar, Mochila e Configurações (círculo castanho com
+## rebordo dourado e figura em bloco / mochila de couro /
+## engrenagem dourada), como no teste do
 ## direcional. A arte já traz o anel,
 ## por isso ocupa a FACE COMPLETA do botão (68x68, sem as margens
 ## de 14 px do ícone) e os StyleBox da cena são substituídos por
@@ -43,6 +44,7 @@ const BUTTON_ART := {
 	"pular": "res://ui/botao_pular.png",
 	"agachar": "res://ui/botao_agachar.png",
 	"mochila": "res://ui/botao_mochila.png",
+	"config": "res://ui/botao_configuracoes.png",
 }
 
 @export var icone_textura: Texture2D:
