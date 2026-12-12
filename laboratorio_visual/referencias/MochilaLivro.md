@@ -97,3 +97,40 @@ verificam proximidade — quem verifica é `open_crafting()`.
    (27.º/28.º) para substituir o fallback.
 5. Auditoria completa: missões 0→5, posicionar a partir do
    livro, save/load, calor, rota do setor, ícones, interseções.
+
+## Ajuste pelo guia do Marcelo (2026-12-12, tarde)
+
+Ele mandou uma imagem como GUIA de layout e pediu: "Primeiro
+ajusta o protótipo pelo guia e me mostra". Recriado com os
+nossos ícones/família marrom-dourada, nada recortado da imagem:
+
+- Moldura de madeira com cantos dourados + rebite, placa
+  "MOCHILA DO NINO" a transbordar o topo, Fechar vermelho.
+- Esquerda: "NINO - 19 ANOS", Nino 3D no pedestal de pedra
+  (duas lajes + musgo), lugares quadrados Cabeça (chapéu),
+  Peito (camisa), Mão Esquerda (escudo/"Vazio"), Mão Direita
+  (ferramenta equipada + nome embaixo), dica de rodapé.
+- Abas Inventário marrom / Livro de Sobrevivência verde, com
+  ícone; abre no Livro com Machado selecionado, como o guia.
+- Grade "Crafts Básicos" 4×3 COM NOMES embaixo dos ícones
+  (o guia manda sobre o "só ícones" anterior), rodapé "Requer
+  mesa de trabalho para itens avançados."
+- Detalhe FIXO à direita (sem páginas de livro): ícone grande,
+  nome, descrição, ingredientes "Madeira: 6 / 2 · Disponível ✓",
+  "Tens todos os materiais!", CRIAR verde só com tudo.
+- Inventário: mesma estrutura, nomes + selo ×N + durabilidade,
+  detalhe à direita com EQUIPAR/DESEQUIPAR.
+- Abrigo mostrado como "Cabana" (guia); renomear em produção
+  é decisão do Marcelo. Cerca/Mesa de Trabalho/Corda entram
+  como placeholders "Em breve" (Mesa com selo Mesa, como o
+  guia) — sistemas NÃO implementados. Fogueira forte travada
+  com selo Mesa.
+- 8 ícones novos pelo mesmo sistema desenhado em código
+  (ferramentas/desenhar_icones_guia.py): chapeu, camisa,
+  escudo, cabana, cama, cerca, corda, mesa em
+  laboratorio_visual/ui/icones_guia/ (PNG pendentes de upload
+  pelo pai; na produção iriam para ui/icons/).
+- Sonda atualizada: 27 verificações OK, 0 erros (placeholders
+  recusados, desconto real, equipar, tocha). Headless 120
+  quadros 0 erros. Draw calls 562 no enquadramento.
+  Produção intocada (MD5s iguais ao head b870768a).
