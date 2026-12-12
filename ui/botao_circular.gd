@@ -26,6 +26,23 @@ class_name BotaoCircular
 
 const ThemedButtons := preload("res://ui/themed_buttons.gd")
 
+## TESTE (2026-12-12): arte de botão enviada pelo Marcelo para
+## Pular e Agachar (círculo castanho com rebordo dourado e figura
+## em bloco), como no teste do direcional. A arte já traz o anel,
+## por isso ocupa a FACE COMPLETA do botão (68x68, sem as margens
+## de 14 px do ícone) e os StyleBox da cena são substituídos por
+## vazios nesses dois botões — sem anel duplo. O feedback de
+## premir continua: squash de escala + deslocamento, mais um
+## escurecer da arte. Tamanho, posição, alvo de toque e ação
+## intactos. Para reverter aos ícones desenhados: pôr false aqui
+## (um passo). Se os PNGs faltarem (clone antes do upload), cai
+## para o ícone normal automaticamente.
+const USE_BUTTON_ART := true
+const BUTTON_ART := {
+	"pular": "res://ui/botao_pular.png",
+	"agachar": "res://ui/botao_agachar.png",
+}
+
 @export var icone_textura: Texture2D:
 	set(valor):
 		icone_textura = valor
@@ -49,8 +66,25 @@ var _icone_base_guardado := false
 # ou resolvida pelo icone_nome em _textura_para): _mover_icone
 # desloca o Icone quando há textura, seja qual for a origem.
 var _tex_atual: Texture2D = null
+# true quando este botão mostra a arte de teste de face completa.
+var _arte_botao := false
 
 static var _tex_cache: Dictionary = {}
+static var _arte_cache: Dictionary = {}
+
+
+static func _arte_para(nome: String) -> Texture2D:
+	if not USE_BUTTON_ART or not BUTTON_ART.has(nome):
+		return null
+	if _arte_cache.has(nome):
+		return _arte_cache[nome] as Texture2D
+	var caminho: String = BUTTON_ART[nome]
+	if not ResourceLoader.exists(caminho):
+		_arte_cache[nome] = null
+		return null
+	var tex := load(caminho) as Texture2D
+	_arte_cache[nome] = tex
+	return tex
 
 
 static func _textura_para(nome: String) -> Texture2D:
@@ -121,6 +155,36 @@ func _aplicar_icone() -> void:
 	if not has_node("Icone"):
 		return
 	var icone := $Icone as TextureRect
+	# Arte de teste (Pular/Agachar): face completa, sem margens
+	# e sem StyleBox por baixo (a arte já traz o anel dourado).
+	var arte: Texture2D = null
+	if icone_textura == null:
+		arte = _arte_para(icone_nome)
+	if arte != null:
+		_arte_botao = true
+		_tex_atual = arte
+		icone.texture = arte
+		icone.offset_left = 0.0
+		icone.offset_top = 0.0
+		icone.offset_right = 0.0
+		icone.offset_bottom = 0.0
+		_icone_base_offsets = Vector4.ZERO
+		_icone_base_guardado = true
+		# StyleBox só com a sombra circular da cena (fundo
+		# transparente, sem rebordo): a arte fica de face
+		# completa mas mantém a sombra dos outros botões.
+		for estado in ["normal", "hover", "pressed", "disabled", "focus"]:
+			var sb := StyleBoxFlat.new()
+			sb.bg_color = Color(0, 0, 0, 0)
+			sb.set_corner_radius_all(999)
+			sb.shadow_color = Color(0, 0, 0, 0.43137)
+			sb.shadow_size = 1 if estado == "pressed" else 4
+			sb.shadow_offset = Vector2(0, 1) if estado == "pressed" else Vector2(0, 3)
+			add_theme_stylebox_override(estado, sb)
+		_limpar_icone_desenhado()
+		_atualizar_estado_arte()
+		return
+	_arte_botao = false
 	var tex: Texture2D = icone_textura
 	if tex == null and icone_nome != "":
 		tex = _textura_para(icone_nome)
@@ -196,9 +260,26 @@ func _limpar_icone_desenhado() -> void:
 		filho.free()
 
 
+func _atualizar_estado_arte() -> void:
+	# Estados da arte de face completa (sem StyleBox): premido
+	# escurece, desativado esbate. Pular/Agachar nunca são
+	# desativados no jogo, mas o estado lê-se se um dia forem.
+	if not _arte_botao or not has_node("Icone"):
+		return
+	var ic := $Icone as TextureRect
+	if disabled:
+		ic.modulate = Color(0.55, 0.52, 0.5, 0.75)
+	elif button_pressed:
+		ic.modulate = Color(0.82, 0.82, 0.82)
+	else:
+		ic.modulate = Color.WHITE
+
+
 func _ao_pressionar() -> void:
 	_animar_escala(Vector2(0.90, 0.90), 0.08)
 	_mover_icone(Vector2(2, 2))
+	if _arte_botao and has_node("Icone"):
+		($Icone as TextureRect).modulate = Color(0.82, 0.82, 0.82)
 	# CORREÇÃO 1 (bug do guia, provado por teste): o
 	# Input.action_press() do guia NÃO despacha nenhum evento
 	# — só muda o estado da ação (Input.is_action_pressed
@@ -220,6 +301,7 @@ func _ao_pressionar() -> void:
 func _ao_soltar() -> void:
 	_animar_escala(Vector2.ONE, 0.14)
 	_mover_icone(Vector2.ZERO)
+	_atualizar_estado_arte()
 	_soltar_acao()
 
 
@@ -260,6 +342,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_VISIBILITY_CHANGED and not visible:
 		_soltar_acao()
 		_mover_icone(Vector2.ZERO)
+		_atualizar_estado_arte()
 		if _tween and _tween.is_valid():
 			_tween.kill()
 		scale = Vector2.ONE
