@@ -1,6 +1,15 @@
 extends Node3D
 ## Ciclo dia/noite — Ilha de Aurora.
-## Um dia inteiro dura 240 s (4 min) para o teste ser rápido.
+## Um dia inteiro dura 900 s (15 min): 10 min de dia e 5 min de
+## noite (escolha do Marcelo, 2026-12-11 — antes eram 240 s e o
+## ciclo passava depressa demais). O mapeamento no relógio:
+##   dia   06:00–18:00 (sol acima do horizonte): 12 h de jogo
+##         em 600 s reais → 50 s por hora de jogo;
+##   noite 18:00–06:00: 12 h de jogo em 300 s reais
+##         → 25 s por hora de jogo.
+## As horas do relógio são desiguais de propósito (é o que
+## "10 min de dia, 5 de noite" significa); a janela de dormir
+## (21:00–05:00) continua a mesma no relógio e dura 200 s reais.
 ## Começa de manhã (08:00). O mesmo DirectionalLight3D "Sol" faz de
 ## sol durante o dia e de luar à noite (fraco e azulado) — só há uma
 ## luz direcional na cena, como o Mobile exige. O céu (ProceduralSky),
@@ -12,7 +21,9 @@ extends Node3D
 const IlhaGohud := preload("res://ui/ilha_gohud.gd")
 const ThemedButtons := preload("res://ui/themed_buttons.gd")
 
-const CYCLE_LENGTH := 240.0
+const CYCLE_LENGTH := 900.0
+const DAY_SECONDS := 600.0
+const NIGHT_SECONDS := 300.0
 const START_HOUR := 8.0
 
 const KEYS: Array = [
@@ -413,9 +424,39 @@ func apply_time(hour: float) -> void:
 				(ray as ColorRect).visible = _night_factor <= 0.7
 
 
+func _seconds_per_game_hour(h: float) -> float:
+	# Dia (06:00–18:00): 600 s / 12 h = 50 s por hora de jogo.
+	# Noite (18:00–06:00): 300 s / 12 h = 25 s por hora de jogo.
+	return DAY_SECONDS / 12.0 if h >= 6.0 and h < 18.0 else NIGHT_SECONDS / 12.0
+
+
+func _advance_hours(hour: float, real_seconds: float) -> float:
+	# Avança o relógio integrando por troços: se o passo atravessa
+	# as 06:00 ou as 18:00, a parte antes da fronteira usa a taxa
+	# antiga e o resto usa a nova — o total fecha exatamente nos
+	# 600 s de dia + 300 s de noite, mesmo com o avanço rápido do
+	# dormir (time_scale 10).
+	var h: float = fmod(hour, 24.0)
+	if h < 0.0:
+		h += 24.0
+	var rest: float = real_seconds
+	while rest > 0.0:
+		var rate: float = _seconds_per_game_hour(h)
+		var boundary: float = 18.0 if h >= 6.0 and h < 18.0 else (30.0 if h >= 18.0 else 6.0)
+		var hours_left: float = boundary - h
+		var seconds_left: float = hours_left * rate
+		if rest < seconds_left:
+			h += rest / rate
+			rest = 0.0
+		else:
+			h = fmod(boundary, 24.0)
+			rest -= seconds_left
+	return fmod(h, 24.0)
+
+
 func _process(delta: float) -> void:
 	_time += delta
-	_hour = fmod(_hour + delta * _time_scale * 24.0 / CYCLE_LENGTH, 24.0)
+	_hour = _advance_hours(_hour, delta * _time_scale)
 	apply_time(_hour)
 	# Fogueira: luz principal à noite, discreta de dia, com
 	# tremeluzir SUAVE (grupo 3): três senos sobrepostos
