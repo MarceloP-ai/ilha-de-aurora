@@ -123,11 +123,20 @@ const WAKE_DUR := 1.5
 const PICKUP_DUR := 0.6
 const PLACE_DUR := 0.8
 const LIE_ROT := 1.45  # ~83°: corpo deitado na horizontal.
+# Pernas deitadas a ~87° (quase planas no chão). O SINAL é o
+# mesmo do tronco (-): a cabeça vai para -Z local e os pés
+# para +Z local, lados opostos. Com sinal trocado (+LIE_ROT,
+# como estava) os pés apontavam para -Z e as pernas ficavam
+# dobradas por baixo do tronco, escondidas (screenshot do
+# S24, 2026-12-12: "Onde estão as pernas do personagem?").
+const LIE_LEG_ROT := 1.52
 # Pivô do tronco = quadril (mesmo ponto dos pivôs das pernas).
 const HIP_Y := 0.52
-# Altura do quadril deitado: a parte de baixo do tronco
-# (meia profundidade 0,19) descansa no chão/areia/cama.
-const LIE_HIP_Y := 0.17
+# Altura do quadril deitado: com as pernas a 87°, o fundo
+# das pernas/sapatos fica a ~0,004 acima da origem e o do
+# tronco a ~0,006 abaixo — ambos a descansar no chão/cama
+# sem atravessar (medido na sonda auditar_pernas_deitado).
+const LIE_HIP_Y := 0.19
 
 # Estados: deitado na intro, a acordar, a dormir na cama,
 # a pegar, a colocar, agachado, a pedir salto, squash ao aterrar.
@@ -177,10 +186,11 @@ var _wake_from := Vector3.ZERO
 var _wake_to := Vector3.ZERO
 var _wake_has_target := false
 # Altura do corpo deitado sobre a cama: o topo da cama está a
-# y=1,22 (corpo a y=1,0 + 0,22); com a origem a 1,25 o quadril
-# (LIE_HIP_Y x escala 1,3) põe a parte de baixo do tronco
-# sobre a cama e a cabeça sobre o travesseiro.
-const SLEEP_Y := 1.25
+# y=1,22 (corpo a y=1,0 + 0,22); com a origem a 1,23 o fundo
+# do tronco (LIE_HIP_Y - 0,006, x escala 1,3) descansa sobre
+# a cama, as pernas ficam logo acima dela e a cabeça sobre
+# o travesseiro.
+const SLEEP_Y := 1.23
 
 
 func set_torch_equipped(v: bool) -> void:
@@ -369,8 +379,8 @@ func _ready() -> void:
 	if _intro_lying:
 		body_group.rotation.x = -LIE_ROT
 		body_group.position.y = LIE_HIP_Y
-		leg_left.rotation.x = LIE_ROT
-		leg_right.rotation.x = LIE_ROT
+		leg_left.rotation.x = -LIE_LEG_ROT
+		leg_right.rotation.x = -LIE_LEG_ROT
 		arm_left.rotation.x = -LIE_ROT
 		arm_right.rotation.x = -LIE_ROT
 		head_group.rotation.x = -LIE_ROT
@@ -685,6 +695,20 @@ func move(input_direction: Vector2, delta: float) -> void:
 		rotation.y = lerp_angle(rotation.y, target_yaw, minf(delta * 10.0, 1.0))
 	_animate(delta)
 
+# Altura do quadril para os pés ficarem PLANTADOS com as
+# pernas rodadas `a` (deitar/levantar): o fundo da perna
+# (malha a -0,25 do pivô, caixa 0,5x0,32) e do sapato
+# (a -0,47/+0,02, caixa 0,1x0,36) toca a origem. Sem isto,
+# o quadril a descer em linha reta fazia os pés atravessarem
+# o chão a meio do levantar (fundo a -0,13 local).
+func _quadril_para_pernas(a: float) -> float:
+	var c := absf(cos(a))
+	var s := absf(sin(a))
+	var fundo_perna := -0.25 * cos(a) - (0.25 * c + 0.16 * s)
+	var fundo_sapato := -0.47 * cos(a) - 0.02 * sin(a) - (0.05 * c + 0.18 * s)
+	return clampf(-minf(fundo_perna, fundo_sapato), LIE_HIP_Y, HIP_Y + 0.03)
+
+
 func _animate(delta: float) -> void:
 	# Timers das animações curtas.
 	if _pickup_t > 0.0:
@@ -882,22 +906,26 @@ func _animate(delta: float) -> void:
 		arm_r = lerpf(arm_r, -1.18, _book_amount)
 		body_rot = lerpf(body_rot, 0.0, _book_amount)
 	# DEITADO: mistura todas as poses para a pose deitado — corpo
-	# na horizontal (rotação -83° sobre o pivô nos pés), cabeça no
-	# extremo, pernas estendidas no chão a apontar para a cabeça
-	# e braços ao lado do corpo, mãos junto aos quadris (rotação
-	# -83°: apontam para os pés, não para além da cabeça).
+	# na horizontal (rotação -83° sobre o pivô no quadril), cabeça
+	# para -Z local, pernas estendidas no chão para +Z local
+	# (lado OPOSTO à cabeça, rotação -87°) e braços ao lado do
+	# corpo, mãos junto aos quadris.
 	# Smoothstep na pose: o levantar/deitar arranca e assenta
 	# sem estalo (a velocidade da pose é zero nas pontas).
 	var lie_pose := lie * lie * (3.0 - 2.0 * lie)
-	leg_l = lerpf(leg_l, LIE_ROT, lie_pose)
-	leg_r = lerpf(leg_r, LIE_ROT, lie_pose)
+	leg_l = lerpf(leg_l, -LIE_LEG_ROT, lie_pose)
+	leg_r = lerpf(leg_r, -LIE_LEG_ROT, lie_pose)
 	arm_l = lerpf(arm_l, -LIE_ROT, lie_pose)
 	arm_r = lerpf(arm_r, -LIE_ROT, lie_pose)
 	body_rot = lerpf(body_rot, -LIE_ROT, lie_pose)
-	# body_y é desvio a partir do quadril (HIP_Y): deitado, o
-	# quadril desce para LIE_HIP_Y e tronco/pernas rodam em
-	# torno dele — ligados do princípio ao fim do levantar.
-	body_y = lerpf(body_y, LIE_HIP_Y - HIP_Y, lie_pose)
+	# body_y é desvio a partir do quadril (HIP_Y): o quadril
+	# segue o arco das pernas (_quadril_para_pernas) para os
+	# pés ficarem plantados sem atravessar o chão, e assenta
+	# em LIE_HIP_Y deitado. Tronco/pernas rodam em torno do
+	# quadril — ligados do princípio ao fim do levantar.
+	if lie_pose > 0.001:
+		var quadril_alvo := _quadril_para_pernas(-LIE_LEG_ROT * lie_pose)
+		body_y = lerpf(body_y, quadril_alvo - HIP_Y, minf(lie_pose * 3.0, 1.0))
 	# Aplicar (lerp rápido — o _lie_amount já é gradual).
 	# Com a árvore ATIVA, pernas e tronco são dela (rotação.x e
 	# posição.y do CorpoGrupo, escala): o código NÃO os escreve —
