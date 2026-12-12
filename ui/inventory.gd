@@ -537,25 +537,33 @@ func _build_viewport(parent: Control) -> void:
 
 
 func _reset_vp_pose() -> void:
-	# Pose de pé, direita: repõe as rotações/posições que o _ready
-	# do nino.gd tinha deixado na pose deitado da intro.
+	# Pose de pé, direita: repõe rotações E posições que o _ready
+	# do nino.gd tinha deixado na pose deitado da intro, de volta
+	# às posições da cena nino.tscn. Atenção ao pivô no quadril
+	# (2026-12-12): CorpoGrupo vive em y=0,52 com os filhos do
+	# tronco deslocados -0,52 — repô-lo em y=0 derrubava o tronco
+	# e a cabeça flutuava; e _seguir_tronco() tinha deslocado
+	# braços (y~0,26, z~-0,58) e pivôs das pernas (y=0,19), que
+	# também têm de voltar aos ombros/quadril da cena.
 	var body: Node3D = _vp_nino.get_node_or_null("CorpoGrupo") as Node3D
 	if body != null:
 		body.rotation = Vector3.ZERO
-		body.position = Vector3(0, 0, 0)
+		body.position = Vector3(0, 0.52, 0)
 		body.scale = Vector3.ONE
 	var head: Node3D = _vp_nino.get_node_or_null("CabecaGrupo") as Node3D
 	if head != null:
 		head.rotation = Vector3.ZERO
 		head.position = Vector3(0, 1.16, 0)
-	for arm_name in ["BracoEsquerdo", "BracoDireito"]:
-		var arm: Node3D = _vp_nino.get_node_or_null(arm_name) as Node3D
+	for par in [["BracoEsquerdo", -0.43], ["BracoDireito", 0.43]]:
+		var arm: Node3D = _vp_nino.get_node_or_null(String(par[0])) as Node3D
 		if arm != null:
 			arm.rotation = Vector3.ZERO
-	for leg_name in ["PernaEsquerda", "PernaDireita"]:
-		var leg: Node3D = _vp_nino.get_node_or_null(leg_name) as Node3D
+			arm.position = Vector3(float(par[1]), 1.10, 0)
+	for par in [["PernaEsquerda", -0.17], ["PernaDireita", 0.17]]:
+		var leg: Node3D = _vp_nino.get_node_or_null(String(par[0])) as Node3D
 		if leg != null:
 			leg.rotation = Vector3.ZERO
+			leg.position = Vector3(float(par[1]), 0.52, 0)
 
 
 func _vp_main_node(path: String) -> Node3D:
