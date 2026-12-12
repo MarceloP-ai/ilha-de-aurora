@@ -758,10 +758,12 @@ func _build_ui(canvas: CanvasLayer) -> void:
 	_hint = PanelContainer.new()
 	_hint.name = "DicaPosicionar"
 	_hint.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	_hint.offset_left = -420.0
-	_hint.offset_right = 420.0
-	_hint.offset_top = 200.0
-	_hint.offset_bottom = 234.0
+	# Novo HUD: por baixo da barra superior e à direita do
+	# painel de prioridades, sem tapar Configurações/Mochila.
+	_hint.offset_left = -140.0
+	_hint.offset_right = 440.0
+	_hint.offset_top = 140.0
+	_hint.offset_bottom = 174.0
 	var hint_style := IlhaGohud.hud_panel_style(17, 0.88)
 	hint_style.content_margin_left = 16.0
 	hint_style.content_margin_right = 16.0
@@ -773,7 +775,12 @@ func _build_ui(canvas: CanvasLayer) -> void:
 	_hint_label = Label.new()
 	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_hint_label.add_theme_font_size_override("font_size", 20)
+	# Sem isto o mínimo do texto estica a pílula para lá dos
+	# offsets e tapa Configurações/Mochila (novo HUD).
+	_hint_label.custom_minimum_size = Vector2(0, 0)
+	_hint_label.clip_contents = true
+	_hint_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	_hint_label.add_theme_font_size_override("font_size", 18)
 	_hint_label.add_theme_color_override("font_color", Color(1, 1, 1))
 	_hint_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.7))
 	_hint_label.add_theme_constant_override("shadow_offset_x", 2)

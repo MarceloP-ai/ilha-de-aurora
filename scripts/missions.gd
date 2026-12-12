@@ -108,10 +108,9 @@ func layout_action_buttons(m: Vector4) -> void:
 
 
 func apply_safe_area(m: Vector4) -> void:
-	# Área segura do Gohud: pílula do objetivo (canto superior
-	# esquerdo) por shift_edge; o botão Dormir vai pelo arco,
-	# que já inclui as margens (ver layout_action_buttons).
-	IlhaGohud.shift_edge(_hud_panel, "top_left", m)
+	# Área segura do Gohud: a pílula do objetivo vive na barra
+	# superior do novo HUD (deslocada pelo hud_novo.gd); o botão
+	# Dormir vai pelo arco, que já inclui as margens.
 	layout_action_buttons(m)
 
 
@@ -281,7 +280,14 @@ func _build_hud(canvas: CanvasLayer) -> void:
 	obj_row.add_child(compass)
 	ThemedButtons._draw_icon(compass, "bussola", Vector2(0, 0), 22.0)
 	_hud_label = Label.new()
-	_hud_label.add_theme_font_size_override("font_size", 20)
+	# Novo HUD: objetivo curto na barra superior (308 px) com
+	# elipse — o texto completo vive na faixa de detalhe e na
+	# lista de prioridades (ui/hud_novo.gd).
+	_hud_label.add_theme_font_size_override("font_size", 16)
+	_hud_label.custom_minimum_size = Vector2(0, 0)
+	_hud_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_hud_label.clip_contents = true
+	_hud_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_hud_label.add_theme_color_override("font_color", Color(1, 1, 1))
 	obj_row.add_child(_hud_label)
 	_update_hud()

@@ -110,8 +110,9 @@ func _hash1(i: int) -> float:
 
 
 func apply_safe_area(m: Vector4) -> void:
-	# Área segura do Gohud: pílula do relógio (canto superior direito).
-	IlhaGohud.shift_edge(_clock_panel, "top_right", m)
+	# Área segura do Gohud: a pílula do relógio vive na barra
+	# superior do novo HUD (deslocada pelo hud_novo.gd).
+	pass
 
 
 func setup(sun: DirectionalLight3D, world_env: WorldEnvironment, fire_light: OmniLight3D, canvas: CanvasLayer, island_center: Vector3, follow: Node3D = null) -> void:
@@ -183,7 +184,7 @@ func setup(sun: DirectionalLight3D, world_env: WorldEnvironment, fire_light: Omn
 		_clock_rays.append(ray)
 	_label = Label.new()
 	_label.text = "08:00"
-	_label.add_theme_font_size_override("font_size", 20)
+	_label.add_theme_font_size_override("font_size", 18)
 	_label.add_theme_color_override("font_color", Color(1, 1, 1))
 	clock_row.add_child(_label)
 	apply_time(_hour)

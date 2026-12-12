@@ -889,11 +889,11 @@ func _build_hud(canvas: CanvasLayer) -> void:
 	# equipada) — sobram 23 px de folga, sem cortar nada e sem
 	# invadir o centro do ecrã. Um offset_right de 427 espremeria
 	# a fila em 16 px, porque 403 é o mínimo da fila, não do painel.
-	panel.offset_right = 466.0
+	panel.offset_right = 388.0
 	panel.offset_bottom = 128.0
 	var pill := IlhaGohud.hud_panel_style(20, 0.88)
-	pill.content_margin_left = 12.0
-	pill.content_margin_right = 12.0
+	pill.content_margin_left = 8.0
+	pill.content_margin_right = 8.0
 	# Margens 3 (eram 4): o GoBar da durabilidade tem altura mínima
 	# maior que o ProgressBar antigo e a cápsula crescia 2 px —
 	# com 3 px a cápsula volta aos 44 px de antes.
@@ -902,7 +902,7 @@ func _build_hud(canvas: CanvasLayer) -> void:
 	panel.add_theme_stylebox_override("panel", pill)
 	canvas.add_child(panel)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", 6)
 	panel.add_child(row)
 	for rtype in ["madeira", "folhas", "pedra", "sucata", "minerio"]:
 		var item := HBoxContainer.new()
@@ -915,7 +915,7 @@ func _build_hud(canvas: CanvasLayer) -> void:
 		ThemedButtons._draw_icon(ic, rtype, Vector2(0, 0), 24.0)
 		_counter_icons[rtype] = ic
 		var lab := Label.new()
-		lab.add_theme_font_size_override("font_size", 20)
+		lab.add_theme_font_size_override("font_size", 16)
 		lab.add_theme_color_override("font_color", Color(1, 1, 1))
 		item.add_child(lab)
 		row.add_child(item)
@@ -937,7 +937,7 @@ func _build_hud(canvas: CanvasLayer) -> void:
 	tool_top.add_child(_tool_icon_wrap)
 	_tool_name_label = Label.new()
 	_tool_name_label.text = "Mãos"
-	_tool_name_label.add_theme_font_size_override("font_size", 20)
+	_tool_name_label.add_theme_font_size_override("font_size", 16)
 	_tool_name_label.add_theme_color_override("font_color", Color(1, 1, 1))
 	tool_top.add_child(_tool_name_label)
 	_tool_bar = GoBar.new()
@@ -946,7 +946,7 @@ func _build_hud(canvas: CanvasLayer) -> void:
 	_tool_bar.thickness = 5
 	_tool_bar.segments = 0
 	_tool_bar.ink = Color(0.45, 0.75, 0.30)
-	_tool_bar.custom_minimum_size = Vector2(76, 6)
+	_tool_bar.custom_minimum_size = Vector2(64, 6)
 	tool_chip.add_child(_tool_bar)
 	_update_tool_hud()
 	# Botão Coletar (canto inferior direito, centro do arco).
@@ -999,8 +999,8 @@ func _build_hud(canvas: CanvasLayer) -> void:
 	_toast_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	_toast_panel.offset_left = -320.0
 	_toast_panel.offset_right = 320.0
-	_toast_panel.offset_top = -150.0
-	_toast_panel.offset_bottom = -110.0
+	_toast_panel.offset_top = -120.0
+	_toast_panel.offset_bottom = -72.0
 	var toast_style := IlhaGohud.hud_panel_style(18, 0.88)
 	toast_style.content_margin_left = 16.0
 	toast_style.content_margin_right = 16.0
@@ -1696,11 +1696,10 @@ func layout_action_buttons(m: Vector4) -> void:
 
 
 func apply_safe_area(m: Vector4) -> void:
-	# Área segura do Gohud: cápsula de recursos (canto superior
-	# esquerdo) e aviso (fundo, ao centro) por shift_edge; os
-	# botões Coletar/Criar vão pelo arco, que já inclui as
-	# margens (ver layout_action_buttons) — sem shift por cima.
-	IlhaGohud.shift_edge(_hud_panel, "top_left", m)
+	# Área segura do Gohud: a cápsula vive na barra superior do
+	# novo HUD (deslocada pelo hud_novo.gd); aviso (fundo, ao
+	# centro) por shift_edge; os botões Coletar/Criar vão pelo
+	# arco, que já inclui as margens (ver layout_action_buttons).
 	layout_action_buttons(m)
 	IlhaGohud.shift_edge(_toast_panel, "bottom_center", m)
 

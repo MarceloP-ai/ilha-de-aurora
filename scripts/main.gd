@@ -150,6 +150,9 @@ var _fps_worst := 0.0
 var _fps_text_t := 0.0
 var _fps_avg := 0.0
 var _fps_worst_ms := 0.0
+# Novo HUD (ui/hud_novo.gd): barra superior única + faixa de
+# detalhe + secção POR PRIORIDADE, do protótipo do laboratório.
+var _hud_novo: Node = null
 
 # Fase 2 — setor (ruínas + caverna) integrado em produção.
 # Geometria MEDIDA (sonda medir_fase2.gd), não assumida:
@@ -390,6 +393,16 @@ func _ready() -> void:
 	_build_fps_monitor()
 	# Estilo do HUD novo (pílulas, botões redondos, dica que some).
 	_style_hud()
+	# Novo HUD (layout do protótipo do laboratório, aprovado):
+	# barra superior única com as pílulas existentes, faixa de
+	# detalhe ao toque e secção POR PRIORIDADE gerada dos
+	# sistemas reais. Corre depois de todos os donos das
+	# pílulas as terem construído no CanvasLayer.
+	if not embed_mode:
+		_hud_novo = preload("res://ui/hud_novo.gd").new()
+		_hud_novo.name = "HudNovo"
+		add_child(_hud_novo)
+		_hud_novo.setup(self, $CanvasLayer, _resources, _tools, _missions, _day_night, _warmth, _placement, _livro_templo)
 	# Área segura do Gohud: no computador é zero e nada muda; no
 	# telemóvel com notch/corte, os elementos de borda deslocam-se
 	# para dentro (ver _apply_safe_area). Reaplica ao redimensionar
@@ -470,7 +483,9 @@ func _update_fps_monitor(delta: float) -> void:
 	_fps_worst = 0.0
 	if _fps_label != null:
 		var ms: float = 1000.0 / maxf(_fps_avg, 0.01)
-		_fps_label.text = "%d FPS · %.1f ms · pior %.0f ms" % [int(round(_fps_avg)), ms, _fps_worst_ms]
+		# Na barra superior o texto encurta (o "pior" vive na
+		# faixa de detalhe e na lista de prioridades).
+		_fps_label.text = "%d FPS · %.1f ms" % [int(round(_fps_avg)), ms]
 
 
 func _build_fps_monitor() -> void:
@@ -607,11 +622,13 @@ func _build_settings() -> void:
 	_settings_btn.icone_nome = "config"
 	# Configurações não tem tecla: sem acao_input, mantém o
 	# sinal "pressed" (o BotaoCircular só anima a escala).
+	# Por baixo da barra superior do novo HUD (12..88), à
+	# esquerda da Mochila — mesmo tamanho de toque (68 px).
 	_settings_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_settings_btn.offset_left = -174.0
-	_settings_btn.offset_top = 66.0
+	_settings_btn.offset_top = 96.0
 	_settings_btn.offset_right = -106.0
-	_settings_btn.offset_bottom = 134.0
+	_settings_btn.offset_bottom = 164.0
 	_settings_btn.pressed.connect(_toggle_settings)
 	canvas.add_child(_settings_btn)
 	_settings_root = Control.new()
@@ -891,8 +908,11 @@ func _apply_safe_area_margins(m: Vector4) -> void:
 	# donos dos outros elementos (recursos, missões, posicionamento,
 	# dia/noite, inventário). Com margens zero (computador) é no-op.
 	var canvas: CanvasLayer = $CanvasLayer
-	IlhaGohud.shift_edge(_portrait_panel, "top_left", m)
-	IlhaGohud.shift_edge(canvas.get_node_or_null("Titulo") as Control, "top_left", m)
+	# Novo HUD: barra superior, faixa de detalhe e painel de
+	# prioridades deslocam-se pelo hud_novo.gd (o retrato e as
+	# pílulas vivem dentro da barra, sem shift próprio).
+	if _hud_novo != null and _hud_novo.has_method("apply_safe_area"):
+		_hud_novo.apply_safe_area(m)
 	IlhaGohud.shift_edge(_settings_btn, "top_right", m)
 	# Pular/Agachar NÃO usam shift_edge: o arco já inclui as
 	# margens da área segura (ver _layout_action_buttons) — um
@@ -1859,17 +1879,17 @@ func _process(delta: float) -> void:
 		_crouch_btn.visible = not hide_actions
 	if joystick != null:
 		joystick.visible = not (is_inventory_open() or crafting_open or is_fainting())
-	# Título e "chip" do título: escondem-se com o caderno aberto
-	# — o caderno (980 px) tapa-lhes a metade e o título ficava
-	# cortado ("Ilha de A...") por cima do papel. A referência do
-	# título vive em cache (_titulo_label); antes ia-se buscar
-	# $CanvasLayer/Titulo por caminho a cada quadro.
+	# Novo HUD: painel de prioridades e faixa de detalhe
+	# escondem-se com Mochila/caderno/Configurações abertos.
+	if _hud_novo != null and _hud_novo.has_method("set_painel_prioridade_visivel"):
+		_hud_novo.set_painel_prioridade_visivel(not (is_inventory_open() or crafting_open or _settings_open))
+	# Novo HUD: o título flutuante saiu (não existe no
+	# protótipo; o nome vive no detalhe do retrato) e o retrato
+	# vive na barra superior, por baixo do dim do caderno — não
+	# se esconde, senão a barra saltava.
 	var titulo: Label = _titulo_label
 	if titulo != null:
-		titulo.visible = not crafting_open
-	var titulo_chip: Control = $CanvasLayer.get_node_or_null("RetratoNino")
-	if titulo_chip != null:
-		titulo_chip.visible = not crafting_open
+		titulo.visible = false
 	# Espuma e água seguem o ciclo dia/noite: a espuma escurece
 	# com o fator noite (albedo e emissão -> 0 à noite, nunca
 	# branca a brilhar no escuro) e a água recebe os fatores

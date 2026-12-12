@@ -4,8 +4,9 @@ Data: 2026-12-10 · Godot 4.7.2 · Repositório: MarceloP-ai/ilha-de-aurora, bra
 
 ## Status
 
-Protótipo implementado e auditado no laboratório; integração na
-produção pendente de aprovação; validação no S24 pendente.
+Protótipo implementado e auditado no laboratório; **aplicado em
+produção em 2026-12-11** após aprovação do Marcelo — ver
+`HudNovoProducao.md`. Validação no S24 pendente.
 
 ## 1. A ferramenta que mais se destaca
 

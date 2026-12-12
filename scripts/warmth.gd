@@ -61,6 +61,7 @@ var _faint_t := 0.0
 
 var _hud_panel: PanelContainer = null
 var _warm_bar: GoBar = null
+var _warm_label: Label = null
 var _icon_wrap: Control = null
 var _icon_kind := ""
 var _fade: ColorRect = null
@@ -121,9 +122,9 @@ func debug_set_warmth(v: float) -> void:
 
 
 func apply_safe_area(m: Vector4) -> void:
-	# Área segura do Gohud: pílula do calor (canto superior
-	# esquerdo, por baixo do objetivo).
-	IlhaGohud.shift_edge(_hud_panel, "top_left", m)
+	# Área segura do Gohud: a pílula do calor vive na barra
+	# superior do novo HUD (deslocada pelo hud_novo.gd).
+	pass
 
 
 func _horizontal_dist(a: Vector3, b: Vector3) -> float:
@@ -204,9 +205,9 @@ func _set_shiver(v: bool) -> void:
 
 func _build_hud(canvas: CanvasLayer) -> void:
 	# Pílula do calor — madeira escura com rebordo dourado, como
-	# as outras pílulas do HUD, por baixo da pílula do objetivo
-	# (136..172). Sem a linha de dica (removida no grupo 1), a
-	# pílula sobe de 214..250 para 180..216, com 8 px de folga.
+	# as outras pílulas do HUD. Novo HUD: vive na barra superior
+	# (148x44, lugar reservado) com ícone + barra 72 + número,
+	# como no protótipo; só aparece à noite e abaixo de 100.
 	var pill := IlhaGohud.hud_panel_style(18, 0.88)
 	var panel := PanelContainer.new()
 	panel.name = "CalorHUD"
@@ -214,13 +215,13 @@ func _build_hud(canvas: CanvasLayer) -> void:
 	panel.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	panel.offset_left = 16.0
 	panel.offset_top = 180.0
-	panel.offset_right = 360.0
+	panel.offset_right = 164.0
 	panel.offset_bottom = 216.0
 	panel.add_theme_stylebox_override("panel", pill)
 	panel.visible = false
 	canvas.add_child(panel)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", 6)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	panel.add_child(row)
 	_icon_wrap = Control.new()
@@ -235,10 +236,16 @@ func _build_hud(canvas: CanvasLayer) -> void:
 	_warm_bar.thickness = 5
 	_warm_bar.segments = 0
 	_warm_bar.ink = Color(1.0, 0.55, 0.15)
-	_warm_bar.custom_minimum_size = Vector2(220, 6)
+	_warm_bar.custom_minimum_size = Vector2(72, 6)
 	_warm_bar.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	_warm_bar.set_values(_warmth, WARMTH_MAX, false)
 	row.add_child(_warm_bar)
+	_warm_label = Label.new()
+	_warm_label.text = "100"
+	_warm_label.add_theme_font_size_override("font_size", 16)
+	_warm_label.add_theme_color_override("font_color", Color(1, 1, 1))
+	_warm_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	row.add_child(_warm_label)
 
 
 func _set_icon(kind: String) -> void:
@@ -277,6 +284,8 @@ func _update_hud() -> void:
 		_warm_bar.ink = Color(1.0, 0.55, 0.15).lerp(Color(0.40, 0.65, 1.0), 1.0 - _warmth / WARMTH_MAX)
 		_warm_bar.alert = _warmth <= COLD_WARN_AT
 		_warm_bar.set_values(_warmth, WARMTH_MAX)
+		if _warm_label != null:
+			_warm_label.text = str(int(round(_warmth)))
 
 
 func _start_faint() -> void:

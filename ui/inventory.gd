@@ -925,9 +925,9 @@ func _build_ui(canvas: CanvasLayer) -> void:
 	_inv_btn.acao_input = &"mochila"
 	_inv_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_inv_btn.offset_left = -94.0
-	_inv_btn.offset_top = 66.0
+	_inv_btn.offset_top = 96.0
 	_inv_btn.offset_right = -26.0
-	_inv_btn.offset_bottom = 134.0
+	_inv_btn.offset_bottom = 164.0
 	canvas.add_child(_inv_btn)
 	_root = Control.new()
 	_root.name = "PainelMochila"
