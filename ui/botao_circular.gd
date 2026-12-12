@@ -27,13 +27,13 @@ class_name BotaoCircular
 const ThemedButtons := preload("res://ui/themed_buttons.gd")
 
 ## TESTE (2026-12-12): arte de botão enviada pelo Marcelo para
-## Pular, Agachar, Mochila e Configurações (círculo castanho com
-## rebordo dourado e figura em bloco / mochila de couro /
-## engrenagem dourada), como no teste do
-## direcional. A arte já traz o anel,
-## por isso ocupa a FACE COMPLETA do botão (68x68, sem as margens
-## de 14 px do ícone) e os StyleBox da cena são substituídos por
-## vazios nesses dois botões — sem anel duplo. O feedback de
+## Pular, Agachar, Mochila, Configurações e Coletar (círculo
+## castanho com rebordo dourado e figura em bloco / mochila de
+## couro / engrenagem dourada / mão a pegar uma pedra), como no
+## teste do direcional. A arte já traz o anel,
+## por isso ocupa a FACE COMPLETA do botão (68x68, Coletar 96x96,
+## sem as margens de 14 px do ícone) e os StyleBox da cena são
+## substituídos por vazios nesses botões — sem anel duplo. O feedback de
 ## premir continua: squash de escala + deslocamento, mais um
 ## escurecer da arte. Tamanho, posição, alvo de toque e ação
 ## intactos. Para reverter aos ícones desenhados: pôr false aqui
@@ -45,6 +45,7 @@ const BUTTON_ART := {
 	"agachar": "res://ui/botao_agachar.png",
 	"mochila": "res://ui/botao_mochila.png",
 	"config": "res://ui/botao_configuracoes.png",
+	"coletar": "res://ui/botao_coletar.png",
 }
 
 @export var icone_textura: Texture2D:
@@ -159,7 +160,7 @@ func _aplicar_icone() -> void:
 	if not has_node("Icone"):
 		return
 	var icone := $Icone as TextureRect
-	# Arte de teste (Pular/Agachar/Mochila): face completa, sem margens
+	# Arte de teste (Pular/Agachar/Mochila/Config/Coletar): face completa, sem margens
 	# e sem StyleBox por baixo (a arte já traz o anel dourado).
 	var arte: Texture2D = null
 	if icone_textura == null:
@@ -266,7 +267,7 @@ func _limpar_icone_desenhado() -> void:
 
 func _atualizar_estado_arte() -> void:
 	# Estados da arte de face completa (sem StyleBox): premido
-	# escurece, desativado esbate. Pular/Agachar/Mochila nunca são
+	# escurece, desativado esbate. Pular/Agachar/Mochila/Config/Coletar nunca são
 	# desativados no jogo, mas o estado lê-se se um dia forem.
 	if not _arte_botao or not has_node("Icone"):
 		return
