@@ -9,7 +9,8 @@ const KNOB_RADIUS := 48.0
 
 ## TESTE (2026-12-12): arte do direcional enviada pelo Marcelo
 ## (anel castanho/dourado com octógono central). Base e manopla
-## são PNGs separados; a manopla é o octógono recortado.
+## são PNGs separados; a manopla é o octógono recortado e o
+## centro da base é transparente (o mundo vê-se ao mover).
 ## Para reverter ao desenho em código: pôr false aqui (um passo).
 ## Se os PNGs faltarem (clone antes do upload), cai para o
 ## desenho em código automaticamente.

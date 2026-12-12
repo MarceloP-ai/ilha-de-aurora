@@ -4,6 +4,8 @@ extends SceneTree
 ## de entrada igual (raio, valor, soltar), Nino anda nas 4 direções
 ## + diagonal, sem sobreposição com painel de prioridades nem arco,
 ## capturas repouso/arrastado/diagonal/noite e draw calls.
+## Centro da base transparente (2026-12-12): alfa 0 no centro,
+## anel e disco à volta opacos.
 ##
 ## Uso (Xvfb, opengl3, 1280x720):
 ##   godot --path . --resolution 1280x720 --rendering-driver opengl3
@@ -58,6 +60,14 @@ func _init() -> void:
 	_verificar(joy != null and joy.visible, "joystick visivel")
 	_verificar(joy.get("_base_art") != null, "arte da base carregada")
 	_verificar(joy.get("_knob_art") != null, "arte da manopla carregada")
+	var base_img := Image.load_from_file(
+		ProjectSettings.globalize_path("res://ui/joystick_direcional.png"))
+	_verificar(base_img != null and base_img.get_pixel(256, 256).a < 0.02,
+		"centro da base transparente")
+	_verificar(base_img != null and base_img.get_pixel(256, 24).a > 0.9,
+		"anel da base opaco")
+	_verificar(base_img != null and base_img.get_pixel(256, 116).a > 0.9,
+		"disco a volta do furo opaco")
 	print("JOYSTICK rect=", joy.get_global_rect())
 	_verificar(joy.get_global_rect().size == Vector2(240, 240), "joystick 240x240")
 
@@ -79,10 +89,17 @@ func _init() -> void:
 
 	# ---- entrada: valor, clamp ao raio, soltar ----
 	var centro: Vector2 = joy.global_position + joy.size * 0.5
+	var nino_cap := main.get_node("Nino") as CharacterBody3D
+	nino_cap.global_position = Vector3(0, 1.05, 16)
+	nino_cap.velocity = Vector3.ZERO
+	await _esperar_quadros(15)
 	joy.call("_update_knob", centro + Vector2(0, -110))
 	_verificar((joy.call("get_value") as Vector2).is_equal_approx(Vector2(0, -1)),
 		"valor cima = (0,-1): " + str(joy.call("get_value")))
 	await _capturar("cima")
+	nino_cap.global_position = Vector3(0, 1.05, 0)
+	nino_cap.velocity = Vector3.ZERO
+	await _esperar_quadros(15)
 	joy.call("_update_knob", centro + Vector2(500, 500))
 	var vdiag: Vector2 = joy.call("get_value")
 	_verificar(absf(vdiag.length() - 1.0) < 0.001, "diagonal clamp raio |v|=1: " + str(vdiag))

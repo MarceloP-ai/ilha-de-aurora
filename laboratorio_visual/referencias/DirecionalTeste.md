@@ -10,9 +10,15 @@ JPEG 1024×1024 com fundo branco (apesar da extensão .png).
 
 - Círculo detetado: centro (511,5; 511,5), raio 486,5 px.
 - **Base** `ui/joystick_direcional.png` (512×512, RGBA): máscara
-  circular com inset de ~2 px e feather, sem franja branca; o centro
-  onde estava o octógono foi preenchido com a cor do disco
-  (214, 205, 200) com sombreado radial subtil.
+  circular com inset de ~2 px e feather, sem franja branca. O centro
+  onde estava o octógono está **transparente** (pedido do Marcelo,
+  2026-12-12: ao mover a manopla, o preenchimento claro lia como fundo
+  branco): furo octogonal com a pegada da manopla a 96% (219 px na
+  textura, para não espreitar anel transparente em repouso), borda com
+  feather de ~3 px e RGB castanho escuro nos píxeis transparentes,
+  para a filtragem/mipmaps não criarem halo claro. Comparado com um
+  centro semitransparente sobre areia/relva/fundo escuro — o totalmente
+  transparente leu melhor e foi o escolhido.
 - **Manopla** `ui/joystick_manopla.png` (256×256, RGBA): o octógono
   central recortado por segmentação de cor (distância à cor uniforme
   do disco), para se mover como a manopla. Cortar o octógono em vez
