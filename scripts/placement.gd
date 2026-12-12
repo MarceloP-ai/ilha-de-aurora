@@ -1,8 +1,8 @@
 extends Node3D
 ## Posicionamento de construções — Ilha de Aurora.
 ## Sistema genérico: cada construção pode ser posicionada antes de
-## ficar sólida. Ao escolher uma construção (no painel Criar, perto
-## da fogueira) aparece um FANTASMA translúcido que segue o Nino
+## ficar sólida. Ao escolher uma construção no Livro de
+## Sobrevivência da Mochila aparece um FANTASMA translúcido que segue o Nino
 ## (2 células à frente, alinhado à grelha): verde quando o local é
 ## válido, vermelho quando não é. Confirmar torna a construção
 ## sólida (colisão real, luz/chamas na fogueira); Cancelar não
@@ -28,7 +28,7 @@ const MOVE_RADIUS := 3.0
 
 const BUILD_DEFS := {
 	"fogueira": {"name": "Fogueira", "cost": {"madeira": 3, "pedra": 2}, "half": Vector2(0.9, 0.9)},
-	"abrigo": {"name": "Abrigo", "cost": {"madeira": 6, "folhas": 4}, "half": Vector2(1.75, 1.1)},
+	"abrigo": {"name": "Cabana", "cost": {"madeira": 6, "folhas": 4}, "half": Vector2(1.75, 1.1)},
 	"cama": {"name": "Cama de folhas", "cost": {"madeira": 4, "folhas": 4}, "half": Vector2(1.0, 0.4)},
 }
 
@@ -730,7 +730,7 @@ func _build_ui(canvas: CanvasLayer) -> void:
 	_rotate_btn.visible = false
 	canvas.add_child(_rotate_btn)
 	# Mover (por cima do Dormir, que fica em -344..-276).
-	# Pílula contextual "Mover Fogueira / Mover Abrigo": NÃO fica
+	# Pílula contextual "Mover Fogueira / Mover Cabana": NÃO fica
 	# fixa no canto — aparece junto à construção quando o Nino
 	# está perto dela (a posição é posta a cada quadro em _process,
 	# por projeção da posição 3D da construção para o ecrã).
@@ -963,14 +963,14 @@ func _execute_pending() -> void:
 		if kind == "fogueira" and _resources != null and _resources.has_method("set_fire_pos"):
 			_resources.set_fire_pos(Vector3(float(cell.x), 1.0, float(cell.y)))
 		if _resources != null:
-			_resources.show_toast("%s movido!" % label)
+			_resources.show_toast("%s movida!" % label)
 	else:
 		# Construir: a versão sólida (recursos já gastos no Confirmar),
 		# com a rotação escolhida no fantasma.
 		_build_solid(kind, cell, _pending_rotation)
 		if _resources != null:
 			_resources.play_sound("craft")
-			_resources.show_toast("%s construído!" % label)
+			_resources.show_toast("%s construída!" % label)
 	_pending_active = false
 	_pending_kind = ""
 	_pending_move_node = null

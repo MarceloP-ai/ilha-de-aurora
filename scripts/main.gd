@@ -320,7 +320,7 @@ func _ready() -> void:
 		add_child(_day_night)
 		_day_night.setup($Sol, $WorldEnvironment, _fire_light, $CanvasLayer, Vector3(-0.5, 0, -0.5), nino)
 	# Coleta e crafting (resources.gd): nós de recursos, HUD,
-	# botões Coletar/Criar e painel de crafting. Também em runtime.
+	# botão Coletar e crafts do Livro de Sobrevivência. Também em runtime.
 	if not embed_mode:
 		_resources = preload("res://scripts/resources.gd").new()
 		_resources.name = "Recursos"
@@ -493,7 +493,7 @@ func _build_fps_monitor() -> void:
 	# esquerdo é do retrato/cápsula/objetivo e o direito do
 	# relógio/Mochila/Configurações — o centro está livre nas
 	# duas resoluções (1280x720 e 1600x720). Esconde-se com a
-	# Mochila ou o caderno abertos (o painel tapa-lhe o sítio).
+	# Mochila aberta (o painel tapa-lhe o sítio).
 	var canvas: CanvasLayer = $CanvasLayer
 	var panel := PanelContainer.new()
 	panel.name = "MonitorFPS"
@@ -793,8 +793,6 @@ func _hud_button_style(btn: Button, kind: String) -> void:
 			icon = "coletar"
 		"BotaoConfirmar":
 			icon = "confirmar"
-		"BotaoCriar":
-			icon = "criar"
 		"BotaoDormir":
 			icon = "dormir"
 		"BotaoMover":
@@ -885,7 +883,7 @@ func _style_hud() -> void:
 			match b.name:
 				"BotaoColetar", "BotaoConfirmar":
 					_hud_button_style(b, "primary")
-				"BotaoCriar", "BotaoDormir", "BotaoMover", "BotaoRotacionar":
+				"BotaoDormir", "BotaoMover", "BotaoRotacionar":
 					_hud_button_style(b, "wood")
 				"BotaoPular", "BotaoAgachar":
 					_hud_button_style(b, "dark")
@@ -1845,8 +1843,7 @@ func _physics_process(_delta: float) -> void:
 	# A física (move_and_slide) vive aqui, não no _process.
 	# Inventário aberto: o jogador não se mexe (tem de fechar
 	# primeiro) — mas o jogo continua a correr por trás. O mesmo
-	# vale para o caderno de criação aberto (a tarefa pedia
-	# movimento bloqueado com o caderno aberto).
+	# vale para as Configurações abertas.
 	var input_vector: Vector2 = joystick.get_value()
 	if input_vector.length() < 0.05:
 		input_vector = Input.get_vector("move_left", "move_right", "move_up", "move_down")
@@ -1864,12 +1861,12 @@ func _process(delta: float) -> void:
 	# ficavam por cima do painel de equipamento e, com o caderno
 	# (980 px), ficavam meio escondidos atrás dele. A posicionar
 	# ficam visíveis (o Nino mexe-se). O joystick também se esconde
-	# com a Mochila ou o caderno abertos (o movimento está bloqueado
+	# com a Mochila aberta (o movimento está bloqueado
 	# e o caderno tapa-lhe metade da base); a posicionar fica visível.
 	var crafting_open := _resources != null and _resources.has_method("is_crafting_open") and bool(_resources.is_crafting_open())
 	var hide_actions: bool = is_inventory_open() or crafting_open or _settings_open or is_fainting() or (_missions != null and _missions.has_method("is_sleeping") and bool(_missions.is_sleeping()))
-	# O monitor de FPS esconde-se com a Mochila ou o caderno
-	# abertos (o painel tapa-lhe o sítio, ao centro, em cima);
+	# O monitor de FPS esconde-se com a Mochila aberta
+	# (o painel tapa-lhe o sítio, ao centro, em cima);
 	# com as Configurações abertas fica visível por trás do dim.
 	if _fps_panel != null:
 		_fps_panel.visible = _fps_on and not is_inventory_open() and not crafting_open
@@ -1880,12 +1877,12 @@ func _process(delta: float) -> void:
 	if joystick != null:
 		joystick.visible = not (is_inventory_open() or crafting_open or is_fainting())
 	# Novo HUD: painel de prioridades e faixa de detalhe
-	# escondem-se com Mochila/caderno/Configurações abertos.
+	# escondem-se com Mochila/Configurações abertas.
 	if _hud_novo != null and _hud_novo.has_method("set_painel_prioridade_visivel"):
 		_hud_novo.set_painel_prioridade_visivel(not (is_inventory_open() or crafting_open or _settings_open))
 	# Novo HUD: o título flutuante saiu (não existe no
 	# protótipo; o nome vive no detalhe do retrato) e o retrato
-	# vive na barra superior, por baixo do dim do caderno — não
+	# vive na barra superior, por baixo do dim da Mochila — não
 	# se esconde, senão a barra saltava.
 	var titulo: Label = _titulo_label
 	if titulo != null:

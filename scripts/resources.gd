@@ -7,13 +7,15 @@ extends Node3D
 ## SEM respawn: um nó coletado fica coletado a sessão toda (94 nós
 ## finitos por sessão; numa sessão nova voltam todos). Perto de um
 ## nó (1.6) aparece o botão "Coletar" (ou a tecla E); o nó some.
-## Os contadores ficam no topo, por baixo do título. Perto de uma
-## fogueira REAL colocada ou dos destroços do avião (3.0) aparece
-## o botão "Criar" (ou a tecla C), que abre um painel com 3
-## receitas: Tocha, Fogueira forte (até Nv 3, só com fogueira real)
-## e Cama de folhas (uma vez, dentro do abrigo). A tocha vai para a
-## mão direita do Nino, que a segura levantada (ver nino.gd).
-## Sem grelha de inventário, sem combate, sem Puff. As missões
+## Os contadores ficam no topo, por baixo do título. Os crafts
+## básicos vivem no Livro de Sobrevivência da Mochila
+## (ui/inventory.gd), em qualquer lugar: a lista e os estados vêm
+## de get_survival_book_entries()/get_survival_book_state() aqui,
+## com custos lidos dos donos (tools.gd, placement.gd e RECIPES).
+## O antigo botão/caderno "Criar" e a regra de proximidade foram
+## aposentados; a Fogueira forte fica travada até existir mesa de
+## trabalho. A tocha vai para a mão direita do Nino, que a segura
+## levantada (ver nino.gd). Sem combate, sem Puff. As missões
 ## vivem em missions.gd e usam estes ganchos: get_total_collected()
 ## (coletas acumuladas da sessão), has_torch(), bed_built() e
 ## show_toast() para as mensagens curtas.
@@ -23,15 +25,11 @@ const IlhaGohud := preload("res://ui/ilha_gohud.gd")
 const BotaoCircularScene := preload("res://scenes/botao_circular.tscn")
 
 const COLLECT_RADIUS := 1.6
-const CRAFT_RADIUS := 3.0
 # 6C: FIRE_POS era a fogueira ORIGINAL — que a 6B removeu da
 # praia. Não há fogueira original nenhuma na cena: _fire_pos é
 # só um valor herdado (legado, guardado no save por compat) e
-# NUNCA mais abre o crafting nem aquece (ver _near_fire e
-# warmth.gd). O crafting abre perto de uma fogueira REAL
-# colocada (placement.gd) ou junto aos DESTROÇOS do avião
-# (WRECKAGE_POS, igual a missions.gd) — é ali que o jogador
-# começa, e é ali que constrói a primeira fogueira.
+# nunca aquece nem destrava crafts (ver warmth.gd). Os crafts
+# básicos fazem-se no Livro de Sobrevivência, em qualquer lugar.
 const FIRE_POS := Vector3(15.0, 1.0, 5.0)
 const WRECKAGE_POS := Vector3(-22.0, 1.0, 5.0)
 const FIRE_MAX_LEVEL := 3
@@ -164,51 +162,9 @@ var _counter_labels := {}
 var _counter_icons := {}
 var _hud_panel: PanelContainer = null
 var _collect_btn: BotaoCircular = null
-var _craft_btn: BotaoCircular = null
-var _panel_root: CenterContainer = null
-var _nb_cover: PanelContainer = null
 var _toast: Label = null
 var _toast_panel: PanelContainer = null
 var _toast_timer := 0.0
-
-# ---------- caderno de criação ----------
-# Folhas do caderno (cada folha tem poucos itens, 2-4): as
-# receitas e os custos são OS MESMOS de sempre — só a forma de
-# as mostrar muda (a lista escura foi descartada).
-const NOTEBOOK_PAGES: Array = [
-	{"title": "Ferramentas", "entries": [
-		{"kind": "tool", "id": "machado"},
-		{"kind": "tool", "id": "picareta"},
-		{"kind": "tool", "id": "facao"},
-		{"kind": "tool", "id": "pa"},
-	]},
-	{"title": "Fogo e luz", "entries": [
-		{"kind": "recipe", "id": "tocha"},
-		{"kind": "recipe", "id": "fogueira"},
-		{"kind": "build", "id": "fogueira"},
-	]},
-	{"title": "Abrigo", "entries": [
-		{"kind": "recipe", "id": "cama"},
-		{"kind": "build", "id": "abrigo"},
-	]},
-	{"title": "Reparar", "entries": [
-		{"kind": "repair", "id": "machado"},
-		{"kind": "repair", "id": "picareta"},
-		{"kind": "repair", "id": "facao"},
-		{"kind": "repair", "id": "pa"},
-	]},
-]
-var _nb_page := 0
-var _nb_cards: Array = []
-var _nb_grid: GridContainer = null
-var _nb_page_title: Label = null
-var _nb_page_label: Label = null
-var _nb_prev_btn: Button = null
-var _nb_next_btn: Button = null
-var _nb_info_label: Label = null
-var _nb_swipe_from := Vector2.ZERO
-var _nb_swiping := false
-
 
 func setup(nino: Node3D, canvas: CanvasLayer) -> void:
 	_nino = nino
@@ -221,14 +177,10 @@ func setup(nino: Node3D, canvas: CanvasLayer) -> void:
 
 func set_placement(p: Node) -> void:
 	_placement = p
-	_nb_refresh_info()
-	_update_recipe_buttons()
 
 
 func set_tools(t: Node) -> void:
 	_tools = t
-	_nb_refresh_info()
-	_update_recipe_buttons()
 
 
 func get_tools() -> Node:
@@ -243,7 +195,6 @@ func get_equipped_tool() -> String:
 
 func refresh_tool_ui() -> void:
 	_update_tool_hud()
-	_update_recipe_buttons()
 
 
 func move_torch_to_left() -> void:
@@ -275,11 +226,9 @@ func set_placing(v: bool) -> void:
 
 
 func set_inventory_open(v: bool) -> void:
-	# Inventário aberto: os botões Coletar/Criar escondem-se e o
-	# crafting não abre (o inventário fecha-o primeiro).
+	# Mochila aberta (Inventário ou Livro): o botão Coletar
+	# esconde-se e a coleta não dispara por trás do painel.
 	_inventory_open = v
-	if v:
-		close_crafting()
 
 
 func is_inventory_open() -> bool:
@@ -289,14 +238,14 @@ func is_inventory_open() -> bool:
 func set_fire_pos(pos: Vector3) -> void:
 	# Legado 6C: a fogueira original não existe (6B); o placement
 	# continua a chamar isto ao colocar/mover uma fogueira, mas
-	# _fire_pos já NÃO abre o crafting nem aquece — só fica
-	# guardado no save por compatibilidade com saves antigos.
+	# _fire_pos não aquece nem destrava crafts — só fica guardado
+	# no save por compatibilidade com saves antigos.
 	_fire_pos = pos
 
 
 func get_fire_pos() -> Vector3:
 	# Legado 6C: posição da última fogueira conhecida; NÃO é
-	# uma fogueira real — warmth.gd e _near_fire já não a usam.
+	# uma fogueira real — warmth.gd não a usa.
 	return _fire_pos
 
 
@@ -484,7 +433,6 @@ func apply_save_data(d: Dictionary) -> void:
 			add_bed_at(Vector3(float(bp[0]), float(bp[1]), float(bp[2])), float(bp[3]))
 	_update_counters()
 	_update_tool_hud()
-	_update_recipe_buttons()
 
 
 func get_nodes() -> Array:
@@ -973,24 +921,6 @@ func _build_hud(canvas: CanvasLayer) -> void:
 	_collect_btn.offset_bottom = -44.0
 	_collect_btn.visible = false
 	canvas.add_child(_collect_btn)
-	# Botão Criar (no arco, à esquerda do Coletar).
-	_craft_btn = BotaoCircularScene.instantiate() as BotaoCircular
-	_craft_btn.name = "BotaoCriar"
-	_craft_btn.text = ""
-	_craft_btn.tooltip_text = "Criar (Caderno)"
-	_craft_btn.focus_mode = Control.FOCUS_NONE
-	_craft_btn.mouse_filter = Control.MOUSE_FILTER_STOP
-	_craft_btn.custom_minimum_size = Vector2(68, 68)
-	_craft_btn.icone_nome = "criar"
-	_craft_btn.acao_input = &"criar"
-	_craft_btn.add_theme_font_size_override("font_size", 24)
-	_craft_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_craft_btn.offset_left = -274.0
-	_craft_btn.offset_top = -178.0
-	_craft_btn.offset_right = -206.0
-	_craft_btn.offset_bottom = -110.0
-	_craft_btn.visible = false
-	canvas.add_child(_craft_btn)
 	# Mensagem curta no fundo, ao centro, acima do joystick —
 	# nunca por cima dos contadores nem do objetivo. Pílula de
 	# madeira escura com rebordo dourado, como o resto do HUD.
@@ -1019,625 +949,6 @@ func _build_hud(canvas: CanvasLayer) -> void:
 	_toast.add_theme_constant_override("shadow_offset_x", 2)
 	_toast.add_theme_constant_override("shadow_offset_y", 2)
 	_toast_panel.add_child(_toast)
-	_build_craft_panel(canvas)
-
-
-func _build_craft_panel(canvas: CanvasLayer) -> void:
-	# CADERNO DE CRIAÇÃO (substitui a lista escura): capa de
-	# madeira com lombada cosida, páginas de papel cor de areia,
-	# cada item com o seu DESENHO — toca-se no desenho para criar.
-	# Várias folhas, poucas receitas por folha: Ferramentas (4),
-	# Fogo e luz (3), Abrigo (2), Reparar (até 4). Folha
-	# criável: cores vivas; sem ingredientes: desenho apagado e
-	# o ingrediente em falta a vermelho, com "Falta:" — tocar
-	# mostra o que falta em vez de criar. Vira-se a folha com os
-	# botões de madeira, com as setas do teclado ou com um gesto
-	# (arrastar para o lado sobre o papel).
-	_panel_root = CenterContainer.new()
-	_panel_root.name = "PainelCrafting"
-	_panel_root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	_panel_root.visible = false
-	canvas.add_child(_panel_root)
-	var cover := PanelContainer.new()
-	cover.custom_minimum_size = Vector2(980, 660)
-	_nb_cover = cover
-	var cover_style := IlhaGohud.estilo_box("CapaCaderno", "panel")
-	cover.add_theme_stylebox_override("panel", cover_style)
-	_panel_root.add_child(cover)
-	var book := HBoxContainer.new()
-	book.add_theme_constant_override("separation", 0)
-	book.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cover.add_child(book)
-	# Lombada cosida: faixa de madeira escura com pontos de linha.
-	var spine := ColorRect.new()
-	spine.color = Color(0.24, 0.15, 0.08)
-	spine.custom_minimum_size = Vector2(26, 0)
-	spine.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	spine.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	book.add_child(spine)
-	for i in 7:
-		var stitch := ColorRect.new()
-		stitch.color = Color(0.93, 0.86, 0.68)
-		stitch.position = Vector2(10, 40.0 + float(i) * 80.0)
-		stitch.size = Vector2(6, 14)
-		stitch.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		spine.add_child(stitch)
-	# Página de papel.
-	var paper := PanelContainer.new()
-	paper.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	paper.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var paper_style := IlhaGohud.estilo_box("PapelCaderno", "panel")
-	paper.add_theme_stylebox_override("panel", paper_style)
-	paper.gui_input.connect(_on_nb_gui_input)
-	book.add_child(paper)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	paper.add_child(v)
-	# Cabeçalho: título do caderno + nome da folha.
-	var header := HBoxContainer.new()
-	header.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	header.add_theme_constant_override("separation", 12)
-	v.add_child(header)
-	var title := Label.new()
-	title.text = "Caderno de criação"
-	title.add_theme_font_size_override("font_size", 30)
-	title.add_theme_color_override("font_color", Color(0.25, 0.16, 0.08))
-	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	header.add_child(title)
-	_nb_page_title = Label.new()
-	_nb_page_title.text = "Ferramentas"
-	_nb_page_title.add_theme_font_size_override("font_size", 22)
-	_nb_page_title.add_theme_color_override("font_color", Color(0.48, 0.36, 0.20))
-	_nb_page_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_nb_page_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_nb_page_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_nb_page_title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	header.add_child(_nb_page_title)
-	var sub := Label.new()
-	sub.text = "Toca no desenho para criar — perto da fogueira, o jogo continua a correr"
-	sub.add_theme_font_size_override("font_size", 15)
-	sub.add_theme_color_override("font_color", Color(0.48, 0.36, 0.20))
-	sub.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(sub)
-	_nb_grid = GridContainer.new()
-	_nb_grid.columns = 2
-	_nb_grid.add_theme_constant_override("h_separation", 12)
-	_nb_grid.add_theme_constant_override("v_separation", 12)
-	_nb_grid.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	_nb_grid.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(_nb_grid)
-	for pi in NOTEBOOK_PAGES.size():
-		var page: Dictionary = NOTEBOOK_PAGES[pi]
-		for entry in (page["entries"] as Array):
-			_nb_build_card(entry, pi)
-	# Folha Reparar vazia: explica-se em vez de ficar em branco.
-	_nb_info_label = Label.new()
-	_nb_info_label.text = "Nenhuma ferramenta gasta — quando uma ferramenta ficar com a durabilidade abaixo de 100, aparece aqui para reparar (2 Madeira + 1 Minério)."
-	_nb_info_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_nb_info_label.add_theme_font_size_override("font_size", 17)
-	_nb_info_label.add_theme_color_override("font_color", Color(0.48, 0.36, 0.20))
-	_nb_info_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_nb_info_label.visible = false
-	v.add_child(_nb_info_label)
-	# Navegação: folha anterior / indicador / próxima folha.
-	var nav := HBoxContainer.new()
-	nav.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	nav.add_theme_constant_override("separation", 12)
-	v.add_child(nav)
-	_nb_prev_btn = _nb_nav_button("< Folha anterior")
-	_nb_prev_btn.pressed.connect(_nb_prev_page)
-	nav.add_child(_nb_prev_btn)
-	_nb_page_label = Label.new()
-	_nb_page_label.text = "Folha 1 de 4"
-	_nb_page_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_nb_page_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_nb_page_label.add_theme_font_size_override("font_size", 19)
-	_nb_page_label.add_theme_color_override("font_color", Color(0.25, 0.16, 0.08))
-	_nb_page_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_nb_page_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	nav.add_child(_nb_page_label)
-	_nb_next_btn = _nb_nav_button("Próxima folha >")
-	_nb_next_btn.pressed.connect(_nb_next_page)
-	nav.add_child(_nb_next_btn)
-	# Rodapé: Fechar.
-	var footer := HBoxContainer.new()
-	footer.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	footer.add_theme_constant_override("separation", 12)
-	v.add_child(footer)
-	var hint := Label.new()
-	hint.text = "Arrasta o papel para o lado para virar a folha"
-	hint.add_theme_font_size_override("font_size", 15)
-	hint.add_theme_color_override("font_color", Color(0.48, 0.36, 0.20))
-	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hint.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	footer.add_child(hint)
-	var close_btn := Button.new()
-	close_btn.text = "Fechar"
-	close_btn.focus_mode = Control.FOCUS_NONE
-	close_btn.custom_minimum_size = Vector2(180, 56)
-	close_btn.add_theme_font_size_override("font_size", 20)
-	ThemedButtons.style_button(close_btn, "dark", "cancelar")
-	close_btn.pressed.connect(close_crafting)
-	footer.add_child(close_btn)
-	# A mensagem (toast) fica por cima do caderno: sem isto, o
-	# "Falta: ..." ao tocar num desenho sem ingredientes ficava
-	# escondido atrás do painel (o toast foi criado antes dele).
-	if _toast_panel != null:
-		canvas.move_child(_toast_panel, canvas.get_child_count() - 1)
-	_nb_set_page(0)
-
-
-func _nb_nav_button(text: String) -> Button:
-	var btn := Button.new()
-	btn.text = text
-	btn.focus_mode = Control.FOCUS_NONE
-	btn.custom_minimum_size = Vector2(240, 56)
-	btn.add_theme_font_size_override("font_size", 19)
-	for state in ["normal", "hover", "pressed", "disabled"]:
-		btn.add_theme_stylebox_override(state, IlhaGohud.estilo_box("BotaoNavegacao", state))
-	btn.add_theme_color_override("font_color", Color(1.0, 0.97, 0.88))
-	btn.add_theme_color_override("font_disabled_color", Color(0.85, 0.82, 0.75))
-	return btn
-
-
-func _nb_textura(parent: Control, tex: Texture2D) -> TextureRect:
-	# Ilustração do caderno em textura 256 px, centrada com
-	# margem de 8 px dentro do quadrado de papel (110 px).
-	var tr := TextureRect.new()
-	tr.texture = tex
-	tr.set_anchors_preset(Control.PRESET_FULL_RECT)
-	tr.offset_left = 8.0
-	tr.offset_top = 8.0
-	tr.offset_right = -8.0
-	tr.offset_bottom = -8.0
-	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	parent.add_child(tr)
-	return tr
-
-
-func _nb_rect(parent: Control, pos: Vector2, size: Vector2, color: Color, rot: float = 0.0) -> ColorRect:
-	var r := ColorRect.new()
-	r.color = color
-	r.position = pos
-	r.size = size
-	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if rot != 0.0:
-		r.pivot_offset = size * 0.5
-		r.rotation = rot
-	parent.add_child(r)
-	return r
-
-
-func _nb_draw_tool(c: Control, tid: String) -> void:
-	# Desenho grande da ferramenta (110 px), no estilo dos ícones
-	# desenhados do inventário e dos botões temáticos, para se
-	# tocar no desenho para criar. Textura primeiro (256 px):
-	# sem textura, cai no desenho por código abaixo.
-	var tex := ThemedButtons._textura_para(tid)
-	if tex != null:
-		var tr := TextureRect.new()
-		tr.texture = tex
-		tr.set_anchors_preset(Control.PRESET_FULL_RECT)
-		tr.offset_left = 8.0
-		tr.offset_top = 8.0
-		tr.offset_right = -8.0
-		tr.offset_bottom = -8.0
-		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		c.add_child(tr)
-		return
-	match tid:
-		"machado":
-			_nb_rect(c, Vector2(48, 26), Vector2(14, 76), Color(0.45, 0.30, 0.16))
-			_nb_rect(c, Vector2(20, 10), Vector2(66, 26), Color(0.80, 0.82, 0.86))
-			_nb_rect(c, Vector2(80, 10), Vector2(14, 26), Color(0.50, 0.52, 0.57))
-		"picareta":
-			_nb_rect(c, Vector2(48, 26), Vector2(14, 76), Color(0.45, 0.30, 0.16))
-			_nb_rect(c, Vector2(12, 10), Vector2(86, 16), Color(0.80, 0.82, 0.86))
-			_nb_rect(c, Vector2(8, 22), Vector2(14, 18), Color(0.50, 0.52, 0.57), 0.5)
-			_nb_rect(c, Vector2(88, 22), Vector2(14, 18), Color(0.50, 0.52, 0.57), -0.5)
-		"facao":
-			_nb_rect(c, Vector2(48, 66), Vector2(14, 38), Color(0.45, 0.30, 0.16))
-			_nb_rect(c, Vector2(48, 8), Vector2(14, 60), Color(0.80, 0.82, 0.86))
-			_nb_rect(c, Vector2(48, 8), Vector2(14, 16), Color(0.50, 0.52, 0.57))
-		"pa":
-			_nb_rect(c, Vector2(48, 8), Vector2(14, 62), Color(0.45, 0.30, 0.16))
-			_nb_rect(c, Vector2(34, 68), Vector2(42, 32), Color(0.50, 0.52, 0.57))
-			_nb_rect(c, Vector2(40, 92), Vector2(30, 10), Color(0.80, 0.82, 0.86))
-
-
-func _nb_icon(kind: String) -> Control:
-	# Ilustração desenhada à mão (retângulos de cor, sem fotos nem
-	# assets copiados), sobre um quadrado de papel mais claro.
-	var c := Control.new()
-	c.custom_minimum_size = Vector2(110, 110)
-	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var bg := ColorRect.new()
-	bg.color = Color(0.98, 0.94, 0.82)
-	bg.position = Vector2(0, 0)
-	bg.size = Vector2(110, 110)
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	c.add_child(bg)
-	if kind.begins_with("repair:"):
-		_nb_draw_tool(c, kind.trim_prefix("repair:"))
-		# Selo "+" verde: reparar.
-		_nb_rect(c, Vector2(78, 78), Vector2(26, 26), Color(0.20, 0.72, 0.30))
-		_nb_rect(c, Vector2(89, 82), Vector2(4, 18), Color(1, 1, 1))
-		_nb_rect(c, Vector2(82, 89), Vector2(18, 4), Color(1, 1, 1))
-		return c
-	match kind:
-		"machado", "picareta", "facao", "pa":
-			_nb_draw_tool(c, kind)
-		"tocha":
-			# Textura primeiro (chama 3D); sem ela, o desenho.
-			var tex_tocha := ThemedButtons._textura_para("tocha")
-			if tex_tocha != null:
-				_nb_textura(c, tex_tocha)
-			else:
-				_nb_rect(c, Vector2(48, 56), Vector2(14, 48), Color(0.45, 0.30, 0.16))
-				_nb_rect(c, Vector2(36, 8), Vector2(38, 54), Color(1.0, 0.55, 0.15))
-				_nb_rect(c, Vector2(46, 24), Vector2(18, 34), Color(1.0, 0.85, 0.35))
-		"fogueira":
-			# Textura primeiro (chama 3D); sem ela, o desenho.
-			var tex_fogo := ThemedButtons._textura_para("fogueira")
-			if tex_fogo != null:
-				_nb_textura(c, tex_fogo)
-			else:
-				_nb_rect(c, Vector2(14, 88), Vector2(20, 14), Color(0.45, 0.47, 0.52))
-				_nb_rect(c, Vector2(45, 92), Vector2(20, 14), Color(0.45, 0.47, 0.52))
-				_nb_rect(c, Vector2(76, 88), Vector2(20, 14), Color(0.45, 0.47, 0.52))
-				_nb_rect(c, Vector2(38, 30), Vector2(34, 62), Color(1.0, 0.55, 0.15))
-				_nb_rect(c, Vector2(47, 48), Vector2(16, 40), Color(1.0, 0.85, 0.35))
-				_nb_rect(c, Vector2(28, 78), Vector2(54, 10), Color(0.45, 0.30, 0.16), 0.15)
-		"cama":
-			_nb_rect(c, Vector2(8, 62), Vector2(94, 26), Color(0.25, 0.55, 0.25))
-			_nb_rect(c, Vector2(12, 48), Vector2(30, 18), Color(0.55, 0.75, 0.40))
-			_nb_rect(c, Vector2(46, 66), Vector2(50, 18), Color(0.18, 0.45, 0.20))
-		"abrigo":
-			_nb_rect(c, Vector2(20, 56), Vector2(10, 48), Color(0.42, 0.28, 0.14))
-			_nb_rect(c, Vector2(80, 56), Vector2(10, 48), Color(0.42, 0.28, 0.14))
-			_nb_rect(c, Vector2(30, 58), Vector2(50, 44), Color(0.58, 0.40, 0.20))
-			_nb_rect(c, Vector2(6, 30), Vector2(56, 16), Color(0.32, 0.58, 0.18), -0.28)
-			_nb_rect(c, Vector2(48, 30), Vector2(56, 16), Color(0.24, 0.48, 0.14), 0.28)
-		_:
-			_nb_rect(c, Vector2(30, 30), Vector2(50, 50), Color(0.32, 0.58, 0.18))
-	return c
-
-
-func _nb_entry_info(entry: Dictionary) -> Dictionary:
-	# Nome, descrição, custo e ícone de uma entrada do caderno.
-	# Os custos são OS MESMOS de sempre (placement.gd/tools.gd/
-	# RECIPES) — aqui só se lêem, nunca se redefinem.
-	var kind: String = entry["kind"]
-	var id: String = entry["id"]
-	match kind:
-		"tool":
-			if _tools != null:
-				return {"name": _tools.get_tool_name(id), "desc": _tools.get_tool_desc(id), "cost": _tools.get_tool_cost(id), "icon": id}
-			return {"name": id.capitalize(), "desc": "", "cost": {}, "icon": id}
-		"recipe":
-			var r := _recipe(id)
-			return {"name": String(r.get("name", id)), "desc": String(r.get("desc", "")), "cost": (r.get("cost", {}) as Dictionary).duplicate(), "icon": id}
-		"build":
-			var bcost: Dictionary = _placement.get_cost(id) if _placement != null else {}
-			if id == "fogueira":
-				if bcost.is_empty():
-					bcost = {"madeira": 3, "pedra": 2}
-				return {"name": "Fogueira", "desc": "Nova fogueira com luz, para posicionar (máx. 2 extra)", "cost": bcost, "icon": "fogueira"}
-			if bcost.is_empty():
-				bcost = {"madeira": 6, "folhas": 4}
-			return {"name": "Abrigo", "desc": "Novo abrigo com telhado de folhas, para posicionar", "cost": bcost, "icon": "abrigo"}
-		"repair":
-			var tname := id.capitalize()
-			if _tools != null:
-				tname = _tools.get_tool_name(id)
-			var rcost: Dictionary = _tools.get_repair_cost() if _tools != null else {"madeira": 2, "minerio": 1}
-			return {"name": "Reparar %s" % tname, "desc": "Repõe a durabilidade para 100", "cost": rcost, "icon": "repair:" + id}
-	return {"name": id, "desc": "", "cost": {}, "icon": id}
-
-
-func _nb_build_card(entry: Dictionary, page: int) -> void:
-	# Um cartão do caderno: o CARTÃO TODO é o botão — tocar no
-	# desenho cria (ver _on_nb_card_pressed). Os filhos têm
-	# mouse_filter IGNORE para o toque chegar ao botão.
-	var info := _nb_entry_info(entry)
-	var card := Button.new()
-	card.focus_mode = Control.FOCUS_NONE
-	card.custom_minimum_size = Vector2(436, 190)
-	for state in ["normal", "hover", "pressed", "disabled"]:
-		card.add_theme_stylebox_override(state, IlhaGohud.estilo_box("CartaoCaderno", state))
-	card.pressed.connect(_on_nb_card_pressed.bind(entry))
-	var h := HBoxContainer.new()
-	h.set_anchors_preset(Control.PRESET_FULL_RECT)
-	h.offset_left = 12.0
-	h.offset_top = 10.0
-	h.offset_right = -12.0
-	h.offset_bottom = -10.0
-	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.add_theme_constant_override("separation", 12)
-	card.add_child(h)
-	var icon := _nb_icon(String(info["icon"]))
-	h.add_child(icon)
-	var v := VBoxContainer.new()
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_theme_constant_override("separation", 3)
-	h.add_child(v)
-	var name_lab := Label.new()
-	name_lab.text = String(info["name"])
-	name_lab.add_theme_font_size_override("font_size", 21)
-	name_lab.add_theme_color_override("font_color", Color(0.25, 0.16, 0.08))
-	name_lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(name_lab)
-	var desc_lab := Label.new()
-	desc_lab.text = String(info["desc"])
-	desc_lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	desc_lab.add_theme_font_size_override("font_size", 15)
-	desc_lab.add_theme_color_override("font_color", Color(0.48, 0.36, 0.20))
-	desc_lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(desc_lab)
-	var cost_row := HBoxContainer.new()
-	cost_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	cost_row.add_theme_constant_override("separation", 10)
-	v.add_child(cost_row)
-	var cost_labels := {}
-	for k in (info["cost"] as Dictionary):
-		cost_labels[k] = _nb_cost_chip(cost_row, k, int((info["cost"] as Dictionary)[k]))
-	var state_lab := Label.new()
-	state_lab.add_theme_font_size_override("font_size", 15)
-	state_lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(state_lab)
-	_nb_grid.add_child(card)
-	_nb_cards.append({"entry": entry, "page": page, "card": card, "content": h, "name_lab": name_lab, "desc_lab": desc_lab, "cost_row": cost_row, "state_label": state_lab, "cost_labels": cost_labels, "info": info})
-
-
-func _nb_cost_chip(cost_row: HBoxContainer, key: String, need: int) -> Label:
-	# Um ingrediente do custo: ponto colorido + "2 Madeira".
-	var chip := HBoxContainer.new()
-	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	chip.add_theme_constant_override("separation", 4)
-	var dot := ColorRect.new()
-	dot.color = TYPE_COLORS[key]
-	dot.custom_minimum_size = Vector2(12, 12)
-	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	chip.add_child(dot)
-	var cl := Label.new()
-	cl.text = "%d %s" % [need, String(TYPE_NAMES[key])]
-	cl.add_theme_font_size_override("font_size", 16)
-	cl.add_theme_color_override("font_color", Color(0.25, 0.16, 0.08))
-	cl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	chip.add_child(cl)
-	cost_row.add_child(chip)
-	return cl
-
-
-func _nb_refresh_info() -> void:
-	# A informação dos cartões (nome/descrição/custo) lê-se das
-	# ferramentas e do posicionamento — que só ficam ligados
-	# DEPOIS de o caderno ser construído (ver main.gd: setup e
-	# só depois set_tools/set_placement). Sem este refresco, os
-	# cartões das ferramentas ficavam sem descrição nem custo
-	# (a informação vazia do momento da construção ficava em cache).
-	if _nb_cards.is_empty():
-		return
-	for c in _nb_cards:
-		var info := _nb_entry_info(c["entry"])
-		c["info"] = info
-		(c["name_lab"] as Label).text = String(info["name"])
-		(c["desc_lab"] as Label).text = String(info["desc"])
-		var cost_row: HBoxContainer = c["cost_row"]
-		for child in cost_row.get_children():
-			child.free()
-		var new_labels := {}
-		for k in (info["cost"] as Dictionary):
-			new_labels[k] = _nb_cost_chip(cost_row, k, int((info["cost"] as Dictionary)[k]))
-		c["cost_labels"] = new_labels
-	_update_notebook()
-
-
-func _nb_entry_state(entry: Dictionary) -> Dictionary:
-	# Estado de uma entrada do caderno: "ok" (criável, cores
-	# vivas), "missing" (falta ingrediente, desenho apagado),
-	# "owned" (já se tem / nível máximo) ou "hidden" (reparar
-	# sem nada para reparar — o cartão esconde-se).
-	var kind: String = entry["kind"]
-	var id: String = entry["id"]
-	match kind:
-		"tool":
-			if _tools == null:
-				return {"state": "owned", "note": "", "missing": ""}
-			if _tools.has_tool(id):
-				return {"state": "owned", "note": "Já tens · durabilidade %d" % _tools.get_durability(id), "missing": ""}
-			var cost: Dictionary = _tools.get_tool_cost(id)
-			if not can_afford(cost):
-				return {"state": "missing", "note": "Falta: " + _missing_for_cost(cost), "missing": _missing_for_cost(cost)}
-			return {"state": "ok", "note": "Toca no desenho para criar", "missing": ""}
-		"recipe":
-			if id == "tocha" and _has_torch:
-				return {"state": "owned", "note": "Já tens uma tocha", "missing": ""}
-			if id == "fogueira" and _fire_level >= FIRE_MAX_LEVEL:
-				return {"state": "owned", "note": "Nível máximo (Nv 3)", "missing": ""}
-			if id == "fogueira" and not has_real_fire():
-				# 6C: sem fogueira real acesa, não há o que tornar
-				# mais forte — o cartão fica esbatido com o motivo.
-				return {"state": "missing", "note": "Precisas de uma fogueira acesa", "missing": "fogueira"}
-			if id == "cama" and _bed_built:
-				return {"state": "owned", "note": "Já construída — só há uma cama", "missing": ""}
-			var recipe := _recipe(id)
-			if not _can_craft(id):
-				return {"state": "missing", "note": "Falta: " + _missing_string(recipe), "missing": _missing_string(recipe)}
-			return {"state": "ok", "note": "Toca no desenho para criar", "missing": ""}
-		"build":
-			if id == "fogueira" and _placement != null and _placement.get_placed_count("fogueira") >= 2:
-				return {"state": "owned", "note": "Máx. 2 fogueiras extra", "missing": ""}
-			var bcost: Dictionary = _placement.get_cost(id) if _placement != null else {}
-			if bcost.is_empty():
-				return {"state": "owned", "note": "", "missing": ""}
-			if not can_afford(bcost):
-				return {"state": "missing", "note": "Falta: " + _missing_for_cost(bcost), "missing": _missing_for_cost(bcost)}
-			return {"state": "ok", "note": "Toca no desenho para posicionar", "missing": ""}
-		"repair":
-			if _tools == null or not _tools.has_tool(id):
-				return {"state": "hidden", "note": "", "missing": ""}
-			var dur: int = _tools.get_durability(id)
-			if dur >= 100:
-				return {"state": "hidden", "note": "", "missing": ""}
-			var rcost: Dictionary = _tools.get_repair_cost()
-			if not can_afford(rcost):
-				return {"state": "missing", "note": "Falta: " + _missing_for_cost(rcost), "missing": _missing_for_cost(rcost)}
-			return {"state": "ok", "note": "Toca no desenho para reparar (%d)" % dur, "missing": ""}
-	return {"state": "owned", "note": "", "missing": ""}
-
-
-func _on_nb_card_pressed(entry: Dictionary) -> void:
-	# Tocar no desenho cria. Sem ingredientes, diz o que falta
-	# em vez de criar em silêncio; já tendo o item, diz-se isso.
-	var st := _nb_entry_state(entry)
-	var state: String = st["state"]
-	if state == "hidden":
-		return
-	if state == "missing":
-		play_sound("error")
-		_show_toast("Falta: " + String(st["missing"]))
-		return
-	if state == "owned":
-		_show_toast(String(st["note"]))
-		return
-	var kind: String = entry["kind"]
-	var id: String = entry["id"]
-	match kind:
-		"tool":
-			_on_tool_pressed(id)
-		"recipe":
-			_on_recipe_pressed(id)
-		"build":
-			_on_build_pressed(id)
-		"repair":
-			_on_repair_pressed(id)
-	_update_recipe_buttons()
-
-
-func _update_notebook() -> void:
-	# Refresca os cartões da folha actual: criável / em falta /
-	# já se tem / escondido (reparar), com o ingrediente em falta
-	# a vermelho em cada cartão.
-	if _nb_grid == null:
-		return
-	var any_repair_visible := false
-	for c in _nb_cards:
-		var card: Button = c["card"]
-		if int(c["page"]) != _nb_page:
-			card.visible = false
-			continue
-		var st := _nb_entry_state(c["entry"])
-		var state: String = st["state"]
-		if state == "hidden":
-			card.visible = false
-			continue
-		card.visible = true
-		if String((c["entry"] as Dictionary)["kind"]) == "repair":
-			any_repair_visible = true
-		var content: Control = c["content"]
-		var slab: Label = c["state_label"]
-		slab.text = String(st["note"])
-		if state == "ok":
-			content.modulate = Color(1, 1, 1, 1)
-			slab.add_theme_color_override("font_color", Color(0.16, 0.45, 0.18))
-		elif state == "missing":
-			content.modulate = Color(1, 1, 1, 0.62)
-			slab.add_theme_color_override("font_color", Color(0.80, 0.20, 0.15))
-		else:
-			content.modulate = Color(1, 1, 1, 0.75)
-			slab.add_theme_color_override("font_color", Color(0.48, 0.36, 0.20))
-		var info: Dictionary = c["info"]
-		for k in (info["cost"] as Dictionary):
-			var cl: Label = (c["cost_labels"] as Dictionary)[k]
-			var need: int = int((info["cost"] as Dictionary)[k])
-			var have: int = int(_inventory.get(k, 0))
-			cl.add_theme_color_override("font_color", Color(0.80, 0.20, 0.15) if have < need else Color(0.25, 0.16, 0.08))
-	# Folha Reparar sem nada para reparar: explica-se em vez de
-	# ficar uma página vazia.
-	if _nb_info_label != null:
-		_nb_info_label.visible = _nb_page == NOTEBOOK_PAGES.size() - 1 and not any_repair_visible
-
-
-func _nb_set_page(i: int) -> void:
-	var old := _nb_page
-	_nb_page = clampi(i, 0, NOTEBOOK_PAGES.size() - 1)
-	if _nb_page != old:
-		play_sound("page")
-	if _nb_page_title != null:
-		_nb_page_title.text = String(NOTEBOOK_PAGES[_nb_page]["title"])
-	if _nb_page_label != null:
-		_nb_page_label.text = "Folha %d de %d" % [_nb_page + 1, NOTEBOOK_PAGES.size()]
-	if _nb_prev_btn != null:
-		_nb_prev_btn.disabled = _nb_page == 0
-	if _nb_next_btn != null:
-		_nb_next_btn.disabled = _nb_page == NOTEBOOK_PAGES.size() - 1
-	_update_notebook()
-
-
-func _nb_next_page() -> void:
-	if _nb_page < NOTEBOOK_PAGES.size() - 1:
-		_nb_set_page(_nb_page + 1)
-
-
-func _nb_prev_page() -> void:
-	if _nb_page > 0:
-		_nb_set_page(_nb_page - 1)
-
-
-func get_notebook_page() -> int:
-	return _nb_page
-
-
-func get_notebook_page_count() -> int:
-	return NOTEBOOK_PAGES.size()
-
-
-func get_notebook_card_count(page: int) -> int:
-	var n := 0
-	for c in _nb_cards:
-		if int(c["page"]) == page and (c["card"] as Button).visible:
-			n += 1
-	return n
-
-
-func _on_nb_gui_input(event: InputEvent) -> void:
-	# Virar a folha com um gesto: arrastar o papel para o lado.
-	# (Os cartões são botões e consomem os seus próprios toques;
-	# o gesto só dispara no papel vazio entre eles.)
-	if event is InputEventMouseButton:
-		var mb := event as InputEventMouseButton
-		if mb.button_index == MOUSE_BUTTON_LEFT:
-			if mb.pressed:
-				_nb_swipe_from = mb.position
-				_nb_swiping = true
-			elif _nb_swiping:
-				_nb_swiping = false
-				var dx := mb.position.x - _nb_swipe_from.x
-				if dx < -70.0:
-					_nb_next_page()
-				elif dx > 70.0:
-					_nb_prev_page()
-	elif event is InputEventScreenTouch:
-		var st := event as InputEventScreenTouch
-		if st.pressed:
-			_nb_swipe_from = st.position
-			_nb_swiping = true
-		elif _nb_swiping:
-			_nb_swiping = false
-			var dx2 := st.position.x - _nb_swipe_from.x
-			if dx2 < -70.0:
-				_nb_next_page()
-			elif dx2 > 70.0:
-				_nb_prev_page()
 
 
 func _update_counters() -> void:
@@ -1681,24 +992,24 @@ func _update_tool_hud() -> void:
 
 
 func layout_action_buttons(m: Vector4) -> void:
-	# Coletar/Criar no ARCO de ações (IlhaGohud.arc_centers):
-	# Coletar é o centro do arco, Criar fica à esquerda dele.
-	# Posições a partir do tamanho real do viewport + área
-	# segura — os offsets fixos de 1280x720 não chegavam ao
-	# ecrã largo do telemóvel. Chamado por apply_safe_area e
-	# a cada redimensionar (via Main._apply_safe_area).
-	if _collect_btn == null or _craft_btn == null:
+	# Coletar no ARCO de ações (IlhaGohud.arc_centers): é o
+	# centro do arco. A ranhura "criar" continua a existir na
+	# geometria (Dormir e Cancelar reutilizam-na), mas o botão
+	# Criar foi aposentado — os crafts básicos vivem no Livro
+	# de Sobrevivência da Mochila. Posições a partir do tamanho
+	# real do viewport + área segura. Chamado por apply_safe_area
+	# e a cada redimensionar (via Main._apply_safe_area).
+	if _collect_btn == null:
 		return
 	var vp := get_viewport().get_visible_rect().size
 	var centers: Dictionary = IlhaGohud.arc_centers(vp, m)
 	IlhaGohud.place_arc_button(_collect_btn, centers["coletar"], vp)
-	IlhaGohud.place_arc_button(_craft_btn, centers["criar"], vp)
 
 
 func apply_safe_area(m: Vector4) -> void:
 	# Área segura do Gohud: a cápsula vive na barra superior do
 	# novo HUD (deslocada pelo hud_novo.gd); aviso (fundo, ao
-	# centro) por shift_edge; os botões Coletar/Criar vão pelo
+	# centro) por shift_edge; o botão Coletar vai pelo
 	# arco, que já inclui as margens (ver layout_action_buttons).
 	layout_action_buttons(m)
 	IlhaGohud.shift_edge(_toast_panel, "bottom_center", m)
@@ -1737,18 +1048,6 @@ func _nearest_node() -> Dictionary:
 			best_d = d
 			best = n
 	return best
-
-
-func _near_fire() -> bool:
-	# 6C: o crafting abre SÓ perto de uma fogueira REAL colocada
-	# ou junto aos destroços do avião (onde o jogador começa e
-	# constrói a primeira fogueira). A posição herdada _fire_pos
-	# (15,5) é um ponto vazio — já não conta.
-	if _placement != null and _placement.has_method("get_fire_positions"):
-		for fp in _placement.get_fire_positions():
-			if _horizontal_dist(_nino.position, fp) <= CRAFT_RADIUS:
-				return true
-	return _horizontal_dist(_nino.position, WRECKAGE_POS) <= CRAFT_RADIUS
 
 
 # ---------- dureza e ferramentas ----------
@@ -1873,6 +1172,126 @@ func collect_nearest() -> bool:
 	return true
 
 
+
+# ---------- Livro de Sobrevivência (catálogo partilhado) ----------
+# FONTE ÚNICA da lista de crafts mostrada na Mochila
+# (ui/inventory.gd): ordem, nomes de ecrã, descrições, ícones e
+# selos vivem aqui; os CUSTOS são lidos dos donos de cada sistema
+# (tools.gd: ferramentas/reparo; placement.gd: construções;
+# RECIPES acima: tocha/fogueira forte) — nunca duplicados na UI.
+# "abrigo" mostra-se "Cabana" (guia do Marcelo) só como rótulo:
+# o id interno continua "abrigo" para saves/missões não mudarem.
+# Cerca/Corda/Mesa de Trabalho são placeholders "Em breve" do
+# guia (sistemas não existem) e a Fogueira forte fica travada
+# com selo MESA até a mesa de trabalho existir.
+func get_recipe(rid: String) -> Dictionary:
+	return _recipe(rid).duplicate(true)
+
+
+func get_survival_book_entries() -> Array:
+	var out: Array = []
+	for tid in ["machado", "picareta", "pa", "facao"]:
+		out.append({
+			"id": tid, "kind": "tool", "icon": tid,
+			"name": String(_tools.get_tool_name(tid)) if _tools != null else tid,
+			"desc": String(_tools.get_tool_desc(tid)) if _tools != null else "",
+			"cost": _tools.get_tool_cost(tid) if _tools != null else {},
+		})
+	var tocha := _recipe("tocha")
+	out.append({
+		"id": "tocha", "kind": "recipe", "icon": "tocha",
+		"name": String(tocha.get("name", "Tocha")),
+		"desc": "Luz que acompanha o Nino à noite e aquece.",
+		"cost": (tocha.get("cost", {}) as Dictionary).duplicate(),
+	})
+	for build in [
+		["fogueira", "Fogueira", "fogueira",
+			"Fogueira para posicionar na ilha. Aquece à noite."],
+		["abrigo", "Cabana", "cabana",
+			"Cabana simples para posicionar. Protege do frio."],
+		["cama", "Cama de folhas", "cama",
+			"Cama de folhas para posicionar. Dormir passa a noite."],
+	]:
+		out.append({
+			"id": String(build[0]), "kind": "build",
+			"name": String(build[1]), "icon": String(build[2]),
+			"desc": String(build[3]),
+			"cost": _placement.get_cost(String(build[0])) \
+				if _placement != null else {},
+		})
+	for breve in [
+		["cerca", "Cerca", "Cerca de madeira para cercar a base. (Em breve)", ""],
+		["mesa", "Mesa de Trabalho",
+			"Mesa de trabalho: destrava crafts avançados. (Em breve)", "Mesa"],
+		["corda", "Corda",
+			"Corda feita de folhas, para amarrar construções. (Em breve)", ""],
+	]:
+		var entrada := {
+			"id": String(breve[0]), "kind": "breve", "icon": String(breve[0]),
+			"name": String(breve[1]), "desc": String(breve[2]), "cost": {},
+		}
+		if String(breve[3]) != "":
+			entrada["selo"] = String(breve[3])
+		out.append(entrada)
+	var forte := _recipe("fogueira")
+	out.append({
+		"id": "fogueira_forte", "kind": "mesa", "icon": "fogueira",
+		"name": String(forte.get("name", "Fogueira forte")),
+		"desc": "Evolução da fogueira: chamas e luz maiores, até Nv 3.",
+		"cost": (forte.get("cost", {}) as Dictionary).duplicate(),
+		"selo": "Mesa",
+	})
+	if _tools != null:
+		for tid in ["machado", "picareta", "facao", "pa"]:
+			if _tools.has_tool(tid) and int(_tools.get_durability(tid)) < 100:
+				out.append({
+					"id": "reparar_" + tid, "kind": "repair", "tool": tid,
+					"icon": tid,
+					"name": "Reparar " + String(_tools.get_tool_name(tid)),
+					"desc": String(_tools.get_tool_desc(tid)),
+					"cost": _tools.get_repair_cost(),
+				})
+	return out
+
+
+func get_survival_book_entry(entry_id: String) -> Dictionary:
+	for entry in get_survival_book_entries():
+		if String(entry.get("id", "")) == entry_id:
+			return entry
+	return {}
+
+
+func get_craft_cost(entry: Dictionary) -> Dictionary:
+	return (entry.get("cost", {}) as Dictionary).duplicate()
+
+
+func get_survival_book_state(entry: Dictionary) -> Dictionary:
+	# Estado de uma entrada do Livro: ok / falta / tens / mesa /
+	# breve, com a nota mostrada no detalhe. A UI só desenha isto.
+	var kind := String(entry.get("kind", ""))
+	var id := String(entry.get("id", ""))
+	if kind == "breve":
+		return {"estado": "breve",
+			"nota": "Em breve — ainda não existe no jogo."}
+	if kind == "mesa":
+		return {"estado": "mesa",
+			"nota": "Requer mesa de trabalho para itens avançados."}
+	if kind == "tool" and _tools != null and _tools.has_tool(id):
+		return {"estado": "tens",
+			"nota": "Já tens · durabilidade %d" % int(_tools.get_durability(id))}
+	if id == "tocha" and _has_torch:
+		return {"estado": "tens", "nota": "Já tens uma tocha."}
+	if id == "cama" and bed_built():
+		return {"estado": "tens", "nota": "Já construída — só há uma cama."}
+	var cost := get_craft_cost(entry)
+	if kind == "build" and _placement != null \
+			and not _placement.can_build(id) and can_afford(cost):
+		return {"estado": "tens", "nota": "Limite atingido."}
+	if not can_afford(cost):
+		return {"estado": "falta", "nota": "Faltam materiais."}
+	return {"estado": "ok", "nota": "Tens todos os materiais!"}
+
+
 func _recipe(rid: String) -> Dictionary:
 	for r in RECIPES:
 		if String(r["id"]) == rid:
@@ -1907,10 +1326,10 @@ func _can_craft(rid: String) -> bool:
 		return false
 	if rid == "fogueira" and _fire_level >= FIRE_MAX_LEVEL:
 		return false
-	if rid == "fogueira" and not has_real_fire():
-		# 6C: "Fogueira mais forte" só faz sentido com uma
-		# fogueira REAL acesa — sem ela, a receita fica
-		# indisponível (o caderno mostra-a esbatida).
+	if rid == "fogueira":
+		# Fogueira forte é craft AVANÇADO: fica travada (selo
+		# MESA no Livro) até existir mesa de trabalho — nem com
+		# fogueira real acesa se cria por agora.
 		return false
 	for k in (recipe["cost"] as Dictionary):
 		if int(_inventory[k]) < int((recipe["cost"] as Dictionary)[k]):
@@ -1925,10 +1344,10 @@ func try_craft(rid: String) -> bool:
 	# entra-se no modo de posicionamento e os recursos só são
 	# gastos ao Confirmar o local (placement.gd).
 	if rid == "cama" and _placement != null:
-		close_crafting()
-		var ok: bool = _placement.start_build("cama")
-		_update_recipe_buttons()
-		return ok
+		# Quem chama a partir da Mochila fecha-a primeiro (o
+		# placement recusa com o inventário aberto); os recursos
+		# só são gastos ao Confirmar o local.
+		return _placement.start_build("cama")
 	var recipe := _recipe(rid)
 	for k in (recipe["cost"] as Dictionary):
 		_inventory[k] = int(_inventory[k]) - int((recipe["cost"] as Dictionary)[k])
@@ -1950,7 +1369,6 @@ func try_craft(rid: String) -> bool:
 			_show_toast("Abrigo pronto para a noite")
 	play_sound("craft")
 	_update_counters()
-	_update_recipe_buttons()
 	return true
 
 
@@ -1964,100 +1382,38 @@ func _missing_for_cost(cost: Dictionary) -> String:
 	return ", ".join(parts)
 
 
-func _on_build_pressed(kind: String) -> void:
-	if _placement == null:
-		return
-	close_crafting()
-	_placement.start_build(kind)
-
-
-func _on_tool_pressed(tid: String) -> void:
-	if _tools == null:
-		return
-	if _tools.has_tool(tid):
-		_show_toast("Já tens %s — equipa-o na Mochila" % String(_tools.get_tool_name(tid)))
-		return
-	if _tools.craft_tool(tid):
-		_update_recipe_buttons()
-
-
-func _on_repair_pressed(tid: String) -> void:
-	if _tools == null:
-		return
-	if _tools.repair(tid):
-		_update_recipe_buttons()
-
-
-func _update_recipe_buttons() -> void:
-	# Actualiza os cartões do caderno (o painel antigo de lista
-	# foi substituído — ver _build_craft_panel). Chamado sempre
-	# que o inventário, as ferramentas ou a fogueira mudam.
-	_update_notebook()
-
-
 func open_crafting() -> void:
-	if _inventory_open:
-		return
-	if _nino != null and _nino.has_method("is_busy") and _nino.is_busy():
-		return
-	if not _near_fire():
-		return
-	_update_recipe_buttons()
-	_panel_root.visible = true
-	if _nb_cover != null:
-		IlhaGohud.panel_open_tween(_nb_cover)
+	# Aposentado: o caderno "Criar" já não existe. Os crafts
+	# básicos vivem no Livro de Sobrevivência da Mochila
+	# (ui/inventory.gd), em qualquer lugar. Mantido como no-op
+	# para chamadores antigos não partirem.
+	pass
 
 
 func close_crafting() -> void:
-	if not _panel_root.visible:
-		return
-	if _nb_cover != null:
-		IlhaGohud.panel_close_tween(_nb_cover, _panel_root)
-	else:
-		_panel_root.visible = false
+	pass
 
 
 func is_crafting_open() -> bool:
-	return _panel_root.visible
-
-
-func _on_recipe_pressed(rid: String) -> void:
-	# Se a cama já foi construída, diz-se isso em vez de o botão
-	# (desativado) não fazer nada em silêncio.
-	if rid == "cama" and _bed_built:
-		_show_toast("Cama já construída — só há uma cama")
-		return
-	try_craft(rid)
+	# Sem caderno, nunca está aberto. A Mochila aberta já bloqueia
+	# movimento/HUD/calor pelos seus próprios caminhos
+	# (is_inventory_open), por isso os chamadores antigos podem
+	# continuar a perguntar sem mudar de comportamento.
+	return false
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	# A posicionar: as teclas E/Esc são do placement.gd — não
-	# se coleta nem se abre o crafting durante o posicionamento.
-	# Com o inventário aberto: E/C não coletam nem criam.
-	# Um só caminho: a ação do InputMap — o toque no botão
-	# circular simula-a (botao_circular.gd) e o teclado
-	# dispara-a; os dois chegam aqui uma só vez cada.
+	# A posicionar: as teclas E/Esc são do placement.gd — não se
+	# coleta durante o posicionamento. Com a Mochila aberta, E
+	# também não coleta por trás do painel. A ação "criar" (C)
+	# já não abre caderno nenhum: é a Mochila que a ouve para
+	# abrir direto no Livro de Sobrevivência.
 	if _placing or _inventory_open:
 		return
 	if event is InputEventKey and (event as InputEventKey).echo:
 		return
 	if event.is_action_pressed("interagir"):
 		collect_nearest()
-	elif event.is_action_pressed("criar"):
-		if _panel_root.visible:
-			close_crafting()
-		elif _near_fire():
-			open_crafting()
-	elif event.is_action_pressed("cancelar"):
-		close_crafting()
-	elif event is InputEventKey and _panel_root.visible:
-		var k := event as InputEventKey
-		if k.pressed and not k.echo and k.keycode == KEY_LEFT:
-			# Virar a folha com as setas (o movimento está
-			# bloqueado com o caderno aberto, ver main.gd).
-			_nb_prev_page()
-		elif k.pressed and not k.echo and k.keycode == KEY_RIGHT:
-			_nb_next_page()
 
 
 func _update_nodes(delta: float) -> void:
@@ -2089,26 +1445,17 @@ func _process(delta: float) -> void:
 		var arm: Node3D = _torch.get_parent() as Node3D
 		if arm != null:
 			_torch.rotation.x = -arm.rotation.x
-	# Botões de contexto: Coletar só com um nó perto, Criar só
-	# perto da fogueira. Não tapam o joystick (canto inferior esquerdo).
-	# A posicionar, com o inventário aberto ou com o CADERNO
-	# aberto: escondem-se (o caderno, com 980 px, tapa parte do
-	# canto inferior direito — antes ficavam meio escondidos atrás
-	# dele; o movimento também está bloqueado nessa altura).
-	# Os chips de recursos também se escondem com o caderno aberto:
-	# o caderno tapa-lhes a metade direita e mostra o custo em
-	# cada cartão (com o que falta a vermelho), por isso não fazem
-	# falta enquanto ele está aberto.
-	if _hud_panel != null:
-		_hud_panel.visible = not _panel_root.visible
+	# Botão de contexto: Coletar só com um nó perto. Não tapa o
+	# joystick (canto inferior esquerdo). A posicionar ou com a
+	# Mochila aberta, esconde-se. O botão Criar foi aposentado:
+	# a ranhura do arco fica livre para Dormir/Cancelar.
 	var near := _nearest_node()
 	var fainting: bool = _main != null and _main.has_method("is_fainting") and bool(_main.is_fainting())
-	_collect_btn.visible = not _placing and not _inventory_open and not _panel_root.visible and not fainting and not near.is_empty()
+	_collect_btn.visible = not _placing and not _inventory_open and not fainting and not near.is_empty()
 	# Botão Coletar é circular e só com ícone: NÃO se lhe põe
 	# texto (o Button desenhava "Coletar" por cima do ícone da
 	# mão). O progresso do golpe já aparece no toast
 	# ("Folhas 1/2", em collect_nearest).
-	_craft_btn.visible = not _placing and not _inventory_open and not _panel_root.visible and not fainting and _near_fire()
 	# Mensagem some devagar (o fade é na pílula, não no texto).
 	if _toast_timer > 0.0:
 		_toast_timer -= delta

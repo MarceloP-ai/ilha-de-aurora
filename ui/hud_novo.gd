@@ -528,7 +528,7 @@ func _gerar_itens() -> Array:
 			"prioridade": 0,
 			"categoria": "Recursos",
 			"icone": "tocha",
-			"detalhe": "2 madeira + 1 sucata — tens %d madeira e %d sucata." % [int(inv.get("madeira", 0)), int(inv.get("sucata", 0))],
+			"detalhe": "No Livro de Sobrevivência: 2 madeira + 1 folhas — tens %d madeira e %d folhas." % [int(inv.get("madeira", 0)), int(inv.get("folhas", 0))],
 		})
 	# Durabilidade da ferramenta equipada.
 	if _tools != null and String(_tools.call("get_equipped")) != "":
@@ -541,14 +541,14 @@ func _gerar_itens() -> Array:
 			"icone": tid,
 			"detalhe": "Reparar custa 2 madeira + 1 minério.",
 		})
-	# Abrigo por construir.
+	# Cabana por construir.
 	if _placement != null and int(_placement.call("get_placed_count", "abrigo")) == 0:
 		itens.append({
-			"titulo": "Abrigo por construir",
+			"titulo": "Cabana por construir",
 			"prioridade": 1,
 			"categoria": "Ações",
-			"icone": "criar",
-			"detalhe": "6 madeira + 4 folhas · coloca-o em terra firme.",
+			"icone": "cabana",
+			"detalhe": "No Livro de Sobrevivência: 6 madeira + 4 folhas · posiciona-a em terra firme.",
 		})
 	# Livro da Luz / puzzle das tochas.
 	if _livro != null:

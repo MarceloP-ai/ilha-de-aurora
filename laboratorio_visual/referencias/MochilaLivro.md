@@ -134,3 +134,57 @@ nossos ícones/família marrom-dourada, nada recortado da imagem:
   recusados, desconto real, equipar, tocha). Headless 120
   quadros 0 erros. Draw calls 562 no enquadramento.
   Produção intocada (MD5s iguais ao head b870768a).
+
+## Aplicado em produção (2026-12-12, "Pode aplicar")
+
+- `ui/inventory.gd` reescrito no layout do guia (moldura de
+  madeira, cantos dourados, placa, Fechar vermelho, Nino 3D no
+  pedestal de pedra com pose do pivô no quadril, lugares
+  Cabeça/Peito/Mão Esquerda/Mão Direita, abas Inventário marrom /
+  Livro de Sobrevivência verde, grade 4×3 com nomes, detalhe fixo
+  à direita). Toque curto seleciona; arrastar grade↔Mão Direita
+  continua a equipar/desequipar (só na aba Inventário).
+- Catálogo/custos num sítio só: `scripts/resources.gd`
+  (`get_survival_book_entries/state`, `get_craft_cost`); custos de
+  ferramentas/reparo vêm de `tools.gd`, de construções de
+  `placement.gd`, Tocha/Fogueira forte de `RECIPES`. A UI não
+  duplica custos.
+- Crafts básicos em qualquer lugar pelo Livro: Machado, Picareta,
+  Pá, Facão, Tocha, Reparar (só ferramentas gastas) e
+  Fogueira/Cabana/Cama por Posicionar (fecha a Mochila, fantasma,
+  recursos só ao Confirmar). Fogueira forte travada com selo MESA
+  (`try_craft` também recusa). Cerca/Corda/Mesa de Trabalho são
+  placeholders "Em breve", nunca criáveis — sem sistema de mesa.
+- **Cabana**: nome de exibição do guia; id interno continua
+  `abrigo` (saves/missões intactos). Placement, missões e HUD de
+  prioridade dizem Cabana.
+- **Criar aposentado**: botão e caderno removidos de
+  `resources.gd` (2.119→1.466 linhas); `open_crafting()` é no-op
+  e `is_crafting_open()` é false para os chamadores antigos. A
+  ranhura `criar` do arco fica (Dormir/Cancelar), geometria do
+  HUD intacta; Coletar continua no centro do arco. Tecla C abre a
+  Mochila direto no Livro. A regra de proximidade 6C para crafts
+  básicos deixou de existir (decisão do guia/livro); calor continua
+  a exigir fogueira/cabana/tocha reais.
+- 8 ícones do guia copiados para `ui/icons/` (cabana, cama,
+  camisa, cerca, chapeu, corda, escudo, mesa; 34 ícones no total).
+  PNGs pendentes de upload pela interface web do GitHub; os
+  `.import` vão no snapshot de texto.
+- Ajustes visuais da auditoria: painel da Mochila acima do HUD
+  (`z_index=40`, a engrenagem já não sobrepõe), grade 4×3 inteira
+  visível (sem título repetido à direita, células 118×124).
+- Sonda `ferramentas/auditar_mochila_producao.gd` (Xvfb 1280×720,
+  cena real): **90 verificações OK, 0 erros** — BotaoCriar/
+  PainelCrafting ausentes, missões 0→5 com tocha pelo Livro,
+  desconto certo, falta/placeholders/MESA recusam sem descontar,
+  equipar/desequipar por detalhe e arrastar, reparar, posicionar
+  Fogueira/Cabana/Cama pelo Livro, calor congela na Mochila e sobe
+  fechada, save/load v2 e save antigo v1 preservam inventário e
+  equipamento. Draw calls: fechado 398, Livro aberto 495,
+  Inventário aberto 507 (VM llvmpipe, não é FPS do S24).
+- Regressões: rota do setor 34/34 waypoints (headless),
+  interseções ilha principal 0 pares (25 pares são vegetação
+  natural do setor, x≥38,5), headless 120 quadros 0 erros.
+- Capturas: ilha-de-aurora-mochila-producao-{inventario,
+  livro-pronto,livro-falta,mesa,noite}.png.
+- Validação no S24 pendente.

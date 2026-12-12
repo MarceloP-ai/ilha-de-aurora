@@ -28,8 +28,8 @@ const FADE_IN := 1.2
 const STEPS: Array = [
 	{"id": "destrocos", "text": "Chegar aos destroços do avião"},
 	{"id": "coletar", "text": "Coletar 3 recursos"},
-	{"id": "tocha", "text": "Criar uma tocha na fogueira"},
-	{"id": "cama", "text": "Preparar o abrigo — criar a cama de folhas"},
+	{"id": "tocha", "text": "Criar uma tocha no Livro de Sobrevivência"},
+	{"id": "cama", "text": "Preparar a cabana — criar a cama de folhas"},
 	{"id": "dormir", "text": "Passar a primeira noite — dormir na cama"},
 ]
 
@@ -536,12 +536,9 @@ func _process(delta: float) -> void:
 	_check_current_step()
 	_update_hud()
 	# Botão Dormir: perto da cama, a qualquer hora do dia.
-	# A posicionar, com o inventário aberto, com o caderno de
-	# criação aberto ou com o painel de sono aberto, não aparece
-	# (o caderno tapa o canto inferior direito).
-	# A pílula do objetivo também se esconde com o caderno aberto:
-	# ela é desenhada depois do caderno e ficava por cima do
-	# subtítulo dele, com texto sobre texto.
+	# A posicionar, com a Mochila aberta ou com o painel de sono
+	# aberto, não aparece. A pílula do objetivo continua visível
+	# por baixo do dim da Mochila, como o resto da barra.
 	var crafting_open := _resources != null and _resources.has_method("is_crafting_open") and bool(_resources.is_crafting_open())
 	if _hud_panel != null:
 		_hud_panel.visible = not crafting_open
