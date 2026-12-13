@@ -144,3 +144,31 @@ espelhos? Portão fica aberto para sempre (proposta) ou fecha
 se o bloco sair? Bloco empurra por toque (proposta) ou
 andando contra ele? Caverna aberta por cima em diorama
 (protótipo) ou teto com fade como hoje (produção)?
+
+## 7. Correção — feixe atravessava um muro (2026-12-13)
+
+O Marcelo analisou as capturas e viu o feixe atravessar um
+muro. Confirmado e medido: o troço **Lua→Estrela** (x=53,
+z 4,5→-3,5) cruzava o **MuroNorteEste** (x 48,6..55,
+z=-1,5±0,275, y 1,0..2,5) porque o feixe corria a
+**y=2,25**, dentro da altura do muro. Visível em
+`espelho-lua`, `portao-aberto`, `espelho-estrela`, `resolvido`
+e `geral-topo`. Os outros troços não cruzavam sólidos, mas o
+troço final terminava no plano da barreira (z=-5,45), abaixo
+do cristal-alvo.
+
+Correção (só laboratório): feixe elevado para **y=2,75**
+(0,25 m acima do topo do muro), espelhos mais altos a
+acompanhar (poste e símbolo), cristal-alvo a sul da barreira
+(z=-5,15, à altura do feixe) para o troço final terminar
+nele sem entrar na barreira nem no lintel. Sem abrir vão no
+muro (um vão seria passagem e furava o portão) e sem mexer
+no layout, espaçamento ou lógica bloco/placa/portão.
+
+Auditoria nova na sonda: registo de sólidos (AABB global de
+cada caixa/cilindro com colisor + portão/barreira/bloco) e
+teste segmento×AABB dos 4 troços nas **512 combinações** de
+ângulos dos 3 espelhos (8³; girar só muda quantos troços
+aparecem, nunca a geometria): **0 cruzamentos**. Rota
+completa livro→caverna continua 0 erros. Capturas novas com
+prefixo `ilha-de-aurora-ruinas-novas-corrigido-`.

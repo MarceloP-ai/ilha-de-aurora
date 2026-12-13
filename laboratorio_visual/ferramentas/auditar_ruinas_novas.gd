@@ -120,6 +120,25 @@ func _run() -> void:
 	print("ESPACAMENTO min entre elementos=", min_dist)
 	_ok(min_dist >= 4.0, "espacamento minimo >= 4 m (antes ~1,3)")
 
+	# Feixe nunca atravessa geometria: varrer as 512
+	# combinacoes de angulos dos 3 espelhos (8^3) e medir
+	# trocos x solidos. Antes da correcao, o troco
+	# Lua->Estrela (x=53, y=2,25) cruzava o MuroNorteEste
+	# (y 1,0..2,5) — visto pelo Marcelo nas capturas.
+	var combos := 0
+	var cruzamentos := 0
+	for a in range(8):
+		for b in range(8):
+			for c in range(8):
+				_lab.call("definir_passos", [a, b, c])
+				combos += 1
+				cruzamentos += (_lab.call("feixe_intersecoes") as Array).size()
+	print("FEIXE combos=", combos, " cruzamentos=", cruzamentos,
+		" feixe_y=", _estado()["feixe_y"])
+	_ok(combos == 512 and cruzamentos == 0,
+		"feixe sem atravessar muros nas 512 combinacoes")
+	_lab.call("definir_passos", [0, 0, 0])
+
 	# Girar espelho antes do livro: recusa gentil, sem progresso.
 	_lab.call("girar_espelho", 0)
 	_ok(int(_estado()["passos"][0]) == 0, "espelho nao gira antes do livro")
@@ -183,6 +202,8 @@ func _run() -> void:
 	await create_timer(1.8).timeout
 	_ok(bool(_estado()["resolvido"]), "Sol alinhado: barreira dissolveu-se")
 	_ok(int(_estado()["feixes_visiveis"]) == 4, "feixe completo ate ao cristal")
+	_ok((_estado()["feixe_intersecoes"] as Array).is_empty(),
+		"feixe resolvido sem atravessar geometria")
 	await _capturar("resolvido")
 
 	# 5) Caverna ate ao bau.

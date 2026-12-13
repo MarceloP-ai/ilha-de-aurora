@@ -52,7 +52,11 @@ const BLOCO_INICIO := Vector3(45.5, 1.0, 2.5)
 const PLACA := Vector3(47.5, 1.0, 2.5)
 const PORTAO := Vector3(47.5, 1.0, -1.5)
 const ENTRADA_CAVERNA := Vector3(45.5, 1.0, -5.5)
-const FEIXE_Y := 2.25
+# Altura do feixe: acima do topo do muro do terraco norte
+# (y=2,5). A 2,25 o troco Lua->Estrela (x=53) atravessava o
+# MuroNorteEste (x 48,6..55, z=-1,5, y 1,0..2,5) — visto pelo
+# Marcelo nas capturas. Espelhos mais altos acompanham.
+const FEIXE_Y := 2.75
 
 var _main: Node3D
 var _nino: CharacterBody3D
@@ -75,6 +79,9 @@ var _a_empurrar := false
 var _prompt: Label
 var _toast: Label
 var _toast_t := 0.0
+# Registo de solidos (nome + AABB global) para auditar que o
+# feixe nunca atravessa geometria, em nenhum angulo.
+var _solidos: Array = []
 
 
 func _mat(cor: Color, emissao: float = 0.0, alfa: float = 1.0) -> StandardMaterial3D:
@@ -104,6 +111,12 @@ func _caixa(pai: Node3D, nome: String, tamanho: Vector3, pos: Vector3,
 	mi.rotation.y = rot_y
 	pai.add_child(mi)
 	if colide:
+		var centro: Vector3 = pai.global_position + pos
+		var ex := absf(cos(rot_y)) * tamanho.x * 0.5 + absf(sin(rot_y)) * tamanho.z * 0.5
+		var ez := absf(sin(rot_y)) * tamanho.x * 0.5 + absf(cos(rot_y)) * tamanho.z * 0.5
+		_solidos.append({"nome": nome, "aabb": AABB(
+			centro - Vector3(ex, tamanho.y * 0.5, ez),
+			Vector3(ex * 2.0, tamanho.y, ez * 2.0))})
 		var corpo := StaticBody3D.new()
 		corpo.name = nome + "Corpo"
 		corpo.position = pos
@@ -131,6 +144,11 @@ func _cilindro(pai: Node3D, nome: String, raio: float, altura: float,
 	mi.position = pos
 	pai.add_child(mi)
 	if colide:
+		var centro_c: Vector3 = pai.global_position + pos
+		var r := raio * 1.08
+		_solidos.append({"nome": nome, "aabb": AABB(
+			centro_c - Vector3(r, altura * 0.5, r),
+			Vector3(r * 2.0, altura, r * 2.0))})
 		var corpo := StaticBody3D.new()
 		corpo.position = pos
 		var cs := CollisionShape3D.new()
@@ -263,7 +281,10 @@ func _construir_caverna() -> void:
 	_caixa(self, "CavernaLintel", Vector3(2.4, 0.7, 0.8), Vector3(45.5, 3.85, -5.45), rocha, true)
 	_caixa(self, "CavernaFundo", Vector3(8.8, 0.08, 2.8), Vector3(43.9, 1.04, -6.8), rocha_escura)
 	# Cristal-alvo sobre a entrada + barreira.
-	_esfera(self, "CristalBarreira", 0.34, Vector3(45.5, FEIXE_Y + 0.85, -5.45), cristal,
+	# Cristal-alvo a sul da barreira (z=-5,15), a altura do
+	# feixe: o troco Sol->cristal termina nele, sem entrar na
+	# barreira (z=-5,45) nem no lintel (y>=3,5).
+	_esfera(self, "CristalBarreira", 0.34, Vector3(45.5, FEIXE_Y, -5.15), cristal,
 		Vector3(0.75, 1.5, 0.75))
 	_barreira = _caixa(self, "Barreira", Vector3(1.9, 2.5, 0.14),
 		Vector3(45.5, 2.25, -5.45), _mat(Color(0.55, 0.85, 1.0), 0.7, 0.38))
@@ -333,7 +354,7 @@ func _construir_espelhos() -> void:
 		raiz.position = pos
 		add_child(raiz)
 		_cilindro(raiz, "Pedestal", 0.62, 0.5, Vector3(0, 0.25, 0), rocha, true)
-		_cilindro(raiz, "Poste", 0.17, 1.05, Vector3(0, 1.0, 0), rocha, true)
+		_cilindro(raiz, "Poste", 0.17, 1.4, Vector3(0, 0.95, 0), rocha, true)
 		var pivo := Node3D.new()
 		pivo.name = "Pivo"
 		pivo.position = Vector3(0, FEIXE_Y - 1.0, 0)
@@ -360,7 +381,7 @@ func _construir_espelhos() -> void:
 		torus.material = bronze
 		aro.mesh = torus
 		pivo.add_child(aro)
-		_esfera(raiz, "Simbolo", 0.24, Vector3(0, 2.35, 0),
+		_esfera(raiz, "Simbolo", 0.24, Vector3(0, 2.7, 0),
 			_mat(dados["cor"], 0.8), Vector3(1, 1, 0.45))
 		_pivos.append(pivo)
 		_rotulo(String(dados["nome"]), pos + Vector3(0, 3.15, 0), dados["cor"])
@@ -433,13 +454,78 @@ func _segmento_feixe(de: Vector3, para: Vector3) -> MeshInstance3D:
 	return mi
 
 
-func _construir_feixes_pegadas() -> void:
+func feixe_pontos() -> Array:
 	var y := FEIXE_Y
-	var pontos := [
+	return [
 		Vector3(ALTAR.x - 0.75, y, ALTAR.z),
 		Vector3(53.0, y, 4.5), Vector3(53.0, y, -3.5),
-		Vector3(45.5, y, -3.5), Vector3(45.5, y, -5.45),
+		Vector3(45.5, y, -3.5), Vector3(45.5, y, -5.15),
 	]
+
+
+func _segmento_intersecta_aabb(de: Vector3, para: Vector3, caixa: AABB) -> bool:
+	# Teste slab segmento x AABB (caixa ja expandida pelo raio).
+	var dir := para - de
+	var tmin := 0.0
+	var tmax := 1.0
+	for eixo in range(3):
+		var origem := de[eixo]
+		var d := dir[eixo]
+		var lo := caixa.position[eixo]
+		var hi := lo + caixa.size[eixo]
+		if absf(d) < 0.000001:
+			if origem < lo or origem > hi:
+				return false
+		else:
+			var t1 := (lo - origem) / d
+			var t2 := (hi - origem) / d
+			if t1 > t2:
+				var tmp := t1
+				t1 = t2
+				t2 = tmp
+			tmin = maxf(tmin, t1)
+			tmax = minf(tmax, t2)
+			if tmin > tmax:
+				return false
+	return true
+
+
+func feixe_intersecoes() -> Array:
+	# Todos os trocos do feixe contra todos os solidos
+	# registados (+ portao/barreira/bloco, colisores manuais).
+	# Os trocos sao fixos: girar espelhos so muda quantos
+	# aparecem, nunca a geometria — auditar os 4 trocos cobre
+	# as 512 combinacoes de angulos.
+	var achados: Array = []
+	var solidos := _solidos.duplicate()
+	var y_portao := PORTAO.y - 2.45 if _portao_aberto else PORTAO.y
+	solidos.append({"nome": "PortaoLaje", "aabb": AABB(
+		Vector3(PORTAO.x - 0.95, y_portao, PORTAO.z - 0.225),
+		Vector3(1.9, 2.5, 0.45))})
+	solidos.append({"nome": "Barreira", "aabb": AABB(
+		Vector3(45.5 - 0.95, 1.0, -5.45 - 0.15), Vector3(1.9, 2.5, 0.3))})
+	solidos.append({"nome": "Bloco", "aabb": AABB(
+		_bloco_pos + Vector3(-0.46, 0.02, -0.46), Vector3(0.92, 0.92, 0.92))})
+	var pontos := feixe_pontos()
+	for i in range(pontos.size() - 1):
+		for solido in solidos:
+			var caixa: AABB = solido["aabb"]
+			if _segmento_intersecta_aabb(pontos[i], pontos[i + 1],
+					caixa.grow(0.055)):
+				achados.append("troco %d x %s" % [i, String(solido["nome"])])
+	return achados
+
+
+func definir_passos(novos: Array) -> void:
+	# Para a sonda de auditoria varrer as 512 combinacoes.
+	for i in range(3):
+		_passos[i] = int(novos[i]) % 8
+		_pivos[i].rotation.y = _passos[i] * PI * 0.25
+	_atualizar_feixes()
+
+
+func _construir_feixes_pegadas() -> void:
+	var pontos := feixe_pontos()
 	for i in range(pontos.size() - 1):
 		_feixes.append(_segmento_feixe(pontos[i], pontos[i + 1]))
 	# Pegadas douradas pelo percurso do jogador (reveladas pela Luz).
@@ -498,6 +584,7 @@ func estado() -> Dictionary:
 		"portao_aberto": _portao_aberto, "resolvido": _resolvido,
 		"passos": _passos.duplicate(), "bloco": _bloco_pos,
 		"feixes_visiveis": _feixes.filter(func(f): return f.visible).size(),
+		"feixe_y": FEIXE_Y, "feixe_intersecoes": feixe_intersecoes(),
 	}
 
 
