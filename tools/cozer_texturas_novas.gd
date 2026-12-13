@@ -13,15 +13,20 @@ extends SceneTree
 
 const Pintor := preload("res://tools/pintar_texturas_novas.gd")
 const SAIDA := "res://materiais/texturas/"
-const BACKUP := "/tmp/texturas-v1-backup/"
+const BACKUP := "/tmp/texturas-v2-backup/"
 
 # [nome do material, albedo, normal, roughness] — "" = partilhado/não gerar.
+# v3 (2026-12-13): blocos das folhas de referência do Marcelo.
+# Terreno em atlas 512x256 (topo|lado) nos mesmos nomes de
+# ficheiro; novos só tex_madeira e tex_madeira_danificada.
 const PLANOS := [
-	["rocha", "tex_rocha.png", "nrm_rocha.png", "rgh_rocha.png"],
-	["grama", "tex_grama.png", "nrm_grama.png", "rgh_grama.png"],
-	["grama_escura", "tex_grama_escura.png", "", ""],
-	["areia", "tex_areia.png", "nrm_areia.png", "rgh_areia.png"],
-	["areia_clara", "tex_areia_clara.png", "", ""],
+	["pedra_bloco", "tex_rocha.png", "nrm_rocha.png", "rgh_rocha.png"],
+	["grama_bloco", "tex_grama.png", "nrm_grama.png", "rgh_grama.png"],
+	["grama_escura_bloco", "tex_grama_escura.png", "", ""],
+	["areia_bloco", "tex_areia.png", "nrm_areia.png", "rgh_areia.png"],
+	["areia_clara_bloco", "tex_areia_clara.png", "", ""],
+	["madeira_tabuas", "tex_madeira.png", "nrm_madeira.png", "rgh_madeira.png"],
+	["madeira_danificada", "tex_madeira_danificada.png", "", ""],
 ]
 
 func _init() -> void:
@@ -29,7 +34,7 @@ func _init() -> void:
 	var t0 := Time.get_ticks_msec()
 	for plano in PLANOS:
 		var nome: String = plano[0]
-		var conjunto: Array = Pintor.material_set(nome)
+		var conjunto: Array = Pintor.material_set_v3(nome)
 		if conjunto.is_empty():
 			push_error("cozer_texturas_novas: material desconhecido " + nome)
 			quit(1)
@@ -47,5 +52,5 @@ func _init() -> void:
 			var img: Image = conjunto[i]
 			var err := img.save_png(destino)
 			print("cozer_texturas_novas: ", ficheiro, " ", img.get_width(), "x", img.get_height(), " err=", err)
-	print("cozer_texturas_novas: 11 PNGs em ", Time.get_ticks_msec() - t0, " ms")
+	print("cozer_texturas_novas: PNGs v3 em ", Time.get_ticks_msec() - t0, " ms")
 	quit()

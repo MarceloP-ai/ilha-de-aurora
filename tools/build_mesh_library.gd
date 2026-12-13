@@ -98,22 +98,60 @@ func _vc_normalizar(topo: Color, lados: Color) -> Array:
 	return [topo, lados]
 
 
-func _make_ground_box(mat_top: Material, topo: Color, lados: Color, fundo: Color) -> Mesh:
-	# Bloco do chão: BoxMesh de 1 superfície (mat_top) convertido
-	# para ArrayMesh com vertex colors por face (Item 3). A ArrayMesh
-	# de 2 superfícies (topo mais claro / lados normais, grupo 3) foi
-	# REVERTIDA: provado por renders A/B que ela partia cada bloco na
-	# diagonal em dois triângulos com sombreamento diferente — nem as
-	# tangentes nem tirar o mapa de normal a corrigiram; só o BoxMesh
-	# sai limpo (a configuração da era dia.png / max-grafico.png). O
-	# topo mais claro fica como tinta uniforme no bloco todo
-	# (1.14, vinda do .tres) e a leitura dos degraus vem do sol,
-	# que já escurece as faces laterais — ver o render de teste.
-	# 1 material por bloco (o .tres do chão já é o de topo).
-	var caixa := BoxMesh.new()
-	caixa.material = mat_top
-	caixa.size = Vector3(1, 1, 1)
-	return _caixa_colorida(caixa, topo, lados, fundo)
+func _caixa_bloco(mat: Material, topo: Color, lados: Color, fundo: Color) -> ArrayMesh:
+	# v3 (2026-12-13, folhas de referência do Marcelo): cubo manual de
+	# 1 superfície com atlas 512x256 (metade esquerda = topo, direita
+	# = lado): grama com tufos em cima e terra com grama a escorrer
+	# nos lados; areia com conchas em cima e estratos nos lados.
+	# 2 superfícies custavam +125 draw calls no spawn (medido
+	# 329 -> 454); o atlas mantém o custo da v2. Cada face nasce com
+	# normal/tangente/UV próprios (v=0 no topo da face lateral, para
+	# o escorrer da grama ficar em cima; UV com margem anti-sangria
+	# entre metades do atlas). Vertex colors por face (Fase 3).
+	var h := 0.5
+	# [normal, tangente(+U), cantos TL/TR/BR/BL vistos de fora, cor, topo?]
+	var faces := [
+		[Vector3.UP, Vector3.RIGHT, [Vector3(-h, h, -h), Vector3(h, h, -h), Vector3(h, h, h), Vector3(-h, h, h)], topo, true],
+		[Vector3(0, 0, 1), Vector3.RIGHT, [Vector3(-h, h, h), Vector3(h, h, h), Vector3(h, -h, h), Vector3(-h, -h, h)], lados, false],
+		[Vector3(0, 0, -1), Vector3.LEFT, [Vector3(h, h, -h), Vector3(-h, h, -h), Vector3(-h, -h, -h), Vector3(h, -h, -h)], lados, false],
+		[Vector3.RIGHT, Vector3(0, 0, -1), [Vector3(h, h, h), Vector3(h, h, -h), Vector3(h, -h, -h), Vector3(h, -h, h)], lados, false],
+		[Vector3.LEFT, Vector3(0, 0, 1), [Vector3(-h, h, -h), Vector3(-h, h, h), Vector3(-h, -h, h), Vector3(-h, -h, -h)], lados, false],
+		[Vector3.DOWN, Vector3.RIGHT, [Vector3(-h, -h, h), Vector3(h, -h, h), Vector3(h, -h, -h), Vector3(-h, -h, -h)], fundo, false],
+	]
+	var verts := PackedVector3Array()
+	var norms := PackedVector3Array()
+	var tangs := PackedFloat32Array()
+	var cores := PackedColorArray()
+	var tex_uv := PackedVector2Array()
+	var idx := PackedInt32Array()
+	for f in faces:
+		var base_i := verts.size()
+		var normal: Vector3 = f[0]
+		var tang: Vector3 = f[1]
+		var cantos: Array = f[2]
+		var cor: Color = f[3]
+		var u0 := 0.002 if bool(f[4]) else 0.502
+		var u1 := 0.498 if bool(f[4]) else 0.998
+		var uvs := [Vector2(u0, 0.002), Vector2(u1, 0.002), Vector2(u1, 0.998), Vector2(u0, 0.998)]
+		for i in range(4):
+			verts.append(cantos[i])
+			norms.append(normal)
+			tangs.append_array([tang.x, tang.y, tang.z, 1.0])
+			cores.append(cor)
+			tex_uv.append(uvs[i])
+		idx.append_array([base_i, base_i + 1, base_i + 2, base_i, base_i + 2, base_i + 3])
+	var arr: Array = []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = norms
+	arr[Mesh.ARRAY_TANGENT] = tangs
+	arr[Mesh.ARRAY_COLOR] = cores
+	arr[Mesh.ARRAY_TEX_UV] = tex_uv
+	arr[Mesh.ARRAY_INDEX] = idx
+	var malha := ArrayMesh.new()
+	malha.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	malha.surface_set_material(0, mat)
+	return malha
 
 func _make_box(mat: Material, size: Vector3) -> BoxMesh:
 	var mesh := BoxMesh.new()
@@ -193,12 +231,12 @@ func _init() -> void:
 		" areia=", topo_areia, "/", lados_areia)
 
 	var defs := [
-		[0, "Areia", _make_ground_box(mat_sand_top, topo_areia, lados_areia, fundo_vc), [ground_shape, Transform3D.IDENTITY]],
-		[1, "Grama", _make_ground_box(mat_grass_top, topo_grama, lados_grama, fundo_vc), [ground_shape, Transform3D.IDENTITY]],
+		[0, "Areia", _caixa_bloco(mat_sand_top, topo_areia, lados_areia, fundo_vc), [ground_shape, Transform3D.IDENTITY]],
+		[1, "Grama", _caixa_bloco(mat_grass_top, topo_grama, lados_grama, fundo_vc), [ground_shape, Transform3D.IDENTITY]],
 		[2, "Agua", _make_box(mat_water, Vector3(1, 1, 1)), [water_shape, water_shape_xform]],
 		[3, "Espuma", _make_box(mat_foam, Vector3(1, 0.06, 1)), [water_shape, water_shape_xform]],
-		[4, "AreiaClara", _make_ground_box(mat_sand_light_top, topo_areia_clara, lados_areia_clara, fundo_vc), [ground_shape, Transform3D.IDENTITY]],
-		[5, "GramaEscura", _make_ground_box(mat_grass_dark_top, topo_grama_esc, lados_grama_esc, fundo_vc), [ground_shape, Transform3D.IDENTITY]],
+		[4, "AreiaClara", _caixa_bloco(mat_sand_light_top, topo_areia_clara, lados_areia_clara, fundo_vc), [ground_shape, Transform3D.IDENTITY]],
+		[5, "GramaEscura", _caixa_bloco(mat_grass_dark_top, topo_grama_esc, lados_grama_esc, fundo_vc), [ground_shape, Transform3D.IDENTITY]],
 	]
 	for d in defs:
 		var id: int = d[0]

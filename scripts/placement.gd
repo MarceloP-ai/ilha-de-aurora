@@ -430,7 +430,9 @@ func _ghost_box(parent: Node, pos: Vector3, size: Vector3, rot := Vector3.ZERO) 
 
 func _build_shelter_parts(parent: Node, ghost: bool) -> void:
 	var wood_dark := _ghost_mat if ghost else _mat(Color(0.42, 0.28, 0.14))
-	var wood_light := _ghost_mat if ghost else _mat(Color(0.58, 0.40, 0.20), 0.9)
+	# Paredes da Cabana: tábuas com pregos da folha de referência
+	# (material_objeto_madeira.tres v3); postes ficam madeira escura.
+	var wood_light: Material = _ghost_mat if ghost else load("res://materiais/material_objeto_madeira.tres")
 	var leaf := _ghost_mat if ghost else _mat(Color(0.32, 0.58, 0.18), 1.0, true)
 	var leaf_dark := _ghost_mat if ghost else _mat(Color(0.24, 0.48, 0.14), 1.0, true)
 	for px in [-1.50, 1.50]:

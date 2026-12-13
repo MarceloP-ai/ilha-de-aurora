@@ -345,3 +345,325 @@ static func material_set(nome: String) -> Array:
 		"areia_clara":
 			return [albedo_areia(true), normal_from_field(21, 0.8), roughness_map(21, 0.85, 0.2)]
 	return []
+
+# =====================================================================
+# v3 (2026-12-13) — blocos das folhas de referência do Marcelo:
+# grama (topo com tufos/flor + lado de terra com grama a escorrer),
+# areia (ondulações, conchas rosa, pedrinhas, rebento), pedra
+# (estratos rachados, pedrinhas, musgo) e tábuas de madeira com
+# pregos (+ variante danificada, guardada para madeira destrutível).
+# Estilo pixel/voxel: decisões por célula de 4 px (grelha 64x64),
+# paleta amostrada das folhas, tileable por construção (bandas com
+# ciclos inteiros por tile, manchas com wrap, ruído com wrap).
+# =====================================================================
+
+const CEL := 4
+const GRE := 64
+
+static func _celula(img: Image, cx: int, cy: int, col: Color) -> void:
+	var x0 := ((cx % GRE) + GRE) % GRE * CEL
+	var y0 := ((cy % GRE) + GRE) % GRE * CEL
+	for dy in range(CEL):
+		for dx in range(CEL):
+			img.set_pixel(x0 + dx, y0 + dy, col)
+
+static func _mancha(img: Image, cx: int, cy: int, col: Color, r: int) -> void:
+	for dy in range(-r, r + 1):
+		for dx in range(-r, r + 1):
+			if dx * dx + dy * dy <= r * r:
+				_celula(img, cx + dx, cy + dy, col)
+
+# Base pixelada: manchas fbm (wrap) quantizadas em 3 tons + grão por célula.
+static func _base_pixel(seed: int, dark: Color, base: Color, light: Color) -> Image:
+	var blotch := _field(seed, 0.55, 4)
+	var img := Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
+	for cy in range(GRE):
+		for cx in range(GRE):
+			var t := _sample(blotch, cx * CEL + 2, cy * CEL + 2)
+			var g := _hash01(cx, cy, seed + 100)
+			var v := t * 0.75 + g * 0.25
+			var col := dark if v < 0.38 else (light if v > 0.66 else base)
+			_celula(img, cx, cy, col)
+	return img
+
+# --- GRAMA v3 (topo): verdes da folha, bandas diagonais claras,
+# tufos, trevo, pedrinhas e flor amarela esparsa. ---
+static func albedo_grama_bloco(escura: bool) -> Image:
+	var dark := Color(0.11, 0.34, 0.14) if escura else Color(0.13, 0.38, 0.16)
+	var base := Color(0.17, 0.46, 0.20) if escura else Color(0.20, 0.52, 0.23)
+	var light := Color(0.26, 0.58, 0.25) if escura else Color(0.30, 0.64, 0.28)
+	var img := _base_pixel(31 if escura else 29, dark, base, light)
+	# Bandas diagonais suaves (3 ciclos/tile = tileable), como na folha.
+	for cy in range(GRE):
+		for cx in range(GRE):
+			var s := 0.5 + 0.5 * sin(TAU * 3.0 * float(cx + cy) / float(GRE))
+			if s > 0.88:
+				var cur := img.get_pixel(cx * CEL, cy * CEL)
+				_celula(img, cx, cy, _mix(cur, light, 0.45))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = (31 if escura else 29) * 13 + 5
+	# Tufos: 2-3 células verticais, ponta clara.
+	for i in range(90):
+		var cx := rng.randi_range(0, GRE - 1)
+		var cy := rng.randi_range(0, GRE - 1)
+		_celula(img, cx, cy, dark)
+		_celula(img, cx, cy - 1, light)
+		if rng.randf() < 0.5:
+			_celula(img, cx + 1, cy, dark)
+	# Trevo/musgo fechado.
+	for i in range(10):
+		_mancha(img, rng.randi_range(0, GRE - 1), rng.randi_range(0, GRE - 1), Color(0.24, 0.48, 0.20), 1)
+	# Pedrinhas cinzentas.
+	for i in range(14):
+		_celula(img, rng.randi_range(0, GRE - 1), rng.randi_range(0, GRE - 1), Color(0.62, 0.62, 0.58))
+	# Flor amarela: 2 por tile, pequena (o tile repete a cada 1 m).
+	for i in range(2):
+		var cx := rng.randi_range(2, GRE - 3)
+		var cy := rng.randi_range(2, GRE - 3)
+		_celula(img, cx, cy, Color(0.98, 0.78, 0.25))
+		_celula(img, cx - 1, cy, Color(0.96, 0.88, 0.50))
+		_celula(img, cx + 1, cy, Color(0.96, 0.88, 0.50))
+		_celula(img, cx, cy - 1, Color(0.96, 0.88, 0.50))
+		_celula(img, cx, cy + 1, Color(0.96, 0.88, 0.50))
+	return img
+
+# --- TERRA (lado do bloco de grama): castanhos em estratos,
+# pedras incrustadas e grama a escorrer do topo (v=0 é o topo). ---
+static func albedo_terra() -> Image:
+	var dark := Color(0.42, 0.29, 0.17)
+	var base := Color(0.58, 0.40, 0.24)
+	var light := Color(0.70, 0.52, 0.34)
+	var img := _base_pixel(37, dark, base, light)
+	# Estratos horizontais: bandas de 8 células com junta escura.
+	for cy in range(GRE):
+		for cx in range(GRE):
+			var ond := int(sin(TAU * 2.0 * float(cx) / float(GRE) + float(cy) * 0.35) * 1.5)
+			var band := (cy + ond) % 21
+			if band == 20 and cy > 12:
+				var curt := img.get_pixel(cx * CEL, cy * CEL)
+				_celula(img, cx, cy, _mix(curt, dark, 0.55))
+			elif band == 0 and cy > 12:
+				var curt2 := img.get_pixel(cx * CEL, cy * CEL)
+				_celula(img, cx, cy, _mix(curt2, light, 0.4))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 37 * 13 + 5
+	# Pedras incrustadas (cinza, com sombra por baixo).
+	for i in range(16):
+		var cx := rng.randi_range(0, GRE - 1)
+		var cy := rng.randi_range(10, GRE - 2)
+		_celula(img, cx, cy, Color(0.66, 0.64, 0.60))
+		_celula(img, cx, cy + 1, dark)
+	# Raízes finas claras a descer da grama.
+	for i in range(10):
+		var cx := rng.randi_range(0, GRE - 1)
+		var len := rng.randi_range(3, 7)
+		for d in range(len):
+			_celula(img, cx, 6 + d, Color(0.78, 0.66, 0.48))
+	# Grama a escorrer: faixa verde no topo com pingos de comprimento
+	# variável por coluna (determinístico e tileable em x).
+	for cx in range(GRE):
+		var drip := 5 + int(_hash01(cx, 3, 37) * 6.0)
+		for cy in range(drip):
+			var col := Color(0.26, 0.60, 0.27) if cy < 3 else Color(0.20, 0.50, 0.22)
+			if _hash01(cx, cy, 41) < 0.25:
+				col = Color(0.40, 0.74, 0.34)
+			_celula(img, cx, cy, col)
+	return img
+
+# --- AREIA v3 (topo): pálida, ondulações diagonais, conchas rosa,
+# pedrinhas e rebento verde esparso. ---
+static func albedo_areia_bloco(clara: bool) -> Image:
+	var dark := Color(0.76, 0.60, 0.38) if clara else Color(0.72, 0.55, 0.33)
+	var base := Color(0.88, 0.74, 0.51) if clara else Color(0.84, 0.69, 0.45)
+	var light := Color(0.95, 0.84, 0.63) if clara else Color(0.92, 0.79, 0.56)
+	var img := _base_pixel(43 if clara else 41, dark, base, light)
+	# Ondulações: crista clara + sombra logo a seguir (3 ciclos/tile).
+	for cy in range(GRE):
+		for cx in range(GRE):
+			var s := sin(TAU * 3.0 * float(cx + cy) / float(GRE))
+			if s > 0.90:
+				var cur2 := img.get_pixel(cx * CEL, cy * CEL)
+				_celula(img, cx, cy, _mix(cur2, light, 0.5))
+			elif s < -0.90:
+				var cur3 := img.get_pixel(cx * CEL, cy * CEL)
+				_celula(img, cx, cy, _mix(cur3, dark, 0.4))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = (43 if clara else 41) * 13 + 7
+	# Conchas rosa (3 por tile): cruz clara com centro rosa.
+	for i in range(3):
+		var cx := rng.randi_range(2, GRE - 3)
+		var cy := rng.randi_range(2, GRE - 3)
+		_celula(img, cx, cy, Color(0.94, 0.66, 0.58))
+		_celula(img, cx - 1, cy, Color(0.97, 0.82, 0.76))
+		_celula(img, cx + 1, cy, Color(0.97, 0.82, 0.76))
+		_celula(img, cx, cy - 1, Color(0.97, 0.82, 0.76))
+		_celula(img, cx, cy + 1, Color(0.90, 0.72, 0.64))
+	# Pedrinhas bege/cinza.
+	for i in range(18):
+		_celula(img, rng.randi_range(0, GRE - 1), rng.randi_range(0, GRE - 1), Color(0.70, 0.64, 0.54))
+	# Rebento verde: 1 por tile.
+	var bx := rng.randi_range(2, GRE - 3)
+	var by := rng.randi_range(2, GRE - 3)
+	_celula(img, bx, by, Color(0.35, 0.62, 0.30))
+	_celula(img, bx, by - 1, Color(0.45, 0.74, 0.36))
+	_celula(img, bx + 1, by - 1, Color(0.45, 0.74, 0.36))
+	return img
+
+# --- AREIA (lado): estratos suaves + pedrinhas, sem conchas. ---
+static func albedo_areia_lado() -> Image:
+	var img := _base_pixel(47, Color(0.80, 0.65, 0.42), Color(0.90, 0.78, 0.55), Color(0.96, 0.86, 0.66))
+	for cy in range(GRE):
+		for cx in range(GRE):
+			var ond2 := int(sin(TAU * 2.0 * float(cx) / float(GRE) + float(cy) * 0.3) * 1.5)
+			if (cy + ond2) % 21 == 20:
+				var cura := img.get_pixel(cx * CEL, cy * CEL)
+				_celula(img, cx, cy, _mix(cura, Color(0.80, 0.65, 0.42), 0.5))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 47 * 13 + 7
+	for i in range(16):
+		var cx := rng.randi_range(0, GRE - 1)
+		var cy := rng.randi_range(2, GRE - 2)
+		_celula(img, cx, cy, Color(0.70, 0.64, 0.54))
+		_celula(img, cx, cy + 1, Color(0.80, 0.65, 0.42))
+	return img
+
+# --- PEDRA v3: cinzentos da folha, estratos com junta escura,
+# fendas, pedrinhas em relevo e musgo esparso. ---
+static func albedo_pedra_bloco() -> Image:
+	var dark := Color(0.30, 0.31, 0.33)
+	var base := Color(0.45, 0.46, 0.48)
+	var light := Color(0.60, 0.61, 0.62)
+	var img := _base_pixel(53, dark, base, light)
+	# Estratos: 3 bandas por tile com junta escura e realce por cima.
+	for cy in range(GRE):
+		for cx in range(GRE):
+			var ond3 := int(sin(TAU * 2.0 * float(cx) / float(GRE) + float(cy) * 0.4) * 2.0)
+			var band := (cy + ond3) % 21
+			if band == 20:
+				var curr := img.get_pixel(cx * CEL, cy * CEL)
+				_celula(img, cx, cy, _mix(curr, Color(0.32, 0.33, 0.34), 0.65))
+			elif band == 0 and cy > 0:
+				var curr2 := img.get_pixel(cx * CEL, cy * CEL)
+				_celula(img, cx, cy, _mix(curr2, light, 0.45))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 53 * 13 + 3
+	# Fendas: passeios escuros irregulares (com wrap).
+	for i in range(7):
+		var cx := rng.randi_range(0, GRE - 1)
+		var cy := rng.randi_range(0, GRE - 1)
+		for d in range(rng.randi_range(8, 18)):
+			_celula(img, cx, cy, Color(0.30, 0.31, 0.32))
+			cx += rng.randi_range(-1, 1)
+			cy += rng.randi_range(0, 1)
+	# Pedrinhas em relevo: ponto claro com sombra.
+	for i in range(26):
+		var cx := rng.randi_range(0, GRE - 1)
+		var cy := rng.randi_range(0, GRE - 2)
+		_celula(img, cx, cy, light)
+		_celula(img, cx, cy + 1, dark)
+	# Musgo esparso (verde-azeitona da folha).
+	for i in range(8):
+		_mancha(img, rng.randi_range(0, GRE - 1), rng.randi_range(0, GRE - 1), Color(0.52, 0.58, 0.38), 1)
+	return img
+
+# --- TÁBUAS v3: 4 tábuas horizontais, veio da madeira, juntas
+# escuras e pregos cinzentos junto às pontas. Danificada: fendas,
+# buracos escuros e farpas (guardada p/ madeira destrutível). ---
+static func albedo_madeira_tabuas(danificada: bool) -> Image:
+	var dark := Color(0.52, 0.36, 0.20)
+	var base := Color(0.72, 0.52, 0.30)
+	var light := Color(0.84, 0.64, 0.40)
+	var img := Image.create(SIZE, SIZE, false, Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 59 * 13 + (9 if danificada else 1)
+	for tabua in range(4):
+		var y0 := tabua * 16
+		var tom := _hash01(tabua, 7, 59)
+		for cy in range(y0, y0 + 16):
+			for cx in range(GRE):
+				var veio := _hash01(cx / 4, cy, 61 + tabua)
+				var g := _hash01(cx, cy, 67)
+				var v := tom * 0.4 + veio * 0.35 + g * 0.25
+				var col := dark if v < 0.34 else (light if v > 0.68 else base)
+				_celula(img, cx, cy, col)
+		# Junta escura em baixo, realce em cima.
+		for cx in range(GRE):
+			_celula(img, cx, y0, light)
+			_celula(img, cx, y0 + 15, Color(0.38, 0.25, 0.13))
+			_celula(img, cx, y0 + 14, dark)
+		# Pregos: 2 por ponta, cinza com brilho.
+		for px in [3, GRE - 5]:
+			for py in [y0 + 3, y0 + 10]:
+				_celula(img, px, py, Color(0.42, 0.44, 0.47))
+				_celula(img, px + 1, py, Color(0.42, 0.44, 0.47))
+				_celula(img, px, py + 1, Color(0.42, 0.44, 0.47))
+				_celula(img, px + 1, py + 1, Color(0.42, 0.44, 0.47))
+				img.set_pixel(px * CEL + 2, py * CEL + 2, Color(0.88, 0.90, 0.93))
+				img.set_pixel(px * CEL + 3, py * CEL + 2, Color(0.88, 0.90, 0.93))
+				img.set_pixel(px * CEL + 2, py * CEL + 3, Color(0.88, 0.90, 0.93))
+	if danificada:
+		# Fendas longas a atravessar tábuas + buracos + farpas claras.
+		for i in range(6):
+			var cx := rng.randi_range(0, GRE - 1)
+			var cy := rng.randi_range(0, GRE - 1)
+			for d in range(rng.randi_range(14, 30)):
+				_celula(img, cx, cy, Color(0.30, 0.19, 0.10))
+				cx += rng.randi_range(0, 1)
+				cy += rng.randi_range(-1, 1)
+		for i in range(5):
+			_mancha(img, rng.randi_range(2, GRE - 3), rng.randi_range(2, GRE - 3), Color(0.24, 0.15, 0.08), rng.randi_range(1, 2))
+		for i in range(40):
+			_celula(img, rng.randi_range(0, GRE - 1), rng.randi_range(0, GRE - 1), Color(0.90, 0.74, 0.50))
+	return img
+
+# Normal pixelada a partir da luminância do albedo (relevo das
+# células: juntas/fendas fundem, pedrinhas sobem). Tileable (wrap).
+static func normal_de_albedo(albedo: Image, strength: float) -> Image:
+	var img := Image.create(SIZE, SIZE, false, Image.FORMAT_RGB8)
+	for y in range(SIZE):
+		for x in range(SIZE):
+			var hx1 := albedo.get_pixel((x + 2) % SIZE, y).get_luminance()
+			var hx0 := albedo.get_pixel((x - 2 + SIZE) % SIZE, y).get_luminance()
+			var hy1 := albedo.get_pixel(x, (y + 2) % SIZE).get_luminance()
+			var hy0 := albedo.get_pixel(x, (y - 2 + SIZE) % SIZE).get_luminance()
+			var n := Vector3(-(hx1 - hx0) * strength, -(hy1 - hy0) * strength, 1.0).normalized()
+			img.set_pixel(x, y, Color(n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, n.z * 0.5 + 0.5))
+	return img
+
+# Atlas 512x256: metade esquerda = topo, direita = lado. Um só
+# material/superfície por tile (2 superfícies custavam +125 draw
+# calls no spawn, medido; o atlas mantém o custo da v2).
+static func _atlas(esq: Image, dir: Image) -> Image:
+	var img := Image.create(SIZE * 2, SIZE, false, esq.get_format())
+	img.blit_rect(esq, Rect2i(0, 0, SIZE, SIZE), Vector2i(0, 0))
+	img.blit_rect(dir, Rect2i(0, 0, SIZE, SIZE), Vector2i(SIZE, 0))
+	return img
+
+# Conjuntos v3: [albedo, normal, roughness] ("" no cozer = partilhado).
+static func material_set_v3(nome: String) -> Array:
+	match nome:
+		"grama_bloco":
+			var topo := albedo_grama_bloco(false)
+			var lado := albedo_terra()
+			return [_atlas(topo, lado),
+				_atlas(normal_de_albedo(topo, 0.9), normal_de_albedo(lado, 1.2)),
+				_atlas(roughness_map(29, 0.9, 0.2), roughness_map(37, 0.95, 0.15))]
+		"grama_escura_bloco":
+			return [_atlas(albedo_grama_bloco(true), albedo_terra()), null, null]
+		"areia_bloco":
+			var topo2 := albedo_areia_bloco(false)
+			var lado2 := albedo_areia_lado()
+			return [_atlas(topo2, lado2),
+				_atlas(normal_de_albedo(topo2, 0.7), normal_de_albedo(lado2, 0.7)),
+				_atlas(roughness_map(41, 0.85, 0.2), roughness_map(47, 0.85, 0.2))]
+		"areia_clara_bloco":
+			return [_atlas(albedo_areia_bloco(true), albedo_areia_lado()), null, null]
+		"pedra_bloco":
+			var a4 := albedo_pedra_bloco()
+			return [a4, normal_de_albedo(a4, 1.6), roughness_map(53, 0.92, 0.15)]
+		"madeira_tabuas":
+			var a5 := albedo_madeira_tabuas(false)
+			return [a5, normal_de_albedo(a5, 1.1), roughness_map(59, 0.85, 0.2)]
+		"madeira_danificada":
+			return [albedo_madeira_tabuas(true), null, null]
+	return []
