@@ -105,7 +105,7 @@ func _tentar(indice: int) -> bool:
 
 func _coletar_no(indice: int) -> bool:
 	var nos: Array = _rec().call("get_nodes")
-	for golpe in range(5):
+	for golpe in range(8):
 		if not bool(nos[indice]["active"]):
 			return true
 		await _tentar(indice)
@@ -233,8 +233,8 @@ func _run() -> void:
 	_ok(int(inv["madeira"]) == int(inv0["madeira"]) + 2
 		and int(inv["folhas"]) == int(inv0["folhas"]) + 2,
 		"palmeira rende +2 Madeira +2 Folhas")
-	_ok(int(fer.call("get_durability", "machado")) == dur_antes - 5,
-		"machado gastou 5 de durabilidade (1 golpe)")
+	_ok(int(fer.call("get_durability", "machado")) == dur_antes - 15,
+		"machado gastou 15 de durabilidade (3 golpes, resistencia)")
 
 	# 4. Minério: à mão recusa, com machado recusa, com picareta vai.
 	fer.call("unequip")
@@ -257,8 +257,8 @@ func _run() -> void:
 	_ok(int(inv["pedra"]) == int(inv0["pedra"]) + 2
 		and int(inv["minerio"]) == int(inv0["minerio"]) + 1,
 		"rocha dura rende +2 Pedra +1 Minerio")
-	_ok(int(fer.call("get_durability", "picareta")) == 100 - 18,
-		"picareta gastou 18 (3 golpes x 6)")
+	_ok(int(fer.call("get_durability", "picareta")) == 100 - 30,
+		"picareta gastou 30 (5 golpes x 6, resistencia)")
 
 	# 5. Sucata e folhas à mão; facão mantém o bónus.
 	fer.call("unequip")

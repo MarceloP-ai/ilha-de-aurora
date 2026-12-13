@@ -23,6 +23,7 @@ extends Node3D
 const ThemedButtons := preload("res://ui/themed_buttons.gd")
 const IlhaGohud := preload("res://ui/ilha_gohud.gd")
 const BotaoCircularScene := preload("res://scenes/botao_circular.tscn")
+const Desmontagem := preload("res://scripts/desmontagem.gd")
 
 const COLLECT_RADIUS := 1.6
 # 6C: FIRE_POS era a fogueira ORIGINAL — que a 6B removeu da
@@ -105,7 +106,7 @@ const NODE_DEFS: Array = [
 	# Cama de folhas (4 Madeira + 4 Folhas) = 9/4/4. Entram no FIM
 	# da lista para os índices 0-79 dos saves antigos não mudarem.
 	# Palmeira/coqueiro: +2 Madeira + 2 Folhas cada (só com
-	# machado, 1 golpe — regra de 2026-12-12; os troncos e
+	# machado, 3 golpes — resistência de 2026-12-13; os troncos e
 	# montes de folhas da praia dão o arranque à mão). Rocha da
 	# praia: +2 Pedra cada (3 golpes à mão, 2 com picareta).
 	# Praia passa a 18 Madeira, 16 Folhas
@@ -159,6 +160,10 @@ var _tool_bar: GoBar = null
 var _tool_dur_prev := -1
 var _tool_dur_label: Label = null
 var _dig_count := 0
+# Desmontagem de árvores/minérios (scripts/desmontagem.gd,
+# GDScript): peças cinemáticas em pool no golpe final e lascas
+# nos golpes não finais, em vez de encolher e sumir.
+var _desmontagem: Node3D = null
 
 var _counter_labels := {}
 var _counter_icons := {}
@@ -171,6 +176,9 @@ var _toast_timer := 0.0
 func setup(nino: Node3D, canvas: CanvasLayer) -> void:
 	_nino = nino
 	_main = get_parent()
+	_desmontagem = Desmontagem.new()
+	_desmontagem.name = "Desmontagem"
+	add_child(_desmontagem)
 	for def in NODE_DEFS:
 		_make_node(String(def[0]), def[1])
 	_build_torch()
@@ -187,6 +195,10 @@ func set_tools(t: Node) -> void:
 
 func get_tools() -> Node:
 	return _tools
+
+
+func get_desmontagem() -> Node3D:
+	return _desmontagem
 
 
 func get_equipped_tool() -> String:
@@ -412,6 +424,7 @@ func apply_save_data(d: Dictionary) -> void:
 		n["dying"] = 0.0
 		(n["body"] as Node3D).visible = true
 		(n["shape"] as CollisionShape3D).disabled = false
+		(n["visual"] as Node3D).visible = true
 		(n["visual"] as Node3D).scale = Vector3.ONE
 	for idx in (d.get("collected", []) as Array):
 		var i: int = int(idx)
@@ -1079,8 +1092,10 @@ func _hits_needed(rtype: String, tool: String) -> int:
 		"madeira":
 			return 1 if tool == "machado" else 2
 		"palmeira", "coqueiro":
-			# Só com machado (ver _required_tool): 1 golpe.
-			return 1
+			# Só com machado (ver _required_tool) e com
+			# resistência (2026-12-13): 3 golpes, com abanão e
+			# lascas em cada um; cai e desmonta-se no terceiro.
+			return 3
 		"folhas":
 			return 1
 		"pedra", "rocha_praia":
@@ -1088,7 +1103,9 @@ func _hits_needed(rtype: String, tool: String) -> int:
 		"sucata":
 			return 2 if tool == "picareta" else 3
 		"rocha":
-			return 3
+			# Resistência do minério (2026-12-13): 5 golpes de
+			# picareta (antes 3), lascas de cristal em cada um.
+			return 5
 		"areia":
 			return 2
 	return 1
@@ -1140,20 +1157,34 @@ func collect_nearest() -> bool:
 		_tools.use_hit()
 	n["hits"] = int(n["hits"]) + 1
 	var visual: Node3D = n["visual"]
-	visual.rotation.z = 0.12
 	var needed: int = _hits_needed(rtype, tool)
+	# Abanão cresce com o dano acumulado: a árvore/rocha lê-se
+	# cada vez mais perto de cair.
+	visual.rotation.z = 0.08 + 0.10 * float(int(n["hits"])) / float(needed)
 	if int(n["hits"]) < needed:
 		play_sound("hit")
+		# Lascas do impacto nos nós com resistência.
+		if _desmontagem != null and rtype in ["palmeira", "coqueiro", "rocha"]:
+			_desmontagem.lascas(n["pos"], rtype,
+				(n["pos"] as Vector3) - _nino.position)
 		_show_toast("%s %d/%d" % [String(TYPE_NAMES[rtype]), int(n["hits"]), needed])
 		return true
-	# Nó completo: some, como antes (sem respawn), e dá os recursos.
-	# A rocha dura dá 2 Pedra + 1 Minério; o monte de areia dá
-	# 1 Pedra e, de 2 em 2 escavações, +1 Sucata; o facão dá +1
-	# folha de 2 em 2 cortes.
+	# Nó completo: sem respawn, dá os recursos. Árvores e
+	# minério DESMONTAM-SE em peças (desmontagem.gd) em vez de
+	# encolherem e sumirem; os outros nós mantêm o encolher
+	# curto. A rocha dura dá 2 Pedra + 1 Minério; o monte de
+	# areia dá 1 Pedra e, de 2 em 2 escavações, +1 Sucata; o
+	# facão dá +1 folha de 2 em 2 cortes.
 	n["active"] = false
-	n["dying"] = 0.30
 	(n["shape"] as CollisionShape3D).set_deferred("disabled", true)
 	visual.rotation.z = 0.0
+	var desmonta: bool = rtype in ["palmeira", "coqueiro", "rocha"] \
+		and _desmontagem != null
+	if desmonta:
+		n["dying"] = 0.0
+		_desmontagem.desmontar_no(n, _nino.position)
+	else:
+		n["dying"] = 0.30
 	match rtype:
 		"palmeira", "coqueiro":
 			# Tronco vira madeira, copa vira folhas.
@@ -1186,8 +1217,10 @@ func collect_nearest() -> bool:
 			_inventory[rtype] = int(_inventory[rtype]) + 1
 			_show_toast("+1 " + String(TYPE_NAMES[rtype]))
 	_total_collected += 1
-	play_sound("collect")
-	vibrate(50)
+	# Quebra a sério nos nós que se desmontam; coleta normal
+	# nos outros.
+	play_sound("break" if desmonta else "collect")
+	vibrate(80 if desmonta else 50)
 	_update_counters()
 	return true
 

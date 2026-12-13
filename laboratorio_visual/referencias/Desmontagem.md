@@ -104,3 +104,49 @@ tronco/blocos é uma linha); quebras muito seguidas reciclam
 as peças mais antigas (aceitável, nunca bloqueia); o tempo
 de vida (até 2,4 s) pode parecer longo ou curto no telemóvel
 — são constantes no topo de cada função.
+
+## Aplicado em produção (2026-12-13) — resistência + desmontagem
+
+Pedido do Marcelo: "As árvores e minérios devem ter
+resistência, notei que as árvores caem com uma batida só, e a
+animação delas é simplesmente encolher e sumir e mais uma
+coisa vamos testar a linguagem em GDScript". Tudo em GDScript
+(o projeto já era 100% GDScript; sem C#, sem add-on novo —
+o único add-on continua o Gohud).
+
+- **Resistência** (`_hits_needed`, `scripts/resources.gd`):
+  palmeira/coqueiro **3 golpes de machado** (antes 1); rocha
+  dura **5 golpes de picareta** (antes 3). Abanão cresce com o
+  dano acumulado, lascas em cada golpe não final, toast de
+  progresso ("Palmeira 2/3", "Rocha dura 4/5"). Durabilidade
+  por golpe inalterada: machado -15 por árvore (5×3),
+  picareta -30 por rocha (6×5). Economia conferida: machado
+  novo (100) derruba 6 árvores (90) = +12 Madeira +12 Folhas,
+  mais do que tocha+fogueira+cama+cabana pedem; picareta nova
+  parte 3 rochas (90). Outros nós inalterados (tronco 2 à
+  mão/1 machado, folhas 1, pedra/sucata 3 à mão/2 picareta,
+  areia 2 pá) e mantêm o encolher curto.
+- **Desmontagem em produção**: módulo promovido para
+  `scripts/desmontagem.gd`, criado pelo `resources.gd` no
+  `setup()`; no golpe final de palmeira/coqueiro/rocha,
+  `collect_nearest` chama `desmontar_no` em vez de
+  `dying = 0.30`, com som `"break"` e vibração maior.
+  Palmeira 16 peças, coqueiro 19, minério 8; limpeza em
+  ~2,4 s, pool volta a 0, colisor desligado no golpe final.
+- **Save/load**: nó desmontado continua coletado e carregar
+  não relança peças; `apply_save_data` passou a repor também
+  `visual.visible` (a desmontagem esconde o visual — sem isto,
+  um save antigo com a árvore ativa repunha corpo/colisor mas
+  a árvore ficava invisível).
+- **Descrições atualizadas**: machado/picareta em
+  `scripts/tools.gd` e `ui/inventory.gd` dizem os golpes;
+  README regista resistência + desmontagem.
+- **Auditoria**: sonda nova
+  `auditar_resistencia_desmontagem.gd` (Xvfb 1280×720, cena
+  real) e sonda de coleta/missões
+  `auditar_coleta_ferramentas.gd` com expectativas de
+  durabilidade atualizadas (missões 0→5). Capturas:
+  `ilha-de-aurora-resistencia-lascas-palmeira.png`,
+  `ilha-de-aurora-resistencia-desmontagem-palmeira.png`,
+  `ilha-de-aurora-resistencia-desmontagem-minerio.png`
+  (fora do projeto, em `~/workspace/godot/`).
