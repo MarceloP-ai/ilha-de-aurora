@@ -24,6 +24,7 @@ const ThemedButtons := preload("res://ui/themed_buttons.gd")
 const IlhaGohud := preload("res://ui/ilha_gohud.gd")
 const BotaoCircularScene := preload("res://scenes/botao_circular.tscn")
 const Desmontagem := preload("res://scripts/desmontagem.gd")
+const CamaFolhas := preload("res://scripts/cama_folhas.gd")
 
 const COLLECT_RADIUS := 1.6
 # 6C: FIRE_POS era a fogueira ORIGINAL — que a 6B removeu da
@@ -809,9 +810,11 @@ func add_bed_at(pos: Vector3, rot_y: float = 0.0) -> Node3D:
 	body.position = pos
 	body.rotation.y = rot_y
 	_main.add_child(body)
-	_box(body, Vector3(0, 0.11, 0), Vector3(1.9, 0.22, 0.72), _mat(Color(0.25, 0.55, 0.25)))
-	_box(body, Vector3(-0.6, 0.29, 0), Vector3(0.55, 0.14, 0.55), _mat(Color(0.55, 0.75, 0.40)))
-	_box(body, Vector3(0.35, 0.27, 0), Vector3(1.0, 0.10, 0.62), _mat(Color(0.18, 0.45, 0.20)))
+	# Visual novo da folha de referência (2026-12-13): estrutura
+	# de varas amarradas + esteira + folha-cobertor + travesseiro
+	# enrolado, fundido numa malha (scripts/cama_folhas.gd). A
+	# pegada, o topo da esteira (0,22) e a colisão não mudam.
+	CamaFolhas.construir(body)
 	var shape := CollisionShape3D.new()
 	var box_shape := BoxShape3D.new()
 	box_shape.size = Vector3(1.9, 0.30, 0.72)

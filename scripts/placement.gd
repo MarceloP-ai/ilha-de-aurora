@@ -17,6 +17,7 @@ extends Node3D
 const ThemedButtons := preload("res://ui/themed_buttons.gd")
 const IlhaGohud := preload("res://ui/ilha_gohud.gd")
 const BotaoCircularScene := preload("res://scenes/botao_circular.tscn")
+const CamaFolhas := preload("res://scripts/cama_folhas.gd")
 
 const MAX_EXTRA_FIRES := 2
 # Distância do fantasma ao Nino, por tipo: o abrigo é largo
@@ -499,17 +500,19 @@ func _build_campfire_parts(parent: Node, ghost: bool) -> Array:
 
 
 func _build_bed_parts(parent: Node, ghost: bool) -> void:
-	var leaf := _ghost_mat if ghost else _mat(Color(0.25, 0.55, 0.25))
-	var pillow := _ghost_mat if ghost else _mat(Color(0.55, 0.75, 0.40))
-	var leaf_dark := _ghost_mat if ghost else _mat(Color(0.18, 0.45, 0.20))
+	# Mesma geometria da cama sólida (scripts/cama_folhas.gd,
+	# folha de referência 2026-12-13): o fantasma só troca o
+	# material pelo verde/vermelho translúcido partilhado.
 	if ghost:
-		_ghost_box(parent, Vector3(0, 0.11, 0), Vector3(1.9, 0.22, 0.72))
-		_ghost_box(parent, Vector3(-0.6, 0.29, 0), Vector3(0.55, 0.14, 0.55))
-		_ghost_box(parent, Vector3(0.35, 0.27, 0), Vector3(1.0, 0.10, 0.62))
+		CamaFolhas.construir(parent, _ghost_mat)
 	else:
-		_box_solid(parent, Vector3(0, 0.11, 0), Vector3(1.9, 0.22, 0.72), leaf, true)
-		_box_solid(parent, Vector3(-0.6, 0.29, 0), Vector3(0.55, 0.14, 0.55), pillow, false)
-		_box_solid(parent, Vector3(0.35, 0.27, 0), Vector3(1.0, 0.10, 0.62), leaf_dark, false)
+		CamaFolhas.construir(parent)
+		var shape := CollisionShape3D.new()
+		var box_shape := BoxShape3D.new()
+		box_shape.size = Vector3(1.9, 0.30, 0.72)
+		shape.shape = box_shape
+		shape.position = Vector3(0, 0.15, 0)
+		parent.add_child(shape)
 
 
 func _build_ghost(kind: String) -> Node3D:
