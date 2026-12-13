@@ -27,6 +27,11 @@ extends Node3D
 ## Rendimentos, missões e saves não mudam: nó coletado continua
 ## coletado e carregar um save não relança peças.
 ##
+## Rocha comum (pedra/rocha da praia, folha de referência
+## 2026-12-13): estágios de dano em scripts/rocha_comum.gd e,
+## no golpe final, pilha de entulho aqui — cubinhos que tombam
+## para fora, assentam ~2 s e limpam, sem bloquear nada.
+##
 ## Estados cobertos: impacto (peças nascem nas posições exatas
 ## da árvore/rocha), desmontagem (copa espalha e flutua, tronco
 ## tomba em segmentos, cocos quicam, blocos tombam para fora,
@@ -362,6 +367,62 @@ func quebrar_minerio(pos: Vector3, dir_queda: Vector3) -> int:
 	return _pecas.size() - antes
 
 
+
+# ---------- rocha comum: pilha de entulho ----------
+
+func quebrar_rocha_comum(pos: Vector3, grande: bool, dir_queda: Vector3) -> int:
+	# Estágio final da folha de referência: o aglomerado
+	# desfaz-se em cubinhos e pedrinhas que tombam para fora,
+	# assentam como pilha de entulho no sítio da rocha e
+	# encolhem/limpam em ~2,2 s. Sem colisão: nada bloqueia.
+	_rng.seed = int(absf(sin(pos.x * 12.9898 + pos.z * 78.233) * 43758.5453) * 100000.0) + 13
+	var chao := pos.y
+	var escala := 0.88 if grande else 0.60
+	var antes := _pecas.size()
+	var queda := dir_queda
+	queda.y = 0.0
+	if queda.length() < 0.01:
+		queda = Vector3(1, 0, 0)
+	queda = queda.normalized()
+	var tons := [Color(0.47, 0.48, 0.52), Color(0.39, 0.40, 0.44),
+		Color(0.58, 0.59, 0.62), Color(0.30, 0.31, 0.35)]
+	# 14 cubinhos: nascem dentro do volume da rocha (camadas),
+	# velocidade radial baixa para assentarem em pilha, não
+	# espalhados pela praia.
+	for i in range(14):
+		var ang := _rng.randf() * TAU
+		var radial := Vector3(cos(ang), 0, sin(ang))
+		var camada := i / 5
+		var tam := (0.30 - 0.05 * float(camada)) * escala
+		var centro := pos + radial * 0.20 * escala \
+			+ Vector3(0, (0.22 + 0.26 * float(camada)) * escala, 0)
+		var vel := radial * _rng.randf_range(0.5, 1.1) * escala \
+			+ queda * 0.35 + Vector3(0, _rng.randf_range(0.7, 1.4), 0)
+		var giro := Vector3(_rng.randf_range(-4.0, 4.0),
+			_rng.randf_range(-3.0, 3.0), _rng.randf_range(-4.0, 4.0))
+		_lancar(_malha_caixa(Vector3(tam, tam * 0.85, tam)),
+			tons[i % tons.size()], centro, Vector3(0, ang, 0), vel, giro, {
+				"grav": 15.0, "chao_y": chao + tam * 0.42,
+				"restit": 0.30, "vida": 2.2,
+			})
+	# 6 pedrinhas que saltam um pouco mais longe.
+	for i in range(6):
+		var ang := _rng.randf() * TAU
+		var radial := Vector3(cos(ang), 0, sin(ang))
+		var tam := 0.11 * escala
+		var vel := radial * _rng.randf_range(1.0, 1.8) * escala \
+			+ Vector3(0, _rng.randf_range(1.2, 2.0), 0)
+		_lancar(_malha_caixa(Vector3(tam, tam * 0.8, tam)),
+			tons[(i + 1) % tons.size()],
+			pos + Vector3(0, 0.35 * escala, 0), Vector3.ZERO, vel,
+			Vector3(_rng.randf_range(-6.0, 6.0), 0,
+				_rng.randf_range(-6.0, 6.0)), {
+				"grav": 14.0, "chao_y": chao + tam * 0.4,
+				"restit": 0.38, "vida": 2.0,
+			})
+	return _pecas.size() - antes
+
+
 # ---------- lascas nos golpes não finais ----------
 
 func lascas(pos: Vector3, tipo: String, dir_queda: Vector3) -> int:
@@ -378,6 +439,9 @@ func lascas(pos: Vector3, tipo: String, dir_queda: Vector3) -> int:
 		altura_impacto = 1.1
 	elif tipo == "rocha":
 		cor = Color(0.72, 0.45, 0.85)
+	elif tipo == "pedra" or tipo == "rocha_praia":
+		cor = Color(0.50, 0.51, 0.55)
+		altura_impacto = 0.55 if tipo == "rocha_praia" else 0.38
 	for i in range(6):
 		var ang := _rng.randf() * TAU
 		var vel := Vector3(cos(ang), 0, sin(ang)) \
@@ -399,7 +463,8 @@ func lascas(pos: Vector3, tipo: String, dir_queda: Vector3) -> int:
 
 func desmontar_no(no: Dictionary, pos_nino: Vector3) -> int:
 	# Chamado por collect_nearest no golpe final de
-	# palmeira/coqueiro/rocha: o nó já está inativo e o colisor
+	# palmeira/coqueiro/rocha/pedra/rocha_praia: o nó já está
+	# inativo e o colisor
 	# desligado; aqui só se troca o encolher (dying) pelas peças.
 	var tipo: String = no["type"]
 	var pos: Vector3 = no["pos"]
@@ -416,4 +481,8 @@ func desmontar_no(no: Dictionary, pos_nino: Vector3) -> int:
 			return quebrar_arvore(pos, true, dir_queda)
 		"rocha":
 			return quebrar_minerio(pos, dir_queda)
+		"pedra":
+			return quebrar_rocha_comum(pos, false, dir_queda)
+		"rocha_praia":
+			return quebrar_rocha_comum(pos, true, dir_queda)
 	return 0

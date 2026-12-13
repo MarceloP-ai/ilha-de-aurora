@@ -25,6 +25,7 @@ const IlhaGohud := preload("res://ui/ilha_gohud.gd")
 const BotaoCircularScene := preload("res://scenes/botao_circular.tscn")
 const Desmontagem := preload("res://scripts/desmontagem.gd")
 const CamaFolhas := preload("res://scripts/cama_folhas.gd")
+const RochaComum := preload("res://scripts/rocha_comum.gd")
 
 const COLLECT_RADIUS := 1.6
 # 6C: FIRE_POS era a fogueira ORIGINAL — que a 6B removeu da
@@ -427,6 +428,7 @@ func apply_save_data(d: Dictionary) -> void:
 		(n["shape"] as CollisionShape3D).disabled = false
 		(n["visual"] as Node3D).visible = true
 		(n["visual"] as Node3D).scale = Vector3.ONE
+		_aplicar_estagio_rocha(n, 0)
 	for idx in (d.get("collected", []) as Array):
 		var i: int = int(idx)
 		if i >= 0 and i < _nodes.size():
@@ -441,6 +443,11 @@ func apply_save_data(d: Dictionary) -> void:
 			var j: int = int(p[0])
 			if j >= 0 and j < _nodes.size() and bool(_nodes[j]["active"]):
 				_nodes[j]["hits"] = int(p[1])
+				# Golpes parciais guardados repõem o estágio de
+				# dano da rocha comum (1 golpe = rachada,
+				# 2 = muito rachada).
+				_aplicar_estagio_rocha(_nodes[j],
+					clampi(int(p[1]), 0, 2))
 	# Camas: apagar as atuais e reconstruir as guardadas.
 	clear_beds()
 	for b in (d.get("beds", []) as Array):
@@ -691,6 +698,7 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 	body.add_child(visual)
 	var shape := CollisionShape3D.new()
 	var box_shape := BoxShape3D.new()
+	var rocha_mi: MeshInstance3D = null
 	match rtype:
 		"madeira":
 			var wood := _mat(Color(0.58, 0.40, 0.20))
@@ -707,10 +715,11 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 			box_shape.size = Vector3(0.75, 0.45, 0.75)
 			shape.position = Vector3(0, 0.22, 0)
 		"pedra":
-			var rock := _mat(Color(0.55, 0.57, 0.62))
-			var rock_dark := _mat(Color(0.38, 0.40, 0.45))
-			_box(visual, Vector3(0, 0.21, 0), Vector3(0.55, 0.42, 0.55), rock, 0.4)
-			_box(visual, Vector3(0, 0.50, 0), Vector3(0.35, 0.25, 0.35), rock_dark, -0.3)
+			# Rocha comum (folha de referência 2026-12-13):
+			# aglomerado de blocos cinzentos em degraus com
+			# estágios de dano (intacta/rachada/muito rachada/
+			# entulho) — scripts/rocha_comum.gd, 1 draw call.
+			rocha_mi = RochaComum.construir(visual, pos, false)
 			box_shape.size = Vector3(0.55, 0.60, 0.55)
 			shape.position = Vector3(0, 0.30, 0)
 		"sucata":
@@ -749,20 +758,10 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 			box_shape.size = Vector3(0.55, copa_centro.y, 0.55)
 			shape.position = Vector3(copa_centro.x * 0.5, copa_centro.y * 0.5, copa_centro.z * 0.5)
 		"rocha_praia":
-			# Rocha grande da praia: 3 blocos fundidos (1 draw
-			# call), tons de cinzento da paleta das pedras.
-			var semente_r := sin(pos.x * 12.9898 + pos.z * 78.233) * 43758.5453
-			var rot_r: float = (semente_r - floor(semente_r)) * TAU
-			var pecas_rocha: Array = [
-				[_caixa_peca(Vector3(0.95, 0.62, 0.85)), Vector3(0, 0.31, 0), Vector3(0, rot_r, 0), Color(0.55, 0.57, 0.62)],
-				[_caixa_peca(Vector3(0.62, 0.45, 0.58)), Vector3(0.14, 0.72, -0.08), Vector3(0, rot_r + 0.7, 0.08), Color(0.45, 0.47, 0.52)],
-				[_caixa_peca(Vector3(0.42, 0.32, 0.40)), Vector3(-0.30, 0.58, 0.20), Vector3(0, rot_r - 0.5, -0.06), Color(0.62, 0.64, 0.68)],
-			]
-			var mi_rocha := MeshInstance3D.new()
-			mi_rocha.name = "Rocha"
-			mi_rocha.mesh = _fundir_pecas(pecas_rocha)
-			mi_rocha.material_override = _mat_vertice()
-			visual.add_child(mi_rocha)
+			# Rocha da praia: a MESMA rocha comum da folha de
+			# referência, em versão maior (+2 Pedra); estágios
+			# de dano iguais aos da pedra comum.
+			rocha_mi = RochaComum.construir(visual, pos, true)
 			box_shape.size = Vector3(0.95, 0.95, 0.95)
 			shape.position = Vector3(0, 0.47, 0)
 	shape.shape = box_shape
@@ -771,6 +770,7 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 		"type": rtype, "pos": pos, "body": body, "visual": visual,
 		"shape": shape, "active": true, "hits": 0,
 		"dying": 0.0, "phase": randf() * TAU,
+		"rocha_mi": rocha_mi, "estagio": 0,
 	})
 
 
@@ -1070,6 +1070,22 @@ func _nearest_node() -> Dictionary:
 
 # ---------- dureza e ferramentas ----------
 
+func _aplicar_estagio_rocha(n: Dictionary, estagio: int) -> void:
+	# Troca a malha da rocha comum (pedra/rocha da praia) para o
+	# estágio de dano pedido; outros nós não têm rocha_mi.
+	var mi: MeshInstance3D = n.get("rocha_mi", null)
+	if mi == null:
+		return
+	n["estagio"] = estagio
+	RochaComum.aplicar_estagio(mi, n["pos"],
+		String(n["type"]) == "rocha_praia", estagio)
+
+
+func get_estagio_rocha(n: Dictionary) -> int:
+	return int(n.get("estagio", 0))
+
+
+
 func _required_tool(rtype: String) -> String:
 	# Ferramenta OBRIGATÓRIA para o nó: sem ela, nem um golpe.
 	# Regra do Marcelo (2026-12-12): árvores e minérios só com
@@ -1167,21 +1183,28 @@ func collect_nearest() -> bool:
 	if int(n["hits"]) < needed:
 		play_sound("hit")
 		# Lascas do impacto nos nós com resistência.
-		if _desmontagem != null and rtype in ["palmeira", "coqueiro", "rocha"]:
+		if _desmontagem != null and rtype in ["palmeira", "coqueiro", "rocha", "pedra", "rocha_praia"]:
 			_desmontagem.lascas(n["pos"], rtype,
 				(n["pos"] as Vector3) - _nino.position)
+		# Rocha comum racha a cada golpe: à mão (3 golpes)
+		# 1 = rachada, 2 = muito rachada; com picareta
+		# (2 golpes) o primeiro já a deixa muito rachada.
+		if rtype in ["pedra", "rocha_praia"]:
+			_aplicar_estagio_rocha(n, 2 if needed <= 2 else int(n["hits"]))
 		_show_toast("%s %d/%d" % [String(TYPE_NAMES[rtype]), int(n["hits"]), needed])
 		return true
-	# Nó completo: sem respawn, dá os recursos. Árvores e
-	# minério DESMONTAM-SE em peças (desmontagem.gd) em vez de
-	# encolherem e sumirem; os outros nós mantêm o encolher
+	# Nó completo: sem respawn, dá os recursos. Árvores,
+	# minério e rocha comum DESMONTAM-SE em peças
+	# (desmontagem.gd — a rocha vira pilha de entulho que
+	# assenta e limpa) em vez de encolherem e sumirem; os
+	# outros nós mantêm o encolher
 	# curto. A rocha dura dá 2 Pedra + 1 Minério; o monte de
 	# areia dá 1 Pedra e, de 2 em 2 escavações, +1 Sucata; o
 	# facão dá +1 folha de 2 em 2 cortes.
 	n["active"] = false
 	(n["shape"] as CollisionShape3D).set_deferred("disabled", true)
 	visual.rotation.z = 0.0
-	var desmonta: bool = rtype in ["palmeira", "coqueiro", "rocha"] \
+	var desmonta: bool = rtype in ["palmeira", "coqueiro", "rocha", "pedra", "rocha_praia"] \
 		and _desmontagem != null
 	if desmonta:
 		n["dying"] = 0.0
@@ -1483,7 +1506,12 @@ func _update_nodes(delta: float) -> void:
 				(n["body"] as Node3D).visible = false
 				# SEM respawn: o nó fica coletado a sessão toda.
 		elif bool(n["active"]):
-			visual.position.y = 0.10 + sin(_time * 2.0 + float(n["phase"])) * 0.06
+			# Rocha comum assenta no chão (folha de referência);
+			# os outros nós balançam para se lerem coletáveis.
+			if String(n["type"]) in ["pedra", "rocha_praia"]:
+				visual.position.y = 0.0
+			else:
+				visual.position.y = 0.10 + sin(_time * 2.0 + float(n["phase"])) * 0.06
 			var p: float = 1.0 + sin(_time * 2.0 + float(n["phase"])) * 0.03
 			visual.scale = Vector3(p, p, p)
 			# Abanão do golpe: volta devagar a 0 depois do golpe.
