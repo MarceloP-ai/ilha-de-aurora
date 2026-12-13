@@ -1,7 +1,9 @@
 extends SceneTree
 ## Auditoria das novas ruínas (laboratório): praça espaçosa,
-## puzzle dos Três Espelhos + bloco/placa/portão, do livro à
-## caverna, com o Nino real a andar pela rota.
+## puzzle dos Três Espelhos com feixe da LUZ DO SOL (sem livro),
+## bloco/placa/portão, Livro da Luz guardado DENTRO da caverna
+## como recompensa, regra de luz armazenada à noite. Nino real
+## a andar pela rota.
 ##
 ## Uso (Xvfb, opengl3, 1280x720):
 ##   godot --path . --resolution 1280x720 --rendering-driver opengl3
@@ -109,6 +111,17 @@ func _run() -> void:
 	print("DRAW_CALLS entrada=", RenderingServer.get_rendering_info(
 		RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
 	await _capturar("entrada")
+	# Fonte = sol, sem livro: feixe visivel desde a chegada,
+	# livro dentro da caverna e ainda nao desbloqueado.
+	_ok(bool(_estado()["fonte_sol"]), "fonte do feixe e o sol")
+	_ok(int(_estado()["feixes_visiveis"]) == 1,
+		"feixe do sol visivel sem livro (cristal -> Lua)")
+	_ok(bool(_estado()["livro_dentro"]), "livro guardado dentro da caverna")
+	_ok(not bool(_estado()["desbloqueada"]), "Luz ainda nao desbloqueada no inicio")
+	_ok(int(_estado()["raios_visiveis"]) == 3, "raios de sol a entrar no cristal (dia)")
+	await _teleportar(Vector3(44.6, 1.0, 6.2))
+	await _capturar("fonte-sol")
+	await _teleportar(Vector3(43.0, 1.0, 0.0))
 
 	# Espaçamento: elementos do puzzle longe uns dos outros.
 	var pontos := [Vector3(42.5, 0, 4.5), Vector3(53, 0, 4.5),
@@ -139,21 +152,18 @@ func _run() -> void:
 		"feixe sem atravessar muros nas 512 combinacoes")
 	_lab.call("definir_passos", [0, 0, 0])
 
-	# Girar espelho antes do livro: recusa gentil, sem progresso.
+	# Espelhos giram SEM livro (puzzle fisico, fonte = sol).
 	_lab.call("girar_espelho", 0)
-	_ok(int(_estado()["passos"][0]) == 0, "espelho nao gira antes do livro")
+	await create_timer(0.6).timeout
+	_ok(int(_estado()["passos"][0]) == 1, "espelho gira antes do livro")
+	_ok(int(_estado()["feixes_visiveis"]) == 2, "Lua alinhada sem livro: feixe dobra")
+	_lab.call("definir_passos", [0, 0, 0])
+	_ok(int(_estado()["feixes_visiveis"]) == 1, "repor angulos: feixe volta a Lua")
 
-	# 1) Livro no altar.
-	_ok(await _andar_para(Vector3(44.6, 1.0, 5.8)), "rota entrada -> praca do altar")
-	_ok(await _andar_para(Vector3(42.5, 1.0, 5.8)), "rota praca -> altar")
-	_lab.call("ler_livro")
-	await create_timer(3.4).timeout
-	_ok(bool(_estado()["desbloqueada"]), "livro desbloqueia a Luz")
-	_ok(int(_estado()["feixes_visiveis"]) == 1, "feixe inicial altar -> Lua")
-	await _capturar("livro-luz")
-
-	# 2) Lua: giro errado nao pune, giro certo avanca o feixe.
-	_ok(await _andar_para(Vector3(51.6, 1.0, 4.5)), "rota altar -> Lua (passeio sul)")
+	# 1) Lua: giro errado nao pune, giro certo avanca o feixe.
+	_ok(await _andar_para(Vector3(44.6, 1.0, 5.8)), "rota entrada -> praca do cristal")
+	_ok(await _andar_para(Vector3(47.5, 1.0, 4.5)), "rota praca -> passeio sul")
+	_ok(await _andar_para(Vector3(51.6, 1.0, 4.5)), "rota passeio sul -> Lua")
 	_lab.call("girar_espelho", 0)  # passo 1 = certo
 	await create_timer(0.6).timeout
 	_ok(int(_estado()["feixes_visiveis"]) == 2, "Lua alinhada: feixe dobra para norte")
@@ -166,7 +176,7 @@ func _run() -> void:
 	await create_timer(0.8).timeout
 	_ok(int(_estado()["feixes_visiveis"]) == 2, "Lua realinhada apos erro")
 
-	# 3) Portao fechado bloqueia; bloco na placa abre.
+	# 2) Portao fechado bloqueia; bloco na placa abre.
 	_ok(await _andar_para(Vector3(47.5, 1.0, 0.2)), "rota Lua -> patio central")
 	var z_antes := _nino().position.z
 	await _andar_para(Vector3(47.5, 1.0, -3.0), 4.0)
@@ -188,7 +198,7 @@ func _run() -> void:
 	_ok(await _andar_para(Vector3(48.0, 1.0, -0.2)), "rota ate boca do portao")
 	_ok(await _andar_para(Vector3(48.0, 1.0, -3.5)), "rota pelo portao -> terraco norte")
 
-	# 4) Estrela e Sol.
+	# 3) Estrela e Sol.
 	_ok(await _andar_para(Vector3(51.6, 1.0, -3.5)), "rota terraco -> Estrela")
 	_lab.call("girar_espelho", 1)
 	_lab.call("girar_espelho", 1)  # passo 2 = certo
@@ -206,11 +216,46 @@ func _run() -> void:
 		"feixe resolvido sem atravessar geometria")
 	await _capturar("resolvido")
 
-	# 5) Caverna ate ao bau.
+	# 4) Caverna: livro guardado dentro, coleta, pegadas, bau.
 	_ok(await _andar_para(Vector3(45.5, 1.0, -4.4)), "rota Sol -> entrada da caverna")
-	_ok(await _andar_para(Vector3(43.4, 1.0, -6.8)), "rota entrada -> interior da caverna")
+	_ok(not bool(_estado()["desbloqueada"]), "ainda sem Luz antes de entrar")
+	_ok(await _andar_para(Vector3(45.5, 1.0, -6.2)), "rota entrada -> interior da caverna")
+	_ok(await _andar_para(Vector3(46.3, 1.0, -5.9)), "rota interior -> pedestal do livro")
+	await _capturar("caverna-livro")
+	_lab.call("ler_livro")
+	await create_timer(1.2).timeout
+	await _capturar("livro-coleta")
+	await create_timer(2.6).timeout
+	_ok(bool(_estado()["desbloqueada"]), "livro dentro desbloqueia a Luz")
+	_ok(bool(_estado()["luz"]), "Luz ligada apos a coleta")
+	var pegadas := _lab.get_node("Pegadas") as Node3D
+	_ok(pegadas.visible, "pegadas reveladas do livro ao bau")
+	await _capturar("livro-luz")
+	_ok(await _andar_para(Vector3(43.4, 1.0, -6.8)), "rota livro -> bau seguindo pegadas")
 	_ok(_nino().position.z < -6.0, "Nino dentro da caverna, junto ao bau")
 	await _capturar("caverna-bau")
+
+	# 5) Noite: cristal usa luz armazenada, feixe continua.
+	_main.get_node("CicloDiaNoite").call("set_time_of_day", 23.0)
+	for i in range(10):
+		await process_frame
+	_ok(bool(_estado()["noite"]), "noite detetada (23h)")
+	_ok(bool(_estado()["luz_armazenada"]), "luz armazenada ativa a noite")
+	_ok(int(_estado()["raios_visiveis"]) == 0, "raios de sol apagados a noite")
+	_ok(int(_estado()["feixes_visiveis"]) == 4, "feixe completo continua a noite")
+	_lab.call("girar_espelho", 0)
+	await create_timer(0.6).timeout
+	_ok(int(_estado()["passos"][0]) == 2, "espelho gira a noite (sem bloqueio)")
+	for i in range(7):
+		_lab.call("girar_espelho", 0)
+	await create_timer(0.8).timeout
+	_ok(int(_estado()["feixes_visiveis"]) == 4, "feixe realinhado a noite")
+	await _teleportar(Vector3(47.0, 1.0, 0.5))
+	await _capturar("noite-luz-armazenada")
+	_main.get_node("CicloDiaNoite").call("set_time_of_day", 10.0)
+	for i in range(10):
+		await process_frame
+	_ok(int(_estado()["raios_visiveis"]) == 3, "raios de sol de volta de dia")
 
 	# Visao geral: afastar a camara ortografica temporariamente.
 	var cam := _main.get_node("Camera3D") as Camera3D

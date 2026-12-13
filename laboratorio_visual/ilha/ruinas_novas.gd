@@ -14,35 +14,43 @@ extends Node3D
 ##   limite leste (55,0) nem na base de maquete.
 ##
 ## PUZZLE NOVO — "Os Três Espelhos" (interativo, sem combate,
-## sem castigo, sem temporizador):
-## 1. Ler o Livro da Luz no altar (praça sudoeste) — mesma
-##    animação de coleta de produção (braços + voo + regresso),
-##    aqui em versão curta de laboratório.
-## 2. Luz (L) revela pegadas douradas pelo percurso e o feixe
-##    que sai do cristal do altar para leste.
-## 3. Girar a estátua-espelho da Lua (sudeste) com interagir:
+## sem castigo, sem temporizador). Redesenho 2026-12-13 (pedido
+## do Marcelo): a fonte do feixe é a LUZ DO SOL, não o livro, e
+## o Livro da Luz fica GUARDADO DENTRO da caverna, como
+## recompensa no fim do puzzle.
+## 1. O Cristal do Sol (praça sudoeste, onde estava o altar)
+##    apanha a luz do sol — raios visíveis a entrar no cristal
+##    de dia — e emite o feixe para leste desde a chegada.
+##    Regra dia/noite: o cristal ARMAZENA a luz do sol; à noite
+##    os raios apagam-se mas o cristal brilha e o feixe continua
+##    (o puzzle nunca bloqueia à espera do amanhecer).
+## 2. Girar a estátua-espelho da Lua (sudeste) com interagir:
 ##    cada toque gira 45°. Quando o ângulo acerta, o feixe
 ##    dobra para norte — o feedback é o próprio feixe, que
 ##    pára no espelho errado sem apagar nada nem punir.
-## 4. Empurrar o bloco de pedra do pátio central para cima da
+## 3. Empurrar o bloco de pedra do pátio central para cima da
 ##    placa de pressão: o portão de pedra do terraço norte
 ##    desce e fica aberto (não volta a fechar — sem armadilha).
-## 5. Girar a Estrela (nordeste) e o Sol (norte): o feixe
+## 4. Girar a Estrela (nordeste) e o Sol (norte): o feixe
 ##    atravessa o terraço, dobra para norte e acerta o cristal
 ##    sobre a entrada da caverna; a barreira dissolve-se.
-## 6. Entrar na caverna (câmara noroeste) até ao baú.
+## 5. Dentro da caverna: o Livro da Luz sobre um pedestal
+##    (coleta com braços + voo, como produção) desbloqueia a
+##    Luz; as pegadas douradas reveladas levam do livro ao baú.
 ##
 ## Layout (global, chão topo y=1,0):
-##   altar/livro (42,5; 4,5) · Lua (53; 4,5) · bloco (45,5; 2,5)
+##   cristal do sol (42,5; 4,5) · Lua (53; 4,5) · bloco (45,5; 2,5)
 ##   placa (47,5; 2,5) — a sul do portão, sem tapar a passagem · portão (47,5; -1,5) · Estrela (53; -3,5)
 ##   Sol (45,5; -3,5) · entrada da caverna (45,5; -5,5)
-##   baú (41,5; -6,8). Distâncias do feixe: 10,5 + 8 + 7,5 + 2 m.
+##   livro (46,3; -6,9) e baú (41,5; -6,8) dentro da caverna.
+##   Distâncias do feixe: 10,5 + 8 + 7,5 + 2 m.
 ## Espaçamento mínimo entre elementos de puzzle: 5 m (antes ~1,3).
 ##
 ## Produção intocada: instancia main.tscn, esconde o Setor e o
 ## LivroTemplo de produção só nesta cena e constrói por cima.
 
-const ALTAR := Vector3(42.5, 1.0, 4.5)
+const ALTAR := Vector3(42.5, 1.0, 4.5)  # pedestal do Cristal do Sol
+const LIVRO_POS := Vector3(46.3, 1.0, -6.9)  # dentro da caverna
 const ESPELHOS: Array = [
 	{"nome": "Lua", "pos": Vector3(53.0, 1.0, 4.5), "cor": Color(0.75, 0.85, 1.0), "certo": 1},
 	{"nome": "Estrela", "pos": Vector3(53.0, 1.0, -3.5), "cor": Color(0.72, 0.55, 1.0), "certo": 2},
@@ -82,6 +90,14 @@ var _toast_t := 0.0
 # Registo de solidos (nome + AABB global) para auditar que o
 # feixe nunca atravessa geometria, em nenhum angulo.
 var _solidos: Array = []
+var _cristal_sol: MeshInstance3D
+var _mat_cristal_sol: StandardMaterial3D
+var _raios_sol: Array = []
+var _luz_cristal: OmniLight3D
+var _noite := false
+var _avisou_noite := false
+var _mat_parede_caverna: StandardMaterial3D
+var _dentro_caverna := false
 
 
 func _mat(cor: Color, emissao: float = 0.0, alfa: float = 1.0) -> StandardMaterial3D:
@@ -209,13 +225,14 @@ func _ready() -> void:
 	_construir_terreno()
 	_construir_ruinas()
 	_construir_caverna()
-	_construir_altar_livro()
+	_construir_cristal_sol()
+	_construir_livro_caverna()
 	_construir_espelhos()
 	_construir_bloco_placa_portao()
 	_construir_feixes_pegadas()
 	_construir_ui(canvas)
 	_atualizar_feixes()
-	print("ruinas_novas: laboratório pronto — praça 14x13 m, puzzle dos Três Espelhos")
+	print("ruinas_novas: laboratório pronto — feixe do sol, livro dentro da caverna")
 
 
 func _construir_terreno() -> void:
@@ -275,9 +292,13 @@ func _construir_caverna() -> void:
 	# entrada a sul em x=45,5 com a barreira de luz.
 	_caixa(self, "CavernaNorte", Vector3(9.4, 3.2, 0.7), Vector3(43.9, 2.6, -8.15), rocha, true)
 	_caixa(self, "CavernaOeste", Vector3(0.7, 3.2, 3.4), Vector3(39.35, 2.6, -6.8), rocha, true)
-	_caixa(self, "CavernaEste", Vector3(0.7, 3.2, 3.4), Vector3(48.45, 2.6, -6.8), rocha, true)
-	_caixa(self, "CavernaSulOeste", Vector3(5.2, 3.2, 0.7), Vector3(42.1, 2.6, -5.45), rocha, true)
-	_caixa(self, "CavernaSulEste", Vector3(1.9, 3.2, 0.7), Vector3(47.55, 2.6, -5.45), rocha, true)
+	# Paredes sul/este com material proprio: desvanecem quando
+	# o Nino entra (como o teto da caverna em producao), senao
+	# tapam o livro e o bau na camara ortografica.
+	_mat_parede_caverna = _mat(Color(0.38, 0.39, 0.44))
+	_caixa(self, "CavernaEste", Vector3(0.7, 3.2, 3.4), Vector3(48.45, 2.6, -6.8), _mat_parede_caverna, true)
+	_caixa(self, "CavernaSulOeste", Vector3(5.2, 3.2, 0.7), Vector3(42.1, 2.6, -5.45), _mat_parede_caverna, true)
+	_caixa(self, "CavernaSulEste", Vector3(1.9, 3.2, 0.7), Vector3(47.55, 2.6, -5.45), _mat_parede_caverna, true)
 	_caixa(self, "CavernaLintel", Vector3(2.4, 0.7, 0.8), Vector3(45.5, 3.85, -5.45), rocha, true)
 	_caixa(self, "CavernaFundo", Vector3(8.8, 0.08, 2.8), Vector3(43.9, 1.04, -6.8), rocha_escura)
 	# Cristal-alvo sobre a entrada + barreira.
@@ -320,17 +341,103 @@ func _construir_caverna() -> void:
 	_rotulo("Caverna", Vector3(45.5, 4.9, -5.45), Color(0.85, 0.9, 1.0))
 
 
-func _construir_altar_livro() -> void:
+func _construir_cristal_sol() -> void:
+	# Fonte do feixe: luz do SOL apanhada pelo cristal (pedido
+	# do Marcelo — nada de livro como fonte). Raios translúcidos
+	# descem do céu para o cristal de dia; à noite apagam-se e o
+	# cristal brilha com a luz armazenada, feixe sempre ativo.
 	var rocha := _mat(Color(0.5, 0.52, 0.57))
-	var dourado := _mat(Color(0.93, 0.72, 0.25), 0.4)
+	var bronze := _mat(Color(0.62, 0.45, 0.22), 0.2)
 	_caixa(self, "AltarBase", Vector3(1.9, 0.55, 1.4), ALTAR + Vector3(0, 0.28, 0), rocha, true)
 	_caixa(self, "AltarLaje", Vector3(2.2, 0.22, 1.7), ALTAR + Vector3(0, 0.66, 0), rocha)
-	# Cristal-fonte do feixe atrás do livro.
-	_esfera(self, "CristalFonte", 0.3, Vector3(ALTAR.x - 0.75, FEIXE_Y, ALTAR.z),
-		_mat(Color(1.0, 0.85, 0.4), 1.2), Vector3(0.75, 1.5, 0.75))
+	_cilindro(self, "PosteCristal", 0.16, 1.1, Vector3(ALTAR.x - 0.75, 1.55, ALTAR.z), rocha, true)
+	_mat_cristal_sol = _mat(Color(1.0, 0.85, 0.4), 1.2)
+	_cristal_sol = _esfera(self, "CristalDoSol", 0.42,
+		Vector3(ALTAR.x - 0.75, FEIXE_Y, ALTAR.z), _mat_cristal_sol,
+		Vector3(0.75, 1.5, 0.75))
+	# Aro de bronze à volta do cristal (captador do sol).
+	var aro := MeshInstance3D.new()
+	aro.name = "AroCristalSol"
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.62
+	torus.outer_radius = 0.74
+	torus.rings = 20
+	torus.ring_segments = 8
+	torus.material = bronze
+	aro.mesh = torus
+	aro.position = Vector3(ALTAR.x - 0.75, FEIXE_Y, ALTAR.z)
+	aro.rotation.y = PI * 0.5
+	add_child(aro)
+	# Raios de sol a entrar no cristal (só de dia).
+	var centro := Vector3(ALTAR.x - 0.75, FEIXE_Y, ALTAR.z)
+	for desloc in [Vector3(0, 0, 0), Vector3(0.55, 0, 0.35), Vector3(-0.5, 0, -0.4)]:
+		var topo: Vector3 = centro + desloc + Vector3(-3.2, 4.2, -2.0)
+		var raio := _segmento_luz(topo, centro + desloc * 0.4, 0.09, 0.32)
+		_raios_sol.append(raio)
+	# Partículas douradas a subir do cristal.
+	var particulas := GPUParticles3D.new()
+	particulas.name = "FagulhasSol"
+	particulas.amount = 28
+	particulas.lifetime = 1.6
+	particulas.position = centro
+	var processo := ParticleProcessMaterial.new()
+	processo.direction = Vector3(0, 1, 0)
+	processo.spread = 35.0
+	processo.initial_velocity_min = 0.35
+	processo.initial_velocity_max = 0.8
+	processo.gravity = Vector3.ZERO
+	processo.scale_min = 0.5
+	processo.scale_max = 1.0
+	processo.color = Color(1.0, 0.85, 0.4, 0.85)
+	particulas.process_material = processo
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.09, 0.09)
+	quad.material = _mat(Color(1.0, 0.85, 0.4), 1.4, 0.85)
+	particulas.draw_pass_1 = quad
+	add_child(particulas)
+	_luz_cristal = OmniLight3D.new()
+	_luz_cristal.name = "LuzCristalSol"
+	_luz_cristal.position = centro
+	_luz_cristal.light_color = Color(1.0, 0.82, 0.45)
+	_luz_cristal.light_energy = 0.55
+	_luz_cristal.omni_range = 5.0
+	_luz_cristal.shadow_enabled = false
+	add_child(_luz_cristal)
+	_rotulo("Cristal do Sol", ALTAR + Vector3(0, 3.3, 0), Color(1.0, 0.92, 0.7))
+
+
+func _segmento_luz(de: Vector3, para: Vector3, raio: float, alfa: float) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = raio
+	mesh.bottom_radius = raio * 0.6
+	mesh.height = de.distance_to(para)
+	mesh.radial_segments = 8
+	mesh.material = _mat(Color(1.0, 0.88, 0.5), 1.2, alfa)
+	mi.mesh = mesh
+	mi.position = de.lerp(para, 0.5)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var dir := (para - de).normalized()
+	var eixo := Vector3.UP.cross(dir)
+	if eixo.length() > 0.001:
+		mi.transform.basis = Basis(eixo.normalized(),
+			acos(clampf(Vector3.UP.dot(dir), -1.0, 1.0)))
+	add_child(mi)
+	return mi
+
+
+func _construir_livro_caverna() -> void:
+	# Livro da Luz GUARDADO dentro da caverna (pedido do
+	# Marcelo): recompensa no fim do puzzle, ao lado do baú.
+	var rocha := _mat(Color(0.5, 0.52, 0.57))
+	var dourado := _mat(Color(0.93, 0.72, 0.25), 0.4)
+	_caixa(self, "PedestalLivro", Vector3(1.1, 0.85, 0.9),
+		LIVRO_POS + Vector3(0, 0.43, 0), rocha, true)
+	_caixa(self, "PedestalLaje", Vector3(1.35, 0.18, 1.1),
+		LIVRO_POS + Vector3(0, 0.94, 0), rocha)
 	_livro = Node3D.new()
 	_livro.name = "LivroDaLuz"
-	_livro.position = Vector3(ALTAR.x + 0.35, 1.95, ALTAR.z)
+	_livro.position = Vector3(LIVRO_POS.x, 2.15, LIVRO_POS.z)
 	add_child(_livro)
 	_caixa(_livro, "Capa", Vector3(0.78, 0.13, 0.58), Vector3.ZERO,
 		_mat(Color(0.10, 0.32, 0.42)))
@@ -340,7 +447,15 @@ func _construir_altar_livro() -> void:
 	var halo := _esfera(self, "HaloLivro", 0.85, _livro.position,
 		_mat(Color(1.0, 0.85, 0.4), 0.5, 0.16))
 	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_rotulo("Altar do Livro da Luz", ALTAR + Vector3(0, 3.3, 0), Color(1.0, 0.92, 0.7))
+	var luz := OmniLight3D.new()
+	luz.name = "LuzLivro"
+	luz.position = _livro.position + Vector3(0, 0.5, 0)
+	luz.light_color = Color(1.0, 0.85, 0.5)
+	luz.light_energy = 0.7
+	luz.omni_range = 4.0
+	luz.shadow_enabled = false
+	add_child(luz)
+	_rotulo("Livro da Luz", LIVRO_POS + Vector3(0, 3.0, 0), Color(1.0, 0.92, 0.7))
 
 
 func _construir_espelhos() -> void:
@@ -528,22 +643,22 @@ func _construir_feixes_pegadas() -> void:
 	var pontos := feixe_pontos()
 	for i in range(pontos.size() - 1):
 		_feixes.append(_segmento_feixe(pontos[i], pontos[i + 1]))
-	# Pegadas douradas pelo percurso do jogador (reveladas pela Luz).
+	# Pegadas douradas reveladas pela Luz DEPOIS de ler o livro:
+	# do pedestal do livro até ao baú, dentro da caverna — a
+	# habilidade continua útil como recompensa do puzzle.
 	_pegadas = Node3D.new()
 	_pegadas.name = "Pegadas"
 	add_child(_pegadas)
 	var rota := [
-		Vector3(43.6, 1.08, 4.5), Vector3(46.0, 1.08, 4.5), Vector3(48.4, 1.08, 4.5),
-		Vector3(50.8, 1.08, 4.5), Vector3(52.2, 1.08, 3.4), Vector3(53.0, 1.08, 1.2),
-		Vector3(50.6, 1.08, 0.5), Vector3(48.6, 1.08, 0.5), Vector3(47.5, 1.08, -0.6),
-		Vector3(47.5, 1.08, -2.6), Vector3(50.0, 1.08, -3.5), Vector3(52.2, 1.08, -3.5),
-		Vector3(49.5, 1.08, -3.5), Vector3(46.6, 1.08, -3.5), Vector3(45.5, 1.08, -4.6),
+		Vector3(45.3, 1.1, -6.9), Vector3(44.4, 1.1, -6.9),
+		Vector3(43.5, 1.1, -6.9), Vector3(42.6, 1.1, -6.85),
+		Vector3(41.9, 1.1, -6.8),
 	]
 	var mat := _mat(Color(1.0, 0.85, 0.4), 0.9, 0.9)
 	for i in range(rota.size()):
 		var lado := 0.16 if i % 2 == 0 else -0.16
-		_esfera(_pegadas, "Pegada", 0.17, rota[i] + Vector3(lado, 0, 0), mat,
-			Vector3(0.75, 0.22, 1.25))
+		_esfera(_pegadas, "Pegada", 0.17, rota[i] + Vector3(0, 0, lado), mat,
+			Vector3(1.25, 0.22, 0.75))
 	_pegadas.visible = false
 
 
@@ -585,6 +700,10 @@ func estado() -> Dictionary:
 		"passos": _passos.duplicate(), "bloco": _bloco_pos,
 		"feixes_visiveis": _feixes.filter(func(f): return f.visible).size(),
 		"feixe_y": FEIXE_Y, "feixe_intersecoes": feixe_intersecoes(),
+		"fonte_sol": true, "livro_dentro": LIVRO_POS.z < -5.8,
+		"livro_pos": LIVRO_POS, "noite": _noite,
+		"luz_armazenada": _noite,
+		"raios_visiveis": _raios_sol.filter(func(r): return r.visible).size(),
 	}
 
 
@@ -595,14 +714,14 @@ func _espelho_certo(i: int) -> bool:
 func _atualizar_feixes() -> void:
 	# O feixe avança até ao primeiro espelho desalinhado e pára
 	# nele: feedback imediato, sem apagar progresso nem punir.
-	var visiveis := 0
-	if _desbloqueada and _luz:
-		visiveis = 1
-		for i in range(3):
-			if _espelho_certo(i):
-				visiveis = i + 2
-			else:
-				break
+	# Fonte = sol (armazenado à noite): o feixe existe desde a
+	# chegada, sem livro. Avança até ao primeiro espelho errado.
+	var visiveis := 1
+	for i in range(3):
+		if _espelho_certo(i):
+			visiveis = i + 2
+		else:
+			break
 	for i in range(_feixes.size()):
 		_feixes[i].visible = i < visiveis
 	_pegadas.visible = _desbloqueada and _luz
@@ -624,7 +743,7 @@ func ler_livro() -> void:
 	if _desbloqueada:
 		_mostrar_toast("O Livro da Luz já te ensinou o caminho.")
 		return
-	var yaw := atan2(ALTAR.x - _nino.position.x, ALTAR.z - _nino.position.z)
+	var yaw := atan2(LIVRO_POS.x - _nino.position.x, LIVRO_POS.z - _nino.position.z)
 	if not _nino.begin_book_pickup(yaw):
 		return
 	var origem := _livro.position
@@ -637,7 +756,7 @@ func ler_livro() -> void:
 	tw.tween_callback(func() -> void:
 		_desbloqueada = true
 		_luz = true
-		_mostrar_toast("Nova habilidade aprendida: Luz (L) — gira os espelhos!")
+		_mostrar_toast("Nova habilidade aprendida: Luz (L) — segue as pegadas até ao baú!")
 		_atualizar_feixes())
 	tw.tween_property(_livro, "global_position", origem, 0.75) \
 		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
@@ -646,16 +765,15 @@ func ler_livro() -> void:
 
 func alternar_luz() -> void:
 	if not _desbloqueada:
-		_mostrar_toast("Lê primeiro o Livro da Luz no altar.")
+		_mostrar_toast("O Livro da Luz está guardado dentro da caverna.")
 		return
 	_luz = not _luz
 	_atualizar_feixes()
 
 
 func girar_espelho(indice: int) -> void:
-	if not _desbloqueada:
-		_mostrar_toast("Os espelhos dormem. Lê o Livro da Luz primeiro.")
-		return
+	# Espelhos físicos: giram desde o início, sem livro — o
+	# feixe do sol mostra logo o que acontece.
 	_passos[indice] = (_passos[indice] + 1) % 8
 	var pivo: Node3D = _pivos[indice]
 	var tw := create_tween()
@@ -712,7 +830,7 @@ func _verificar_placa() -> void:
 func _alvo_proximo() -> Dictionary:
 	var melhor := {"tipo": "", "indice": -1, "dist": 2.4}
 	var candidatos: Array = [
-		{"tipo": "livro", "indice": -1, "pos": ALTAR},
+		{"tipo": "livro", "indice": -1, "pos": LIVRO_POS},
 		{"tipo": "bloco", "indice": -1, "pos": _bloco_pos},
 	]
 	for i in range(3):
@@ -724,7 +842,43 @@ func _alvo_proximo() -> Dictionary:
 	return melhor
 
 
+func _atualizar_sol() -> void:
+	# Regra dia/noite: de dia os raios entram no cristal; à
+	# noite o cristal usa a luz armazenada (brilha mais, raios
+	# apagados) e o feixe continua — nunca bloqueia o puzzle.
+	var ciclo := _main.get_node_or_null("CicloDiaNoite")
+	if ciclo == null or not ciclo.has_method("get_night_factor"):
+		return
+	var fator: float = ciclo.call("get_night_factor")
+	var noite := fator > 0.5
+	if noite != _noite:
+		_noite = noite
+		for raio in _raios_sol:
+			raio.visible = not noite
+		_mat_cristal_sol.emission_energy_multiplier = 2.2 if noite else 1.2
+		_luz_cristal.light_energy = 1.1 if noite else 0.55
+		if noite and not _avisou_noite:
+			_avisou_noite = true
+			_mostrar_toast("O Cristal do Sol guarda a luz do dia — o feixe continua.")
+		_atualizar_feixes()
+
+
+func _atualizar_paredes_caverna() -> void:
+	var pos := _nino.position
+	var dentro := pos.x > 39.7 and pos.x < 48.1 and pos.z < -5.5 and pos.z > -7.9
+	if dentro != _dentro_caverna:
+		_dentro_caverna = dentro
+		if dentro:
+			_mat_parede_caverna.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			_mat_parede_caverna.albedo_color.a = 0.18
+		else:
+			_mat_parede_caverna.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
+			_mat_parede_caverna.albedo_color.a = 1.0
+
+
 func _process(delta: float) -> void:
+	_atualizar_sol()
+	_atualizar_paredes_caverna()
 	if _toast_t > 0.0:
 		_toast_t -= delta
 		if _toast_t <= 0.0:
@@ -732,7 +886,7 @@ func _process(delta: float) -> void:
 	var alvo := _alvo_proximo()
 	match String(alvo["tipo"]):
 		"livro":
-			_prompt.text = "E / toque: Ler o Livro da Luz"
+			_prompt.text = "" if _desbloqueada else "E / toque: Ler o Livro da Luz"
 		"bloco":
 			_prompt.text = "E / toque: Empurrar o bloco"
 		"espelho":

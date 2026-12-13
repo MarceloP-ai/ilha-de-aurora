@@ -172,3 +172,52 @@ teste segmento×AABB dos 4 troços nas **512 combinações** de
 aparecem, nunca a geometria): **0 cruzamentos**. Rota
 completa livro→caverna continua 0 erros. Capturas novas com
 prefixo `ilha-de-aurora-ruinas-novas-corrigido-`.
+
+## 8. Redesenho — luz do sol + livro dentro da caverna (2026-12-13)
+
+Pedido do Marcelo: "você está usando o livro como fonte de luz
+para o puzzle? Mas podemos somente usar a luz do sol mesmo" e
+"O livro com a habilidade não deveria ficar guardado dentro da
+ruína?". Sim às duas — redesenho só no laboratório:
+
+- **Fonte = sol**: o altar da praça sudoeste passa a ser o
+  **Cristal do Sol** (cristal dourado em aro de bronze, raios
+  translúcidos a descer do céu para o cristal, fagulhas
+  douradas). O feixe existe desde a chegada e os espelhos
+  giram sem livro — puzzle físico e descobrível.
+- **Regra dia/noite — luz armazenada** (decisão registada): o
+  ciclo é 15 min (10 dia/5 noite); à noite os raios apagam-se
+  mas o cristal brilha mais (emissão 1,2→2,2) e o feixe
+  continua, com toast explicativo na primeira noite. O puzzle
+  nunca bloqueia à espera do amanhecer. Alternativa para o
+  Marcelo decidir: feixe só de dia, com aviso à noite e
+  espelhos a girar na mesma — mais "realista", mas pode
+  travar o progresso durante 5 min reais.
+- **Livro dentro**: Livro da Luz sobre pedestal dentro da
+  caverna (46,3/-6,9), baú mantém-se (41,5/-6,8). Coleta com
+  braços + voo como antes; desbloqueia a Luz ali. As pegadas
+  douradas reveladas levam do livro ao baú — a habilidade
+  continua útil depois do puzzle. Paredes sul/este da caverna
+  desvanecem (alfa 0,18) quando o Nino entra, como o teto em
+  produção, senão tapavam livro e baú na ortográfica.
+- **Fluxo novo**: chegar → ver o feixe do sol a bater na Lua →
+  girar Lua → bloco/placa/portão → Estrela → Sol → barreira
+  dissolve-se → caverna → livro → Luz → pegadas até ao baú.
+- Layout, espaçamento (mín. 4,47 m), altura do feixe (2,75) e
+  lógica bloco/placa/portão intactos.
+
+Auditoria (sonda atualizada, Xvfb/opengl3 1280×720, Nino real
+pela rota): **63 verificações OK, 0 erros** — feixe visível sem
+livro, espelho gira/alinha antes do livro, livro dentro e Luz
+bloqueada até à coleta, pegadas visíveis depois, noite às 23h
+com raios apagados/feixe completo/espelho a girar, raios de
+volta de dia, **512 combinações de ângulos, 0 cruzamentos**
+do feixe com geometria. Headless 120 quadros: 0 SCRIPT ERROR.
+Draw calls VM: 471 entrada, 616 vista geral (llvmpipe, não é
+FPS do S24). Produção intacta (MD5s: main.tscn e800c0f6…,
+main.gd 2bb67af7…, livro_templo.gd 7b90c420…,
+mesh_library.res d305673d…). Capturas com prefixo
+`ilha-de-aurora-ruinas-sol-` (entrada, fonte-sol, espelho-lua,
+portao-aberto, espelho-estrela, resolvido, caverna-livro,
+livro-coleta, livro-luz, caverna-bau, noite-luz-armazenada,
+geral-topo).
