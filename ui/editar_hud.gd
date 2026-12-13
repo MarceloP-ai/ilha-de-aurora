@@ -391,6 +391,11 @@ func entrar_edicao() -> void:
 		if painel_config != null:
 			painel_config.visible = false
 	get_tree().paused = true
+	# Sincronizar os não personalizados com a posição REAL
+	# atual (área segura/resize podem ter mexido nos donos
+	# depois do setup): a alça nasce sobre o ícone e o
+	# arrasto parte da posição atual, nunca de um padrão.
+	_recapturar_padrao_nao_personalizados()
 	_overlay.visible = true
 	if _nos.has(_selecionado):
 		_canvas.move_child(_nos[_selecionado], -1)
@@ -616,8 +621,9 @@ func _construir_overlay() -> void:
 		alca.add_child(rotulo)
 		_rotulos[id] = rotulo
 		var capturado := id
+		var alca_capturada := alca
 		alca.gui_input.connect(func(evento: InputEvent) -> void:
-			_ao_input_alca(capturado, evento, false))
+			_ao_input_alca(capturado, evento, false, alca_capturada))
 		_overlay.add_child(alca)
 		_alcas[id] = alca
 
@@ -634,7 +640,7 @@ func _construir_overlay() -> void:
 	marca.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_alca_tamanho.add_child(marca)
 	_alca_tamanho.gui_input.connect(func(evento: InputEvent) -> void:
-		_ao_input_alca(_selecionado, evento, true))
+		_ao_input_alca(_selecionado, evento, true, _alca_tamanho))
 	_overlay.add_child(_alca_tamanho)
 
 	_construir_painel()
@@ -802,20 +808,35 @@ func _esconder_guias() -> void:
 		_guia_h.visible = false
 
 
-func _posicao_ponteiro(evento: InputEvent) -> Vector2:
+func _posicao_ponteiro(evento: InputEvent, alca: Control) -> Vector2:
 	if evento is InputEventMouseButton:
 		return (evento as InputEventMouseButton).global_position
 	if evento is InputEventMouseMotion:
 		return (evento as InputEventMouseMotion).global_position
+	# ATENÇÃO (bug do S24, 2026-12-12): no gui_input, o
+	# InputEventScreenTouch/Drag chega com position em
+	# coordenadas LOCAIS da alça (o Viewport transforma o
+	# touch para o controlo), não globais como o
+	# global_position do rato. Tratar como global fazia o
+	# delta do arrasto ser lixo e o ícone saltar para o
+	# meio/canto da tela a cada toque. Converter com a
+	# transform global da alça que recebeu o evento.
 	if evento is InputEventScreenTouch:
-		return (evento as InputEventScreenTouch).position
+		return alca.get_global_transform() * (evento as InputEventScreenTouch).position
 	if evento is InputEventScreenDrag:
-		return (evento as InputEventScreenDrag).position
+		return alca.get_global_transform() * (evento as InputEventScreenDrag).position
 	return Vector2.ZERO
 
 
-func _ao_input_alca(id: String, evento: InputEvent, redimensionar: bool) -> void:
+func _ao_input_alca(id: String, evento: InputEvent, redimensionar: bool, alca: Control) -> void:
 	if not _editando:
+		return
+	# No telemóvel o touch gera também eventos de rato
+	# emulados (device -2, touch emulado): ignorar, o
+	# touch já trata do arrasto — processar os dois
+	# sobrescrevia o início do arrasto a meio do gesto.
+	if (evento is InputEventMouseButton or evento is InputEventMouseMotion) \
+			and (evento as InputEventMouse).device == -2:
 		return
 	var premido := false
 	var solto := false
@@ -833,7 +854,7 @@ func _ao_input_alca(id: String, evento: InputEvent, redimensionar: bool) -> void
 		a_mover = true
 	else:
 		return
-	var ponteiro := _posicao_ponteiro(evento)
+	var ponteiro := _posicao_ponteiro(evento, alca)
 	if premido:
 		selecionar(id)
 		_arrasto_id = id

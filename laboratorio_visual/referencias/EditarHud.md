@@ -116,3 +116,30 @@ donos do HUD; botão "Editar HUD" real nas Configurações.
   Pular/Coletar/Confirmar/Cancelar/Dormir/Luz —,
   Mochila/Configurações, missões, save/load, ecrã largo).
   Validação no S24 (área segura real/notch) pendente.
+
+## Correção do arrasto touch (2026-12-12, reportado no S24)
+
+O Marcelo reportou que tocar/arrastar qualquer ícone fazia o
+elemento saltar para o meio da tela. Causa medida com eventos
+reais injetados (`Input.parse_input_event`, ecrã largo
+1600x720, sonda `reproduzir_arrasto_hud.gd`): no `gui_input`,
+o `InputEventScreenTouch/Drag.position` chega em coordenadas
+**locais da alça** (o Viewport transforma o touch para o
+controlo), não globais como o `global_position` do rato. O
+handler tratava como global: dedo +10/-7,5 moveu o Coletar
++32/+32 até ao clamp do canto; joystick com dedo +60/-40 foi
+-28/-75. A sonda antiga emitia `gui_input` de rato diretamente
+na alça, por isso nunca viu o bug — só touch real o expõe.
+
+Correção em `ui/editar_hud.gd`: converter touch para global
+com `alca.get_global_transform() * position`; ignorar eventos
+de rato emulados do touch (`device == -2`) para não
+sobrescrever o início do arrasto; ao entrar na edição,
+sincronizar os não personalizados com a posição real atual.
+Depois: press não move, arrasto segue o dedo passo a passo
+(Coletar/Joystick/Pular-grupo/Mochila/Barra), resize por touch
+respeita clamp. Persistência inalterada. O protótipo do
+laboratório (`laboratorio_visual/ui/editar_hud.gd`) tem o
+mesmo defeito latente — não corrigido, é só laboratório.
+Validação no S24 pendente; o ZIP enviado antes desta correção
+não a contém.
