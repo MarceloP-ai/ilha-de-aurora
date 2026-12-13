@@ -26,6 +26,7 @@ const BotaoCircularScene := preload("res://scenes/botao_circular.tscn")
 const Desmontagem := preload("res://scripts/desmontagem.gd")
 const CamaFolhas := preload("res://scripts/cama_folhas.gd")
 const RochaComum := preload("res://scripts/rocha_comum.gd")
+const Coqueiro := preload("res://scripts/coqueiro.gd")
 
 const COLLECT_RADIUS := 1.6
 # 6C: FIRE_POS era a fogueira ORIGINAL — que a 6B removeu da
@@ -754,13 +755,22 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 			_box(visual, Vector3(0, 0.26, 0), Vector3(0.55, 0.18, 0.55), sand_dark, 0.4)
 			box_shape.size = Vector3(0.85, 0.40, 0.85)
 			shape.position = Vector3(0, 0.20, 0)
-		"palmeira", "coqueiro":
+		"palmeira":
 			# Árvore da praia: tronco+copa fundidos (2 draw calls),
 			# colisor só no tronco — o Nino encosta e coleta sem
 			# atravessar; a copa fica acima da cabeça dele.
-			var copa_centro := _build_palmeira(visual, pos, rtype == "coqueiro")
+			var copa_centro := _build_palmeira(visual, pos, false)
 			box_shape.size = Vector3(0.55, copa_centro.y, 0.55)
 			shape.position = Vector3(copa_centro.x * 0.5, copa_centro.y * 0.5, copa_centro.z * 0.5)
+		"coqueiro":
+			# Coqueiro da folha de referência (2026-12-13):
+			# tronco curvo segmentado, copa serrilhada com
+			# vento e cacho de cocos — scripts/coqueiro.gd,
+			# 2 draw calls. Colisor só no tronco (segue a
+			# curva a meio caminho do topo).
+			var copa_coq := Coqueiro.construir(visual, pos)
+			box_shape.size = Vector3(0.55, copa_coq.y, 0.55)
+			shape.position = Vector3(copa_coq.x * 0.35, copa_coq.y * 0.5, copa_coq.z * 0.35)
 		"rocha_praia":
 			# Rocha da praia: a MESMA rocha comum da folha de
 			# referência, em versão maior (+2 Pedra); estágios

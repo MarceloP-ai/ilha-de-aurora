@@ -41,6 +41,8 @@ extends Node3D
 ## O protótipo original vive em
 ## laboratorio_visual/ilha/desmontagem.gd (só laboratório).
 
+const Coqueiro := preload("res://scripts/coqueiro.gd")
+
 const POOL_TAMANHO := 80
 
 var _pool: Array = []  # MeshInstance3D livres/ocupadas
@@ -307,6 +309,69 @@ func quebrar_arvore(pos: Vector3, coqueiro: bool, dir_queda: Vector3) -> int:
 	return _pecas.size() - antes
 
 
+
+func quebrar_coqueiro(pos: Vector3, dir_queda: Vector3) -> int:
+	# Coqueiro da folha de referência (scripts/coqueiro.gd):
+	# as peças nascem da geometria partilhada — 7 segmentos do
+	# tronco curvo tombam e separam-se, as 8 folhas serrilhadas
+	# espalham e flutuam, o cacho de 5 cocos cai e quica.
+	_rng.seed = int(absf(sin(pos.x * 12.9898 + pos.z * 78.233) * 43758.5453) * 100000.0) + 7
+	var geo := Coqueiro.geometria(pos)
+	var chao := pos.y
+	var antes := _pecas.size()
+	var queda := dir_queda
+	queda.y = 0.0
+	if queda.length() < 0.01:
+		queda = Vector3(1, 0, 0)
+	queda = queda.normalized()
+	var eixo_tombo := Vector3(-queda.z, 0, queda.x)
+	var segmentos: Array = geo["segmentos"]
+	for i in range(segmentos.size()):
+		var seg: Dictionary = segmentos[i]
+		var fm := (float(i) + 0.5) / float(segmentos.size())
+		var vel := queda * (0.7 + fm * 1.7) + Vector3(0, 0.6 + fm * 0.8, 0)
+		_lancar(_malha_caixa(seg["tam"]), seg["cor"],
+			pos + (seg["centro"] as Vector3) + Vector3(0, 0.10, 0),
+			seg["rot"], vel, eixo_tombo * (2.2 + fm * 1.8), {
+				"grav": 13.0, "chao_y": chao + 0.22,
+				"restit": 0.22, "vida": 2.0,
+			})
+	var copa_centro: Vector3 = pos + (geo["copa_centro"] as Vector3) \
+		+ Vector3(0, 0.10, 0)
+	_lancar(_malha_esfera(0.24), Color(0.14, 0.34, 0.16), copa_centro,
+		Vector3.ZERO, queda * 1.4 + Vector3(0, 0.8, 0),
+		Vector3(_rng.randf_range(-2.0, 2.0), 0, _rng.randf_range(-2.0, 2.0)),
+		{"grav": 11.0, "chao_y": chao + 0.28, "restit": 0.30, "vida": 2.1})
+	var folhas: Array = geo["folhas"]
+	for folha in folhas:
+		var yaw: float = folha["yaw"]
+		var dir := Vector3(cos(yaw), 0, -sin(yaw))
+		var vel := dir * _rng.randf_range(1.2, 2.4) + queda * 0.8 \
+			+ Vector3(0, _rng.randf_range(0.4, 1.4), 0)
+		var giro := Vector3(_rng.randf_range(-3.0, 3.0),
+			_rng.randf_range(-2.0, 2.0), _rng.randf_range(-3.0, 3.0))
+		# Cor escurecida: sem o shader de vento, o verde da
+		# folha lia lavado nas capturas (como na palmeira).
+		_lancar(folha["malha"], Color(0.20, 0.48, 0.20), copa_centro,
+			folha["rot"], vel, giro, {
+				"grav": 3.6, "arrasto": 1.6, "queda_max": 1.25,
+				"chao_y": chao + 0.08, "restit": 0.05, "vida": 2.4,
+			})
+	var cocos: Array = geo["cocos"]
+	for coco in cocos:
+		var centro: Vector3 = pos + (coco["centro"] as Vector3)
+		var fora := Vector3(centro.x - copa_centro.x, 0,
+			centro.z - copa_centro.z)
+		var vel := fora.normalized() * _rng.randf_range(0.8, 1.6) \
+			+ queda * 0.6 if fora.length() > 0.01 else queda * 0.6
+		_lancar(_malha_esfera(coco["raio"]), coco["cor"], centro,
+			Vector3.ZERO, vel, Vector3(-vel.z, 0, vel.x) * 4.0, {
+				"grav": 14.0, "chao_y": chao + float(coco["raio"]),
+				"restit": 0.55, "vida": 2.2,
+			})
+	return _pecas.size() - antes
+
+
 # ---------- minério: rocha dura ----------
 
 func quebrar_minerio(pos: Vector3, dir_queda: Vector3) -> int:
@@ -478,7 +543,7 @@ func desmontar_no(no: Dictionary, pos_nino: Vector3) -> int:
 		"palmeira":
 			return quebrar_arvore(pos, false, dir_queda)
 		"coqueiro":
-			return quebrar_arvore(pos, true, dir_queda)
+			return quebrar_coqueiro(pos, dir_queda)
 		"rocha":
 			return quebrar_minerio(pos, dir_queda)
 		"pedra":
