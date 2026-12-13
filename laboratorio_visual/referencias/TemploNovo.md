@@ -89,3 +89,33 @@ no relatório de entrega.
   combinações sem cruzamentos, noite, calor, save novo/
   antigo) + coleta/missões + interseções + headless.
   Resultados e capturas no relatório de entrega.
+
+## 6. Templo texturizado — duas imagens (2026-12-13)
+
+- Marcelo enviou folha do modelo (`374786_23_wq0e.jpg`) +
+  folha só de texturas (`374787_24_4u1y.jpg`, amostras
+  242x242 px) e pediu aplicar as texturas no templo, que
+  estava sem texturas (cor por vértice).
+- Extração (`tools/extrair_texturas_templo.py`): 12 PNGs em
+  `materiais/texturas/templo_*.png` — tijolo de pedra, piso
+  rachado com musgo, tijolo com musgo, painel de colunas,
+  pedra irregular, madeira (baú), friso grego, placa e
+  dobradiça de bronze, 3 trepadeiras sprite com alfa.
+  Tileáveis por blend de offset; mipmaps ligados no import.
+  Paleta amostrada: #aba89b #969385 #768182 #d2ccbb #c4a775
+  #83847b #839954 #6c8651 #ac8e63 #a58a6c #e1dbca #74787b.
+- Aplicação em `scripts/livro_templo.gd`: peças do templo
+  levam etiqueta de material (6.º elemento) e fundem por
+  material com UV de mundo pelo eixo dominante da normal
+  (contínuo entre peças; coluna/bronze/madeira usam UV da
+  primitiva). Paredes/frontão em tijolo, base das paredes e
+  plataforma inferior em tijolo com musgo, piso/escadas/
+  plataforma em piso, pilastras e colunas do pórtico com a
+  textura de colunas, entablamentos/capitéis com friso
+  grego, telhado/escombros/guardioes em pedra irregular,
+  altar com placa de bronze, filetes de bronze na porta,
+  baú em madeira com dobradiça de bronze, trepadeiras
+  sprite nas paredes. Frente/este/telhado (e trepadeiras
+  dessas faces) continuam a desvanecer alfa 0,15 dentro.
+- Geometria, colisores, puzzle, feixe, save: intocados
+  (só tiras decorativas finas de musgo/bronze sem colisor).
