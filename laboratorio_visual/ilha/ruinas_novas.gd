@@ -1,0 +1,670 @@
+extends Node3D
+## Novas ruínas (laboratório) — pedido do Marcelo (2026-12-13):
+## "Vamos mudar a área das ruínas, achei tudo muito apertado e
+## muito junto, vamos pensar em um puzzle mais interativo".
+##
+## O QUE MUDA vs produção (medido):
+## - Hoje as ruínas vivem numa reserva de 7x6 m (x local 0..6,
+##   z -1..4) e altar + 3 braseiros cabem num raio de ~2,6 m:
+##   tudo junto, como o Marcelo viu no S24.
+## - O setor, porém, tem terra de 17x15 m (global x 38,5..55,5,
+##   z -8,5..6,5). Não é preciso expandir o setor: é preciso
+##   USAR o setor. Este protótipo espalha as ruínas por
+##   ~14x13 m dentro da mesma terra, sem mexer na ponte, no
+##   limite leste (55,0) nem na base de maquete.
+##
+## PUZZLE NOVO — "Os Três Espelhos" (interativo, sem combate,
+## sem castigo, sem temporizador):
+## 1. Ler o Livro da Luz no altar (praça sudoeste) — mesma
+##    animação de coleta de produção (braços + voo + regresso),
+##    aqui em versão curta de laboratório.
+## 2. Luz (L) revela pegadas douradas pelo percurso e o feixe
+##    que sai do cristal do altar para leste.
+## 3. Girar a estátua-espelho da Lua (sudeste) com interagir:
+##    cada toque gira 45°. Quando o ângulo acerta, o feixe
+##    dobra para norte — o feedback é o próprio feixe, que
+##    pára no espelho errado sem apagar nada nem punir.
+## 4. Empurrar o bloco de pedra do pátio central para cima da
+##    placa de pressão: o portão de pedra do terraço norte
+##    desce e fica aberto (não volta a fechar — sem armadilha).
+## 5. Girar a Estrela (nordeste) e o Sol (norte): o feixe
+##    atravessa o terraço, dobra para norte e acerta o cristal
+##    sobre a entrada da caverna; a barreira dissolve-se.
+## 6. Entrar na caverna (câmara noroeste) até ao baú.
+##
+## Layout (global, chão topo y=1,0):
+##   altar/livro (42,5; 4,5) · Lua (53; 4,5) · bloco (45,5; 2,5)
+##   placa (47,5; 2,5) — a sul do portão, sem tapar a passagem · portão (47,5; -1,5) · Estrela (53; -3,5)
+##   Sol (45,5; -3,5) · entrada da caverna (45,5; -5,5)
+##   baú (41,5; -6,8). Distâncias do feixe: 10,5 + 8 + 7,5 + 2 m.
+## Espaçamento mínimo entre elementos de puzzle: 5 m (antes ~1,3).
+##
+## Produção intocada: instancia main.tscn, esconde o Setor e o
+## LivroTemplo de produção só nesta cena e constrói por cima.
+
+const ALTAR := Vector3(42.5, 1.0, 4.5)
+const ESPELHOS: Array = [
+	{"nome": "Lua", "pos": Vector3(53.0, 1.0, 4.5), "cor": Color(0.75, 0.85, 1.0), "certo": 1},
+	{"nome": "Estrela", "pos": Vector3(53.0, 1.0, -3.5), "cor": Color(0.72, 0.55, 1.0), "certo": 2},
+	{"nome": "Sol", "pos": Vector3(45.5, 1.0, -3.5), "cor": Color(1.0, 0.78, 0.28), "certo": 3},
+]
+const BLOCO_INICIO := Vector3(45.5, 1.0, 2.5)
+const PLACA := Vector3(47.5, 1.0, 2.5)
+const PORTAO := Vector3(47.5, 1.0, -1.5)
+const ENTRADA_CAVERNA := Vector3(45.5, 1.0, -5.5)
+const FEIXE_Y := 2.25
+
+var _main: Node3D
+var _nino: CharacterBody3D
+var _desbloqueada := false
+var _luz := false
+var _resolvido := false
+var _portao_aberto := false
+var _passos: Array[int] = [0, 0, 0]
+var _pivos: Array = []
+var _feixes: Array = []
+var _pegadas: Node3D
+var _livro: Node3D
+var _barreira: MeshInstance3D
+var _barreira_col: CollisionShape3D
+var _portao_no: Node3D
+var _portao_col: CollisionShape3D
+var _bloco: Node3D
+var _bloco_pos := BLOCO_INICIO
+var _a_empurrar := false
+var _prompt: Label
+var _toast: Label
+var _toast_t := 0.0
+
+
+func _mat(cor: Color, emissao: float = 0.0, alfa: float = 1.0) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	var c := cor
+	c.a = alfa
+	m.albedo_color = c
+	m.roughness = 0.6
+	if alfa < 0.999:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	if emissao > 0.0:
+		m.emission_enabled = true
+		m.emission = cor
+		m.emission_energy_multiplier = emissao
+	return m
+
+
+func _caixa(pai: Node3D, nome: String, tamanho: Vector3, pos: Vector3,
+		mat: Material, colide: bool = false, rot_y: float = 0.0) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = nome
+	var mesh := BoxMesh.new()
+	mesh.size = tamanho
+	mesh.material = mat
+	mi.mesh = mesh
+	mi.position = pos
+	mi.rotation.y = rot_y
+	pai.add_child(mi)
+	if colide:
+		var corpo := StaticBody3D.new()
+		corpo.name = nome + "Corpo"
+		corpo.position = pos
+		corpo.rotation.y = rot_y
+		var cs := CollisionShape3D.new()
+		var forma := BoxShape3D.new()
+		forma.size = tamanho
+		cs.shape = forma
+		corpo.add_child(cs)
+		pai.add_child(corpo)
+	return mi
+
+
+func _cilindro(pai: Node3D, nome: String, raio: float, altura: float,
+		pos: Vector3, mat: Material, colide: bool = false) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = nome
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = raio
+	mesh.bottom_radius = raio * 1.08
+	mesh.height = altura
+	mesh.radial_segments = 14
+	mesh.material = mat
+	mi.mesh = mesh
+	mi.position = pos
+	pai.add_child(mi)
+	if colide:
+		var corpo := StaticBody3D.new()
+		corpo.position = pos
+		var cs := CollisionShape3D.new()
+		var forma := CylinderShape3D.new()
+		forma.radius = raio
+		forma.height = altura
+		cs.shape = forma
+		corpo.add_child(cs)
+		pai.add_child(corpo)
+	return mi
+
+
+func _esfera(pai: Node3D, nome: String, raio: float, pos: Vector3,
+		mat: Material, escala: Vector3 = Vector3.ONE) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = nome
+	var mesh := SphereMesh.new()
+	mesh.radius = raio
+	mesh.height = raio * 2.0
+	mesh.radial_segments = 14
+	mesh.rings = 8
+	mesh.material = mat
+	mi.mesh = mesh
+	mi.position = pos
+	mi.scale = escala
+	pai.add_child(mi)
+	return mi
+
+
+func _rotulo(texto: String, pos: Vector3, cor: Color) -> void:
+	var l := Label3D.new()
+	l.text = texto
+	l.font_size = 56
+	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	l.modulate = cor
+	l.outline_size = 12
+	l.outline_modulate = Color(0.16, 0.12, 0.08, 1)
+	l.position = pos
+	add_child(l)
+
+
+func _ready() -> void:
+	_main = get_node("Ilha") as Node3D
+	_nino = _main.get_node("Nino") as CharacterBody3D
+	# Esconder o setor e o puzzle de produção SÓ nesta cena.
+	# Remover (nao so esconder): colisores de um subtree escondido
+	# continuam ativos e tapavam o terraco norte (medido na sonda).
+	var setor := _main.get_node_or_null("Setor") as Node3D
+	if setor != null:
+		setor.queue_free()
+	var livro_prod := _main.get_node_or_null("LivroTemplo") as Node
+	if livro_prod != null:
+		livro_prod.queue_free()
+	var canvas := _main.get_node("CanvasLayer") as CanvasLayer
+	var botao := canvas.get_node_or_null("BotaoHabilidadeLuz") as Control
+	if botao != null:
+		botao.visible = false
+	_construir_terreno()
+	_construir_ruinas()
+	_construir_caverna()
+	_construir_altar_livro()
+	_construir_espelhos()
+	_construir_bloco_placa_portao()
+	_construir_feixes_pegadas()
+	_construir_ui(canvas)
+	_atualizar_feixes()
+	print("ruinas_novas: laboratório pronto — praça 14x13 m, puzzle dos Três Espelhos")
+
+
+func _construir_terreno() -> void:
+	var grama := _mat(Color(0.34, 0.66, 0.32))
+	var pedra_chao := _mat(Color(0.62, 0.60, 0.55))
+	var areia := _mat(Color(0.93, 0.86, 0.68))
+	# Laje do setor inteiro (topo y=1,0), mesma terra de produção.
+	_caixa(self, "ChaoSetor", Vector3(17.4, 1.0, 15.4), Vector3(47.0, 0.5, -1.0), grama, true)
+	# Passeios de pedra ligando os pontos do puzzle (leitura do
+	# percurso na câmara ortográfica, sem paredes a apertar).
+	_caixa(self, "PasseioSul", Vector3(12.5, 0.06, 2.4), Vector3(47.75, 1.03, 4.5), pedra_chao)
+	_caixa(self, "PasseioEste", Vector3(2.4, 0.06, 10.4), Vector3(53.0, 1.03, 0.5), pedra_chao)
+	_caixa(self, "TerracoNorte", Vector3(12.5, 0.06, 2.6), Vector3(49.25, 1.03, -3.5), pedra_chao)
+	_caixa(self, "PatioCentral", Vector3(7.0, 0.06, 4.6), Vector3(47.5, 1.03, 0.9), areia)
+	_caixa(self, "PracaAltar", Vector3(5.0, 0.06, 5.0), Vector3(42.5, 1.03, 4.5), pedra_chao)
+	_caixa(self, "CaminhoCaverna", Vector3(2.4, 0.06, 3.4), Vector3(45.5, 1.03, -4.6), pedra_chao)
+
+
+func _construir_ruinas() -> void:
+	var rocha := _mat(Color(0.45, 0.47, 0.52))
+	var rocha_clara := _mat(Color(0.58, 0.59, 0.63))
+	var folha := _mat(Color(0.32, 0.58, 0.18))
+	# Muro do terraço norte com portão ao centro (z=-1,5):
+	# separa o pátio do terraço sem apertar — vãos laterais de
+	# leitura visual, passagem só pelo portão.
+	_caixa(self, "MuroNorteOeste", Vector3(6.4, 1.5, 0.55), Vector3(43.2, 1.75, -1.5), rocha, true)
+	_caixa(self, "MuroNorteEste", Vector3(6.4, 1.5, 0.55), Vector3(51.8, 1.75, -1.5), rocha, true)
+	# Arco do portão: colunas + lintel (vão 2,0 x 2,6 m).
+	_cilindro(self, "ColunaPortaoO", 0.34, 2.9, Vector3(46.3, 2.45, -1.5), rocha_clara, true)
+	_cilindro(self, "ColunaPortaoE", 0.34, 2.9, Vector3(48.7, 2.45, -1.5), rocha_clara, true)
+	_caixa(self, "LintelPortao", Vector3(3.2, 0.5, 0.7), Vector3(47.5, 4.1, -1.5), rocha, true)
+	# Colunas-marco nos cantos da praça (landmarks afastados).
+	for dados in [[40.2, 6.0, 2.6], [54.8, 6.0, 1.7], [54.8, -5.6, 2.6], [40.2, -1.2, 1.4]]:
+		_cilindro(self, "ColunaMarco", 0.36, dados[2],
+			Vector3(dados[0], 1.0 + dados[2] * 0.5, dados[1]), rocha_clara, true)
+	# Paredes quebradas baixas no perímetro sul/este, com vãos.
+	_caixa(self, "ParedeSulA", Vector3(4.2, 0.9, 0.5), Vector3(44.0, 1.45, 6.3), rocha, true)
+	_caixa(self, "ParedeSulB", Vector3(3.4, 0.6, 0.5), Vector3(51.5, 1.3, 6.3), rocha, true)
+	_caixa(self, "ParedeEsteA", Vector3(0.5, 1.1, 3.6), Vector3(55.2, 1.55, 1.8), rocha, true)
+	_caixa(self, "ParedeOesteA", Vector3(0.5, 0.8, 3.2), Vector3(39.3, 1.4, 3.4), rocha, true)
+	# Escombros e vegetação invasora só nas bordas (longe dos
+	# caminhos e dos elementos do puzzle).
+	for pos in [Vector3(40.6, 1.25, 5.6), Vector3(54.6, 1.2, -0.6),
+			Vector3(50.8, 1.22, 6.0), Vector3(41.0, 1.2, -0.4)]:
+		_caixa(self, "Escombro", Vector3(0.9, 0.5, 0.7), pos, rocha_clara, true, 0.5)
+	for pos in [Vector3(39.8, 1.45, 0.8), Vector3(55.0, 1.45, 5.8),
+			Vector3(49.8, 1.45, -5.9), Vector3(40.0, 1.45, 6.1)]:
+		_esfera(self, "Arbusto", 0.55, pos, folha, Vector3(1.15, 0.8, 1.15))
+
+
+func _construir_caverna() -> void:
+	var rocha := _mat(Color(0.38, 0.39, 0.44))
+	var rocha_escura := _mat(Color(0.24, 0.24, 0.28))
+	var dourado := _mat(Color(0.93, 0.72, 0.25), 0.35)
+	var cristal := _mat(Color(0.62, 0.42, 0.95), 0.9)
+	# Câmara noroeste aberta por cima (diorama): paredes em volta,
+	# entrada a sul em x=45,5 com a barreira de luz.
+	_caixa(self, "CavernaNorte", Vector3(9.4, 3.2, 0.7), Vector3(43.9, 2.6, -8.15), rocha, true)
+	_caixa(self, "CavernaOeste", Vector3(0.7, 3.2, 3.4), Vector3(39.35, 2.6, -6.8), rocha, true)
+	_caixa(self, "CavernaEste", Vector3(0.7, 3.2, 3.4), Vector3(48.45, 2.6, -6.8), rocha, true)
+	_caixa(self, "CavernaSulOeste", Vector3(5.2, 3.2, 0.7), Vector3(42.1, 2.6, -5.45), rocha, true)
+	_caixa(self, "CavernaSulEste", Vector3(1.9, 3.2, 0.7), Vector3(47.55, 2.6, -5.45), rocha, true)
+	_caixa(self, "CavernaLintel", Vector3(2.4, 0.7, 0.8), Vector3(45.5, 3.85, -5.45), rocha, true)
+	_caixa(self, "CavernaFundo", Vector3(8.8, 0.08, 2.8), Vector3(43.9, 1.04, -6.8), rocha_escura)
+	# Cristal-alvo sobre a entrada + barreira.
+	_esfera(self, "CristalBarreira", 0.34, Vector3(45.5, FEIXE_Y + 0.85, -5.45), cristal,
+		Vector3(0.75, 1.5, 0.75))
+	_barreira = _caixa(self, "Barreira", Vector3(1.9, 2.5, 0.14),
+		Vector3(45.5, 2.25, -5.45), _mat(Color(0.55, 0.85, 1.0), 0.7, 0.38))
+	var corpo := StaticBody3D.new()
+	corpo.name = "BarreiraCorpo"
+	corpo.position = Vector3(45.5, 2.25, -5.45)
+	_barreira_col = CollisionShape3D.new()
+	var forma := BoxShape3D.new()
+	forma.size = Vector3(1.9, 2.5, 0.3)
+	_barreira_col.shape = forma
+	corpo.add_child(_barreira_col)
+	add_child(corpo)
+	# Baú da recompensa + cristais.
+	var bau := Node3D.new()
+	bau.name = "BauRecompensa"
+	bau.position = Vector3(41.5, 1.0, -6.8)
+	add_child(bau)
+	_caixa(bau, "BauCaixa", Vector3(1.05, 0.62, 0.72), Vector3(0, 0.31, 0),
+		_mat(Color(0.42, 0.28, 0.14)), true)
+	_caixa(bau, "BauTampa", Vector3(1.12, 0.24, 0.78), Vector3(0, 0.74, 0),
+		_mat(Color(0.25, 0.18, 0.12)))
+	_caixa(bau, "BauFecho", Vector3(0.22, 0.3, 0.1), Vector3(0, 0.55, 0.4), dourado)
+	for pos in [Vector3(40.4, 1.45, -7.6), Vector3(42.7, 1.35, -7.5), Vector3(46.9, 1.4, -7.4)]:
+		_esfera(self, "CristalCaverna", 0.3, pos, cristal, Vector3(0.7, 1.6, 0.7))
+	var luz := OmniLight3D.new()
+	luz.name = "LuzCaverna"
+	luz.position = Vector3(43.9, 3.1, -6.8)
+	luz.light_color = Color(1.0, 0.75, 0.45)
+	luz.light_energy = 0.85
+	luz.omni_range = 7.0
+	luz.shadow_enabled = false
+	add_child(luz)
+	_rotulo("Caverna", Vector3(45.5, 4.9, -5.45), Color(0.85, 0.9, 1.0))
+
+
+func _construir_altar_livro() -> void:
+	var rocha := _mat(Color(0.5, 0.52, 0.57))
+	var dourado := _mat(Color(0.93, 0.72, 0.25), 0.4)
+	_caixa(self, "AltarBase", Vector3(1.9, 0.55, 1.4), ALTAR + Vector3(0, 0.28, 0), rocha, true)
+	_caixa(self, "AltarLaje", Vector3(2.2, 0.22, 1.7), ALTAR + Vector3(0, 0.66, 0), rocha)
+	# Cristal-fonte do feixe atrás do livro.
+	_esfera(self, "CristalFonte", 0.3, Vector3(ALTAR.x - 0.75, FEIXE_Y, ALTAR.z),
+		_mat(Color(1.0, 0.85, 0.4), 1.2), Vector3(0.75, 1.5, 0.75))
+	_livro = Node3D.new()
+	_livro.name = "LivroDaLuz"
+	_livro.position = Vector3(ALTAR.x + 0.35, 1.95, ALTAR.z)
+	add_child(_livro)
+	_caixa(_livro, "Capa", Vector3(0.78, 0.13, 0.58), Vector3.ZERO,
+		_mat(Color(0.10, 0.32, 0.42)))
+	_caixa(_livro, "Paginas", Vector3(0.68, 0.09, 0.5), Vector3(0, 0.09, 0),
+		_mat(Color(1.0, 0.97, 0.88)))
+	_esfera(_livro, "Emblema", 0.13, Vector3(0, 0.16, 0), dourado, Vector3(1, 0.45, 1))
+	var halo := _esfera(self, "HaloLivro", 0.85, _livro.position,
+		_mat(Color(1.0, 0.85, 0.4), 0.5, 0.16))
+	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_rotulo("Altar do Livro da Luz", ALTAR + Vector3(0, 3.3, 0), Color(1.0, 0.92, 0.7))
+
+
+func _construir_espelhos() -> void:
+	var rocha := _mat(Color(0.5, 0.52, 0.57))
+	var bronze := _mat(Color(0.62, 0.45, 0.22), 0.15)
+	for i in range(ESPELHOS.size()):
+		var dados: Dictionary = ESPELHOS[i]
+		var pos: Vector3 = dados["pos"]
+		var raiz := Node3D.new()
+		raiz.name = "Espelho" + String(dados["nome"])
+		raiz.position = pos
+		add_child(raiz)
+		_cilindro(raiz, "Pedestal", 0.62, 0.5, Vector3(0, 0.25, 0), rocha, true)
+		_cilindro(raiz, "Poste", 0.17, 1.05, Vector3(0, 1.0, 0), rocha, true)
+		var pivo := Node3D.new()
+		pivo.name = "Pivo"
+		pivo.position = Vector3(0, FEIXE_Y - 1.0, 0)
+		raiz.add_child(pivo)
+		# Disco-espelho vertical dentro do pivô que gira.
+		var disco := MeshInstance3D.new()
+		disco.name = "Disco"
+		var mesh := CylinderMesh.new()
+		mesh.top_radius = 0.58
+		mesh.bottom_radius = 0.58
+		mesh.height = 0.1
+		mesh.radial_segments = 20
+		mesh.material = _mat(Color(0.82, 0.92, 1.0), 0.55)
+		disco.mesh = mesh
+		disco.rotation.x = PI * 0.5
+		pivo.add_child(disco)
+		var aro := MeshInstance3D.new()
+		aro.name = "Aro"
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.58
+		torus.outer_radius = 0.7
+		torus.rings = 20
+		torus.ring_segments = 8
+		torus.material = bronze
+		aro.mesh = torus
+		pivo.add_child(aro)
+		_esfera(raiz, "Simbolo", 0.24, Vector3(0, 2.35, 0),
+			_mat(dados["cor"], 0.8), Vector3(1, 1, 0.45))
+		_pivos.append(pivo)
+		_rotulo(String(dados["nome"]), pos + Vector3(0, 3.15, 0), dados["cor"])
+
+
+func _construir_bloco_placa_portao() -> void:
+	var rocha := _mat(Color(0.5, 0.52, 0.57))
+	var bronze := _mat(Color(0.62, 0.45, 0.22), 0.2)
+	# Placa de pressão (disco baixo, afunda ao receber o bloco).
+	_cilindro(self, "PlacaPressao", 0.72, 0.12, PLACA + Vector3(0, 0.08, 0), bronze)
+	_esfera(self, "PlacaRuna", 0.22, PLACA + Vector3(0, 0.17, 0),
+		_mat(Color(1.0, 0.85, 0.4), 0.7), Vector3(1, 0.35, 1))
+	# Bloco empurrável com colisor próprio (move-se com o nó).
+	_bloco = Node3D.new()
+	_bloco.name = "BlocoEmpurravel"
+	_bloco.position = _bloco_pos
+	add_child(_bloco)
+	_caixa(_bloco, "Bloco", Vector3(0.92, 0.92, 0.92), Vector3(0, 0.48, 0), rocha)
+	_caixa(_bloco, "BlocoCinta", Vector3(0.98, 0.18, 0.98), Vector3(0, 0.48, 0), bronze)
+	_esfera(_bloco, "BlocoRuna", 0.2, Vector3(0, 0.97, 0),
+		_mat(Color(1.0, 0.85, 0.4), 0.7), Vector3(1, 0.35, 1))
+	var corpo := StaticBody3D.new()
+	corpo.name = "BlocoCorpo"
+	corpo.position = Vector3(0, 0.48, 0)
+	var cs := CollisionShape3D.new()
+	var forma := BoxShape3D.new()
+	forma.size = Vector3(0.92, 0.92, 0.92)
+	cs.shape = forma
+	corpo.add_child(cs)
+	_bloco.add_child(corpo)
+	# Portão de pedra que desce para o chão quando a placa é premida.
+	_portao_no = Node3D.new()
+	_portao_no.name = "PortaoPedra"
+	_portao_no.position = PORTAO
+	add_child(_portao_no)
+	_caixa(_portao_no, "PortaoLaje", Vector3(1.9, 2.5, 0.4), Vector3(0, 1.25, 0),
+		_mat(Color(0.42, 0.44, 0.5)))
+	_esfera(_portao_no, "PortaoRuna", 0.26, Vector3(0, 1.55, 0.24),
+		_mat(Color(1.0, 0.85, 0.4), 0.6), Vector3(1, 1, 0.4))
+	var pcorpo := StaticBody3D.new()
+	pcorpo.name = "PortaoCorpo"
+	pcorpo.position = Vector3(0, 1.25, 0)
+	_portao_col = CollisionShape3D.new()
+	var pforma := BoxShape3D.new()
+	pforma.size = Vector3(1.9, 2.5, 0.45)
+	_portao_col.shape = pforma
+	pcorpo.add_child(_portao_col)
+	_portao_no.add_child(pcorpo)
+	_rotulo("Pátio do Bloco", Vector3(47.5, 3.4, 0.9), Color(1.0, 0.97, 0.88))
+
+
+func _segmento_feixe(de: Vector3, para: Vector3) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = 0.055
+	mesh.bottom_radius = 0.055
+	mesh.height = de.distance_to(para)
+	mesh.radial_segments = 8
+	mesh.material = _mat(Color(1.0, 0.85, 0.4), 1.6, 0.75)
+	mi.mesh = mesh
+	mi.position = de.lerp(para, 0.5)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Orientar o eixo Y do cilindro ao longo do segmento.
+	var dir := (para - de).normalized()
+	var eixo := Vector3.UP.cross(dir)
+	if eixo.length() > 0.001:
+		mi.transform.basis = Basis(eixo.normalized(),
+			acos(clampf(Vector3.UP.dot(dir), -1.0, 1.0)))
+	add_child(mi)
+	return mi
+
+
+func _construir_feixes_pegadas() -> void:
+	var y := FEIXE_Y
+	var pontos := [
+		Vector3(ALTAR.x - 0.75, y, ALTAR.z),
+		Vector3(53.0, y, 4.5), Vector3(53.0, y, -3.5),
+		Vector3(45.5, y, -3.5), Vector3(45.5, y, -5.45),
+	]
+	for i in range(pontos.size() - 1):
+		_feixes.append(_segmento_feixe(pontos[i], pontos[i + 1]))
+	# Pegadas douradas pelo percurso do jogador (reveladas pela Luz).
+	_pegadas = Node3D.new()
+	_pegadas.name = "Pegadas"
+	add_child(_pegadas)
+	var rota := [
+		Vector3(43.6, 1.08, 4.5), Vector3(46.0, 1.08, 4.5), Vector3(48.4, 1.08, 4.5),
+		Vector3(50.8, 1.08, 4.5), Vector3(52.2, 1.08, 3.4), Vector3(53.0, 1.08, 1.2),
+		Vector3(50.6, 1.08, 0.5), Vector3(48.6, 1.08, 0.5), Vector3(47.5, 1.08, -0.6),
+		Vector3(47.5, 1.08, -2.6), Vector3(50.0, 1.08, -3.5), Vector3(52.2, 1.08, -3.5),
+		Vector3(49.5, 1.08, -3.5), Vector3(46.6, 1.08, -3.5), Vector3(45.5, 1.08, -4.6),
+	]
+	var mat := _mat(Color(1.0, 0.85, 0.4), 0.9, 0.9)
+	for i in range(rota.size()):
+		var lado := 0.16 if i % 2 == 0 else -0.16
+		_esfera(_pegadas, "Pegada", 0.17, rota[i] + Vector3(lado, 0, 0), mat,
+			Vector3(0.75, 0.22, 1.25))
+	_pegadas.visible = false
+
+
+func _construir_ui(canvas: CanvasLayer) -> void:
+	_prompt = Label.new()
+	_prompt.name = "PromptRuinasNovas"
+	_prompt.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_prompt.position = Vector2(-320, -150)
+	_prompt.size = Vector2(640, 44)
+	_prompt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_prompt.add_theme_font_size_override("font_size", 26)
+	_prompt.add_theme_color_override("font_color", Color(1, 0.97, 0.88))
+	_prompt.add_theme_color_override("font_outline_color", Color(0.1, 0.08, 0.05))
+	_prompt.add_theme_constant_override("outline_size", 8)
+	canvas.add_child(_prompt)
+	_toast = Label.new()
+	_toast.name = "ToastRuinasNovas"
+	_toast.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_toast.position = Vector2(-420, 110)
+	_toast.size = Vector2(840, 48)
+	_toast.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_toast.add_theme_font_size_override("font_size", 30)
+	_toast.add_theme_color_override("font_color", Color(1, 0.9, 0.6))
+	_toast.add_theme_color_override("font_outline_color", Color(0.1, 0.08, 0.05))
+	_toast.add_theme_constant_override("outline_size", 8)
+	canvas.add_child(_toast)
+
+
+func _mostrar_toast(texto: String) -> void:
+	_toast.text = texto
+	_toast_t = 3.2
+	print("ruinas_novas toast: ", texto)
+
+
+func estado() -> Dictionary:
+	return {
+		"desbloqueada": _desbloqueada, "luz": _luz,
+		"portao_aberto": _portao_aberto, "resolvido": _resolvido,
+		"passos": _passos.duplicate(), "bloco": _bloco_pos,
+		"feixes_visiveis": _feixes.filter(func(f): return f.visible).size(),
+	}
+
+
+func _espelho_certo(i: int) -> bool:
+	return _passos[i] % 8 == int(ESPELHOS[i]["certo"])
+
+
+func _atualizar_feixes() -> void:
+	# O feixe avança até ao primeiro espelho desalinhado e pára
+	# nele: feedback imediato, sem apagar progresso nem punir.
+	var visiveis := 0
+	if _desbloqueada and _luz:
+		visiveis = 1
+		for i in range(3):
+			if _espelho_certo(i):
+				visiveis = i + 2
+			else:
+				break
+	for i in range(_feixes.size()):
+		_feixes[i].visible = i < visiveis
+	_pegadas.visible = _desbloqueada and _luz
+	if visiveis >= 4 and not _resolvido:
+		_resolver()
+
+
+func _resolver() -> void:
+	_resolvido = true
+	_mostrar_toast("O feixe acertou o cristal — a barreira dissolveu-se!")
+	var tw := create_tween()
+	tw.tween_property(_barreira, "scale", Vector3(1, 0.02, 1), 1.1)
+	tw.tween_callback(func() -> void:
+		_barreira.visible = false
+		_barreira_col.disabled = true)
+
+
+func ler_livro() -> void:
+	if _desbloqueada:
+		_mostrar_toast("O Livro da Luz já te ensinou o caminho.")
+		return
+	var yaw := atan2(ALTAR.x - _nino.position.x, ALTAR.z - _nino.position.z)
+	if not _nino.begin_book_pickup(yaw):
+		return
+	var origem := _livro.position
+	var frente := Vector3(sin(yaw), 0, cos(yaw))
+	var maos := _nino.position + frente * 0.62 + Vector3(0, 1.55, 0)
+	var tw := create_tween()
+	tw.tween_property(_livro, "global_position", maos, 0.85) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_interval(0.9)
+	tw.tween_callback(func() -> void:
+		_desbloqueada = true
+		_luz = true
+		_mostrar_toast("Nova habilidade aprendida: Luz (L) — gira os espelhos!")
+		_atualizar_feixes())
+	tw.tween_property(_livro, "global_position", origem, 0.75) \
+		.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_callback(func() -> void: _nino.end_book_pickup())
+
+
+func alternar_luz() -> void:
+	if not _desbloqueada:
+		_mostrar_toast("Lê primeiro o Livro da Luz no altar.")
+		return
+	_luz = not _luz
+	_atualizar_feixes()
+
+
+func girar_espelho(indice: int) -> void:
+	if not _desbloqueada:
+		_mostrar_toast("Os espelhos dormem. Lê o Livro da Luz primeiro.")
+		return
+	_passos[indice] = (_passos[indice] + 1) % 8
+	var pivo: Node3D = _pivos[indice]
+	var tw := create_tween()
+	tw.tween_property(pivo, "rotation:y", _passos[indice] * PI * 0.25, 0.35) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var nome := String(ESPELHOS[indice]["nome"])
+	if _espelho_certo(indice):
+		_mostrar_toast("Espelho da %s alinhado — o feixe avançou!" % nome)
+	else:
+		_mostrar_toast("Espelho da %s girou. O feixe ainda não dobra aqui." % nome)
+	_atualizar_feixes()
+
+
+func empurrar_bloco() -> bool:
+	if _a_empurrar:
+		return false
+	var delta := _bloco_pos - _nino.position
+	delta.y = 0.0
+	if delta.length() > 1.9:
+		return false
+	# Empurra 1 m no cardinal dominante, para longe do Nino.
+	var dir := Vector3.ZERO
+	if absf(delta.x) >= absf(delta.z):
+		dir = Vector3(signf(delta.x), 0, 0)
+	else:
+		dir = Vector3(0, 0, signf(delta.z))
+	var destino := _bloco_pos + dir
+	if destino.x < 43.5 or destino.x > 51.5 or destino.z < -0.4 or destino.z > 2.6:
+		_mostrar_toast("O bloco não vai mais para aí.")
+		return false
+	_a_empurrar = true
+	_bloco_pos = destino
+	var tw := create_tween()
+	tw.tween_property(_bloco, "position", destino, 0.45) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(func() -> void:
+		_a_empurrar = false
+		_verificar_placa())
+	return true
+
+
+func _verificar_placa() -> void:
+	if _portao_aberto:
+		return
+	if _bloco_pos.distance_to(PLACA) < 0.45:
+		_portao_aberto = true
+		_mostrar_toast("A placa afundou — o portão do terraço abriu!")
+		var tw := create_tween()
+		tw.tween_property(_portao_no, "position:y", PORTAO.y - 2.45, 1.2) \
+			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+		tw.tween_callback(func() -> void: _portao_col.disabled = true)
+
+
+func _alvo_proximo() -> Dictionary:
+	var melhor := {"tipo": "", "indice": -1, "dist": 2.4}
+	var candidatos: Array = [
+		{"tipo": "livro", "indice": -1, "pos": ALTAR},
+		{"tipo": "bloco", "indice": -1, "pos": _bloco_pos},
+	]
+	for i in range(3):
+		candidatos.append({"tipo": "espelho", "indice": i, "pos": ESPELHOS[i]["pos"]})
+	for c in candidatos:
+		var d: float = _nino.position.distance_to(c["pos"])
+		if d < float(melhor["dist"]):
+			melhor = {"tipo": c["tipo"], "indice": c["indice"], "dist": d}
+	return melhor
+
+
+func _process(delta: float) -> void:
+	if _toast_t > 0.0:
+		_toast_t -= delta
+		if _toast_t <= 0.0:
+			_toast.text = ""
+	var alvo := _alvo_proximo()
+	match String(alvo["tipo"]):
+		"livro":
+			_prompt.text = "E / toque: Ler o Livro da Luz"
+		"bloco":
+			_prompt.text = "E / toque: Empurrar o bloco"
+		"espelho":
+			_prompt.text = "E / toque: Girar o espelho da %s" % \
+				String(ESPELHOS[int(alvo["indice"])]["nome"])
+		_:
+			_prompt.text = ""
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed("interagir"):
+		var alvo := _alvo_proximo()
+		match String(alvo["tipo"]):
+			"livro":
+				ler_livro()
+			"bloco":
+				empurrar_bloco()
+			"espelho":
+				girar_espelho(int(alvo["indice"]))
+	elif event is InputEventKey and event.pressed and not event.echo \
+			and (event as InputEventKey).keycode == KEY_L:
+		alternar_luz()

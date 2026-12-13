@@ -1,0 +1,204 @@
+extends SceneTree
+## Auditoria das novas ruínas (laboratório): praça espaçosa,
+## puzzle dos Três Espelhos + bloco/placa/portão, do livro à
+## caverna, com o Nino real a andar pela rota.
+##
+## Uso (Xvfb, opengl3, 1280x720):
+##   godot --path . --resolution 1280x720 --rendering-driver opengl3
+##     -s res://laboratorio_visual/ferramentas/auditar_ruinas_novas.gd
+##     -- <prefixo_capturas>
+
+var _lab: Node3D
+var _main: Node3D
+var _erros := 0
+var _prefixo := ""
+
+
+func _ok(cond: bool, nome: String) -> void:
+	if cond:
+		print("OK   ", nome)
+	else:
+		_erros += 1
+		printerr("FALHA ", nome)
+
+
+func _nino() -> CharacterBody3D:
+	return _main.get_node("Nino") as CharacterBody3D
+
+
+func _estado() -> Dictionary:
+	return _lab.call("estado")
+
+
+func _capturar(sufixo: String) -> void:
+	for i in range(3):
+		await process_frame
+	var caminho := _prefixo + sufixo + ".png"
+	var img := root.get_texture().get_image()
+	_ok(img.save_png(caminho) == OK, "captura " + sufixo)
+	print("CAPTURA ", sufixo, " -> ", caminho)
+
+
+func _soltar_teclas() -> void:
+	for acao in ["move_left", "move_right", "move_up", "move_down"]:
+		Input.action_release(acao)
+
+
+func _andar_para(alvo: Vector3, limite_s: float = 14.0) -> bool:
+	# Anda com as ações reais até perto do alvo (eixos do mundo).
+	var tempo := 0.0
+	while tempo < limite_s:
+		var delta := alvo - _nino().position
+		delta.y = 0.0
+		if delta.length() < 0.45:
+			_soltar_teclas()
+			return true
+		_soltar_teclas()
+		if delta.x > 0.25:
+			Input.action_press("move_right")
+		elif delta.x < -0.25:
+			Input.action_press("move_left")
+		if delta.z > 0.25:
+			Input.action_press("move_down")
+		elif delta.z < -0.25:
+			Input.action_press("move_up")
+		await physics_frame
+		tempo += 1.0 / 60.0
+	_soltar_teclas()
+	return false
+
+
+func _teleportar(pos: Vector3) -> void:
+	_nino().position = pos
+	_nino().velocity = Vector3.ZERO
+	for i in range(6):
+		await physics_frame
+
+
+func _init() -> void:
+	var args := OS.get_cmdline_user_args()
+	if args.size() < 1:
+		push_error("uso: auditar_ruinas_novas.gd -- <prefixo_capturas>")
+		quit(1)
+		return
+	_prefixo = args[0]
+	_run()
+
+
+func _run() -> void:
+	var cena: PackedScene = load("res://laboratorio_visual/ilha/RuinasNovas.tscn")
+	_lab = cena.instantiate() as Node3D
+	root.add_child(_lab)
+	_main = _lab.get_node("Ilha") as Node3D
+	Engine.time_scale = 2.0
+	Engine.max_physics_steps_per_frame = 16  # VM llvmpipe: acelerar o relogio da sonda
+	for i in range(25):
+		await process_frame
+	_main.get_node("CicloDiaNoite").call("set_time_of_day", 10.0)
+	# Acordar da intro e chegar à praça de entrada (oeste).
+	await _teleportar(Vector3(43.0, 1.0, 0.0))
+	Input.action_press("move_right")
+	await create_timer(0.4).timeout
+	Input.action_release("move_right")
+	var espera := 0
+	while (bool(_nino().get("_waking")) or bool(_nino().get("_intro_lying"))) \
+			and espera < 300:
+		await physics_frame
+		espera += 1
+	await _teleportar(Vector3(43.0, 1.0, 0.0))
+	print("DRAW_CALLS entrada=", RenderingServer.get_rendering_info(
+		RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+	await _capturar("entrada")
+
+	# Espaçamento: elementos do puzzle longe uns dos outros.
+	var pontos := [Vector3(42.5, 0, 4.5), Vector3(53, 0, 4.5),
+		Vector3(53, 0, -3.5), Vector3(45.5, 0, -3.5), Vector3(47.5, 0, 0.5)]
+	var min_dist := 99.0
+	for i in range(pontos.size()):
+		for j in range(i + 1, pontos.size()):
+			min_dist = minf(min_dist, pontos[i].distance_to(pontos[j]))
+	print("ESPACAMENTO min entre elementos=", min_dist)
+	_ok(min_dist >= 4.0, "espacamento minimo >= 4 m (antes ~1,3)")
+
+	# Girar espelho antes do livro: recusa gentil, sem progresso.
+	_lab.call("girar_espelho", 0)
+	_ok(int(_estado()["passos"][0]) == 0, "espelho nao gira antes do livro")
+
+	# 1) Livro no altar.
+	_ok(await _andar_para(Vector3(44.6, 1.0, 5.8)), "rota entrada -> praca do altar")
+	_ok(await _andar_para(Vector3(42.5, 1.0, 5.8)), "rota praca -> altar")
+	_lab.call("ler_livro")
+	await create_timer(3.4).timeout
+	_ok(bool(_estado()["desbloqueada"]), "livro desbloqueia a Luz")
+	_ok(int(_estado()["feixes_visiveis"]) == 1, "feixe inicial altar -> Lua")
+	await _capturar("livro-luz")
+
+	# 2) Lua: giro errado nao pune, giro certo avanca o feixe.
+	_ok(await _andar_para(Vector3(51.6, 1.0, 4.5)), "rota altar -> Lua (passeio sul)")
+	_lab.call("girar_espelho", 0)  # passo 1 = certo
+	await create_timer(0.6).timeout
+	_ok(int(_estado()["feixes_visiveis"]) == 2, "Lua alinhada: feixe dobra para norte")
+	await _capturar("espelho-lua")
+	_lab.call("girar_espelho", 0)  # passo 2 = errado
+	await create_timer(0.6).timeout
+	_ok(int(_estado()["feixes_visiveis"]) == 1, "giro errado: feixe para, sem castigo")
+	for i in range(7):
+		_lab.call("girar_espelho", 0)  # volta ao certo (1)
+	await create_timer(0.8).timeout
+	_ok(int(_estado()["feixes_visiveis"]) == 2, "Lua realinhada apos erro")
+
+	# 3) Portao fechado bloqueia; bloco na placa abre.
+	_ok(await _andar_para(Vector3(47.5, 1.0, 0.2)), "rota Lua -> patio central")
+	var z_antes := _nino().position.z
+	await _andar_para(Vector3(47.5, 1.0, -3.0), 4.0)
+	_ok(_nino().position.z > -1.2,
+		"portao fechado bloqueia o terraco (z=%.2f)" % _nino().position.z)
+	_ok(z_antes > -1.2, "patio alcancavel")
+	# Empurrar o bloco para leste ate a placa (45,5 -> 47,5).
+	_ok(await _andar_para(Vector3(44.3, 1.0, 3.9)), "rota ate sudoeste do bloco")
+	_ok(await _andar_para(Vector3(44.3, 1.0, 2.5)), "rota ate oeste do bloco")
+	_ok(bool(_lab.call("empurrar_bloco")), "empurrao 1 do bloco")
+	await create_timer(0.8).timeout
+	_ok(await _andar_para(Vector3(45.4, 1.0, 2.5)), "reposicionar para empurrao 2")
+	_ok(bool(_lab.call("empurrar_bloco")), "empurrao 2 do bloco")
+	await create_timer(1.8).timeout
+	print("BLOCO pos=", _estado()["bloco"], " nino=", _nino().position)
+	_ok(bool(_estado()["portao_aberto"]), "placa premida: portao abriu")
+	await _capturar("portao-aberto")
+	_ok(await _andar_para(Vector3(49.9, 1.0, 1.2)), "rota contornar bloco/placa")
+	_ok(await _andar_para(Vector3(48.0, 1.0, -0.2)), "rota ate boca do portao")
+	_ok(await _andar_para(Vector3(48.0, 1.0, -3.5)), "rota pelo portao -> terraco norte")
+
+	# 4) Estrela e Sol.
+	_ok(await _andar_para(Vector3(51.6, 1.0, -3.5)), "rota terraco -> Estrela")
+	_lab.call("girar_espelho", 1)
+	_lab.call("girar_espelho", 1)  # passo 2 = certo
+	await create_timer(0.8).timeout
+	_ok(int(_estado()["feixes_visiveis"]) == 3, "Estrela alinhada: feixe atravessa o terraco")
+	await _capturar("espelho-estrela")
+	_ok(await _andar_para(Vector3(49.5, 1.0, -3.5)), "rota Estrela -> meio do terraco")
+	_ok(await _andar_para(Vector3(47.0, 1.0, -3.5)), "rota terraco -> Sol")
+	for i in range(3):
+		_lab.call("girar_espelho", 2)  # passo 3 = certo
+	await create_timer(1.8).timeout
+	_ok(bool(_estado()["resolvido"]), "Sol alinhado: barreira dissolveu-se")
+	_ok(int(_estado()["feixes_visiveis"]) == 4, "feixe completo ate ao cristal")
+	await _capturar("resolvido")
+
+	# 5) Caverna ate ao bau.
+	_ok(await _andar_para(Vector3(45.5, 1.0, -4.4)), "rota Sol -> entrada da caverna")
+	_ok(await _andar_para(Vector3(43.4, 1.0, -6.8)), "rota entrada -> interior da caverna")
+	_ok(_nino().position.z < -6.0, "Nino dentro da caverna, junto ao bau")
+	await _capturar("caverna-bau")
+
+	# Visao geral: afastar a camara ortografica temporariamente.
+	var cam := _main.get_node("Camera3D") as Camera3D
+	var tamanho_antes := cam.size
+	cam.size = 24.0
+	await _teleportar(Vector3(47.0, 1.0, -0.5))
+	await _capturar("geral-topo")
+	cam.size = tamanho_antes
+	print("DRAW_CALLS geral=", RenderingServer.get_rendering_info(
+		RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+	print("RESULTADO erros=", _erros)
+	quit(1 if _erros > 0 else 0)
