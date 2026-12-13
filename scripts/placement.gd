@@ -758,8 +758,8 @@ func _build_ui(canvas: CanvasLayer) -> void:
 	_hint = PanelContainer.new()
 	_hint.name = "DicaPosicionar"
 	_hint.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	# Novo HUD: por baixo da barra superior e à direita do
-	# painel de prioridades, sem tapar Configurações/Mochila.
+	# Novo HUD: por baixo da barra superior, sem tapar
+	# Configurações/Mochila.
 	_hint.offset_left = -140.0
 	_hint.offset_right = 440.0
 	_hint.offset_top = 140.0

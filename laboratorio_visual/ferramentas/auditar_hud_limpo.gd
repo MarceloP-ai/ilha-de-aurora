@@ -4,7 +4,10 @@ extends SceneTree
 ## relógio"): sem retrato do Nino e sem cápsula de recursos na
 ## barra superior; ficam objetivo + relógio, com calor (noite)
 ## e FPS discretos nos lugares reservados. Contagens e
-## durabilidade vivem na Mochila.
+## durabilidade vivem na Mochila. A secção POR PRIORIDADE foi
+## eliminada depois (2026-12-12: "Vamos eliminar essa aba
+## 'Por Prioridade'") — esta sonda prova a ausência dela e que
+## objetivo/calor/toast de frio continuam a funcionar.
 ##
 ## Uso (Xvfb, opengl3, 1280x720):
 ##   godot --path . --resolution 1280x720 --rendering-driver opengl3
@@ -93,8 +96,9 @@ func _init() -> void:
 	for i in range(rects_barra.size()):
 		for j in range(i + 1, rects_barra.size()):
 			_sem_sobreposicao(rects_barra[i], rects_barra[j], "barra %d/%d" % [i, j])
-	var painel := canvas.get_node("PainelPrioridade") as Control
-	_sem_sobreposicao(barra.get_global_rect(), painel.get_global_rect(), "barra/prioridade")
+	_verificar(canvas.get_node_or_null("PainelPrioridade") == null, "painel POR PRIORIDADE ausente")
+	_verificar(canvas.find_child("CabecalhoPrioridade", true, false) == null, "cabecalho POR PRIORIDADE ausente")
+	_verificar(canvas.find_child("RolagemPrioridade", true, false) == null, "lista POR PRIORIDADE ausente")
 	_sem_sobreposicao(barra.get_global_rect(), (canvas.get_node("BotaoConfig") as Control).get_global_rect(), "barra/config")
 	_sem_sobreposicao(barra.get_global_rect(), (canvas.get_node("BotaoMochila") as Control).get_global_rect(), "barra/mochila")
 	_sem_sobreposicao(barra.get_global_rect(), (canvas.get_node("Joystick") as Control).get_global_rect(), "barra/joystick")
@@ -145,16 +149,9 @@ func _init() -> void:
 	await _esperar_quadros(4)
 	_verificar(fps_pilula.visible, "FPS visivel ao ligar")
 
-	# ---- painel de prioridades intacto ----
-	_verificar(painel.get_global_rect() == Rect2(12, 144, 424, 296), "painel 12,144 424x296: " + str(painel.get_global_rect()))
+	# ---- sem painel: resumo só com barra/detalhe ----
 	var resumo: Dictionary = hud.call("get_resumo")
-	_verificar(int(resumo["itens_total"]) >= 6, "itens gerados dos sistemas: " + str(resumo["itens_total"]))
-	var cartao_alta := painel.find_child("PrioridadeAlta", true, false) as Button
-	cartao_alta.emit_signal("pressed")
-	await _esperar_quadros(3)
-	_verificar(int((hud.call("get_resumo") as Dictionary)["itens_visiveis"]) >= 1, "filtro Alta funciona")
-	cartao_alta.emit_signal("pressed")
-	await _esperar_quadros(3)
+	_verificar(not resumo.has("prioridade") and not resumo.has("itens_total"), "resumo sem campos de prioridade: " + str(resumo.keys()))
 
 	# ---- posicionar: dica sem sobreposição ----
 	var recursos: Node = main.get_node("Recursos")
@@ -168,7 +165,7 @@ func _init() -> void:
 	await _esperar_quadros(6)
 	var dica := canvas.get_node("DicaPosicionar") as Control
 	_verificar(dica.visible, "dica de posicionar visivel")
-	_sem_sobreposicao(dica.get_global_rect(), painel.get_global_rect(), "dica/prioridade")
+	_sem_sobreposicao(dica.get_global_rect(), (canvas.get_node("Joystick") as Control).get_global_rect(), "dica/joystick")
 	_sem_sobreposicao(dica.get_global_rect(), (canvas.get_node("BotaoConfig") as Control).get_global_rect(), "dica/config")
 	_sem_sobreposicao(dica.get_global_rect(), barra.get_global_rect(), "dica/barra")
 	await _capturar("posicionar")
@@ -184,6 +181,12 @@ func _init() -> void:
 	_verificar(calor_pilula.visible, "calor visivel na barra a noite")
 	_verificar(barra.get_global_rect().encloses(calor_pilula.get_global_rect()), "calor dentro da barra")
 	await _capturar("noite")
+	# Aviso de frio continua por toast (sem lista de prioridades).
+	calor_no.call("debug_set_warmth", 20.0)
+	await create_timer(0.6).timeout
+	await _esperar_quadros(4)
+	var toast_rotulo := canvas.get_node("MensagemFundo/Mensagem") as Label
+	_verificar(toast_rotulo.text.contains("Está frio"), "toast de frio dispara: " + toast_rotulo.text)
 	ciclo.call("set_time_of_day", 10.0)
 	calor_no.call("debug_set_warmth", 100.0)
 	await _esperar_quadros(6)

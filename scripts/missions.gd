@@ -281,8 +281,8 @@ func _build_hud(canvas: CanvasLayer) -> void:
 	ThemedButtons._draw_icon(compass, "bussola", Vector2(0, 0), 22.0)
 	_hud_label = Label.new()
 	# Novo HUD: objetivo curto na barra superior (308 px) com
-	# elipse — o texto completo vive na faixa de detalhe e na
-	# lista de prioridades (ui/hud_novo.gd).
+	# elipse — o texto completo vive na faixa de detalhe
+	# (ui/hud_novo.gd).
 	_hud_label.add_theme_font_size_override("font_size", 16)
 	_hud_label.custom_minimum_size = Vector2(0, 0)
 	_hud_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL

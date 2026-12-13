@@ -112,3 +112,24 @@ deixa só objetivo e relógio".
 - Painel POR PRIORIDADE, Configurações/Mochila, dica de
   posicionar e toast não mudam de sítio nem de conteúdo.
 - Sonda: `laboratorio_visual/ferramentas/auditar_hud_limpo.gd`.
+
+## Painel POR PRIORIDADE eliminado (2026-12-12)
+
+Decisão do Marcelo: "Vamos eliminar essa aba 'Por
+Prioridade'". A secção inteira saiu de `ui/hud_novo.gd`
+(cartões Alta/Média/Baixa, filtros Todas/Recursos/Ações/
+Sistema, lista gerada dos sistemas reais e o refresh de
+1×/s) — o ficheiro encolheu de 691 para ~272 linhas e o
+`setup()` já não recebe recursos/ferramentas/posicionamento/
+livro. `set_painel_prioridade_visivel` passou a
+`set_detalhe_visivel` (só esconde a faixa de detalhe com
+Mochila/Configurações abertas). Barra superior, faixa de
+detalhe, Configurações/Mochila, dica de posicionar, toast,
+arco e joystick não mudaram de sítio; o espaço à esquerda
+(12,144..436,440) fica livre para o mundo. Objetivo e calor
+continuam na barra/faixa de detalhe e o aviso de frio
+continua por toast ("Está frio — volta para a fogueira",
+`scripts/warmth.gd`). Sonda atualizada:
+`laboratorio_visual/ferramentas/auditar_hud_limpo.gd` prova a
+ausência do painel e o toast de frio. O ZIP enviado antes
+desta mudança (head `619c2fec`) ainda tem o painel.

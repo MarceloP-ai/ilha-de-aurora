@@ -151,7 +151,8 @@ var _fps_text_t := 0.0
 var _fps_avg := 0.0
 var _fps_worst_ms := 0.0
 # Novo HUD (ui/hud_novo.gd): barra superior única + faixa de
-# detalhe + secção POR PRIORIDADE, do protótipo do laboratório.
+# detalhe, do protótipo do laboratório (a secção POR
+# PRIORIDADE foi eliminada em 2026-12-12, decisão do Marcelo).
 var _hud_novo: Node = null
 
 # Fase 2 — setor (ruínas + caverna) integrado em produção.
@@ -394,15 +395,14 @@ func _ready() -> void:
 	# Estilo do HUD novo (pílulas, botões redondos, dica que some).
 	_style_hud()
 	# Novo HUD (layout do protótipo do laboratório, aprovado):
-	# barra superior única com as pílulas existentes, faixa de
-	# detalhe ao toque e secção POR PRIORIDADE gerada dos
-	# sistemas reais. Corre depois de todos os donos das
+	# barra superior única com as pílulas existentes e faixa de
+	# detalhe ao toque. Corre depois de todos os donos das
 	# pílulas as terem construído no CanvasLayer.
 	if not embed_mode:
 		_hud_novo = preload("res://ui/hud_novo.gd").new()
 		_hud_novo.name = "HudNovo"
 		add_child(_hud_novo)
-		_hud_novo.setup(self, $CanvasLayer, _resources, _tools, _missions, _day_night, _warmth, _placement, _livro_templo)
+		_hud_novo.setup(self, $CanvasLayer, _missions, _day_night, _warmth)
 	# Área segura do Gohud: no computador é zero e nada muda; no
 	# telemóvel com notch/corte, os elementos de borda deslocam-se
 	# para dentro (ver _apply_safe_area). Reaplica ao redimensionar
@@ -484,7 +484,7 @@ func _update_fps_monitor(delta: float) -> void:
 	if _fps_label != null:
 		var ms: float = 1000.0 / maxf(_fps_avg, 0.01)
 		# Na barra superior o texto encurta (o "pior" vive na
-		# faixa de detalhe e na lista de prioridades).
+		# faixa de detalhe).
 		_fps_label.text = "%d FPS · %.1f ms" % [int(round(_fps_avg)), ms]
 
 
@@ -906,9 +906,9 @@ func _apply_safe_area_margins(m: Vector4) -> void:
 	# donos dos outros elementos (recursos, missões, posicionamento,
 	# dia/noite, inventário). Com margens zero (computador) é no-op.
 	var canvas: CanvasLayer = $CanvasLayer
-	# Novo HUD: barra superior, faixa de detalhe e painel de
-	# prioridades deslocam-se pelo hud_novo.gd (o retrato e as
-	# pílulas vivem dentro da barra, sem shift próprio).
+	# Novo HUD: barra superior e faixa de detalhe deslocam-se
+	# pelo hud_novo.gd (as pílulas vivem dentro da barra, sem
+	# shift próprio).
 	if _hud_novo != null and _hud_novo.has_method("apply_safe_area"):
 		_hud_novo.apply_safe_area(m)
 	IlhaGohud.shift_edge(_settings_btn, "top_right", m)
@@ -1876,10 +1876,10 @@ func _process(delta: float) -> void:
 		_crouch_btn.visible = not hide_actions
 	if joystick != null:
 		joystick.visible = not (is_inventory_open() or crafting_open or is_fainting())
-	# Novo HUD: painel de prioridades e faixa de detalhe
-	# escondem-se com Mochila/Configurações abertas.
-	if _hud_novo != null and _hud_novo.has_method("set_painel_prioridade_visivel"):
-		_hud_novo.set_painel_prioridade_visivel(not (is_inventory_open() or crafting_open or _settings_open))
+	# Novo HUD: a faixa de detalhe esconde-se com
+	# Mochila/Configurações abertas.
+	if _hud_novo != null and _hud_novo.has_method("set_detalhe_visivel"):
+		_hud_novo.set_detalhe_visivel(not (is_inventory_open() or crafting_open or _settings_open))
 	# Novo HUD: o título flutuante saiu (não existe no
 	# protótipo; o nome vive no detalhe do retrato) e o retrato
 	# vive na barra superior, por baixo do dim da Mochila — não

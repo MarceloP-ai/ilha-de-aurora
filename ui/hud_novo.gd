@@ -15,13 +15,7 @@ extends Node
 ## 2) Tocar numa pílula da barra abre a faixa de detalhe por
 ##    baixo da barra (texto completo do objetivo, FPS com o
 ##    pior quadro, etc.); tocar outra vez fecha.
-## 3) Secção POR PRIORIDADE à esquerda, recolhível: cartões
-##    Alta/Média/Baixa e pílulas Todas/Recursos/Ações/Sistema
-##    filtram a lista; cada linha expande o detalhe e mostra
-##    toast. A lista é GERADA dos sistemas reais (missões,
-##    calor, recursos, ferramentas, posicionamento, livro,
-##    FPS) e atualiza 1x por segundo quando muda.
-## 4) Rotacionar escondido até ao modo posicionar — já era o
+## 3) Rotacionar escondido até ao modo posicionar — já era o
 ##    comportamento da produção (placement.gd), fica igual.
 ##
 ## Adaptações registadas (conflito com mudanças aprovadas depois
@@ -31,16 +25,18 @@ extends Node
 ##   barra, com o lugar reservado para a barra não saltar.
 ## - FPS: idem, lugar reservado quando desligado nas
 ##   Configurações; o texto da barra encurta para "N FPS · X ms"
-##   e o "pior" vive na faixa de detalhe e na lista.
+##   e o "pior" vive na faixa de detalhe.
 ## - Objetivo 308 px (protótipo 360) com elipse: o texto
-##   completo vive na faixa de detalhe e na lista.
+##   completo vive na faixa de detalhe.
 ## - Barra limpa 784x56 encostada à esquerda (2026-12-12): sem
 ##   retrato nem cápsula, a barra deixou de ser de largura total
 ##   e encolheu para o conteúdo (objetivo 308 + relógio 104 +
 ##   calor 148 + FPS 164, gaps de 12, margens de 12).
-## - Painel de prioridades 144..440 (protótipo 144..476): o
-##   joystick real (240x240) começa aos 448 px, não aos 484 da
-##   zona de demonstração.
+## - Secção POR PRIORIDADE do protótipo: aplicada em
+##   2026-12-11 e ELIMINADA em 2026-12-12 por decisão do
+##   Marcelo ("Vamos eliminar essa aba 'Por Prioridade'").
+##   Objetivo e calor continuam na barra/faixa de detalhe e
+##   os avisos (frio, missões) continuam por toast.
 ## - Joystick: sem zona/painel recolhível — o do protótipo era
 ##   demonstração; o real mantém tamanho e posição aprovados.
 ## - Título "Ilha de Aurora": sai do canto (não existe no
@@ -53,70 +49,29 @@ extends Node
 
 const IlhaGohud := preload("res://ui/ilha_gohud.gd")
 
-const NOMES_PRIORIDADE := ["Alta", "Média", "Baixa"]
-const CORES_PRIORIDADE := [Color(1.0, 0.45, 0.30), Color(1.0, 0.85, 0.35), Color(0.45, 0.75, 0.30)]
 const COR_CREME := Color(1.0, 0.97, 0.88)
-const ICONES := {
-	"coletar": "icone_coletar.png",
-	"criar": "icone_criar.png",
-	"mochila": "icone_mochila.png",
-	"sol": "icone_sol_dia.png",
-	"lua": "icone_lua.png",
-	"calor": "icone_calor.png",
-	"frio": "icone_frio.png",
-	"tocha": "icone_tocha.png",
-	"luz": "icone_luz.png",
-	"machado": "icone_machado.png",
-	"picareta": "icone_picareta.png",
-	"facao": "icone_facao.png",
-	"pa": "icone_pa.png",
-	"dormir": "icone_dormir.png",
-}
 
 var _main: Node = null
 var _canvas: CanvasLayer = null
-var _resources: Node = null
-var _tools: Node = null
 var _missions: Node = null
 var _day_night: Node = null
 var _warmth: Node = null
-var _placement: Node = null
-var _livro: Node = null
 
 var _barra: PanelContainer = null
 var _detalhe_painel: PanelContainer = null
 var _detalhe_rotulo: Label = null
 var _detalhe_aberto := ""
-var _painel_prioridade: PanelContainer = null
-var _corpo_prioridade: VBoxContainer = null
-var _cabecalho_prioridade: Button = null
-var _lista: VBoxContainer = null
-var _cartoes: Array[Button] = []
-var _filtros: Array[Button] = []
-var _linhas: Array = [] # {item, caixa, botao, detalhe}
-var _itens: Array = []
-var _assinatura := ""
-var _filtro_prioridade := -1
-var _filtro_categoria := "Todas"
-var _recolhido := false
-var _tempo_refresh := 0.0
 var _margens := Vector4.ZERO
 
 
-func setup(main_node: Node, canvas: CanvasLayer, resources_node: Node, tools_node: Node, missions_node: Node, day_night_node: Node, warmth_node: Node, placement_node: Node, livro_node: Node) -> void:
+func setup(main_node: Node, canvas: CanvasLayer, missions_node: Node, day_night_node: Node, warmth_node: Node) -> void:
 	_main = main_node
 	_canvas = canvas
-	_resources = resources_node
-	_tools = tools_node
 	_missions = missions_node
 	_day_night = day_night_node
 	_warmth = warmth_node
-	_placement = placement_node
-	_livro = livro_node
 	_construir_barra()
 	_construir_detalhe()
-	_construir_prioridade()
-	_atualizar_itens(true)
 
 
 # ---------- barra superior única ----------
@@ -278,357 +233,6 @@ func _texto_detalhe(chave: String) -> String:
 			return "%d FPS · %.1f ms · pior %.0f ms · alvo 60 FPS · Mobile renderer." % [int(round(media)), ms, float(stats.get("worst_ms", 0.0))]
 	return ""
 
-
-# ---------- secção POR PRIORIDADE ----------
-
-func _botao_pilula(texto: String) -> Button:
-	var b := Button.new()
-	b.text = texto
-	b.focus_mode = Control.FOCUS_NONE
-	b.add_theme_font_size_override("font_size", 16)
-	b.add_theme_color_override("font_color", COR_CREME)
-	b.add_theme_color_override("font_hover_color", COR_CREME)
-	b.add_theme_color_override("font_pressed_color", COR_CREME)
-	b.add_theme_stylebox_override("normal", IlhaGohud.estilo_box("PanelContainer", "panel"))
-	b.add_theme_stylebox_override("hover", IlhaGohud.estilo_box("Button", "hover"))
-	b.add_theme_stylebox_override("pressed", IlhaGohud.estilo_box("Button", "pressed"))
-	b.add_theme_stylebox_override("disabled", IlhaGohud.estilo_box("Button", "disabled"))
-	return b
-
-
-func _construir_prioridade() -> void:
-	_painel_prioridade = PanelContainer.new()
-	_painel_prioridade.name = "PainelPrioridade"
-	_painel_prioridade.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_painel_prioridade.offset_left = 12.0
-	_painel_prioridade.offset_top = 144.0
-	_painel_prioridade.offset_right = 432.0
-	_painel_prioridade.offset_bottom = 440.0
-	var estilo := IlhaGohud.hud_panel_style(20, 0.88)
-	estilo.content_margin_left = 12.0
-	estilo.content_margin_right = 12.0
-	estilo.content_margin_top = 10.0
-	estilo.content_margin_bottom = 10.0
-	_painel_prioridade.add_theme_stylebox_override("panel", estilo)
-	_canvas.add_child(_painel_prioridade)
-	var pv := VBoxContainer.new()
-	pv.add_theme_constant_override("separation", 8)
-	_painel_prioridade.add_child(pv)
-	_cabecalho_prioridade = Button.new()
-	_cabecalho_prioridade.name = "CabecalhoPrioridade"
-	_cabecalho_prioridade.text = "▼ POR PRIORIDADE"
-	_cabecalho_prioridade.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_cabecalho_prioridade.focus_mode = Control.FOCUS_NONE
-	_cabecalho_prioridade.custom_minimum_size = Vector2(0, 40)
-	_cabecalho_prioridade.add_theme_font_size_override("font_size", 17)
-	_cabecalho_prioridade.add_theme_color_override("font_color", COR_CREME)
-	_cabecalho_prioridade.add_theme_color_override("font_hover_color", COR_CREME)
-	_cabecalho_prioridade.add_theme_color_override("font_pressed_color", COR_CREME)
-	_cabecalho_prioridade.add_theme_stylebox_override("normal", IlhaGohud.estilo_box("Button", "normal"))
-	_cabecalho_prioridade.add_theme_stylebox_override("hover", IlhaGohud.estilo_box("Button", "hover"))
-	_cabecalho_prioridade.add_theme_stylebox_override("pressed", IlhaGohud.estilo_box("Button", "pressed"))
-	_cabecalho_prioridade.pressed.connect(_alternar_recolhido)
-	pv.add_child(_cabecalho_prioridade)
-	_corpo_prioridade = VBoxContainer.new()
-	_corpo_prioridade.add_theme_constant_override("separation", 8)
-	pv.add_child(_corpo_prioridade)
-	var cartoes := HBoxContainer.new()
-	cartoes.add_theme_constant_override("separation", 8)
-	_corpo_prioridade.add_child(cartoes)
-	for p in range(3):
-		var cartao := _botao_pilula(NOMES_PRIORIDADE[p])
-		cartao.name = "Prioridade" + NOMES_PRIORIDADE[p]
-		cartao.custom_minimum_size = Vector2(124, 48)
-		var pp := p
-		cartao.pressed.connect(func() -> void:
-			_filtro_prioridade = pp if _filtro_prioridade != pp else -1
-			_aplicar_filtro()
-			_toast("Prioridade %s" % NOMES_PRIORIDADE[pp] if _filtro_prioridade >= 0 else "Todas as prioridades")
-		)
-		cartoes.add_child(cartao)
-		_cartoes.append(cartao)
-	var filtros := HBoxContainer.new()
-	filtros.add_theme_constant_override("separation", 8)
-	_corpo_prioridade.add_child(filtros)
-	for cat in ["Todas", "Recursos", "Ações", "Sistema"]:
-		var pilula := _botao_pilula(cat)
-		pilula.name = "Filtro" + cat
-		pilula.custom_minimum_size = Vector2(90, 36)
-		var cc: String = cat
-		pilula.pressed.connect(func() -> void:
-			_filtro_categoria = cc
-			_aplicar_filtro()
-			_toast("Categoria: " + cc)
-		)
-		filtros.add_child(pilula)
-		_filtros.append(pilula)
-	var rolagem := ScrollContainer.new()
-	rolagem.name = "RolagemPrioridade"
-	rolagem.custom_minimum_size = Vector2(0, 110)
-	rolagem.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	rolagem.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_corpo_prioridade.add_child(rolagem)
-	_lista = VBoxContainer.new()
-	_lista.add_theme_constant_override("separation", 6)
-	_lista.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rolagem.add_child(_lista)
-	_canvas.move_child(_painel_prioridade, 5)
-
-
-func _alternar_recolhido() -> void:
-	_recolhido = not _recolhido
-	_corpo_prioridade.visible = not _recolhido
-	_cabecalho_prioridade.text = ("▶ " if _recolhido else "▼ ") + "POR PRIORIDADE"
-	_aplicar_margens()
-
-
-func _toast(texto: String) -> void:
-	if _resources != null and _resources.has_method("show_toast"):
-		_resources.call("show_toast", texto)
-
-
-func _icone(nome: String, lado: float) -> TextureRect:
-	var tr := TextureRect.new()
-	var ficheiro := String(ICONES.get(nome, "icone_coletar.png"))
-	tr.texture = load("res://ui/icons/" + ficheiro) as Texture2D
-	tr.custom_minimum_size = Vector2(lado, lado)
-	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	return tr
-
-
-func _reconstruir_lista() -> void:
-	var expandido := ""
-	for linha in _linhas:
-		if (linha["detalhe"] as Control).visible:
-			expandido = String((linha["item"] as Dictionary)["titulo"])
-	for filho in _lista.get_children():
-		filho.queue_free()
-	_linhas.clear()
-	for item in _itens:
-		var caixa := VBoxContainer.new()
-		caixa.add_theme_constant_override("separation", 0)
-		_lista.add_child(caixa)
-		var linha := Button.new()
-		linha.focus_mode = Control.FOCUS_NONE
-		linha.custom_minimum_size = Vector2(0, 44)
-		linha.add_theme_stylebox_override("normal", IlhaGohud.estilo_box("Button", "normal"))
-		linha.add_theme_stylebox_override("hover", IlhaGohud.estilo_box("Button", "hover"))
-		linha.add_theme_stylebox_override("pressed", IlhaGohud.estilo_box("Button", "pressed"))
-		caixa.add_child(linha)
-		var hb := HBoxContainer.new()
-		hb.set_anchors_preset(Control.PRESET_FULL_RECT)
-		hb.offset_left = 8.0
-		hb.offset_right = -8.0
-		hb.add_theme_constant_override("separation", 8)
-		hb.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		linha.add_child(hb)
-		hb.add_child(_icone(String(item["icone"]), 28.0))
-		var t := Label.new()
-		t.text = String(item["titulo"])
-		t.add_theme_font_size_override("font_size", 16)
-		t.add_theme_color_override("font_color", COR_CREME)
-		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		t.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		t.clip_contents = true
-		t.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		hb.add_child(t)
-		var selo := Label.new()
-		selo.text = String(NOMES_PRIORIDADE[int(item["prioridade"])]).to_upper()
-		selo.custom_minimum_size = Vector2(44, 0)
-		selo.add_theme_font_size_override("font_size", 14)
-		selo.add_theme_color_override("font_color", CORES_PRIORIDADE[int(item["prioridade"])])
-		selo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		selo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		hb.add_child(selo)
-		var detalhe := Label.new()
-		detalhe.text = String(item["detalhe"])
-		detalhe.add_theme_font_size_override("font_size", 15)
-		detalhe.add_theme_color_override("font_color", COR_CREME)
-		detalhe.visible = String(item["titulo"]) == expandido
-		detalhe.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		detalhe.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		caixa.add_child(detalhe)
-		_linhas.append({"item": item, "caixa": caixa, "botao": linha, "detalhe": detalhe})
-		var titulo_item := String(item["titulo"])
-		linha.pressed.connect(func() -> void:
-			detalhe.visible = not detalhe.visible
-			_toast(titulo_item)
-		)
-	_aplicar_filtro()
-	_atualizar_cartoes()
-
-
-func _atualizar_cartoes() -> void:
-	for p in range(3):
-		var n := 0
-		for item in _itens:
-			if int(item["prioridade"]) == p:
-				n += 1
-		_cartoes[p].text = "%s (%d)" % [NOMES_PRIORIDADE[p], n]
-
-
-func _aplicar_filtro() -> void:
-	for linha in _linhas:
-		var item: Dictionary = linha["item"]
-		var ok_p := _filtro_prioridade < 0 or int(item["prioridade"]) == _filtro_prioridade
-		var ok_c := _filtro_categoria == "Todas" or String(item["categoria"]) == _filtro_categoria
-		(linha["caixa"] as Control).visible = ok_p and ok_c
-		if not (ok_p and ok_c):
-			(linha["detalhe"] as Control).visible = false
-
-
-# ---------- itens gerados dos sistemas reais ----------
-
-func _process(delta: float) -> void:
-	_tempo_refresh += delta
-	if _tempo_refresh >= 1.0:
-		_tempo_refresh = 0.0
-		_atualizar_itens(false)
-
-
-func _atualizar_itens(forcar: bool) -> void:
-	var novos := _gerar_itens()
-	var assinatura := str(novos)
-	if not forcar and assinatura == _assinatura:
-		return
-	_assinatura = assinatura
-	_itens = novos
-	_reconstruir_lista()
-
-
-func _gerar_itens() -> Array:
-	var itens: Array = []
-	var inv: Dictionary = _resources.call("get_inventory") if _resources != null else {}
-	# Calor (só à noite e abaixo de 100, como a pílula).
-	if _warmth != null and bool(_warmth.call("is_night")):
-		var calor := float(_warmth.call("get_warmth"))
-		if calor < 99.5:
-			itens.append({
-				"titulo": "Calor baixo — volta à fogueira" if calor <= 25.0 else "Calor da noite: %d" % int(round(calor)),
-				"prioridade": 0 if calor <= 25.0 else 1,
-				"categoria": "Sistema",
-				"icone": "frio" if calor <= 25.0 else "calor",
-				"detalhe": "Calor %d/100 · a fogueira aquece num raio de 9,5 m à noite." % int(round(calor)),
-			})
-	# Objetivo atual das missões.
-	if _missions != null and not bool(_missions.call("is_done")):
-		itens.append({
-			"titulo": "Objetivo: " + String(_missions.call("get_step_text")),
-			"prioridade": 0,
-			"categoria": "Ações",
-			"icone": "coletar",
-			"detalhe": "Passo %d de 5 — «A primeira noite»." % (int(_missions.call("get_step_index")) + 1),
-		})
-	# Tocha por criar.
-	if _resources != null and not bool(_resources.call("has_torch")):
-		itens.append({
-			"titulo": "Tocha por criar",
-			"prioridade": 0,
-			"categoria": "Recursos",
-			"icone": "tocha",
-			"detalhe": "No Livro de Sobrevivência: 2 madeira + 1 folhas — tens %d madeira e %d folhas." % [int(inv.get("madeira", 0)), int(inv.get("folhas", 0))],
-		})
-	# Durabilidade da ferramenta equipada.
-	if _tools != null and String(_tools.call("get_equipped")) != "":
-		var tid := String(_tools.call("get_equipped"))
-		var dur := int(_tools.call("get_durability", tid))
-		itens.append({
-			"titulo": "Durabilidade do %s: %d" % [String(_tools.call("get_tool_name", tid)).to_lower(), dur],
-			"prioridade": 0 if dur <= 25 else 1,
-			"categoria": "Recursos",
-			"icone": tid,
-			"detalhe": "Reparar custa 2 madeira + 1 minério.",
-		})
-	# Cabana por construir.
-	if _placement != null and int(_placement.call("get_placed_count", "abrigo")) == 0:
-		itens.append({
-			"titulo": "Cabana por construir",
-			"prioridade": 1,
-			"categoria": "Ações",
-			"icone": "cabana",
-			"detalhe": "No Livro de Sobrevivência: 6 madeira + 4 folhas · posiciona-a em terra firme.",
-		})
-	# Livro da Luz / puzzle das tochas.
-	if _livro != null:
-		if not bool(_livro.call("habilidade_desbloqueada")):
-			itens.append({
-				"titulo": "Livro da Luz no templo",
-				"prioridade": 1,
-				"categoria": "Ações",
-				"icone": "luz",
-				"detalhe": "Sobre o altar das ruínas, a leste da ponte — desbloqueia a Luz.",
-			})
-		elif not bool(_livro.call("puzzle_resolvido")):
-			itens.append({
-				"titulo": "Puzzle das tochas: passo %d/3" % int(_livro.call("passo_puzzle")),
-				"prioridade": 1,
-				"categoria": "Ações",
-				"icone": "luz",
-				"detalhe": "Com a Luz ligada, segue as pegadas: Sol, Lua, Estrela.",
-			})
-		else:
-			itens.append({
-				"titulo": "Barreira da caverna aberta",
-				"prioridade": 2,
-				"categoria": "Ações",
-				"icone": "luz",
-				"detalhe": "Puzzle das tochas resolvido — a caverna está acessível.",
-			})
-	# Noite / dormir.
-	if _day_night != null:
-		var hora := float(_day_night.call("get_hour"))
-		if hora >= 6.0 and hora < 21.0:
-			itens.append({
-				"titulo": "Noite às 21:00",
-				"prioridade": 1,
-				"categoria": "Sistema",
-				"icone": "lua",
-				"detalhe": "Agora são %02d:%02d — prepara a fogueira antes do anoitecer." % [int(hora), int(fmod(hora, 1.0) * 60.0)],
-			})
-		else:
-			itens.append({
-				"titulo": "Noite — dorme na cama",
-				"prioridade": 1,
-				"categoria": "Sistema",
-				"icone": "dormir",
-				"detalhe": "Perto da cama de folhas aparece o botão Dormir.",
-			})
-	# FPS.
-	if _main != null:
-		var stats: Dictionary = _main.call("get_fps_stats")
-		itens.append({
-			"titulo": "FPS %d" % int(round(float(stats.get("avg_fps", 0.0)))),
-			"prioridade": 2,
-			"categoria": "Sistema",
-			"icone": "sol",
-			"detalhe": "Alvo 60 FPS · pior quadro %.0f ms · Mobile renderer." % float(stats.get("worst_ms", 0.0)),
-		})
-	# Mochila.
-	var total := 0
-	for chave in inv:
-		total += int(inv[chave])
-	var ferramentas := 0
-	if _tools != null:
-		ferramentas = (_tools.call("get_owned_ids") as Array).size()
-	itens.append({
-		"titulo": "Mochila: %d itens" % (total + ferramentas),
-		"prioridade": 2,
-		"categoria": "Recursos",
-		"icone": "mochila",
-		"detalhe": "Recursos %d · Ferramentas %d." % [total, ferramentas],
-	})
-	# Ordenar por prioridade, mantendo a ordem dentro de cada uma.
-	var ordenados: Array = []
-	for p in range(3):
-		for item in itens:
-			if int(item["prioridade"]) == p:
-				ordenados.append(item)
-	return ordenados
-
-
 # ---------- área segura ----------
 
 func apply_safe_area(m: Vector4) -> void:
@@ -648,19 +252,11 @@ func _aplicar_margens() -> void:
 		_detalhe_painel.offset_top = 96.0 + m.y
 		_detalhe_painel.offset_right = -188.0 - m.z
 		_detalhe_painel.offset_bottom = 132.0 + m.y
-	if _painel_prioridade != null:
-		_painel_prioridade.offset_left = 12.0 + m.x
-		_painel_prioridade.offset_top = 144.0 + m.y
-		_painel_prioridade.offset_right = 432.0 + m.x
-		_painel_prioridade.offset_bottom = (208.0 if _recolhido else 440.0) + m.y
 
 
-func set_painel_prioridade_visivel(v: bool) -> void:
-	# Com Mochila/caderno/Configurações abertos o painel e a
-	# faixa de detalhe escondem-se (a barra fica por baixo do
-	# dim/moldura) — sem toques de filtro atrás dos painéis.
-	if _painel_prioridade != null:
-		_painel_prioridade.visible = v
+func set_detalhe_visivel(v: bool) -> void:
+	# Com Mochila/caderno/Configurações abertos a faixa de
+	# detalhe esconde-se (a barra fica por baixo do dim/moldura).
 	if not v and _detalhe_painel != null:
 		_detalhe_painel.visible = false
 		_detalhe_aberto = ""
@@ -668,24 +264,9 @@ func set_painel_prioridade_visivel(v: bool) -> void:
 
 # ---------- API da sonda ----------
 
-func itens_visiveis() -> int:
-	var n := 0
-	for linha in _linhas:
-		if (linha["caixa"] as Control).visible:
-			n += 1
-	return n
-
-
 func get_resumo() -> Dictionary:
 	return {
 		"barra": _barra.get_global_rect() if _barra != null else Rect2(),
-		"prioridade": _painel_prioridade.get_global_rect() if _painel_prioridade != null else Rect2(),
 		"detalhe_aberto": _detalhe_aberto,
 		"detalhe_visivel": _detalhe_painel.visible if _detalhe_painel != null else false,
-		"recolhido": _recolhido,
-		"itens_total": _itens.size(),
-		"itens_visiveis": itens_visiveis(),
-		"filtro_prioridade": _filtro_prioridade,
-		"filtro_categoria": _filtro_categoria,
-		"titulos": _itens.map(func(i: Dictionary) -> String: return String(i["titulo"])),
 	}
