@@ -87,6 +87,11 @@ func save_game(quiet: bool = false) -> bool:
 		cfg.set_value("abilities", "light_unlocked", bool(ab.get("light_unlocked", false)))
 		cfg.set_value("abilities", "light_puzzle_step", int(ab.get("light_puzzle_step", 0)))
 		cfg.set_value("abilities", "light_puzzle_solved", bool(ab.get("light_puzzle_solved", false)))
+		# Novas ruínas (Três Espelhos): ângulos, portão e bloco.
+		cfg.set_value("abilities", "light_mirrors", ab.get("light_mirrors", [0, 0, 0]))
+		cfg.set_value("abilities", "light_gate_open", bool(ab.get("light_gate_open", false)))
+		cfg.set_value("abilities", "light_block_x", float(ab.get("light_block_x", 45.5)))
+		cfg.set_value("abilities", "light_block_z", float(ab.get("light_block_z", 2.5)))
 	var err: int = cfg.save(SAVE_PATH)
 	if err != OK:
 		return false
@@ -129,11 +134,20 @@ func load_game() -> bool:
 		_placement.apply_save_data(cfg.get_value("game", "placement", {}))
 	if _livro != null and _livro.has_method("apply_save_data"):
 		# Saves antigos sem abilities/*: false/0 (livro por ler).
-		_livro.apply_save_data({
+		# Sem light_mirrors = save do puzzle antigo das tochas:
+		# a migração (resolvido abre tudo; a meio recomeça sem
+		# perder a Luz) é do livro_templo.gd.
+		var dados_luz := {
 			"light_unlocked": bool(cfg.get_value("abilities", "light_unlocked", false)),
 			"light_puzzle_step": int(cfg.get_value("abilities", "light_puzzle_step", 0)),
 			"light_puzzle_solved": bool(cfg.get_value("abilities", "light_puzzle_solved", false)),
-		})
+		}
+		if cfg.has_section_key("abilities", "light_mirrors"):
+			dados_luz["light_mirrors"] = cfg.get_value("abilities", "light_mirrors", [0, 0, 0])
+			dados_luz["light_gate_open"] = bool(cfg.get_value("abilities", "light_gate_open", false))
+			dados_luz["light_block_x"] = float(cfg.get_value("abilities", "light_block_x", 45.5))
+			dados_luz["light_block_z"] = float(cfg.get_value("abilities", "light_block_z", 2.5))
+		_livro.apply_save_data(dados_luz)
 	if _nino != null:
 		var nx := float(cfg.get_value("nino", "x", 0.0))
 		var nz := float(cfg.get_value("nino", "z", 0.0))

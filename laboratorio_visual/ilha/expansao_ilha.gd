@@ -149,6 +149,15 @@ func _em_ruinas(x: int, z: int) -> bool:
 	return x >= RUINAS_MIN.x and x <= RUINAS_MAX.x and z >= RUINAS_MIN.y and z <= RUINAS_MAX.y
 
 
+func _em_ruinas_novas(x: int, z: int) -> bool:
+	# Novas ruinas em producao (2026-12-13): praca 14x13 m ocupa
+	# quase todo o setor (global x>=40) e o planalto norte e
+	# nivelado pelo main.gd — vegetacao ai dentro tapava os
+	# caminhos ou ficava a flutuar sobre o antigo topo y=2,0.
+	# A faixa oeste e a costa sul mantem a vegetacao.
+	return x >= -6 and z >= -8 and z <= 6
+
+
 func _chao_y(x: int, z: int) -> float:
 	# Topo do chão andável: 2.0 no planalto (célula y=1), 1.0 no resto.
 	if not _eh_terra(x, z):
@@ -398,7 +407,7 @@ func _construir_vegetacao() -> void:
 	# de grama, fora da reserva das ruínas e fora da costa de areia.
 	for gx in range(-7, 10, 2):
 		for gz in range(-8, 7, 2):
-			if not _eh_terra(gx, gz) or _em_ruinas(gx, gz) or gz >= 5:
+			if not _eh_terra(gx, gz) or _em_ruinas(gx, gz) or _em_ruinas_novas(gx, gz) or gz >= 5:
 				continue
 			if _hash2(gx * 2 + 1, gz * 3 + 1) < 0.35:
 				continue
@@ -409,14 +418,14 @@ func _construir_vegetacao() -> void:
 	# Arbustos: borda sul do planalto e centro-norte, fora das ruínas.
 	var arbusto_pos := [Vector2i(-6, -1), Vector2i(-3, -1), Vector2i(8, -1), Vector2i(-5, 0), Vector2i(9, 0), Vector2i(-7, 2), Vector2i(-4, 4), Vector2i(8, 4), Vector2i(-6, -5), Vector2i(3, -6)]
 	for c in arbusto_pos:
-		if _em_ruinas(c.x, c.y):
+		if _em_ruinas(c.x, c.y) or _em_ruinas_novas(c.x, c.y):
 			continue
 		dados_arbusto.append([Vector3(_x_terra(float(c.x) + _rng.randf_range(-0.3, 0.3)), _chao_y(c.x, c.y), float(c.y) + _rng.randf_range(-0.3, 0.3)), _rng.randf_range(0, TAU), _rng.randf_range(0.8, 1.1)])
 
 	# Flores: centro-sul, fora das ruínas.
 	var flor_pos := [Vector2i(-6, 3), Vector2i(-4, 4), Vector2i(-2, 3), Vector2i(7, 3), Vector2i(9, 3), Vector2i(-7, 4), Vector2i(-5, 1), Vector2i(8, 1), Vector2i(-3, 2), Vector2i(9, 5), Vector2i(-6, 5), Vector2i(7, 5)]
 	for c in flor_pos:
-		if _em_ruinas(c.x, c.y):
+		if _em_ruinas(c.x, c.y) or _em_ruinas_novas(c.x, c.y):
 			continue
 		dados_flor.append([Vector3(_x_terra(float(c.x) + _rng.randf_range(-0.3, 0.3)), _chao_y(c.x, c.y), float(c.y) + _rng.randf_range(-0.3, 0.3)), _rng.randf_range(0, TAU), _rng.randf_range(0.8, 1.2)])
 
@@ -424,7 +433,7 @@ func _construir_vegetacao() -> void:
 	# StandardMaterial rocha — NUNCA vento.
 	var pedra_pos := [Vector2i(-7, -7), Vector2i(-4, -6), Vector2i(-1, -7), Vector2i(2, -5), Vector2i(5, -7), Vector2i(8, -6), Vector2i(0, -3), Vector2i(6, -4), Vector2i(-7, -3), Vector2i(3, -8), Vector2i(7, -2), Vector2i(-2, -4), Vector2i(-6, 6), Vector2i(3, 6), Vector2i(8, 6), Vector2i(-5, 4), Vector2i(9, 2), Vector2i(-2, 0)]
 	for c in pedra_pos:
-		if _em_ruinas(c.x, c.y):
+		if _em_ruinas(c.x, c.y) or _em_ruinas_novas(c.x, c.y):
 			continue
 		dados_pedra.append([Vector3(_x_terra(float(c.x) + _rng.randf_range(-0.3, 0.3)), _chao_y(c.x, c.y) + 0.2, float(c.y) + _rng.randf_range(-0.3, 0.3)), _rng.randf_range(0, TAU), _rng.randf_range(1.2, 2.4)])
 
@@ -432,6 +441,8 @@ func _construir_vegetacao() -> void:
 	# só a copa leva vento (padrão do item 8).
 	var arvore_pos := [Vector2i(-6, -4), Vector2i(8, -5), Vector2i(-5, 3), Vector2i(8, 2)]
 	for c in arvore_pos:
+		if _em_ruinas_novas(c.x, c.y):
+			continue
 		dados_arvore.append([Vector3(float(c.x), _chao_y(c.x, c.y), float(c.y)), _rng.randf_range(0, TAU), _rng.randf_range(0.9, 1.2)])
 
 	# 2 chunks por tipo (item 5) — nunca um MultiMesh gigante.

@@ -187,14 +187,14 @@ const PONTE_X1 := 39.5
 const PONTE_Z := 0.0
 const PONTE_LARGURA := 2.0
 const PONTE_TOPO := 2.7
-const TETO_ENTRAR_X0 := 44.0
-const TETO_ENTRAR_X1 := 54.0
-const TETO_ENTRAR_Z0 := -8.0
-const TETO_ENTRAR_Z1 := -2.0
-const TETO_SAIR_X0 := 43.0
-const TETO_SAIR_X1 := 55.0
-const TETO_SAIR_Z0 := -9.0
-const TETO_SAIR_Z1 := -1.0
+const TETO_ENTRAR_X0 := 39.7
+const TETO_ENTRAR_X1 := 48.1
+const TETO_ENTRAR_Z0 := -7.9
+const TETO_ENTRAR_Z1 := -5.5
+const TETO_SAIR_X0 := 38.7
+const TETO_SAIR_X1 := 49.1
+const TETO_SAIR_Z0 := -8.9
+const TETO_SAIR_Z1 := -4.5
 const TETO_Y_ENTRAR := 1.6
 const TETO_Y_SAIR := 2.6
 const TETO_ALFA_DENTRO := 0.10
@@ -373,10 +373,10 @@ func _ready() -> void:
 		_inventory.name = "Inventario"
 		add_child(_inventory)
 		_inventory.setup($CanvasLayer, _resources, _placement, _missions, _tools, nino)
-	# Livro da Luz + puzzle das tochas (livro_templo.gd): livro
-	# sobre o altar das ruínas, habilidade que revela pegadas e
-	# símbolos, puzzle Sol/Lua/Estrela que abre a caverna.
-	# Aplicado do laboratório para o game base.
+	# Novas ruínas "Os Três Espelhos" (livro_templo.gd): praça
+	# espaçosa, Cristal do Sol como fonte do feixe, espelhos
+	# Lua/Estrela/Sol + bloco/placa/portão, Livro da Luz
+	# guardado dentro da caverna. Aprovado do laboratório.
 	if not embed_mode:
 		_livro_templo = preload("res://scripts/livro_templo.gd").new()
 		_livro_templo.name = "LivroTemplo"
@@ -1441,12 +1441,13 @@ func _integrar_setor() -> void:
 	_mat_madeira_setor = m.duplicate() as StandardMaterial3D
 	_mat_madeira_setor.vertex_color_use_as_albedo = true
 	_limpar_setor()
+	_novas_ruinas_setor()
 	_ajustar_base_setor()
 	_construir_ponte()
 	_liberar_travessia()
 	_construir_guarda_norte()
 	_preparar_teto_caverna()
-	print("main: setor integrado (offset +46 X, ponte z=0, topo y=2,7, limite leste 55,0)")
+	print("main: setor integrado (offset +46 X, ponte z=0, topo y=2,7, limite leste 55,0, novas ruinas)")
 
 
 func _limpar_setor() -> void:
@@ -1475,6 +1476,56 @@ func _remover_rotulos_recursivo(no: Node, contagem: int) -> int:
 		else:
 			contagem = _remover_rotulos_recursivo(filho, contagem)
 	return contagem
+
+
+func _novas_ruinas_setor() -> void:
+	# Novas ruínas (2026-12-13, aprovadas do laboratório): o
+	# conteúdo antigo das ruínas/caverna do setor sai e a
+	# geometria nova é do livro_templo.gd (praça 14x13 m na
+	# mesma terra). O planalto norte (topo y=2,0) é nivelado
+	# para y=1,0 em toda a terra do setor — o desenho novo é
+	# plano, como no protótipo — restaurando as células y=0
+	# que a caverna antiga tinha removido, e as instâncias de
+	# vegetação que ficariam a flutuar sobre o planalto são
+	# escondidas (mesma técnica da caverna antiga). Ponte,
+	# limite leste e base não são tocados.
+	for caminho in ["Setor/Ruinas/RuinasConteudo", "Setor/CavernaConteudo"]:
+		var conteudo := get_node_or_null(caminho)
+		if conteudo != null:
+			conteudo.free()
+			print("main: conteudo antigo removido: ", caminho)
+	var expansao := get_node_or_null("Setor/Ruinas/Expansao") as Node
+	if expansao == null:
+		push_error("main: Expansao nao encontrada para nivelar o setor")
+		return
+	var grid := expansao.get_node_or_null("GridMap") as GridMap
+	var removidas := 0
+	var restauradas := 0
+	if grid != null:
+		for x in range(-7, 10):
+			for z in range(-8, 7):
+				if grid.get_cell_item(Vector3i(x, 1, z)) >= 0:
+					grid.set_cell_item(Vector3i(x, 1, z), -1)
+					removidas += 1
+				if grid.get_cell_item(Vector3i(x, 0, z)) < 0:
+					var item := 5 if z <= -2 else (0 if z >= 5 else 1)
+					grid.set_cell_item(Vector3i(x, 0, z), item)
+					restauradas += 1
+	var vegetacao := expansao.get_node_or_null("Vegetacao") as Node
+	var ocultas := 0
+	if vegetacao != null:
+		for filho in vegetacao.get_children():
+			if filho is MultiMeshInstance3D:
+				var mm := (filho as MultiMeshInstance3D).multimesh
+				if mm == null:
+					continue
+				for i in range(mm.instance_count):
+					var o := mm.get_instance_transform(i).origin
+					if o.y > 1.5:
+						mm.set_instance_transform(i, Transform3D(Basis(), Vector3(o.x, -100.0, o.z)))
+						ocultas += 1
+	print("main: setor nivelado p/ novas ruinas — celulas y1 removidas=", removidas,
+		" y0 restauradas=", restauradas, " vegetacao flutuante oculta=", ocultas)
 
 
 func _ajustar_base_setor() -> void:
@@ -1649,11 +1700,10 @@ func _construir_guarda_norte() -> void:
 
 
 func _preparar_teto_caverna() -> void:
-	# Fase 2 (Tarefa 5E, agora em produção): localizar o material
-	# do teto da caverna (malha própria CavernaTeto, em
-	# Setor/CavernaConteudo). Se não existir, o fade fica
+	# Fade do teto da caverna nova (malha própria CavernaTeto,
+	# construída pelo livro_templo.gd). Se não existir, o fade fica
 	# desligado (erro registado, sem quebrar a cena).
-	var teto := get_node_or_null("Setor/CavernaConteudo/CavernaTeto") as MeshInstance3D
+	var teto := get_node_or_null("LivroTemplo/CavernaTeto") as MeshInstance3D
 	if teto != null:
 		_mat_teto_setor = teto.material_override as StandardMaterial3D
 	if nino == null or _mat_teto_setor == null:

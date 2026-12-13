@@ -1,37 +1,54 @@
 extends Node3D
-## Produção — Livro da Luz, animação de pegar e puzzle das tochas.
+## Produção — Novas ruínas "Os Três Espelhos" + Livro da Luz.
 ##
-## Aplicado do laboratório (laboratorio_visual/ilha/livro_templo.gd,
-## protótipo aprovado) para o game base: o main.gd cria este nó
-## ("LivroTemplo") e chama setup(). O setor integrado tem offset
-## +46 X, por isso as coordenadas são globais:
-## - livro low-poly a flutuar/rodar sobre o altar global (49, 2),
-## - prompt de interação por Area3D + ação existente "interagir",
-## - sequência de coleta com Tween (braços do Nino levantados,
-##   voo do livro, capa e páginas a abrir/virar, partículas
-##   douradas GPUParticles3D, feixe de luz, toast e ícone no arco),
-## - habilidade da Luz (botão circular no arco / tecla L) que
-##   revela pegadas e símbolos escondidos,
-## - um puzzle de observação: acender Sol -> Lua -> Estrela para
-##   dissolver a barreira de luz da entrada da caverna.
+## Aplicado do laboratório (laboratorio_visual/ilha/ruinas_novas.gd,
+## aprovado pelo Marcelo em 2026-12-13: "Sim a tudo, pode enviar e
+## aplicar", com os padrões do protótipo). Substitui as ruínas
+## apertadas (reserva 7x6 m, altar + 3 braseiros num raio de
+## ~2,6 m) e o puzzle de acender tochas por ordem.
 ##
-## Escolha registada: o Marcelo aprovou o livro que desbloqueia
-## uma habilidade e depois mandou aplicar todas as mudanças do
-## laboratório no game base; a habilidade é o Livro da Luz.
-##
-## Estado do puzzle em enum de código (não AnimationNodeStateMachine:
-## essa máquina é para estados de animação, não para lógica de jogo
-## guardável/testável). A AnimationTree continua dona das
-## pernas/tronco; os braços são do código e a coleta usa a API
-## pública do Nino (begin_book_pickup/set_book_arms/
-## end_book_pickup): movimento bloqueado e braços levantados sem
-## pausar a física da ilha nem tocar em variáveis privadas.
-## Interação sem conflito: o prompt só ganha o "interagir"
-## quando o alvo do livro/tocha é o mais perto — se um nó de
-## recurso estiver mais perto, o Coletar fica com o toque.
-## Pegadas em MultiMeshInstance3D (1 draw call) e símbolos
-## fundidos (1 por símbolo): no laboratório eram +39/+53 draw
-## calls de malhas pequenas separadas.
+## Desenho (pedidos do Marcelo):
+## - Praça espaçosa ~14x13 m dentro da MESMA terra do setor
+##   (global x 38,5..55,5, z -8,5..6,5): ponte, limite leste
+##   55,0 e base de maquete intocados. Espaçamento mínimo entre
+##   elementos do puzzle: 4,47 m (antes ~1,3 m).
+## - A fonte do feixe é a LUZ DO SOL: o Cristal do Sol (praça
+##   sudoeste) apanha os raios de dia e emite o feixe desde a
+##   chegada. À noite guarda a luz armazenada (brilha mais,
+##   raios apagados) e o feixe continua — o puzzle nunca
+##   bloqueia à espera do amanhecer (padrão aprovado).
+## - Puzzle físico e gentil, sem combate/castigo/temporizador:
+##   girar os espelhos Lua -> Estrela -> Sol (45°/toque; o
+##   feixe pára no espelho desalinhado, sem apagar nada),
+##   empurrar o bloco por toque em passos de 1 m sobre a placa
+##   para o portão do terraço norte descer e FICAR aberto, e
+##   o feixe final acerta o cristal e dissolve a barreira.
+## - O Livro da Luz fica GUARDADO DENTRO da caverna, sobre um
+##   pedestal ao lado do baú: recompensa no fim do puzzle. A
+##   coleta (braços levantados, voo, capa/páginas, partículas,
+##   feixe, toast, ícone no arco) é a de produção; a Luz
+##   revela as pegadas douradas do livro até ao baú e os
+##   símbolos Sol/Lua/Estrela sobre os espelhos.
+## - Altura do feixe y=2,75: acima do muro do terraço (topo
+##   2,5). A 2,25 o troço Lua->Estrela atravessava o muro
+##   (visto pelo Marcelo nas capturas do laboratório); a sonda
+##   varre as 512 combinações de ângulos sem cruzamentos.
+## - Geometria estática fundida em poucas malhas com cor por
+##   vértice (padrão item 5); colisores em caixas registadas
+##   também como sólidos para auditar o feixe. Teto da caverna
+##   em malha própria (CavernaTeto) com fade do main.gd, como
+##   a caverna anterior; paredes sul/este desvanecem quando o
+##   Nino entra, senão tapam livro e baú na ortográfica.
+## - Interação sem conflito: o prompt só ganha o "interagir"
+##   quando o alvo (livro/espelho/bloco) é o mais perto — se
+##   um nó de recurso estiver mais perto, o Coletar fica com
+##   o toque (arbitragem de produção mantida).
+## - Save: abilities/light_unlocked e light_puzzle_solved
+##   mantêm-se; o estado novo guarda ângulos dos espelhos,
+##   portão e bloco (light_mirrors/light_gate_open/
+##   light_block_x/z). Save antigo já resolvido abre a
+##   barreira com espelhos alinhados; save antigo a meio
+##   recomeça o puzzle novo sem perder a Luz.
 
 signal etapa_coleta(nome: String)
 
@@ -46,25 +63,38 @@ enum Estado {
 const BotaoCircularScene := preload("res://scenes/botao_circular.tscn")
 const IlhaGohud := preload("res://ui/ilha_gohud.gd")
 
-const ALTAR := Vector3(49.0, 1.0, 2.0)
-const LIVRO_BASE_Y := 2.48
-const TOCHAS: Array = [
-	{"nome": "Sol", "pos": Vector3(47.7, 1.0, 0.7)},
-	{"nome": "Lua", "pos": Vector3(50.3, 1.0, 0.7)},
-	{"nome": "Estrela", "pos": Vector3(48.25, 1.0, -1.25)},
+# Layout global (chão topo y=1,0; setor com offset +46 X).
+const CRISTAL_SOL := Vector3(42.5, 1.0, 4.5)
+const LIVRO_POS := Vector3(46.3, 1.0, -6.9)
+const LIVRO_BASE_Y := 2.18
+const ESPELHOS: Array = [
+	{"nome": "Lua", "pos": Vector3(53.0, 1.0, 4.5), "cor": Color(0.75, 0.85, 1.0), "certo": 1},
+	{"nome": "Estrela", "pos": Vector3(53.0, 1.0, -3.5), "cor": Color(0.72, 0.55, 1.0), "certo": 2},
+	{"nome": "Sol", "pos": Vector3(45.5, 1.0, -3.5), "cor": Color(1.0, 0.78, 0.28), "certo": 3},
 ]
+const BLOCO_INICIO := Vector3(45.5, 1.0, 2.5)
+const PLACA := Vector3(47.5, 1.0, 2.5)
+const PORTAO := Vector3(47.5, 1.0, -1.5)
+const ENTRADA_CAVERNA := Vector3(45.5, 1.0, -5.5)
+const FEIXE_Y := 2.75
 
-# Paleta do projeto (17 cores / derivados já usados no HUD e setor).
+# Paleta do projeto (17 cores / derivados já usados no setor).
 const COR_CAPA := Color(0.10, 0.32, 0.42)
 const COR_CAPA_ESCURA := Color(0.06, 0.20, 0.28)
 const COR_PAGINA := Color(1.0, 0.97, 0.88)
-const COR_AREIA := Color(0.93, 0.86, 0.68)
 const COR_DOURADO := Color(1.0, 0.78, 0.28)
 const COR_MADEIRA := Color(0.42, 0.28, 0.14)
 const COR_MADEIRA_ESCURA := Color(0.25, 0.18, 0.12)
 const COR_ROCHA := Color(0.45, 0.47, 0.52)
-const COR_LARANJA := Color(1.0, 0.48, 0.12)
+const COR_ROCHA_CLARA := Color(0.58, 0.59, 0.63)
+const COR_ROCHA_CAVERNA := Color(0.38, 0.39, 0.44)
+const COR_ROCHA_ESCURA := Color(0.24, 0.24, 0.28)
 const COR_CREME := Color(1.0, 0.97, 0.88)
+const COR_BRONZE := Color(0.62, 0.45, 0.22)
+const COR_PEDRA_CHAO := Color(0.62, 0.60, 0.55)
+const COR_AREIA := Color(0.93, 0.86, 0.68)
+const COR_FOLHA := Color(0.32, 0.58, 0.18)
+const COR_CRISTAL := Color(0.62, 0.42, 0.95)
 
 var _main: Node
 var _nino: CharacterBody3D
@@ -73,10 +103,17 @@ var _canvas: CanvasLayer
 var _estado: Estado = Estado.LIVRO_DISPONIVEL
 var _habilidade := false
 var _luz_ativa := false
-var _passo_puzzle := 0
+var _resolvido := false
+var _portao_aberto := false
+var _passos: Array[int] = [0, 0, 0]
 var _desbloqueios := 0
 var _sequencia_ativa := false
 var _tempo := 0.0
+var _noite := false
+var _avisou_noite := false
+var _dentro_caverna := false
+var _a_empurrar := false
+var _bloco_pos := BLOCO_INICIO
 
 var _livro: Node3D
 var _capa_pivo: Node3D
@@ -84,7 +121,7 @@ var _paginas: Array[Node3D] = []
 var _halo_mat: StandardMaterial3D
 var _luz_livro: OmniLight3D
 var _particulas: GPUParticles3D
-var _feixe: MeshInstance3D
+var _feixe_coleta: MeshInstance3D
 var _feixe_vertical: MeshInstance3D
 var _feixe_mat: StandardMaterial3D
 
@@ -92,18 +129,24 @@ var _pegadas: MultiMeshInstance3D
 var _pegada_mat: StandardMaterial3D
 var _pegada_count := 0
 var _simbolos: Array[Node3D] = []
-var _chamas: Array[Node3D] = []
-var _chamas_internas: Array[MeshInstance3D] = []
-var _tocha_acesa: Array[bool] = [false, false, false]
+var _pivos: Array = []
+var _feixes: Array = []
+var _raios_sol: Array = []
+var _mat_cristal_sol: StandardMaterial3D
+var _luz_cristal: OmniLight3D
+var _mat_parede_caverna: StandardMaterial3D
 var _barreira: MeshInstance3D
 var _barreira_mat: StandardMaterial3D
 var _barreira_colisao: CollisionShape3D
 var _pilar_recompensa: MeshInstance3D
+var _bloco: Node3D
+var _portao_no: Node3D
+var _portao_col: CollisionShape3D
+var _solidos: Array = []
 
-var _area_livro_dentro := false
-var _area_tocha_dentro: Array[bool] = [false, false, false]
 var _alvo_tipo := ""
 var _alvo_indice := -1
+var _alvo_dist := 999.0
 var _prompt: Button
 var _botao_luz: BotaoCircular
 
@@ -113,13 +156,16 @@ func setup(nino: CharacterBody3D, canvas: CanvasLayer, recursos: Node, main_node
 	_canvas = canvas
 	_recursos = recursos
 	_main = main_node
+	_construir_geometria()
+	_construir_cristal_sol()
 	_construir_livro()
-	_construir_pegadas()
-	_construir_tochas()
+	_construir_espelhos()
+	_construir_bloco_placa_portao()
 	_construir_barreira()
-	_construir_areas()
+	_construir_feixes_pegadas()
 	_construir_ui()
-	print("livro_templo: produção pronta — Livro da Luz sobre o altar (49, 2), puzzle Sol/Lua/Estrela")
+	_atualizar_feixes()
+	print("livro_templo: novas ruinas em producao — Cristal do Sol, Tres Espelhos, livro dentro da caverna")
 
 
 # ---------- materiais e malhas simples ----------
@@ -159,8 +205,8 @@ func _esfera(pai: Node3D, nome: String, raio: float, pos: Vector3, mat: Material
 	var mesh := SphereMesh.new()
 	mesh.radius = raio
 	mesh.height = raio * 2.0
-	mesh.radial_segments = 20
-	mesh.rings = 12
+	mesh.radial_segments = 16
+	mesh.rings = 10
 	mi.mesh = mesh
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -177,7 +223,7 @@ func _cilindro(pai: Node3D, nome: String, raio_topo: float, raio_base: float, al
 	mesh.top_radius = raio_topo
 	mesh.bottom_radius = raio_base
 	mesh.height = altura
-	mesh.radial_segments = 20
+	mesh.radial_segments = 16
 	mi.mesh = mesh
 	mi.material_override = mat
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -187,191 +233,9 @@ func _cilindro(pai: Node3D, nome: String, raio_topo: float, raio_base: float, al
 	return mi
 
 
-# ---------- livro ----------
-
-func _construir_livro() -> void:
-	_livro = Node3D.new()
-	_livro.name = "LivroDaLuz"
-	_livro.position = Vector3(ALTAR.x, LIVRO_BASE_Y, ALTAR.z)
-	_livro.rotation.y = 0.4
-	_livro.scale = Vector3.ONE * 1.15
-	add_child(_livro)
-
-	# Capa inferior + bloco de páginas + lombada, fundidos numa só
-	# malha. O livro deita-se quase horizontal sobre o altar; a
-	# lombada fica no eixo Z em x=-0,36 e a capa superior abre
-	# rodando em Z.
-	_malha_fundida(_livro, "CorpoLivro", [
-		[_caixa_peca(Vector3(0.72, 0.05, 0.52)), Vector3(0.0, -0.055, 0.0), Vector3.ZERO, Vector3.ONE, COR_CAPA_ESCURA],
-		[_caixa_peca(Vector3(0.64, 0.075, 0.45)), Vector3(0.025, 0.0, 0.0), Vector3.ZERO, Vector3.ONE, COR_PAGINA],
-		[_caixa_peca(Vector3(0.09, 0.15, 0.54)), Vector3(-0.36, 0.0, 0.0), Vector3.ZERO, Vector3.ONE, COR_DOURADO],
-		[_caixa_peca(Vector3(0.07, 0.035, 0.16)), Vector3(0.36, 0.045, 0.0), Vector3.ZERO, Vector3.ONE, COR_DOURADO],
-	], 0.35)
-
-	# Páginas soltas que viram sozinhas durante a coleta.
-	for i in range(3):
-		var pivo := Node3D.new()
-		pivo.name = "PaginaPivo%d" % i
-		pivo.position = Vector3(-0.30, 0.042 + float(i) * 0.012, 0.0)
-		_livro.add_child(pivo)
-		# Página + linhas/runas douradas fundidas (sem texto inventado).
-		_malha_fundida(pivo, "Pagina", [
-			[_caixa_peca(Vector3(0.58, 0.012, 0.42)), Vector3(0.29, 0.0, 0.0), Vector3.ZERO, Vector3.ONE, COR_PAGINA],
-			[_caixa_peca(Vector3(0.30, 0.016, 0.035)), Vector3(0.29, 0.008, -0.10), Vector3.ZERO, Vector3.ONE, COR_DOURADO],
-			[_caixa_peca(Vector3(0.22, 0.016, 0.035)), Vector3(0.29, 0.008, 0.02), Vector3.ZERO, Vector3.ONE, COR_DOURADO],
-		], 0.35)
-		_paginas.append(pivo)
-
-	# Capa superior com pivô na lombada.
-	_capa_pivo = Node3D.new()
-	_capa_pivo.name = "CapaSuperiorPivo"
-	_capa_pivo.position = Vector3(-0.36, 0.075, 0.0)
-	_livro.add_child(_capa_pivo)
-	_malha_fundida(_capa_pivo, "CapaSuperior", [
-		[_caixa_peca(Vector3(0.72, 0.05, 0.52)), Vector3(0.36, 0.0, 0.0), Vector3.ZERO, Vector3.ONE, COR_CAPA],
-		[_cilindro_peca(0.13, 0.13, 0.025), Vector3(0.36, 0.04, 0.0), Vector3.ZERO, Vector3.ONE, COR_DOURADO],
-		[_esfera_peca(0.055), Vector3(0.36, 0.065, 0.0), Vector3.ZERO, Vector3(1.0, 0.45, 1.0), COR_CREME],
-	], 0.45)
-
-	# Halo suave + uma única luz local sem sombra. O brilho principal
-	# vem da emissão (barato no Mobile); a luz só aquece o altar.
-	_halo_mat = _mat(COR_DOURADO, 1.1, 0.11)
-	var halo := _esfera(_livro, "HaloLuz", 0.50, Vector3.ZERO, _halo_mat, Vector3(1.15, 0.55, 0.9))
-	halo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_luz_livro = OmniLight3D.new()
-	_luz_livro.name = "LuzLivro"
-	_luz_livro.light_color = COR_DOURADO
-	_luz_livro.light_energy = 0.55
-	_luz_livro.omni_range = 3.2
-	_luz_livro.shadow_enabled = false
-	_luz_livro.position = Vector3(0.0, 0.25, 0.0)
-	_livro.add_child(_luz_livro)
-
-	# Partículas douradas da abertura/feixe: GPUParticles3D pequeno
-	# (42), uma só explosão de cada vez — ver pesquisa na nota.
-	_particulas = GPUParticles3D.new()
-	_particulas.name = "ParticulasDouradas"
-	_particulas.amount = 56
-	_particulas.lifetime = 1.35
-	_particulas.one_shot = true
-	_particulas.explosiveness = 0.85
-	_particulas.local_coords = false
-	_particulas.emitting = false
-	var processo := ParticleProcessMaterial.new()
-	processo.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	processo.emission_sphere_radius = 0.24
-	processo.direction = Vector3(0.0, 1.0, 0.0)
-	processo.spread = 38.0
-	processo.gravity = Vector3(0.0, 0.35, 0.0)
-	processo.initial_velocity_min = 0.75
-	processo.initial_velocity_max = 1.35
-	processo.damping_min = 0.35
-	processo.damping_max = 0.65
-	processo.scale_min = 0.65
-	processo.scale_max = 1.25
-	processo.color = Color(1.0, 0.82, 0.35, 0.95)
-	_particulas.process_material = processo
-	var particula_mesh := SphereMesh.new()
-	particula_mesh.radius = 0.05
-	particula_mesh.height = 0.10
-	particula_mesh.radial_segments = 8
-	particula_mesh.rings = 6
-	particula_mesh.material = _mat(COR_DOURADO, 2.2)
-	_particulas.draw_pass_1 = particula_mesh
-	_particulas.position = Vector3(0.0, 0.12, 0.0)
-	_livro.add_child(_particulas)
-
-	# Feixe livro -> Nino (cilindro de altura 1, escalado na coleta).
-	_feixe_mat = _mat(Color(1.0, 0.66, 0.10), 2.6, 0.0)
-	_feixe = MeshInstance3D.new()
-	_feixe.name = "FeixeLuz"
-	var feixe_mesh := CylinderMesh.new()
-	feixe_mesh.top_radius = 0.22
-	feixe_mesh.bottom_radius = 0.38
-	feixe_mesh.height = 1.0
-	feixe_mesh.radial_segments = 18
-	_feixe.mesh = feixe_mesh
-	_feixe.material_override = _feixe_mat
-	_feixe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_feixe.visible = false
-	add_child(_feixe)
-	# Pilar vertical do mesmo feixe: sobe do livro e le-se na camara
-	# isometrica mesmo quando o troco inclinado fica atras do Nino.
-	_feixe_vertical = MeshInstance3D.new()
-	_feixe_vertical.name = "FeixeLuzVertical"
-	var pilar_mesh := CylinderMesh.new()
-	pilar_mesh.top_radius = 0.17
-	pilar_mesh.bottom_radius = 0.30
-	pilar_mesh.height = 1.0
-	pilar_mesh.radial_segments = 18
-	_feixe_vertical.mesh = pilar_mesh
-	_feixe_vertical.material_override = _feixe_mat
-	_feixe_vertical.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_feixe_vertical.visible = false
-	add_child(_feixe_vertical)
-
-
-# ---------- pegadas e símbolos escondidos ----------
-
-func _construir_pegadas() -> void:
-	# Percurso que ensina a ordem sem texto: altar -> Sol -> Lua ->
-	# Estrela -> entrada da caverna. As pegadas só aparecem com a
-	# Luz. MultiMeshInstance3D: todas as pegadas num só draw call
-	# (no laboratório cada uma era uma malha separada).
-	var pontos: Array[Vector3] = [
-		Vector3(49.0, 1.03, 3.15),
-		Vector3(48.15, 1.03, 2.15),
-		Vector3(47.7, 1.03, 1.25),
-		Vector3(48.75, 1.03, 1.15),
-		Vector3(49.85, 1.03, 1.15),
-		Vector3(50.3, 1.03, 1.25),
-		Vector3(49.55, 1.03, 0.15),
-		Vector3(48.65, 1.03, -0.55),
-		Vector3(48.25, 1.03, -0.75),
-		Vector3(48.85, 1.03, -1.35),
-		Vector3(49.0, 1.03, -1.65),
-	]
-	var transformacoes: Array[Transform3D] = []
-	var indice := 0
-	for seg in range(pontos.size() - 1):
-		var a := pontos[seg]
-		var b := pontos[seg + 1]
-		var passos := maxi(1, int(round(a.distance_to(b) / 0.52)))
-		for passo in range(passos):
-			var t := float(passo) / float(passos)
-			var pos := a.lerp(b, t)
-			var dir := (b - a).normalized()
-			var lado := Vector3(-dir.z, 0.0, dir.x) * (0.16 if indice % 2 == 0 else -0.16)
-			var base := Basis(Vector3.UP, atan2(dir.x, dir.z)).scaled(Vector3(0.95, 0.12, 1.80))
-			transformacoes.append(Transform3D(base, pos + lado))
-			indice += 1
-	_pegada_count = transformacoes.size()
-	_pegada_mat = _mat(Color(1.0, 0.62, 0.08), 1.9, 0.0)
-	var malha := SphereMesh.new()
-	malha.radius = 0.145
-	malha.height = 0.29
-	malha.radial_segments = 12
-	malha.rings = 8
-	malha.material = _pegada_mat
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = malha
-	mm.instance_count = transformacoes.size()
-	for i in range(transformacoes.size()):
-		mm.set_instance_transform(i, transformacoes[i])
-	_pegadas = MultiMeshInstance3D.new()
-	_pegadas.name = "PegadasLuz"
-	_pegadas.multimesh = mm
-	_pegadas.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_pegadas.visible = false
-	add_child(_pegadas)
-
+# ---------- fusão de peças (cor por vértice) ----------
 
 func _fundir_pecas(pecas: Array) -> ArrayMesh:
-	# Funde peças (BoxMesh/SphereMesh) numa só malha com cor por
-	# vértice — mesmo padrão de _fundir_pecas (resources.gd) e
-	# _fundir_caixas_setor (main.gd). Cada peça:
-	# [malha, offset, rot_euler, escala, cor].
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var tangents := PackedFloat32Array()
@@ -417,8 +281,8 @@ func _esfera_peca(raio: float) -> SphereMesh:
 	var m := SphereMesh.new()
 	m.radius = raio
 	m.height = raio * 2.0
-	m.radial_segments = 16
-	m.rings = 10
+	m.radial_segments = 14
+	m.rings = 8
 	return m
 
 
@@ -433,18 +297,17 @@ func _cilindro_peca(raio_topo: float, raio_base: float, altura: float) -> Cylind
 	m.top_radius = raio_topo
 	m.bottom_radius = raio_base
 	m.height = altura
-	m.radial_segments = 16
+	m.radial_segments = 14
 	return m
 
 
-func _malha_fundida(pai: Node3D, nome: String, pecas: Array, emissao: float = 0.0, alfa: float = 1.0) -> MeshInstance3D:
-	# Uma MeshInstance3D fundida com cor por vertice (1 draw call).
+func _malha_fundida(pai: Node3D, nome: String, pecas: Array, emissao: float = 0.0, alfa: float = 1.0, sombra: bool = false) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
 	mi.name = nome
 	mi.mesh = _fundir_pecas(pecas)
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.55
+	mat.roughness = 0.6
 	if alfa < 0.999:
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		mat.albedo_color = Color(1.0, 1.0, 1.0, alfa)
@@ -453,139 +316,564 @@ func _malha_fundida(pai: Node3D, nome: String, pecas: Array, emissao: float = 0.
 		mat.emission = Color(1.0, 0.85, 0.45)
 		mat.emission_energy_multiplier = emissao
 	mi.material_override = mat
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if not sombra:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	pai.add_child(mi)
 	return mi
 
 
+func _colisor(nome: String, pos: Vector3, tamanho: Vector3, rot_y: float = 0.0) -> void:
+	# Colisor em caixa + registo do sólido (AABB global) para a
+	# auditoria do feixe nunca atravessar geometria.
+	var corpo := StaticBody3D.new()
+	corpo.name = nome + "Corpo"
+	corpo.position = pos
+	corpo.rotation.y = rot_y
+	var cs := CollisionShape3D.new()
+	var forma := BoxShape3D.new()
+	forma.size = tamanho
+	cs.shape = forma
+	corpo.add_child(cs)
+	add_child(corpo)
+	var ex := absf(cos(rot_y)) * tamanho.x * 0.5 + absf(sin(rot_y)) * tamanho.z * 0.5
+	var ez := absf(sin(rot_y)) * tamanho.x * 0.5 + absf(cos(rot_y)) * tamanho.z * 0.5
+	_solidos.append({"nome": nome, "aabb": AABB(
+		pos - Vector3(ex, tamanho.y * 0.5, ez),
+		Vector3(ex * 2.0, tamanho.y, ez * 2.0))})
+
+
+# ---------- geometria estática das novas ruínas (fundida) ----------
+
+func _construir_geometria() -> void:
+	# Tudo o que não se mexe vai para UMA malha fundida com cor
+	# por vértice (1 draw call) + colisores em caixa. Paredes
+	# sul/este da caverna e teto ficam em malhas próprias com
+	# material transparente para o fade.
+	var pecas: Array = []
+	# Passeios/praça/pátio (leitura do percurso, sem colisão).
+	pecas.append([_caixa_peca(Vector3(12.5, 0.06, 2.4)), Vector3(47.75, 1.03, 4.5), Vector3.ZERO, Vector3.ONE, COR_PEDRA_CHAO])
+	pecas.append([_caixa_peca(Vector3(2.4, 0.06, 10.4)), Vector3(53.0, 1.03, 0.5), Vector3.ZERO, Vector3.ONE, COR_PEDRA_CHAO])
+	pecas.append([_caixa_peca(Vector3(12.5, 0.06, 2.6)), Vector3(49.25, 1.03, -3.5), Vector3.ZERO, Vector3.ONE, COR_PEDRA_CHAO])
+	pecas.append([_caixa_peca(Vector3(7.0, 0.06, 4.6)), Vector3(47.5, 1.03, 0.9), Vector3.ZERO, Vector3.ONE, COR_AREIA])
+	pecas.append([_caixa_peca(Vector3(5.0, 0.06, 5.0)), Vector3(42.5, 1.03, 4.5), Vector3.ZERO, Vector3.ONE, COR_PEDRA_CHAO])
+	pecas.append([_caixa_peca(Vector3(2.4, 0.06, 3.4)), Vector3(45.5, 1.03, -4.6), Vector3.ZERO, Vector3.ONE, COR_PEDRA_CHAO])
+	pecas.append([_caixa_peca(Vector3(8.8, 0.08, 2.8)), Vector3(43.9, 1.04, -6.8), Vector3.ZERO, Vector3.ONE, COR_ROCHA_ESCURA])
+	# Muro do terraço norte (z=-1,5, topo y=2,5) com portão ao
+	# centro. Em produção o troço oeste fecha até à borda da
+	# terra (x=38,8): no laboratório acabava a x=40,0 e dava
+	# para contornar o portão pela beira oeste.
+	pecas.append([_caixa_peca(Vector3(7.6, 1.5, 0.55)), Vector3(42.6, 1.75, -1.5), Vector3.ZERO, Vector3.ONE, COR_ROCHA])
+	pecas.append([_caixa_peca(Vector3(6.8, 1.5, 0.55)), Vector3(52.0, 1.75, -1.5), Vector3.ZERO, Vector3.ONE, COR_ROCHA])
+	_colisor("MuroNorteOeste", Vector3(42.6, 1.75, -1.5), Vector3(7.6, 1.5, 0.55))
+	_colisor("MuroNorteEste", Vector3(52.0, 1.75, -1.5), Vector3(6.8, 1.5, 0.55))
+	# Arco do portão: colunas + lintel (vão 2,0 x 2,6 m).
+	for cx in [46.3, 48.7]:
+		pecas.append([_cilindro_peca(0.34, 0.37, 2.9), Vector3(cx, 2.45, -1.5), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CLARA])
+		_colisor("ColunaPortao", Vector3(cx, 2.45, -1.5), Vector3(0.74, 2.9, 0.74))
+	pecas.append([_caixa_peca(Vector3(3.2, 0.5, 0.7)), Vector3(47.5, 4.1, -1.5), Vector3.ZERO, Vector3.ONE, COR_ROCHA])
+	_colisor("LintelPortao", Vector3(47.5, 4.1, -1.5), Vector3(3.2, 0.5, 0.7))
+	# Colunas-marco nos cantos (landmarks afastados).
+	for dados in [[40.2, 6.0, 2.6], [54.8, 6.0, 1.7], [54.8, -5.6, 2.6], [40.2, -1.2, 1.4]]:
+		pecas.append([_cilindro_peca(0.36, 0.39, dados[2]), Vector3(dados[0], 1.0 + dados[2] * 0.5, dados[1]), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CLARA])
+		_colisor("ColunaMarco", Vector3(dados[0], 1.0 + dados[2] * 0.5, dados[1]), Vector3(0.78, dados[2], 0.78))
+	# Paredes quebradas baixas no perímetro, com vãos.
+	pecas.append([_caixa_peca(Vector3(4.2, 0.9, 0.5)), Vector3(44.0, 1.45, 6.3), Vector3.ZERO, Vector3.ONE, COR_ROCHA])
+	pecas.append([_caixa_peca(Vector3(3.4, 0.6, 0.5)), Vector3(51.5, 1.3, 6.3), Vector3.ZERO, Vector3.ONE, COR_ROCHA])
+	pecas.append([_caixa_peca(Vector3(0.5, 1.1, 3.6)), Vector3(55.2, 1.55, 1.8), Vector3.ZERO, Vector3.ONE, COR_ROCHA])
+	pecas.append([_caixa_peca(Vector3(0.5, 0.8, 3.2)), Vector3(39.3, 1.4, 3.4), Vector3.ZERO, Vector3.ONE, COR_ROCHA])
+	_colisor("ParedeSulA", Vector3(44.0, 1.45, 6.3), Vector3(4.2, 0.9, 0.5))
+	_colisor("ParedeSulB", Vector3(51.5, 1.3, 6.3), Vector3(3.4, 0.6, 0.5))
+	_colisor("ParedeEsteA", Vector3(55.2, 1.55, 1.8), Vector3(0.5, 1.1, 3.6))
+	_colisor("ParedeOesteA", Vector3(39.3, 1.4, 3.4), Vector3(0.5, 0.8, 3.2))
+	# Escombros e arbustos só nas bordas, longe dos caminhos.
+	for pos in [Vector3(40.6, 1.25, 5.6), Vector3(54.6, 1.2, -0.6),
+			Vector3(50.8, 1.22, 6.0), Vector3(41.0, 1.2, -0.4)]:
+		pecas.append([_caixa_peca(Vector3(0.9, 0.5, 0.7)), pos, Vector3(0, 0.5, 0), Vector3.ONE, COR_ROCHA_CLARA])
+		_colisor("Escombro", pos, Vector3(0.9, 0.5, 0.7), 0.5)
+	for pos in [Vector3(39.8, 1.45, 0.8), Vector3(55.0, 1.45, 5.8),
+			Vector3(49.8, 1.45, -5.9), Vector3(40.0, 1.45, 6.1)]:
+		pecas.append([_esfera_peca(0.55), pos, Vector3.ZERO, Vector3(1.15, 0.8, 1.15), COR_FOLHA])
+	# Câmara da caverna: paredes norte/oeste + lintel da entrada.
+	pecas.append([_caixa_peca(Vector3(9.4, 3.2, 0.7)), Vector3(43.9, 2.6, -8.15), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CAVERNA])
+	pecas.append([_caixa_peca(Vector3(0.7, 3.2, 3.4)), Vector3(39.35, 2.6, -6.8), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CAVERNA])
+	pecas.append([_caixa_peca(Vector3(2.4, 0.7, 0.8)), Vector3(45.5, 3.85, -5.45), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CAVERNA])
+	_colisor("CavernaNorte", Vector3(43.9, 2.6, -8.15), Vector3(9.4, 3.2, 0.7))
+	_colisor("CavernaOeste", Vector3(39.35, 2.6, -6.8), Vector3(0.7, 3.2, 3.4))
+	_colisor("CavernaLintel", Vector3(45.5, 3.85, -5.45), Vector3(2.4, 0.7, 0.8))
+	# Baú da recompensa + cristais da caverna.
+	pecas.append([_caixa_peca(Vector3(1.05, 0.62, 0.72)), Vector3(41.5, 1.31, -6.8), Vector3.ZERO, Vector3.ONE, COR_MADEIRA])
+	pecas.append([_caixa_peca(Vector3(1.12, 0.24, 0.78)), Vector3(41.5, 1.74, -6.8), Vector3.ZERO, Vector3.ONE, COR_MADEIRA_ESCURA])
+	pecas.append([_caixa_peca(Vector3(0.22, 0.3, 0.1)), Vector3(41.5, 1.55, -6.4), Vector3.ZERO, Vector3.ONE, COR_DOURADO])
+	_colisor("BauRecompensa", Vector3(41.5, 1.4, -6.8), Vector3(1.12, 0.9, 0.78))
+	for pos in [Vector3(40.4, 1.45, -7.6), Vector3(42.7, 1.35, -7.5), Vector3(46.9, 1.4, -7.4)]:
+		pecas.append([_esfera_peca(0.3), pos, Vector3.ZERO, Vector3(0.7, 1.6, 0.7), COR_CRISTAL])
+	# Pedestal do livro (dentro da caverna).
+	pecas.append([_caixa_peca(Vector3(1.1, 0.85, 0.9)), LIVRO_POS + Vector3(0, 0.43, 0), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CLARA])
+	pecas.append([_caixa_peca(Vector3(1.35, 0.18, 1.1)), LIVRO_POS + Vector3(0, 0.94, 0), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CLARA])
+	_colisor("PedestalLivro", LIVRO_POS + Vector3(0, 0.5, 0), Vector3(1.35, 1.05, 1.1))
+	# Altar do Cristal do Sol + poste.
+	pecas.append([_caixa_peca(Vector3(1.9, 0.55, 1.4)), CRISTAL_SOL + Vector3(0, 0.28, 0), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CLARA])
+	pecas.append([_caixa_peca(Vector3(2.2, 0.22, 1.7)), CRISTAL_SOL + Vector3(0, 0.66, 0), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CLARA])
+	pecas.append([_cilindro_peca(0.16, 0.18, 1.1), Vector3(CRISTAL_SOL.x - 0.75, 1.55, CRISTAL_SOL.z), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CLARA])
+	_colisor("AltarCristalSol", CRISTAL_SOL + Vector3(0, 0.4, 0), Vector3(2.2, 0.8, 1.7))
+	# Pedestais/postes dos espelhos + placa de pressão.
+	for dados in ESPELHOS:
+		var pos: Vector3 = dados["pos"]
+		pecas.append([_cilindro_peca(0.62, 0.67, 0.5), pos + Vector3(0, 0.25, 0), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CLARA])
+		pecas.append([_cilindro_peca(0.17, 0.19, 1.4), pos + Vector3(0, 0.95, 0), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CLARA])
+		_colisor("Espelho" + String(dados["nome"]), pos + Vector3(0, 0.8, 0), Vector3(1.3, 1.6, 1.3))
+	pecas.append([_cilindro_peca(0.72, 0.78, 0.12), PLACA + Vector3(0, 0.08, 0), Vector3.ZERO, Vector3.ONE, COR_BRONZE])
+	_malha_fundida(self, "RuinasNovasFusao", pecas, 0.0, 1.0, true)
+	# Paredes sul/este da caverna: material próprio que desvanece
+	# com o Nino dentro (senão tapam livro e baú na ortográfica).
+	var paredes := _malha_fundida(self, "CavernaParedesFade", [
+		[_caixa_peca(Vector3(0.7, 3.2, 3.4)), Vector3(48.45, 2.6, -6.8), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CAVERNA],
+		[_caixa_peca(Vector3(5.2, 3.2, 0.7)), Vector3(42.1, 2.6, -5.45), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CAVERNA],
+		[_caixa_peca(Vector3(1.9, 3.2, 0.7)), Vector3(47.55, 2.6, -5.45), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CAVERNA],
+	], 0.0, 1.0, true)
+	_mat_parede_caverna = paredes.material_override as StandardMaterial3D
+	_mat_parede_caverna.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_colisor("CavernaEste", Vector3(48.45, 2.6, -6.8), Vector3(0.7, 3.2, 3.4))
+	_colisor("CavernaSulOeste", Vector3(42.1, 2.6, -5.45), Vector3(5.2, 3.2, 0.7))
+	_colisor("CavernaSulEste", Vector3(47.55, 2.6, -5.45), Vector3(1.9, 3.2, 0.7))
+	# Teto da caverna (malha própria; o main.gd desvanece-o com o
+	# Nino dentro, como na caverna anterior — padrão aprovado).
+	var teto := _malha_fundida(self, "CavernaTeto", [
+		[_caixa_peca(Vector3(9.8, 0.45, 3.9)), Vector3(43.9, 4.42, -6.85), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CAVERNA],
+		[_caixa_peca(Vector3(2.2, 0.5, 1.4)), Vector3(41.2, 4.85, -7.3), Vector3(0, 0.4, 0), Vector3.ONE, COR_ROCHA],
+		[_caixa_peca(Vector3(1.7, 0.45, 1.1)), Vector3(46.4, 4.82, -6.4), Vector3(0, -0.3, 0), Vector3.ONE, COR_ROCHA],
+	], 0.0, 1.0, true)
+	var mat_teto := teto.material_override as StandardMaterial3D
+	mat_teto.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_solidos.append({"nome": "CavernaTeto", "aabb": AABB(
+		Vector3(39.0, 4.2, -8.8), Vector3(9.8, 0.9, 3.9))})
+	# Luz quente da câmara (sem sombra, como a caverna anterior).
+	var luz := OmniLight3D.new()
+	luz.name = "LuzCaverna"
+	luz.position = Vector3(43.9, 3.1, -6.8)
+	luz.light_color = Color(1.0, 0.75, 0.45)
+	luz.light_energy = 0.85
+	luz.omni_range = 7.0
+	luz.shadow_enabled = false
+	add_child(luz)
+
+
+# ---------- Cristal do Sol (fonte do feixe) ----------
+
+func _segmento_luz(de: Vector3, para: Vector3, raio: float, alfa: float) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var mesh := CylinderMesh.new()
+	mesh.top_radius = raio
+	mesh.bottom_radius = raio * 0.6
+	mesh.height = de.distance_to(para)
+	mesh.radial_segments = 8
+	mesh.material = _mat(Color(1.0, 0.88, 0.5), 1.2, alfa)
+	mi.mesh = mesh
+	mi.position = de.lerp(para, 0.5)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var dir := (para - de).normalized()
+	var eixo := Vector3.UP.cross(dir)
+	if eixo.length() > 0.001:
+		mi.transform.basis = Basis(eixo.normalized(),
+			acos(clampf(Vector3.UP.dot(dir), -1.0, 1.0)))
+	add_child(mi)
+	return mi
+
+
+func _construir_cristal_sol() -> void:
+	var centro := Vector3(CRISTAL_SOL.x - 0.75, FEIXE_Y, CRISTAL_SOL.z)
+	_mat_cristal_sol = _mat(Color(1.0, 0.85, 0.4), 1.2)
+	_esfera(self, "CristalDoSol", 0.42, centro, _mat_cristal_sol, Vector3(0.75, 1.5, 0.75))
+	var aro := MeshInstance3D.new()
+	aro.name = "AroCristalSol"
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.62
+	torus.outer_radius = 0.74
+	torus.rings = 20
+	torus.ring_segments = 8
+	torus.material = _mat(COR_BRONZE, 0.2)
+	aro.mesh = torus
+	aro.position = centro
+	aro.rotation.y = PI * 0.5
+	aro.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(aro)
+	# Raios de sol a entrar no cristal (só de dia).
+	for desloc in [Vector3.ZERO, Vector3(0.55, 0, 0.35), Vector3(-0.5, 0, -0.4)]:
+		var topo: Vector3 = centro + desloc + Vector3(-3.2, 4.2, -2.0)
+		_raios_sol.append(_segmento_luz(topo, centro + desloc * 0.4, 0.09, 0.32))
+	# Fagulhas douradas a subir do cristal.
+	var particulas := GPUParticles3D.new()
+	particulas.name = "FagulhasSol"
+	particulas.amount = 28
+	particulas.lifetime = 1.6
+	particulas.position = centro
+	var processo := ParticleProcessMaterial.new()
+	processo.direction = Vector3(0, 1, 0)
+	processo.spread = 35.0
+	processo.initial_velocity_min = 0.35
+	processo.initial_velocity_max = 0.8
+	processo.gravity = Vector3.ZERO
+	processo.scale_min = 0.5
+	processo.scale_max = 1.0
+	processo.color = Color(1.0, 0.85, 0.4, 0.85)
+	particulas.process_material = processo
+	var quad := QuadMesh.new()
+	quad.size = Vector2(0.09, 0.09)
+	quad.material = _mat(Color(1.0, 0.85, 0.4), 1.4, 0.85)
+	particulas.draw_pass_1 = quad
+	add_child(particulas)
+	_luz_cristal = OmniLight3D.new()
+	_luz_cristal.name = "LuzCristalSol"
+	_luz_cristal.position = centro
+	_luz_cristal.light_color = Color(1.0, 0.82, 0.45)
+	_luz_cristal.light_energy = 0.55
+	_luz_cristal.omni_range = 5.0
+	_luz_cristal.shadow_enabled = false
+	add_child(_luz_cristal)
+
+
+# ---------- Livro da Luz (dentro da caverna) ----------
+
+func _construir_livro() -> void:
+	_livro = Node3D.new()
+	_livro.name = "LivroDaLuz"
+	_livro.position = Vector3(LIVRO_POS.x, LIVRO_BASE_Y, LIVRO_POS.z)
+	_livro.rotation.y = 0.4
+	_livro.scale = Vector3.ONE * 1.15
+	add_child(_livro)
+	_malha_fundida(_livro, "CorpoLivro", [
+		[_caixa_peca(Vector3(0.72, 0.05, 0.52)), Vector3(0.0, -0.055, 0.0), Vector3.ZERO, Vector3.ONE, COR_CAPA_ESCURA],
+		[_caixa_peca(Vector3(0.64, 0.075, 0.45)), Vector3(0.025, 0.0, 0.0), Vector3.ZERO, Vector3.ONE, COR_PAGINA],
+		[_caixa_peca(Vector3(0.09, 0.15, 0.54)), Vector3(-0.36, 0.0, 0.0), Vector3.ZERO, Vector3.ONE, COR_DOURADO],
+		[_caixa_peca(Vector3(0.07, 0.035, 0.16)), Vector3(0.36, 0.045, 0.0), Vector3.ZERO, Vector3.ONE, COR_DOURADO],
+	], 0.35)
+	for i in range(3):
+		var pivo := Node3D.new()
+		pivo.name = "PaginaPivo%d" % i
+		pivo.position = Vector3(-0.30, 0.042 + float(i) * 0.012, 0.0)
+		_livro.add_child(pivo)
+		_malha_fundida(pivo, "Pagina", [
+			[_caixa_peca(Vector3(0.58, 0.012, 0.42)), Vector3(0.29, 0.0, 0.0), Vector3.ZERO, Vector3.ONE, COR_PAGINA],
+			[_caixa_peca(Vector3(0.30, 0.016, 0.035)), Vector3(0.29, 0.008, -0.10), Vector3.ZERO, Vector3.ONE, COR_DOURADO],
+			[_caixa_peca(Vector3(0.22, 0.016, 0.035)), Vector3(0.29, 0.008, 0.02), Vector3.ZERO, Vector3.ONE, COR_DOURADO],
+		], 0.35)
+		_paginas.append(pivo)
+	_capa_pivo = Node3D.new()
+	_capa_pivo.name = "CapaSuperiorPivo"
+	_capa_pivo.position = Vector3(-0.36, 0.075, 0.0)
+	_livro.add_child(_capa_pivo)
+	_malha_fundida(_capa_pivo, "CapaSuperior", [
+		[_caixa_peca(Vector3(0.72, 0.05, 0.52)), Vector3(0.36, 0.0, 0.0), Vector3.ZERO, Vector3.ONE, COR_CAPA],
+		[_cilindro_peca(0.13, 0.13, 0.025), Vector3(0.36, 0.04, 0.0), Vector3.ZERO, Vector3.ONE, COR_DOURADO],
+		[_esfera_peca(0.055), Vector3(0.36, 0.065, 0.0), Vector3.ZERO, Vector3(1.0, 0.45, 1.0), COR_CREME],
+	], 0.45)
+	_halo_mat = _mat(COR_DOURADO, 1.1, 0.11)
+	_esfera(_livro, "HaloLuz", 0.50, Vector3.ZERO, _halo_mat, Vector3(1.15, 0.55, 0.9))
+	_luz_livro = OmniLight3D.new()
+	_luz_livro.name = "LuzLivro"
+	_luz_livro.light_color = COR_DOURADO
+	_luz_livro.light_energy = 0.55
+	_luz_livro.omni_range = 3.2
+	_luz_livro.shadow_enabled = false
+	_luz_livro.position = Vector3(0.0, 0.25, 0.0)
+	_livro.add_child(_luz_livro)
+	_particulas = GPUParticles3D.new()
+	_particulas.name = "ParticulasDouradas"
+	_particulas.amount = 56
+	_particulas.lifetime = 1.35
+	_particulas.one_shot = true
+	_particulas.explosiveness = 0.85
+	_particulas.local_coords = false
+	_particulas.emitting = false
+	var processo := ParticleProcessMaterial.new()
+	processo.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	processo.emission_sphere_radius = 0.24
+	processo.direction = Vector3(0.0, 1.0, 0.0)
+	processo.spread = 38.0
+	processo.gravity = Vector3(0.0, 0.35, 0.0)
+	processo.initial_velocity_min = 0.75
+	processo.initial_velocity_max = 1.35
+	processo.damping_min = 0.35
+	processo.damping_max = 0.65
+	processo.scale_min = 0.65
+	processo.scale_max = 1.25
+	processo.color = Color(1.0, 0.82, 0.35, 0.95)
+	_particulas.process_material = processo
+	var particula_mesh := SphereMesh.new()
+	particula_mesh.radius = 0.05
+	particula_mesh.height = 0.10
+	particula_mesh.radial_segments = 8
+	particula_mesh.rings = 6
+	particula_mesh.material = _mat(COR_DOURADO, 2.2)
+	_particulas.draw_pass_1 = particula_mesh
+	_particulas.position = Vector3(0.0, 0.12, 0.0)
+	_livro.add_child(_particulas)
+	# Feixe livro -> Nino da coleta (cilindro escalado na sequência).
+	_feixe_mat = _mat(Color(1.0, 0.66, 0.10), 2.6, 0.0)
+	_feixe_coleta = MeshInstance3D.new()
+	_feixe_coleta.name = "FeixeLuz"
+	var feixe_mesh := CylinderMesh.new()
+	feixe_mesh.top_radius = 0.22
+	feixe_mesh.bottom_radius = 0.38
+	feixe_mesh.height = 1.0
+	feixe_mesh.radial_segments = 18
+	_feixe_coleta.mesh = feixe_mesh
+	_feixe_coleta.material_override = _feixe_mat
+	_feixe_coleta.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_feixe_coleta.visible = false
+	add_child(_feixe_coleta)
+	_feixe_vertical = MeshInstance3D.new()
+	_feixe_vertical.name = "FeixeLuzVertical"
+	var pilar_mesh := CylinderMesh.new()
+	pilar_mesh.top_radius = 0.17
+	pilar_mesh.bottom_radius = 0.30
+	pilar_mesh.height = 1.0
+	pilar_mesh.radial_segments = 18
+	_feixe_vertical.mesh = pilar_mesh
+	_feixe_vertical.material_override = _feixe_mat
+	_feixe_vertical.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_feixe_vertical.visible = false
+	add_child(_feixe_vertical)
+
+
+# ---------- espelhos Sol/Lua/Estrela + símbolos ----------
+
 func _construir_simbolo(indice: int, pos: Vector3) -> Node3D:
-	# Símbolo fundido numa só malha (1 draw call): no laboratório
-	# o Sol eram 9 malhas separadas.
+	# Símbolo fundido (1 draw call), revelado pela Luz sobre o
+	# espelho. Nomes/cores Sol/Lua/Estrela mantidos (aprovado).
+	var nome := String(ESPELHOS[indice]["nome"])
+	var cor: Color = ESPELHOS[indice]["cor"]
 	var raiz := Node3D.new()
-	raiz.name = "Simbolo%s" % String(TOCHAS[indice]["nome"])
-	raiz.position = pos + Vector3(0.0, 1.80, 0.0)
+	raiz.name = "Simbolo" + nome
+	raiz.position = pos + Vector3(0.0, 3.55, 0.0)
 	raiz.visible = false
 	add_child(raiz)
 	var pecas: Array = []
-	if indice == 0:
-		# Sol: disco + raios curtos.
+	if nome == "Sol":
 		pecas.append([_esfera_peca(0.17), Vector3.ZERO, Vector3.ZERO, Vector3(1.0, 1.0, 0.35), COR_DOURADO])
 		for i in range(8):
 			var a := TAU * float(i) / 8.0
 			pecas.append([_caixa_peca(Vector3(0.055, 0.17, 0.045)), Vector3(cos(a) * 0.27, sin(a) * 0.27, 0.0), Vector3(0.0, 0.0, a - PI * 0.5), Vector3.ONE, COR_DOURADO])
-	elif indice == 1:
-		# Lua: crescente por sobreposição de duas esferas achatadas.
-		pecas.append([_esfera_peca(0.22), Vector3.ZERO, Vector3.ZERO, Vector3(0.82, 1.12, 0.32), COR_CREME])
+	elif nome == "Lua":
+		pecas.append([_esfera_peca(0.22), Vector3.ZERO, Vector3.ZERO, Vector3(0.82, 1.12, 0.32), cor])
 		pecas.append([_esfera_peca(0.20), Vector3(0.11, 0.035, 0.035), Vector3.ZERO, Vector3(0.82, 1.12, 0.34), COR_CAPA_ESCURA])
 	else:
-		# Estrela: diamante vertical + cruz curta.
-		pecas.append([_esfera_peca(0.20), Vector3.ZERO, Vector3.ZERO, Vector3(0.72, 1.35, 0.32), COR_DOURADO])
-		pecas.append([_caixa_peca(Vector3(0.46, 0.075, 0.05)), Vector3.ZERO, Vector3.ZERO, Vector3.ONE, COR_DOURADO])
-		pecas.append([_caixa_peca(Vector3(0.075, 0.58, 0.05)), Vector3.ZERO, Vector3.ZERO, Vector3.ONE, COR_DOURADO])
+		pecas.append([_esfera_peca(0.20), Vector3.ZERO, Vector3.ZERO, Vector3(0.72, 1.35, 0.32), cor])
+		pecas.append([_caixa_peca(Vector3(0.46, 0.075, 0.05)), Vector3.ZERO, Vector3.ZERO, Vector3.ONE, cor])
+		pecas.append([_caixa_peca(Vector3(0.075, 0.58, 0.05)), Vector3.ZERO, Vector3.ZERO, Vector3.ONE, cor])
 	_malha_fundida(raiz, "MalhaSimbolo", pecas, 0.55)
 	return raiz
 
 
-# ---------- tochas do puzzle e barreira ----------
-
-func _construir_tochas() -> void:
-	for i in range(TOCHAS.size()):
-		var pos: Vector3 = TOCHAS[i]["pos"]
+func _construir_espelhos() -> void:
+	for i in range(ESPELHOS.size()):
+		var dados: Dictionary = ESPELHOS[i]
+		var pos: Vector3 = dados["pos"]
 		var raiz := Node3D.new()
-		raiz.name = "TochaPuzzle%s" % String(TOCHAS[i]["nome"])
+		raiz.name = "Espelho" + String(dados["nome"])
 		raiz.position = pos
 		add_child(raiz)
-		# Base/poste/taça/lenha fundidos numa só malha (1 draw call).
-		_malha_fundida(raiz, "CorpoTocha", [
-			[_cilindro_peca(0.26, 0.36, 0.42), Vector3(0.0, 0.21, 0.0), Vector3.ZERO, Vector3.ONE, COR_ROCHA],
-			[_cilindro_peca(0.09, 0.11, 0.62), Vector3(0.0, 0.70, 0.0), Vector3.ZERO, Vector3.ONE, COR_MADEIRA_ESCURA],
-			[_cilindro_peca(0.24, 0.13, 0.22), Vector3(0.0, 1.08, 0.0), Vector3.ZERO, Vector3.ONE, COR_MADEIRA],
-			[_caixa_peca(Vector3(0.34, 0.07, 0.09)), Vector3(0.0, 1.20, 0.0), Vector3(0.0, 0.5, 0.0), Vector3.ONE, COR_MADEIRA_ESCURA],
-			[_caixa_peca(Vector3(0.34, 0.07, 0.09)), Vector3(0.0, 1.23, 0.0), Vector3(0.0, -0.6, 0.0), Vector3.ONE, COR_MADEIRA_ESCURA],
-		])
-		# Anel de runa no chão: só acende com a habilidade.
-		var anel_mat := _mat(COR_DOURADO, 0.9, 0.20)
-		var anel := _cilindro(raiz, "AnelRuna", 0.43, 0.43, 0.025, Vector3(0.0, 0.035, 0.0), anel_mat)
-		anel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		raiz.set_meta("anel_mat", anel_mat)
-		# Chama (escondida até acertar na ordem).
-		var chama := Node3D.new()
-		chama.name = "Chama"
-		chama.position = Vector3(0.0, 1.38, 0.0)
-		chama.scale = Vector3.ONE * 0.01
-		chama.visible = false
-		raiz.add_child(chama)
-		_esfera(chama, "ChamaExterior", 0.20, Vector3.ZERO, _mat(COR_LARANJA, 1.9, 0.92), Vector3(0.82, 1.45, 0.82))
-		var interna := _esfera(chama, "ChamaInterior", 0.115, Vector3(0.0, 0.05, 0.0), _mat(COR_DOURADO, 2.4), Vector3(0.78, 1.5, 0.78))
-		_chamas.append(chama)
-		_chamas_internas.append(interna)
+		var pivo := Node3D.new()
+		pivo.name = "Pivo"
+		pivo.position = Vector3(0, FEIXE_Y - 1.0, 0)
+		raiz.add_child(pivo)
+		var disco := MeshInstance3D.new()
+		disco.name = "Disco"
+		var mesh := CylinderMesh.new()
+		mesh.top_radius = 0.58
+		mesh.bottom_radius = 0.58
+		mesh.height = 0.1
+		mesh.radial_segments = 20
+		mesh.material = _mat(Color(0.82, 0.92, 1.0), 0.55)
+		disco.mesh = mesh
+		disco.rotation.x = PI * 0.5
+		disco.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		pivo.add_child(disco)
+		var aro := MeshInstance3D.new()
+		aro.name = "Aro"
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.58
+		torus.outer_radius = 0.7
+		torus.rings = 20
+		torus.ring_segments = 8
+		torus.material = _mat(COR_BRONZE, 0.15)
+		aro.mesh = torus
+		aro.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		pivo.add_child(aro)
+		_esfera(raiz, "SimboloCor", 0.24, Vector3(0, 2.7, 0),
+			_mat(dados["cor"], 0.8), Vector3(1, 1, 0.45))
+		_pivos.append(pivo)
 		_simbolos.append(_construir_simbolo(i, pos))
 
 
+# ---------- bloco, placa, portão, barreira ----------
+
+func _construir_bloco_placa_portao() -> void:
+	_esfera(self, "PlacaRuna", 0.22, PLACA + Vector3(0, 0.17, 0),
+		_mat(Color(1.0, 0.85, 0.4), 0.7), Vector3(1, 0.35, 1))
+	_bloco = Node3D.new()
+	_bloco.name = "BlocoEmpurravel"
+	_bloco.position = _bloco_pos
+	add_child(_bloco)
+	_malha_fundida(_bloco, "Bloco", [
+		[_caixa_peca(Vector3(0.92, 0.92, 0.92)), Vector3(0, 0.48, 0), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CLARA],
+		[_caixa_peca(Vector3(0.98, 0.18, 0.98)), Vector3(0, 0.48, 0), Vector3.ZERO, Vector3.ONE, COR_BRONZE],
+		[_esfera_peca(0.2), Vector3(0, 0.97, 0), Vector3.ZERO, Vector3(1, 0.35, 1), COR_DOURADO],
+	], 0.25, 1.0, true)
+	var corpo := StaticBody3D.new()
+	corpo.name = "BlocoCorpo"
+	corpo.position = Vector3(0, 0.48, 0)
+	var cs := CollisionShape3D.new()
+	var forma := BoxShape3D.new()
+	forma.size = Vector3(0.92, 0.92, 0.92)
+	cs.shape = forma
+	corpo.add_child(cs)
+	_bloco.add_child(corpo)
+	# Portão de pedra: desce e FICA aberto (padrão aprovado).
+	_portao_no = Node3D.new()
+	_portao_no.name = "PortaoPedra"
+	_portao_no.position = PORTAO
+	add_child(_portao_no)
+	_malha_fundida(_portao_no, "PortaoLaje", [
+		[_caixa_peca(Vector3(1.9, 2.5, 0.4)), Vector3(0, 1.25, 0), Vector3.ZERO, Vector3.ONE, Color(0.42, 0.44, 0.5)],
+		[_esfera_peca(0.26), Vector3(0, 1.55, 0.24), Vector3.ZERO, Vector3(1, 1, 0.4), COR_DOURADO],
+	], 0.25, 1.0, true)
+	var pcorpo := StaticBody3D.new()
+	pcorpo.name = "PortaoCorpo"
+	pcorpo.position = Vector3(0, 1.25, 0)
+	_portao_col = CollisionShape3D.new()
+	var pforma := BoxShape3D.new()
+	pforma.size = Vector3(1.9, 2.5, 0.45)
+	_portao_col.shape = pforma
+	pcorpo.add_child(_portao_col)
+	_portao_no.add_child(pcorpo)
+
+
 func _construir_barreira() -> void:
-	# Painel + runas fundidos; o alfa anima no material único.
+	# Cristal-alvo a sul da barreira, à altura do feixe: o troço
+	# final termina nele sem entrar na barreira nem no lintel.
+	_esfera(self, "CristalBarreira", 0.34, Vector3(45.5, FEIXE_Y, -5.15),
+		_mat(COR_CRISTAL, 0.9), Vector3(0.75, 1.5, 0.75))
 	var pecas: Array = [
-		[_caixa_peca(Vector3(1.05, 2.15, 0.08)), Vector3.ZERO, Vector3.ZERO, Vector3.ONE, COR_DOURADO],
+		[_caixa_peca(Vector3(1.9, 2.5, 0.14)), Vector3.ZERO, Vector3.ZERO, Vector3.ONE, Color(0.55, 0.85, 1.0)],
 	]
 	for i in range(3):
-		pecas.append([_caixa_peca(Vector3(0.16, 0.16, 0.03)), Vector3(0.0, -0.62 + float(i) * 0.62, 0.065), Vector3(0.0, 0.0, PI * 0.25), Vector3.ONE, COR_CREME])
-	_barreira = _malha_fundida(self, "BarreiraLuzCaverna", pecas, 1.15, 0.27)
-	_barreira.position = Vector3(49.0, 2.05, -1.82)
+		pecas.append([_caixa_peca(Vector3(0.16, 0.16, 0.03)), Vector3(0.0, -0.62 + float(i) * 0.62, 0.09), Vector3(0.0, 0.0, PI * 0.25), Vector3.ONE, COR_CREME])
+	_barreira = _malha_fundida(self, "BarreiraLuzCaverna", pecas, 1.15, 0.38)
+	_barreira.position = Vector3(45.5, 2.25, -5.45)
 	_barreira_mat = _barreira.material_override as StandardMaterial3D
 	var corpo := StaticBody3D.new()
 	corpo.name = "ColisorBarreiraLuz"
-	corpo.position = Vector3(49.0, 2.05, -1.82)
+	corpo.position = Vector3(45.5, 2.25, -5.45)
 	add_child(corpo)
 	_barreira_colisao = CollisionShape3D.new()
 	var forma := BoxShape3D.new()
-	forma.size = Vector3(1.05, 2.15, 0.12)
+	forma.size = Vector3(1.9, 2.5, 0.3)
 	_barreira_colisao.shape = forma
 	corpo.add_child(_barreira_colisao)
-	# Pilar de recompensa na boca da caverna, só após resolver.
 	var pilar_mat := _mat(COR_DOURADO, 1.5, 0.0)
-	_pilar_recompensa = _cilindro(self, "PilarRecompensa", 0.22, 0.38, 3.0, Vector3(49.0, 2.5, -2.25), pilar_mat)
-	_pilar_recompensa.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_pilar_recompensa = _cilindro(self, "PilarRecompensa", 0.22, 0.38, 3.0,
+		Vector3(45.5, 2.5, -5.9), pilar_mat)
 	_pilar_recompensa.visible = false
 
 
-func _construir_areas() -> void:
-	# Area3D nativa: monitoring ligado, monitorable desligado,
-	# máscara 1 (camada do Nino). Os sinais body_entered/exited
-	# alimentam o prompt; a distância confirma e evita prompt preso.
-	var area_livro := _area("AreaLivro", Vector3(ALTAR.x, 1.8, ALTAR.z), 2.5)
-	area_livro.body_entered.connect(func(corpo: Node3D) -> void:
-		if corpo == _nino:
-			_area_livro_dentro = true)
-	area_livro.body_exited.connect(func(corpo: Node3D) -> void:
-		if corpo == _nino:
-			_area_livro_dentro = false)
-	for i in range(TOCHAS.size()):
-		var pos: Vector3 = TOCHAS[i]["pos"]
-		var area := _area("AreaTocha%s" % String(TOCHAS[i]["nome"]), pos + Vector3(0.0, 1.1, 0.0), 1.7)
-		var indice := i
-		area.body_entered.connect(func(corpo: Node3D) -> void:
-			if corpo == _nino:
-				_area_tocha_dentro[indice] = true)
-		area.body_exited.connect(func(corpo: Node3D) -> void:
-			if corpo == _nino:
-				_area_tocha_dentro[indice] = false)
+# ---------- feixe do sol + pegadas ----------
+
+func feixe_pontos() -> Array:
+	return [
+		Vector3(CRISTAL_SOL.x - 0.75, FEIXE_Y, CRISTAL_SOL.z),
+		Vector3(53.0, FEIXE_Y, 4.5), Vector3(53.0, FEIXE_Y, -3.5),
+		Vector3(45.5, FEIXE_Y, -3.5), Vector3(45.5, FEIXE_Y, -5.15),
+	]
 
 
-func _area(nome: String, pos: Vector3, raio: float) -> Area3D:
-	var area := Area3D.new()
-	area.name = nome
-	area.position = pos
-	area.collision_layer = 0
-	area.collision_mask = 1
-	area.monitoring = true
-	area.monitorable = false
-	var colisao := CollisionShape3D.new()
-	var forma := SphereShape3D.new()
-	forma.radius = raio
-	colisao.shape = forma
-	area.add_child(colisao)
-	add_child(area)
-	return area
+func _segmento_intersecta_aabb(de: Vector3, para: Vector3, caixa: AABB) -> bool:
+	var dir := para - de
+	var tmin := 0.0
+	var tmax := 1.0
+	for eixo in range(3):
+		var origem := de[eixo]
+		var d := dir[eixo]
+		var lo := caixa.position[eixo]
+		var hi := lo + caixa.size[eixo]
+		if absf(d) < 0.000001:
+			if origem < lo or origem > hi:
+				return false
+		else:
+			var t1 := (lo - origem) / d
+			var t2 := (hi - origem) / d
+			if t1 > t2:
+				var tmp := t1
+				t1 = t2
+				t2 = tmp
+			tmin = maxf(tmin, t1)
+			tmax = minf(tmax, t2)
+			if tmin > tmax:
+				return false
+	return true
+
+
+func feixe_intersecoes() -> Array:
+	# Os 4 troços contra todos os sólidos registados (+ portão/
+	# barreira/bloco). Os troços são fixos: girar espelhos só
+	# muda quantos aparecem — auditar os 4 cobre as 512
+	# combinações de ângulos dos 3 espelhos.
+	var achados: Array = []
+	var solidos := _solidos.duplicate()
+	var y_portao := PORTAO.y - 2.45 if _portao_aberto else PORTAO.y
+	solidos.append({"nome": "PortaoLaje", "aabb": AABB(
+		Vector3(PORTAO.x - 0.95, y_portao, PORTAO.z - 0.225),
+		Vector3(1.9, 2.5, 0.45))})
+	solidos.append({"nome": "Barreira", "aabb": AABB(
+		Vector3(45.5 - 0.95, 1.0, -5.45 - 0.15), Vector3(1.9, 2.5, 0.3))})
+	solidos.append({"nome": "Bloco", "aabb": AABB(
+		_bloco_pos + Vector3(-0.46, 0.02, -0.46), Vector3(0.92, 0.92, 0.92))})
+	var pontos := feixe_pontos()
+	for i in range(pontos.size() - 1):
+		for solido in solidos:
+			var caixa: AABB = solido["aabb"]
+			if _segmento_intersecta_aabb(pontos[i], pontos[i + 1], caixa.grow(0.055)):
+				achados.append("troco %d x %s" % [i, String(solido["nome"])])
+	return achados
+
+
+func _construir_feixes_pegadas() -> void:
+	var pontos := feixe_pontos()
+	for i in range(pontos.size() - 1):
+		_feixes.append(_segmento_luz(pontos[i], pontos[i + 1], 0.055, 0.75))
+	# Pegadas douradas reveladas pela Luz DEPOIS de ler o livro:
+	# do pedestal do livro até ao baú, dentro da caverna.
+	# MultiMeshInstance3D: 1 draw call.
+	var rota: Array[Vector3] = [
+		Vector3(45.3, 1.1, -6.9), Vector3(44.4, 1.1, -6.9),
+		Vector3(43.5, 1.1, -6.9), Vector3(42.6, 1.1, -6.85),
+		Vector3(41.9, 1.1, -6.8),
+	]
+	var transformacoes: Array[Transform3D] = []
+	for i in range(rota.size()):
+		var lado := 0.16 if i % 2 == 0 else -0.16
+		var base := Basis(Vector3.UP, -PI * 0.5).scaled(Vector3(0.95, 0.12, 1.80))
+		transformacoes.append(Transform3D(base, rota[i] + Vector3(0, 0, lado)))
+	_pegada_count = transformacoes.size()
+	_pegada_mat = _mat(Color(1.0, 0.62, 0.08), 1.9, 0.0)
+	var malha := SphereMesh.new()
+	malha.radius = 0.145
+	malha.height = 0.29
+	malha.radial_segments = 12
+	malha.rings = 8
+	malha.material = _pegada_mat
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = malha
+	mm.instance_count = transformacoes.size()
+	for i in range(transformacoes.size()):
+		mm.set_instance_transform(i, transformacoes[i])
+	_pegadas = MultiMeshInstance3D.new()
+	_pegadas.name = "PegadasLuz"
+	_pegadas.multimesh = mm
+	_pegadas.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_pegadas.visible = false
+	add_child(_pegadas)
 
 
 # ---------- UI ----------
@@ -608,10 +896,6 @@ func _construir_ui() -> void:
 	_prompt.visible = false
 	_prompt.pressed.connect(interagir_agora)
 	_canvas.add_child(_prompt)
-
-	# Ícone da habilidade no arco: BotaoCircular real com o 26.º
-	# ícone (icone_luz.png), desenhado pelo mesmo sistema em código
-	# dos outros 25 (tools/desenhar_icones_novos.py).
 	_botao_luz = BotaoCircularScene.instantiate() as BotaoCircular
 	_botao_luz.name = "BotaoHabilidadeLuz"
 	_botao_luz.text = ""
@@ -632,23 +916,15 @@ func _posicionar_botao_luz() -> void:
 		return
 	var vp := get_viewport().get_visible_rect().size
 	var centros: Dictionary = IlhaGohud.arc_centers(vp, IlhaGohud.margins_for(get_window()))
-	# Ranhura definitiva da Luz: segundo anel (260 px) a 22,5° —
-	# entre Criar (0°) e Agachar (45°), sem tocar em nenhuma
-	# ranhura aprovada (Coletar/Criar/Agachar/Pular a 175 px e
-	# Rotacionar a 260 px/67,5°). Folga mínima ~119 px aos
-	# vizinhos, acima dos 51 px do arco aprovado.
 	IlhaGohud.place_arc_button(_botao_luz, centros["luz"], vp)
 	_botao_luz.pivot_offset = _botao_luz.size * 0.5
-	# Editor de HUD: se a Luz foi personalizada, a posição do
-	# jogador vence o arco (desbloquear/carregar save chama
-	# isto fora do _apply_safe_area do main).
 	if _main != null and _main.has_method("get_editar_hud"):
 		var editor: Node = _main.call("get_editar_hud")
 		if editor != null and editor.has_method("reaplicar"):
 			editor.call("reaplicar")
 
 
-# ---------- entrada e prompt ----------
+# ---------- entrada, prompt e processo ----------
 
 func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("interagir") and _alvo_tipo != "":
@@ -668,50 +944,69 @@ func _process(delta: float) -> void:
 		_livro.rotation.y += delta * 0.45
 	for i in range(_simbolos.size()):
 		if _simbolos[i].visible:
-			var base: Vector3 = TOCHAS[i]["pos"]
-			_simbolos[i].position.y = base.y + 1.80 + sin(_tempo * 2.0 + float(i) * 1.3) * 0.06
+			var base: Vector3 = ESPELHOS[i]["pos"]
+			_simbolos[i].position.y = base.y + 3.55 + sin(_tempo * 2.0 + float(i) * 1.3) * 0.06
 			_simbolos[i].rotation.y = sin(_tempo * 1.1 + float(i)) * 0.22
-	for i in range(_chamas_internas.size()):
-		if _chamas[i].visible:
-			var s := 1.0 + sin(_tempo * 11.0 + float(i) * 2.1) * 0.07
-			_chamas_internas[i].scale = Vector3(0.78 * s, 1.5 * (2.0 - s), 0.78 * s)
+	_atualizar_sol()
+	_atualizar_paredes_caverna()
 	_atualizar_prompt()
+
+
+func _atualizar_sol() -> void:
+	# Luz armazenada à noite (padrão aprovado): raios apagados,
+	# cristal mais brilhante, feixe sempre ativo.
+	var ciclo := _main.get_node_or_null("CicloDiaNoite") if _main != null else null
+	if ciclo == null or not ciclo.has_method("get_night_factor"):
+		return
+	var noite := float(ciclo.call("get_night_factor")) > 0.5
+	if noite != _noite:
+		_noite = noite
+		for raio in _raios_sol:
+			raio.visible = not noite
+		_mat_cristal_sol.emission_energy_multiplier = 2.2 if noite else 1.2
+		_luz_cristal.light_energy = 1.1 if noite else 0.55
+		if noite and not _avisou_noite:
+			_avisou_noite = true
+			_toast("O Cristal do Sol guarda a luz do dia — o feixe continua.")
+
+
+func _atualizar_paredes_caverna() -> void:
+	var pos := _nino.position
+	var dentro := pos.x > 39.7 and pos.x < 48.1 and pos.z < -5.5 and pos.z > -7.9
+	if dentro != _dentro_caverna:
+		_dentro_caverna = dentro
+		_mat_parede_caverna.albedo_color.a = 0.18 if dentro else 1.0
+
+
+func _toast(texto: String) -> void:
+	if _recursos != null and _recursos.has_method("show_toast"):
+		_recursos.call("show_toast", texto)
 
 
 func _atualizar_prompt() -> void:
 	_alvo_tipo = ""
 	_alvo_indice = -1
+	_alvo_dist = 999.0
 	if _estado == Estado.COLETA or _sequencia_ativa:
 		_prompt.visible = false
 		return
-	var melhor_dist := 999.0
-	# Sem conflito com o Coletar: se um nó de recurso estiver mais
-	# perto do que o alvo do livro/tocha, o "interagir" é dele e o
-	# prompt nem aparece (nunca coletar e ler no mesmo toque).
+	# Arbitragem com o Coletar: recurso mais perto fica com o toque.
 	var dist_recurso := 999.0
 	if _recursos != null and _recursos.has_method("get_nearest_node_distance"):
 		dist_recurso = float(_recursos.call("get_nearest_node_distance"))
-	if _estado == Estado.LIVRO_DISPONIVEL and _area_livro_dentro:
-		var d := _nino.global_position.distance_to(Vector3(ALTAR.x, 1.0, ALTAR.z))
-		if d < 2.6 and d < melhor_dist:
-			melhor_dist = d
-			_alvo_tipo = "livro"
-	elif _habilidade and not _luz_ativa and _area_livro_dentro and _estado != Estado.PUZZLE_RESOLVIDO:
-		var d := _nino.global_position.distance_to(Vector3(ALTAR.x, 1.0, ALTAR.z))
-		if d < 2.6 and d < melhor_dist:
-			melhor_dist = d
-			_alvo_tipo = "luz"
-	if _habilidade and _estado != Estado.PUZZLE_RESOLVIDO:
-		for i in range(TOCHAS.size()):
-			if not _area_tocha_dentro[i]:
-				continue
-			var pos: Vector3 = TOCHAS[i]["pos"]
-			var d := _nino.global_position.distance_to(pos)
-			if d < 1.85 and d < melhor_dist:
-				melhor_dist = d
-				_alvo_tipo = "tocha"
-				_alvo_indice = i
-	if _alvo_tipo == "" or dist_recurso < melhor_dist:
+	var candidatos: Array = []
+	if not _habilidade:
+		candidatos.append({"tipo": "livro", "indice": -1, "pos": LIVRO_POS, "raio": 2.6})
+	candidatos.append({"tipo": "bloco", "indice": -1, "pos": _bloco_pos, "raio": 2.0})
+	for i in range(3):
+		candidatos.append({"tipo": "espelho", "indice": i, "pos": ESPELHOS[i]["pos"], "raio": 2.4})
+	for c in candidatos:
+		var d := _nino.global_position.distance_to(c["pos"])
+		if d < float(c["raio"]) and d < _alvo_dist:
+			_alvo_dist = d
+			_alvo_tipo = String(c["tipo"])
+			_alvo_indice = int(c["indice"])
+	if _alvo_tipo == "" or dist_recurso < _alvo_dist:
 		_alvo_tipo = ""
 		_alvo_indice = -1
 		_prompt.visible = false
@@ -719,11 +1014,10 @@ func _atualizar_prompt() -> void:
 	match _alvo_tipo:
 		"livro":
 			_prompt.text = "E / toque: Ler o Livro da Luz"
-		"luz":
-			_prompt.text = "E / toque: Revelar as pegadas da Luz"
-		"tocha":
-			var nome := String(TOCHAS[_alvo_indice]["nome"])
-			_prompt.text = "E / toque: Acender a tocha do %s" % nome if _luz_ativa else "Usa a Luz para ver a ordem das tochas"
+		"bloco":
+			_prompt.text = "E / toque: Empurrar o bloco"
+		"espelho":
+			_prompt.text = "E / toque: Girar o espelho %s %s" % [_artigo(String(ESPELHOS[_alvo_indice]["nome"])), String(ESPELHOS[_alvo_indice]["nome"])]
 	_prompt.visible = true
 
 
@@ -733,36 +1027,150 @@ func interagir_agora() -> void:
 	match _alvo_tipo:
 		"livro":
 			_sequencia_coleta()
-		"luz":
-			alternar_luz(true)
-		"tocha":
-			_tentar_tocha(_alvo_indice)
+		"bloco":
+			empurrar_bloco()
+		"espelho":
+			girar_espelho(_alvo_indice)
+
+
+# ---------- puzzle dos Três Espelhos ----------
+
+func _espelho_certo(i: int) -> bool:
+	return _passos[i] % 8 == int(ESPELHOS[i]["certo"])
+
+
+func _atualizar_feixes() -> void:
+	# O feixe avança até ao primeiro espelho desalinhado e pára
+	# nele: feedback imediato, sem apagar progresso nem punir.
+	var visiveis := 1
+	for i in range(3):
+		if _espelho_certo(i):
+			visiveis = i + 2
+		else:
+			break
+	for i in range(_feixes.size()):
+		_feixes[i].visible = i < visiveis
+	if visiveis >= 4 and not _resolvido:
+		_resolver_puzzle()
+
+
+func _artigo(nome: String) -> String:
+	return "do" if nome == "Sol" else "da"
+
+
+func girar_espelho(indice: int) -> void:
+	if indice < 0 or indice >= 3:
+		return
+	_passos[indice] = (_passos[indice] + 1) % 8
+	var pivo: Node3D = _pivos[indice]
+	var tw := create_tween()
+	tw.tween_property(pivo, "rotation:y", _passos[indice] * PI * 0.25, 0.35) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var nome := String(ESPELHOS[indice]["nome"])
+	if _espelho_certo(indice):
+		_main.call("play_sound", "craft")
+		_toast("Espelho %s %s alinhado — o feixe avançou!" % [_artigo(nome), nome])
+	else:
+		_main.call("play_sound", "click")
+		_toast("Espelho %s %s girou. O feixe ainda não dobra aqui." % [_artigo(nome), nome])
+	_atualizar_feixes()
+
+
+func definir_passos(novos: Array) -> void:
+	# Para a sonda varrer as 512 combinações de ângulos.
+	for i in range(3):
+		_passos[i] = int(novos[i]) % 8
+		_pivos[i].rotation.y = _passos[i] * PI * 0.25
+	_atualizar_feixes()
+
+
+func empurrar_bloco() -> bool:
+	# Toque em passos de 1 m no cardinal dominante, para longe
+	# do Nino (padrão aprovado; sem RigidBody3D).
+	if _a_empurrar:
+		return false
+	var delta := _bloco_pos - _nino.position
+	delta.y = 0.0
+	if delta.length() > 2.1:
+		return false
+	var dir := Vector3.ZERO
+	if absf(delta.x) >= absf(delta.z):
+		dir = Vector3(signf(delta.x), 0, 0)
+	else:
+		dir = Vector3(0, 0, signf(delta.z))
+	var destino := _bloco_pos + dir
+	if destino.x < 43.5 or destino.x > 51.5 or destino.z < -0.4 or destino.z > 2.6:
+		_toast("O bloco não vai mais para aí.")
+		return false
+	_a_empurrar = true
+	_bloco_pos = destino
+	_main.call("play_sound", "click")
+	var tw := create_tween()
+	tw.tween_property(_bloco, "position", destino, 0.45) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_callback(func() -> void:
+		_a_empurrar = false
+		_verificar_placa())
+	return true
+
+
+func _verificar_placa() -> void:
+	if _portao_aberto:
+		return
+	if _bloco_pos.distance_to(PLACA) < 0.45:
+		_abrir_portao(true)
+
+
+func _abrir_portao(animar: bool) -> void:
+	_portao_aberto = true
+	if animar:
+		_toast("A placa afundou — o portão do terraço abriu!")
+		_main.call("play_sound", "craft")
+		var tw := create_tween()
+		tw.tween_property(_portao_no, "position:y", PORTAO.y - 2.45, 1.2) \
+			.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+		tw.tween_callback(func() -> void: _portao_col.disabled = true)
+	else:
+		_portao_no.position.y = PORTAO.y - 2.45
+		_portao_col.set_deferred("disabled", true)
+
+
+func _resolver_puzzle() -> void:
+	_resolvido = true
+	if _estado != Estado.COLETA:
+		_estado = Estado.PUZZLE_RESOLVIDO
+	_barreira_colisao.set_deferred("disabled", true)
+	_pilar_recompensa.visible = true
+	var pilar_mat := _pilar_recompensa.material_override as StandardMaterial3D
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(_barreira_mat, "albedo_color:a", 0.0, 0.85)
+	tw.tween_property(_barreira, "scale:y", 0.04, 0.85).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	if pilar_mat != null:
+		tw.tween_property(pilar_mat, "albedo_color:a", 0.34, 0.65)
+	tw.chain().tween_callback(func() -> void: _barreira.visible = false)
+	_particulas.global_position = Vector3(45.5, FEIXE_Y, -5.3)
+	_particulas.restart()
+	_main.call("play_sound", "craft")
+	_toast("O feixe acertou o cristal — a barreira dissolveu-se!")
+	print("livro_templo: puzzle resolvido — barreira dissolvida, livro guardado na caverna")
 
 
 # ---------- sequência de pegar o livro ----------
 
 func _sequencia_coleta() -> void:
-	if _estado != Estado.LIVRO_DISPONIVEL:
+	if _habilidade or _estado == Estado.COLETA:
 		return
 	_estado = Estado.COLETA
 	_sequencia_ativa = true
 	_prompt.visible = false
 	_alvo_tipo = ""
-	# Nino para e levanta os dois braços pela API pública dele:
-	# movimento bloqueado, vira para o altar, braços a -1,18 rad
-	# (tocha/ferramenta acompanham os pivôs e ficam verticais,
-	# como sempre). A física da ilha NÃO pausa.
-	var yaw_alvo := atan2(ALTAR.x - _nino.position.x, ALTAR.z - _nino.position.z)
+	var yaw_alvo := atan2(LIVRO_POS.x - _nino.position.x, LIVRO_POS.z - _nino.position.z)
 	_nino.call("begin_book_pickup", yaw_alvo)
 	var frente := Vector3(sin(yaw_alvo), 0.0, cos(yaw_alvo))
 	var maos := _nino.position + frente * 0.62 + Vector3(0.0, 1.28, 0.0)
-
-	# 1) Virar para o altar e levantar os dois braços (a API do
-	# Nino interpola; aqui só se espera o tempo da pose).
 	await get_tree().create_timer(0.55).timeout
 	etapa_coleta.emit("bracos")
-
-	# 2) O livro voa do altar para as mãos, a endireitar-se.
 	var tw_voo := create_tween()
 	tw_voo.set_parallel(true)
 	tw_voo.tween_property(_livro, "global_position", maos, 0.88).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
@@ -770,9 +1178,6 @@ func _sequencia_coleta() -> void:
 	await get_tree().create_timer(0.44).timeout
 	etapa_coleta.emit("voo")
 	await tw_voo.finished
-
-	# 3) A capa abre, as páginas viram sozinhas, som de página
-	# existente e partículas douradas.
 	_particulas.restart()
 	_main.call("play_sound", "page")
 	var tw_capa := create_tween()
@@ -786,19 +1191,17 @@ func _sequencia_coleta() -> void:
 		tw_pagina.tween_property(pagina, "rotation:z", 2.62, 0.52).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 		await get_tree().create_timer(0.30).timeout
 	await get_tree().create_timer(0.28).timeout
-
-	# 4) Feixe do livro para o Nino + desbloqueio (uma só vez).
 	if not _habilidade:
 		_habilidade = true
 		_desbloqueios += 1
-	_estado = Estado.HABILIDADE_DESBLOQUEADA
+	_estado = Estado.PUZZLE_RESOLVIDO if _resolvido else Estado.HABILIDADE_DESBLOQUEADA
 	_particulas.restart()
 	_main.call("play_sound", "craft")
 	_mostrar_feixe(maos, _nino.position + Vector3(0.0, 1.85, 0.0))
 	var tw_feixe := create_tween()
 	tw_feixe.set_parallel(true)
 	tw_feixe.tween_property(_feixe_mat, "albedo_color:a", 0.90, 0.38)
-	tw_feixe.tween_property(_feixe, "scale:y", _feixe.get_meta("comprimento"), 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw_feixe.tween_property(_feixe_coleta, "scale:y", _feixe_coleta.get_meta("comprimento"), 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tw_feixe.tween_property(_feixe_vertical, "scale:y", 1.70, 0.42).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	await get_tree().create_timer(0.34).timeout
 	await get_tree().process_frame
@@ -806,8 +1209,7 @@ func _sequencia_coleta() -> void:
 	etapa_coleta.emit("feixe")
 	if tw_feixe.is_running():
 		await tw_feixe.finished
-	if _recursos != null and _recursos.has_method("show_toast"):
-		_recursos.call("show_toast", "Nova habilidade aprendida")
+	_toast("Nova habilidade aprendida")
 	_botao_luz.visible = true
 	_posicionar_botao_luz()
 	_botao_luz.pivot_offset = _botao_luz.size * 0.5
@@ -818,9 +1220,6 @@ func _sequencia_coleta() -> void:
 		tw_icone.tween_property(_botao_luz, "scale", Vector2.ONE, 0.24).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
 	await get_tree().create_timer(0.48).timeout
 	etapa_coleta.emit("toast")
-
-	# 5) O livro fecha e volta ao altar; os braços descem e o
-	# movimento é devolvido. O livro fica como marco, sem repetir.
 	var tw_fechar := create_tween()
 	tw_fechar.set_parallel(true)
 	tw_fechar.tween_property(_feixe_mat, "albedo_color:a", 0.0, 0.42)
@@ -828,30 +1227,30 @@ func _sequencia_coleta() -> void:
 	for pagina in _paginas:
 		tw_fechar.tween_property(pagina, "rotation:z", 0.0, 0.55)
 	await tw_fechar.finished
-	_feixe.visible = false
+	_feixe_coleta.visible = false
 	_feixe_vertical.visible = false
 	_halo_mat.albedo_color.a = 0.08
 	_luz_livro.light_energy = 0.35
 	var tw_volta := create_tween()
 	tw_volta.set_parallel(true)
-	tw_volta.tween_property(_livro, "global_position", Vector3(ALTAR.x, LIVRO_BASE_Y, ALTAR.z), 0.78).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw_volta.tween_property(_livro, "global_position", Vector3(LIVRO_POS.x, LIVRO_BASE_Y, LIVRO_POS.z), 0.78).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	tw_volta.tween_property(_livro, "rotation", Vector3(0.0, 0.4, 0.0), 0.78).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	_nino.call("set_book_arms", false)
 	await tw_volta.finished
 	_nino.call("end_book_pickup")
 	_sequencia_ativa = false
 	etapa_coleta.emit("fim")
-	print("livro_templo: habilidade da Luz desbloqueada (vezes=", _desbloqueios, "); toca no Sol do arco ou prime L")
+	print("livro_templo: habilidade da Luz desbloqueada dentro da caverna (vezes=", _desbloqueios, ")")
 
 
 func _mostrar_feixe(de: Vector3, para: Vector3) -> void:
 	var dir := para - de
 	var comprimento := dir.length()
-	_feixe.visible = true
-	_feixe.position = de.lerp(para, 0.5)
-	_feixe.basis = Basis(Quaternion(Vector3.UP, dir.normalized()))
-	_feixe.scale = Vector3(1.0, 0.05, 1.0)
-	_feixe.set_meta("comprimento", comprimento)
+	_feixe_coleta.visible = true
+	_feixe_coleta.position = de.lerp(para, 0.5)
+	_feixe_coleta.basis = Basis(Quaternion(Vector3.UP, dir.normalized()))
+	_feixe_coleta.scale = Vector3(1.0, 0.05, 1.0)
+	_feixe_coleta.set_meta("comprimento", comprimento)
 	_feixe_vertical.visible = true
 	_feixe_vertical.position = de + Vector3(0.0, 0.85, 0.0)
 	_feixe_vertical.scale = Vector3(1.0, 0.05, 1.0)
@@ -879,8 +1278,7 @@ func alternar_luz(forcar_ligar: bool = false) -> void:
 			simbolo.visible = true
 			simbolo.scale = Vector3.ONE * 0.35
 			tw.tween_property(simbolo, "scale", Vector3.ONE * 1.28, 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		if _recursos != null and _recursos.has_method("show_toast"):
-			_recursos.call("show_toast", "Segue as pegadas: Sol, Lua, Estrela")
+		_toast("Segue as pegadas até ao baú")
 	else:
 		var tw := create_tween()
 		tw.set_parallel(true)
@@ -891,80 +1289,6 @@ func alternar_luz(forcar_ligar: bool = false) -> void:
 				simbolo.visible = false)
 
 
-# ---------- puzzle das tochas ----------
-
-func _tentar_tocha(indice: int) -> void:
-	if indice < 0 or _estado == Estado.PUZZLE_RESOLVIDO:
-		return
-	if not _luz_ativa:
-		if _recursos != null and _recursos.has_method("show_toast"):
-			_recursos.call("show_toast", "Usa a Luz para ver a ordem")
-		return
-	if indice != _passo_puzzle:
-		# Erro leve, sem castigo: as chamas apagam e recomeça a ordem.
-		_passo_puzzle = 0
-		for i in range(_tocha_acesa.size()):
-			_apagar_tocha(i)
-		_main.call("play_sound", "error")
-		if _recursos != null and _recursos.has_method("show_toast"):
-			_recursos.call("show_toast", "A ordem apagou-se — segue as pegadas")
-		print("livro_templo: ordem errada na tocha ", String(TOCHAS[indice]["nome"]), "; puzzle reposto")
-		return
-	_acender_tocha(indice)
-	_passo_puzzle += 1
-	_main.call("play_sound", "craft")
-	print("livro_templo: tocha ", String(TOCHAS[indice]["nome"]), " acesa (passo ", _passo_puzzle, "/3)")
-	if _passo_puzzle >= TOCHAS.size():
-		_resolver_puzzle()
-	elif _recursos != null and _recursos.has_method("show_toast"):
-		_recursos.call("show_toast", "Uma tocha acendeu-se (%d/3)" % _passo_puzzle)
-
-
-func _acender_tocha(indice: int) -> void:
-	_tocha_acesa[indice] = true
-	var chama := _chamas[indice]
-	chama.visible = true
-	chama.scale = Vector3.ONE * 0.01
-	var tw := create_tween()
-	tw.tween_property(chama, "scale", Vector3.ONE, 0.48).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	var raiz := get_node("TochaPuzzle%s" % String(TOCHAS[indice]["nome"]))
-	var anel_mat := raiz.get_meta("anel_mat") as StandardMaterial3D
-	if anel_mat != null:
-		anel_mat.albedo_color.a = 0.72
-		anel_mat.emission_energy_multiplier = 1.6
-
-
-func _apagar_tocha(indice: int) -> void:
-	_tocha_acesa[indice] = false
-	_chamas[indice].visible = false
-	_chamas[indice].scale = Vector3.ONE * 0.01
-	var raiz := get_node("TochaPuzzle%s" % String(TOCHAS[indice]["nome"]))
-	var anel_mat := raiz.get_meta("anel_mat") as StandardMaterial3D
-	if anel_mat != null:
-		anel_mat.albedo_color.a = 0.20
-		anel_mat.emission_energy_multiplier = 0.9
-
-
-func _resolver_puzzle() -> void:
-	_estado = Estado.PUZZLE_RESOLVIDO
-	_barreira_colisao.set_deferred("disabled", true)
-	_pilar_recompensa.visible = true
-	var pilar_mat := _pilar_recompensa.material_override as StandardMaterial3D
-	var tw := create_tween()
-	tw.set_parallel(true)
-	tw.tween_property(_barreira_mat, "albedo_color:a", 0.0, 0.85)
-	tw.tween_property(_barreira, "scale:y", 0.04, 0.85).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	if pilar_mat != null:
-		tw.tween_property(pilar_mat, "albedo_color:a", 0.34, 0.65)
-	tw.chain().tween_callback(func() -> void: _barreira.visible = false)
-	_particulas.global_position = Vector3(49.0, 2.1, -1.85)
-	_particulas.restart()
-	_main.call("play_sound", "craft")
-	if _recursos != null and _recursos.has_method("show_toast"):
-		_recursos.call("show_toast", "O caminho da caverna abriu-se")
-	print("livro_templo: puzzle resolvido — barreira dissolvida, caminho da caverna aberto")
-
-
 # ---------- API para a sonda de auditoria ----------
 
 func pegada_count() -> int:
@@ -972,7 +1296,6 @@ func pegada_count() -> int:
 
 func barreira_visivel() -> bool:
 	return _barreira.visible
-
 
 func get_estado() -> int:
 	return int(_estado)
@@ -984,10 +1307,17 @@ func luz_ativa() -> bool:
 	return _luz_ativa
 
 func passo_puzzle() -> int:
-	return _passo_puzzle
+	# Compatibilidade: espelhos alinhados em sequência (0..3).
+	var n := 0
+	for i in range(3):
+		if _espelho_certo(i):
+			n = i + 1
+		else:
+			break
+	return n
 
 func puzzle_resolvido() -> bool:
-	return _estado == Estado.PUZZLE_RESOLVIDO
+	return _resolvido
 
 func numero_desbloqueios() -> int:
 	return _desbloqueios
@@ -996,7 +1326,7 @@ func alvo_prompt() -> String:
 	return _alvo_tipo
 
 func area_livro_ativa() -> bool:
-	return _area_livro_dentro
+	return _nino.global_position.distance_to(LIVRO_POS) < 2.6
 
 func pegadas_visiveis() -> bool:
 	return _pegadas.visible
@@ -1005,7 +1335,21 @@ func botao_luz_visivel() -> bool:
 	return _botao_luz.visible
 
 func tocha_acesa(indice: int) -> bool:
-	return _tocha_acesa[indice]
+	# Compatibilidade com sondas antigas: espelho alinhado.
+	return _espelho_certo(indice)
+
+func estado() -> Dictionary:
+	return {
+		"desbloqueada": _habilidade, "luz": _luz_ativa,
+		"portao_aberto": _portao_aberto, "resolvido": _resolvido,
+		"passos": _passos.duplicate(), "bloco": _bloco_pos,
+		"feixes_visiveis": _feixes.filter(func(f): return f.visible).size(),
+		"feixe_y": FEIXE_Y, "feixe_intersecoes": feixe_intersecoes(),
+		"fonte_sol": true, "livro_dentro": LIVRO_POS.z < -5.8,
+		"livro_pos": LIVRO_POS, "noite": _noite,
+		"luz_armazenada": _noite,
+		"raios_visiveis": _raios_sol.filter(func(r): return r.visible).size(),
+	}
 
 
 # ---------- save (abilities/* em user://ilha_save.cfg) ----------
@@ -1013,33 +1357,50 @@ func tocha_acesa(indice: int) -> bool:
 func get_save_data() -> Dictionary:
 	return {
 		"light_unlocked": _habilidade,
-		"light_puzzle_step": _passo_puzzle,
-		"light_puzzle_solved": _estado == Estado.PUZZLE_RESOLVIDO,
+		"light_puzzle_step": passo_puzzle(),
+		"light_puzzle_solved": _resolvido,
+		"light_mirrors": [_passos[0], _passos[1], _passos[2]],
+		"light_gate_open": _portao_aberto,
+		"light_block_x": _bloco_pos.x,
+		"light_block_z": _bloco_pos.z,
 	}
 
 
 func apply_save_data(d: Dictionary) -> void:
-	# Saves antigos (sem abilities/*) chegam aqui com {} e ficam
-	# false/0 — o livro continua por ler, como numa sessão nova.
-	# Já desbloqueado: o livro fica no altar como marco, sem
-	# repetir a coleta, o ícone da Luz volta ao arco e a barreira
-	# respeita o estado guardado.
+	# Saves antigos (sem light_mirrors): já resolvido -> barreira
+	# aberta com espelhos alinhados, portão aberto e bloco na
+	# placa; a meio da ordem antiga -> puzzle novo recomeça sem
+	# perder a Luz; sem abilities -> sessão nova.
 	var desbloqueado := bool(d.get("light_unlocked", false))
 	var resolvido := bool(d.get("light_puzzle_solved", false))
-	_passo_puzzle = clampi(int(d.get("light_puzzle_step", 0)), 0, TOCHAS.size())
+	if d.has("light_mirrors"):
+		var espelhos: Array = d.get("light_mirrors", [0, 0, 0])
+		for i in range(mini(3, espelhos.size())):
+			_passos[i] = int(espelhos[i]) % 8
+			_pivos[i].rotation.y = _passos[i] * PI * 0.25
+		_bloco_pos = Vector3(
+			clampf(float(d.get("light_block_x", BLOCO_INICIO.x)), 43.5, 51.5),
+			1.0,
+			clampf(float(d.get("light_block_z", BLOCO_INICIO.z)), -0.4, 2.6))
+		_bloco.position = _bloco_pos
+		if bool(d.get("light_gate_open", false)):
+			_abrir_portao(false)
+	elif resolvido:
+		for i in range(3):
+			_passos[i] = int(ESPELHOS[i]["certo"])
+			_pivos[i].rotation.y = _passos[i] * PI * 0.25
+		_bloco_pos = PLACA
+		_bloco.position = _bloco_pos
+		_abrir_portao(false)
+	if desbloqueado or resolvido:
+		_habilidade = true
+		_desbloqueios = maxi(_desbloqueios, 1)
+		_botao_luz.visible = true
+		_posicionar_botao_luz()
+		_halo_mat.albedo_color.a = 0.08
+		_luz_livro.light_energy = 0.35
 	if resolvido:
-		_passo_puzzle = TOCHAS.size()
-	if not desbloqueado and not resolvido:
-		return
-	_habilidade = true
-	_desbloqueios = maxi(_desbloqueios, 1)
-	_botao_luz.visible = true
-	_posicionar_botao_luz()
-	_halo_mat.albedo_color.a = 0.08
-	_luz_livro.light_energy = 0.35
-	for i in range(_passo_puzzle):
-		_acender_tocha(i)
-	if resolvido:
+		_resolvido = true
 		_estado = Estado.PUZZLE_RESOLVIDO
 		_barreira.visible = false
 		_barreira_colisao.set_deferred("disabled", true)
@@ -1047,5 +1408,11 @@ func apply_save_data(d: Dictionary) -> void:
 		var pilar_mat := _pilar_recompensa.material_override as StandardMaterial3D
 		if pilar_mat != null:
 			pilar_mat.albedo_color.a = 0.34
-	else:
-		_estado = Estado.PUZZLE_ATIVO if _passo_puzzle > 0 else Estado.HABILIDADE_DESBLOQUEADA
+	elif _habilidade:
+		_estado = Estado.HABILIDADE_DESBLOQUEADA
+	_atualizar_feixes()
+	if resolvido:
+		# _atualizar_feixes pode re-resolver; estado final fixo.
+		_resolvido = true
+		_barreira.visible = false
+		_barreira_colisao.set_deferred("disabled", true)

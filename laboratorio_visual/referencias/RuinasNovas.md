@@ -221,3 +221,65 @@ mesh_library.res d305673d…). Capturas com prefixo
 portao-aberto, espelho-estrela, resolvido, caverna-livro,
 livro-coleta, livro-luz, caverna-bau, noite-luz-armazenada,
 geral-topo).
+
+## 9. Aplicado em produção (2026-12-13)
+
+Aprovação do Marcelo: "Sim a tudo, pode enviar e aplicar" —
+padrões do laboratório: luz armazenada à noite, bloco por
+toque em passos de 1 m, nomes Sol/Lua/Estrela, portão fica
+aberto, teto da caverna com fade como a caverna anterior.
+Envio do laboratório pendente feito primeiro (commit
+`65eed390`); depois a produção:
+
+- `scripts/livro_templo.gd` reescrito como dono das novas
+  ruínas: geometria estática fundida numa malha com cor por
+  vértice (+ paredes sul/este e teto em malhas próprias com
+  fade), Cristal do Sol com raios/fagulhas/luz armazenada,
+  espelhos com símbolos revelados pela Luz, bloco/placa/
+  portão, barreira + cristal-alvo, feixe y=2,75, Livro da
+  Luz dentro da caverna com a coleta de produção (braços,
+  voo, capa/páginas, partículas, feixe, toast, ícone no
+  arco), pegadas livro→baú em MultiMesh, prompt com
+  arbitragem contra o Coletar.
+- `scripts/main.gd`: conteúdo antigo do setor removido
+  (RuinasConteudo/CavernaConteudo), planalto norte nivelado
+  para y=1,0 (50 células y=1 removidas, 66 y=0 restauradas
+  onde a caverna antiga tinha aberto o chão), fade do teto
+  apontado para `LivroTemplo/CavernaTeto` com retângulo da
+  câmara nova. Ponte, limite leste 55,0 e base intocados.
+  Correção sobre o laboratório: o muro norte fecha até à
+  borda oeste da terra (x=38,8) — no protótipo acabava a
+  x=40,0 e dava para contornar o portão pela beira.
+- `laboratorio_visual/ilha/expansao_ilha.gd`: vegetação do
+  setor fora da pegada das novas ruínas (não tapar caminhos
+  nem flutuar sobre o planalto nivelado); faixa oeste e
+  costa sul mantêm a vegetação.
+- Save (`scripts/save_game.gd` + `livro_templo.gd`):
+  `light_unlocked`/`light_puzzle_solved` mantêm-se; chaves
+  novas `light_mirrors`/`light_gate_open`/`light_block_x/z`.
+  Save antigo já resolvido migra com barreira aberta,
+  espelhos alinhados, portão aberto e bloco na placa; save
+  antigo a meio recomeça o puzzle novo sem perder a Luz.
+
+Auditoria (sonda nova `auditar_ruinas_producao.gd`, Xvfb/
+opengl3 1280×720, main.tscn real, Nino a andar desde o
+spawn pela ponte): **78 verificações OK, 0 erros** — rota
+ponte→praça, feixe do sol sem livro, espaçamento mínimo
+4,47 m, **512 combinações de ângulos, 0 cruzamentos** do
+feixe com geometria, giro errado sem castigo, portão
+fechado bloqueia (incl. sem contorno oeste), bloco/placa
+abre o portão, Estrela+Sol dissolvem a barreira, livro
+dentro desbloqueia, botão da Luz, pegadas até ao baú,
+noite com luz armazenada, calor a drenar nas ruínas sem
+fonte, save novo roundtrip e migração do save antigo
+resolvido. Draw calls VM: 374 na entrada, 536 na vista
+geral afastada (llvmpipe, não é FPS do S24). Coleta/missões
+(`auditar_coleta_ferramentas.gd`): **52 OK, 0 erros,
+missões 0→5**. Interseções (`auditar_intersecoes.gd`
+atualizada para a geometria nova): 3 pares visuais, todos
+intencionais (halo do livro; feixe a terminar no disco/
+aro do espelho da Lua), 0 visuais fora do colisor; rota
+com os 2 artefactos AABB conhecidos das rampas da ponte.
+Headless 120 quadros: 0 SCRIPT ERROR. Capturas com prefixo
+`ilha-de-aurora-ruinas-prod-` fora do repositório.
+Validação no S24 pendente.
