@@ -188,3 +188,30 @@ nossos ícones/família marrom-dourada, nada recortado da imagem:
 - Capturas: ilha-de-aurora-mochila-producao-{inventario,
   livro-pronto,livro-falta,mesa,noite}.png.
 - Validação no S24 pendente.
+
+## Slots vazios + desequipar devolve ao inventário (2026-12-13)
+
+Regra do Marcelo aplicada em produção (`ui/inventory.gd`):
+- Slots do Inventário começam **vazios** (célula em branco, sem
+  ícone, nome nem contagem) e só ficam ocupados depois de o item
+  ser obtido/criado; ao voltar a zero (gasto/consumido), o slot
+  esvazia outra vez. Grelha **estável**: cada item tem sempre o
+  mesmo lugar (12 células). Detalhe de slot vazio: "VAZIO", sem
+  ação de equipar.
+- Ferramenta **equipada sai do slot** (está na Mão Direita; o
+  detalhe continua a mostrar a ferramenta com DESEQUIPAR).
+  **Desequipar devolve ao inventário** por três vias: botão
+  DESEQUIPAR do detalhe, arrastar da mão de volta à grade e
+  **tocar no lugar Mão Direita** (novo). Reequipar funciona;
+  tocha mantém a regra das mãos (esquerda com ferramenta,
+  direita sem). Save/load preserva obtido/equipado.
+- Sonda `ferramentas/auditar_slots_inventario.gd` (Xvfb
+  1280×720, cena real): **42 verificações OK, 0 erros** — início
+  tudo vazio, coletar madeira ocupa só esse slot, criar Machado
+  ocupa e Pedra gasta a zero esvazia, equipar esvazia o slot,
+  desequipar pelas três vias devolve, tocha troca de mão,
+  recursos a zero esvaziam, save/load. Draw calls: fechado 324,
+  Inventário vazio aberto 422 (VM llvmpipe, não é FPS do S24).
+  Headless 120 quadros: 0 SCRIPT ERROR.
+- Capturas: ilha-de-aurora-slots-{vazio,parcial,equipado,
+  desequipado}.png. Validação no S24 pendente.

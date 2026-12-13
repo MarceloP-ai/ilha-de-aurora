@@ -18,9 +18,15 @@ extends Node3D
 ## Trabalho são placeholders "Em breve" e nunca criam nada.
 ## "Cabana" é só o rótulo de ecrã do id interno "abrigo".
 ##
+## SLOTS DO INVENTÁRIO (regra do Marcelo, 2026-12-13): começam
+## VAZIOS (sem ícone, nome nem contagem) e só ficam ocupados
+## depois de o item ser obtido/criado; ao voltar a zero, o slot
+## esvazia outra vez. A grelha é estável: cada item tem sempre o
+## mesmo lugar. Ferramenta equipada sai do slot (está na mão).
 ## EQUIPAR: toque curto seleciona; arrastar da grade até à mão
-## equipa (verde se cabe, vermelho se não); largar de volta na
-## grade desequipa; o botão do detalhe também equipa/desequipa.
+## equipa (verde se cabe, vermelho se não); DESEQUIPAR devolve
+## ao inventário por três vias: botão do detalhe, arrastar da
+## mão de volta à grade e tocar no lugar Mão Direita.
 ## A tocha vai para a mão esquerda com ferramenta na direita.
 ## Botão redondo "Mochila" (I) abre no Inventário/última aba;
 ## a tecla C abre direto no Livro. Não abre a posicionar nem a
@@ -90,6 +96,7 @@ var _paginas := {}
 var _grid: GridContainer = null
 var _craft_grid: GridContainer = null
 var _slot_panels := {}
+var _slot_contents := {}
 var _qty_labels := {}
 var _tool_bars := {}
 var _craft_btns := {}
@@ -127,6 +134,7 @@ var _vp_copies := {}
 
 var _press_key := ""
 var _press_from := ""
+var _press_slot := ""
 var _press_pos := Vector2.ZERO
 var _dragging := false
 var _drag_key := ""
@@ -270,7 +278,13 @@ func estado() -> Dictionary:
 	var st: Dictionary = {}
 	if not entry.is_empty() and _resources != null:
 		st = _resources.get_survival_book_state(entry)
+	var ocupados: Array = []
+	for k in INV_ORDER:
+		if _slot_occupied(k):
+			ocupados.append(k)
 	return {"aba": _aba, "sel_item": _selected_key, "sel_craft": _sel_craft,
+		"slots_ocupados": ocupados,
+		"sel_ocupado": _slot_occupied(_selected_key),
 		"craft_estado": String(st.get("estado", "")),
 		"craft_ativo": _det_action != null and not _det_action.disabled
 			and _aba == "livro",
@@ -330,6 +344,39 @@ func _qty_of(key: String) -> int:
 	if key == "cama":
 		return 1 if _resources.bed_built() else 0
 	return 0
+
+
+func _equipped_key() -> String:
+	return String(_tools.get_equipped()) if _tools != null else ""
+
+
+## Slot ocupado = item obtido/criado e presente no inventário.
+## Ferramenta equipada está na mão, não no slot: o slot fica
+## vazio até desequipar devolver a ferramenta ao inventário.
+func _slot_occupied(key: String) -> bool:
+	if _qty_of(key) <= 0:
+		return false
+	if key in TOOL_IDS and _equipped_key() == key:
+		return false
+	return true
+
+
+func slot_ocupado(key: String) -> bool:
+	return _slot_occupied(key)
+
+
+## Desequipa a ferramenta da mão direita e devolve-a ao slot do
+## inventário (fica visível/ocupado outra vez).
+func desequipar() -> bool:
+	var eq := _equipped_key()
+	if eq == "" or _tools == null:
+		return false
+	_tools.unequip()
+	_selected_key = eq
+	_set_feedback("%s desequipada — voltou ao inventário" % String(
+		_tools.get_tool_name(eq)))
+	_refresh(true)
+	return true
 
 
 func _craft_entries() -> Array:
@@ -406,9 +453,7 @@ func equipar_selecionado() -> bool:
 	if _tools == null or _selected_key not in TOOL_IDS:
 		return false
 	if String(_tools.get_equipped()) == _selected_key:
-		_tools.unequip()
-		_set_feedback("%s desequipada" % String(
-			_tools.get_tool_name(_selected_key)))
+		return desequipar()
 	else:
 		if not _tools.has_tool(_selected_key):
 			_set_feedback("Ainda não tens %s — cria-o no livro." % String(
@@ -562,10 +607,17 @@ func _refresh(force: bool = false) -> void:
 
 func _refresh_inventory() -> void:
 	for key in _slot_panels:
-		var q := _qty_of(key)
-		(_qty_labels[key] as Label).text = "×%d" % q
-		_estilo_celula(_slot_panels[key], key == _selected_key, q == 0)
+		var ocupado := _slot_occupied(key)
+		# Slot vazio: sem ícone, sem nome, sem contagem — só a
+		# célula em branco no lugar estável da grelha.
+		if _slot_contents.has(key):
+			(_slot_contents[key] as Control).visible = ocupado
+		(_qty_labels[key] as Label).visible = ocupado
+		(_qty_labels[key] as Label).text = "×%d" % _qty_of(key)
+		_estilo_celula(_slot_panels[key], key == _selected_key,
+			not ocupado)
 		if _tool_bars.has(key):
+			(_tool_bars[key] as ProgressBar).visible = ocupado
 			(_tool_bars[key] as ProgressBar).value = \
 				float(_tools.get_durability(key)) \
 				if (_tools != null and _tools.has_tool(key)) else 0.0
@@ -695,6 +747,15 @@ func _refresh_detalhe() -> void:
 		elif String(sel.get("kind", "")) in ["mesa", "breve"]:
 			verbo = "EM BREVE"
 		ThemedButtons.set_text(_det_action, verbo)
+	elif _qty_of(_selected_key) <= 0:
+		# Slot vazio: nada para inspecionar nem equipar.
+		_det_title.text = "VAZIO"
+		_det_desc.text = "Este espaço fica vazio até obteres ou " \
+			+ "criares algo para ele."
+		_det_note.text = ""
+		_det_note.add_theme_color_override("font_color", COL_MUTED)
+		_det_action.disabled = true
+		ThemedButtons.set_text(_det_action, "VAZIO")
 	else:
 		_det_icon_box.add_child(_icone(_selected_key, 128))
 		_det_title.text = String(
@@ -706,8 +767,9 @@ func _refresh_detalhe() -> void:
 		var equipavel: bool = _selected_key in TOOL_IDS and _tools != null \
 			and _tools.has_tool(_selected_key)
 		if eq == _selected_key:
-			_det_note.text = "Na mão direita · durabilidade %d" % \
-				int(_tools.get_durability(_selected_key))
+			_det_note.text = "Na mão direita · durabilidade %d · " \
+				% int(_tools.get_durability(_selected_key)) \
+				+ "DESEQUIPAR devolve ao inventário."
 		elif _selected_key in TOOL_IDS and equipavel:
 			_det_note.text = "Durabilidade %d · arrasta para a mão ou equipa." % \
 				int(_tools.get_durability(_selected_key))
@@ -985,6 +1047,7 @@ func _cancel_drag() -> void:
 	_drag_from = ""
 	_press_key = ""
 	_press_from = ""
+	_press_slot = ""
 	_drag_hover_slot = ""
 	if _drag_preview != null:
 		_drag_preview.visible = false
@@ -1009,10 +1072,7 @@ func _finish_drag(pos: Vector2) -> void:
 			and _grid.get_global_rect().has_point(pos):
 		if key in TOOL_IDS and _tools != null \
 				and String(_tools.get_equipped()) == key:
-			_tools.unequip()
-			_set_feedback("%s desequipada" % String(
-				_tools.get_tool_name(key)))
-			_refresh(true)
+			desequipar()
 		return
 
 
@@ -1099,6 +1159,7 @@ func _input(event: InputEvent) -> void:
 				if item != "":
 					_press_key = item
 					_press_from = "slot"
+					_press_slot = slot
 					_press_pos = pos
 				return
 		return
@@ -1114,7 +1175,9 @@ func _input(event: InputEvent) -> void:
 					break
 			_update_drag_highlight()
 			return
-		if _press_key != "" and mpos.distance_to(_press_pos) > 14.0:
+		if _press_key != "" and mpos.distance_to(_press_pos) > 14.0 \
+				and (_press_from == "slot"
+					or _slot_occupied(_press_key)):
 			_start_drag(_press_key, _press_from, mpos)
 		return
 	if is_release:
@@ -1122,6 +1185,21 @@ func _input(event: InputEvent) -> void:
 		_drag_pos = rpos
 		if _dragging:
 			_finish_drag(rpos)
+			return
+		if _press_key != "" and _press_from == "slot":
+			# Toque (sem arrastar) no lugar da mão: desequipa e
+			# devolve ao inventário; tocha só seleciona o detalhe.
+			var panel_s: PanelContainer = \
+				_equip_slot_panels.get(_press_slot)
+			if panel_s != null \
+					and panel_s.get_global_rect().has_point(rpos):
+				if _press_key in TOOL_IDS:
+					desequipar()
+				else:
+					_select_slot(_press_key)
+			_press_key = ""
+			_press_from = ""
+			_press_slot = ""
 			return
 		if _press_key != "":
 			var hit := false
@@ -1386,6 +1464,7 @@ func _build_grade_inventario() -> Control:
 		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_grid.add_child(b)
 		_slot_panels[key] = b
+		_slot_contents[key] = b.get_child(0)
 		var badge := _label("×0", 18, Color(0.10, 0.45, 0.50))
 		badge.position = Vector2(66, 6)
 		badge.size = Vector2(46, 24)
