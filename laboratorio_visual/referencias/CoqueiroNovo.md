@@ -39,3 +39,28 @@ spawn: 329 (VM llvmpipe, não é FPS do S24).
 
 Capturas: `ilha-de-aurora-coqueiro-{dia,desmontagem,noite}.png`
 em `~/workspace/godot/`. Validação no S24 pendente.
+
+## Estágios de destruição (folha do Marcelo, mesmo dia)
+
+"Esse são os estágios de destruição do coqueiro, aplique após
+concluir a tarefa anterior" — aplicado a seguir, commit próprio.
+
+- **Golpe 1 — danificado:** entalhe escuro com madeira clara e
+  farpas a ~40% da altura do tronco, parte de cima inclina +7°,
+  2 folhas rasgadas (curtas, acastanhadas), 1 folha e 1 coco
+  caídos na base com lascas.
+- **Golpe 2 — muito danificado:** tronco partido no entalhe
+  (fresta + farpas), parte de cima tomba +18°, copa descaída e
+  acastanhada com 3 folhas e 3 cocos já no chão.
+- **Golpe 3 — destruído:** desmontagem a partir do estágio 2 —
+  toco lascado (~1/3 da altura) fica como peça que assenta
+  ~2,4 s e limpa, 4 segmentos acima do corte tombam, 5 folhas
+  espalham, 2 cocos quicam (13 peças, nada bloqueia, colisor
+  desligado no golpe final).
+- Golpes parciais guardados repõem o estágio no load
+  (`get_estagio_coqueiro`); rendimentos/missões inalterados.
+
+Auditoria: sonda `auditar_coqueiro.gd` atualizada, 39
+verificações OK, 0 erros, capturas de cada estágio
+(`ilha-de-aurora-coqueiro-{estagio1,estagio2,destruido}.png`).
+Validação no S24 pendente.

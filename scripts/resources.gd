@@ -430,6 +430,9 @@ func apply_save_data(d: Dictionary) -> void:
 		(n["visual"] as Node3D).visible = true
 		(n["visual"] as Node3D).scale = Vector3.ONE
 		_aplicar_estagio_rocha(n, 0)
+		if String(n["type"]) == "coqueiro":
+			n["estagio"] = 0
+			Coqueiro.aplicar_estagio(n["visual"], n["pos"], 0)
 	for idx in (d.get("collected", []) as Array):
 		var i: int = int(idx)
 		if i >= 0 and i < _nodes.size():
@@ -449,6 +452,10 @@ func apply_save_data(d: Dictionary) -> void:
 				# 2 = muito rachada).
 				_aplicar_estagio_rocha(_nodes[j],
 					clampi(int(p[1]), 0, 2))
+				if String(_nodes[j]["type"]) == "coqueiro":
+					_nodes[j]["estagio"] = clampi(int(p[1]), 0, 2)
+					Coqueiro.aplicar_estagio(_nodes[j]["visual"],
+						_nodes[j]["pos"], clampi(int(p[1]), 0, 2))
 	# Camas: apagar as atuais e reconstruir as guardadas.
 	clear_beds()
 	for b in (d.get("beds", []) as Array):
@@ -1100,6 +1107,10 @@ func get_estagio_rocha(n: Dictionary) -> int:
 	return int(n.get("estagio", 0))
 
 
+func get_estagio_coqueiro(n: Dictionary) -> int:
+	return int(n.get("estagio", 0))
+
+
 
 func _required_tool(rtype: String) -> String:
 	# Ferramenta OBRIGATÓRIA para o nó: sem ela, nem um golpe.
@@ -1206,6 +1217,12 @@ func collect_nearest() -> bool:
 		# (2 golpes) o primeiro já a deixa muito rachada.
 		if rtype in ["pedra", "rocha_praia"]:
 			_aplicar_estagio_rocha(n, 2 if needed <= 2 else int(n["hits"]))
+		# Coqueiro danifica-se a cada golpe (folha de estágios
+		# 2026-12-13): 1 = entalhe/folhas rasgadas/destroços,
+		# 2 = tronco partido e copa descaída; o 3.º derruba.
+		if rtype == "coqueiro":
+			n["estagio"] = int(n["hits"])
+			Coqueiro.aplicar_estagio(visual, n["pos"], int(n["hits"]))
 		_show_toast("%s %d/%d" % [String(TYPE_NAMES[rtype]), int(n["hits"]), needed])
 		return true
 	# Nó completo: sem respawn, dá os recursos. Árvores,

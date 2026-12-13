@@ -6,6 +6,18 @@ extends RefCounted
 ## com bordas serrilhadas (folíolos em geometria), cacho de
 ## cocos castanhos sob a copa e raízes pequenas na base.
 ##
+## Estágios de destruição (folha do Marcelo, 2026-12-13,
+## "Esse são os estágios de destruição do coqueiro"):
+##   0 intacto · 1 danificado (entalhe no tronco a ~40% da
+##   altura, folhas rasgadas, folha e coco caídos na base,
+##   inclinação maior) · 2 muito danificado (tronco partido
+##   e lascado no entalhe, parte de cima a tombar, copa
+##   descaída e acastanhada, destroços) · 3 destruído (só o
+##   toco lascado fica, ~1/3 da altura — lançado como peça
+##   que assenta e limpa pela desmontagem, nada bloqueia).
+## Mapeamento: golpe 1 -> estágio 1, golpe 2 -> estágio 2,
+## golpe 3 -> destruído (desmontagem + toco).
+##
 ## Só o coqueiro muda — a palmeira mantém o visual anterior
 ## (_build_palmeira em resources.gd). Geometria determinística
 ## a partir da posição do nó (rumo da curva e variação iguais
@@ -29,6 +41,8 @@ const COR_FOLHA_CLARA := Color(0.36, 0.66, 0.30)
 const COR_FOLHA_ESCURA := Color(0.18, 0.42, 0.20)
 const COR_COCO := Color(0.45, 0.32, 0.16)
 const COR_COCO_ESCURO := Color(0.36, 0.25, 0.12)
+const COR_FOLHA_MORTA := Color(0.45, 0.42, 0.20)
+const COR_MADEIRA_CLARA := Color(0.78, 0.62, 0.40)
 
 static var _mat_tronco: StandardMaterial3D = null
 
@@ -38,12 +52,31 @@ static func _semente(pos: Vector3) -> float:
 	return s - floor(s)
 
 
-static func _ponto_tronco(t: float, dir: Vector3) -> Vector3:
+const T_CORTE := 3.0 / 7.0  # entalhe entre os segmentos 2 e 3
+
+
+static func _ponto_tronco(t: float, dir: Vector3,
+		estagio: int = 0) -> Vector3:
 	# Curva quadrática: base vertical, topo inclinado para dir.
-	return dir * (CURVA * t * t) + Vector3(0, ALTURA_TRONCO * t, 0)
+	# Com dano, a parte acima do entalhe roda para dir à volta
+	# do ponto de corte (estágio 1 pouco, 2 muito — a parte de
+	# cima fica a tombar, separada por uma fresta lascada).
+	var ponto := dir * (CURVA * t * t) + Vector3(0, ALTURA_TRONCO * t, 0)
+	if estagio <= 0 or t <= T_CORTE:
+		return ponto
+	var corte := dir * (CURVA * T_CORTE * T_CORTE) \
+		+ Vector3(0, ALTURA_TRONCO * T_CORTE, 0)
+	var ang := deg_to_rad(7.0) if estagio == 1 else deg_to_rad(18.0)
+	var rel := ponto - corte
+	var horiz := rel.dot(dir)
+	var rodado := dir * (horiz * cos(ang) + rel.y * sin(ang)) \
+		+ Vector3(0, rel.y * cos(ang) - horiz * sin(ang), 0)
+	var fresta := dir * 0.05 + Vector3(0, 0.03, 0) if estagio == 2 \
+		else Vector3.ZERO
+	return corte + rodado + fresta
 
 
-static func geometria(pos: Vector3) -> Dictionary:
+static func geometria(pos: Vector3, estagio: int = 0) -> Dictionary:
 	# Peças locais (origem na base do tronco, chão y=0):
 	# tronco_pecas/copa_pecas no formato [malha, offset, rot,
 	# cor] do fundidor; folhas/cocos/segmentos para a
@@ -53,11 +86,12 @@ static func geometria(pos: Vector3) -> Dictionary:
 	var dir := Vector3(cos(rumo), 0, sin(rumo))
 	var tronco_pecas: Array = []
 	var segmentos: Array = []
-	for i in range(N_SEGMENTOS):
+	var n_seg := 3 if estagio >= 3 else N_SEGMENTOS
+	for i in range(n_seg):
 		var t0 := float(i) / float(N_SEGMENTOS)
 		var t1 := float(i + 1) / float(N_SEGMENTOS)
-		var p0 := _ponto_tronco(t0, dir)
-		var p1 := _ponto_tronco(t1, dir)
+		var p0 := _ponto_tronco(t0, dir, estagio)
+		var p1 := _ponto_tronco(t1, dir, estagio)
 		var centro := (p0 + p1) * 0.5
 		var delta := p1 - p0
 		var ang := atan2(Vector2(delta.x, delta.z).length(), delta.y)
@@ -80,7 +114,9 @@ static func geometria(pos: Vector3) -> Dictionary:
 		_caixa(tronco_pecas, dir_r * 0.30 + Vector3(0, 0.11, 0),
 			Vector3(0.34, 0.14, 0.16), COR_ANEL,
 			Vector3(0, yaw_r, -0.22))
-	var copa_centro := _ponto_tronco(1.0, dir) + Vector3(0, 0.16, 0)
+	if estagio >= 1:
+		_dano_tronco(tronco_pecas, dir, rumo, estagio)
+	var copa_centro := _ponto_tronco(1.0, dir, estagio) + Vector3(0, 0.16, 0)
 	var copa_pecas: Array = []
 	var folhas: Array = []
 	# Miolo da copa (de onde as folhas saem).
@@ -88,12 +124,25 @@ static func geometria(pos: Vector3) -> Dictionary:
 	# 8 folhas: 5 baixas a descair, 3 altas arqueadas,
 	# desencontradas — silhueta da folha de referência.
 	for i in range(N_FOLHAS):
+		# Folhas que já caíram com o dano (estão no chão como
+		# destroços, ver _dano_tronco): estágio 1 perde 1,
+		# estágio 2 perde 3 e a copa descaí e acastanha.
+		if estagio >= 3 or (estagio == 1 and i == 2) \
+				or (estagio == 2 and i in [2, 5, 6]):
+			continue
 		var alta := i >= 5
 		var yaw := rumo + float(i) * TAU / float(N_FOLHAS) \
 			+ (0.40 if alta else 0.0)
 		var pitch := 0.38 if alta else -0.42
 		var comp := COMP_FOLHA * (0.82 if alta else 1.0)
 		var cor := COR_FOLHA_CLARA if i % 2 == 0 else COR_FOLHA
+		if estagio == 1 and i in [0, 4]:
+			comp *= 0.72  # folhas rasgadas, mais curtas
+			cor = cor.lerp(COR_FOLHA_MORTA, 0.45)
+		elif estagio == 2:
+			pitch -= 0.38  # copa descaída
+			comp *= 0.85
+			cor = cor.lerp(COR_FOLHA_MORTA, 0.65)
 		var malha_folha := _malha_folha(comp, cor)
 		var rot_f := Vector3(0, yaw, pitch)
 		copa_pecas.append([malha_folha, copa_centro, rot_f, Color.WHITE])
@@ -102,6 +151,9 @@ static func geometria(pos: Vector3) -> Dictionary:
 	# Cacho de cocos sob a copa: 5 esferas castanhas.
 	var cocos: Array = []
 	for i in range(5):
+		if estagio >= 3 or (estagio == 1 and i == 0) \
+				or (estagio == 2 and i in [0, 1, 3]):
+			continue  # caíram para a base (destroços)
 		var yaw_c := rumo + float(i) * TAU / 5.0 + 0.5
 		var raio_c := 0.19 if i % 2 == 0 else 0.16
 		var centro_c := copa_centro + Vector3(
@@ -120,7 +172,7 @@ static func geometria(pos: Vector3) -> Dictionary:
 static func construir(visual: Node3D, pos: Vector3) -> Vector3:
 	# Tronco + copa fundidos (2 draw calls). Devolve o centro
 	# da copa (colisor/altura em resources.gd).
-	var geo := geometria(pos)
+	var geo := geometria(pos, 0)
 	var mi_tronco := MeshInstance3D.new()
 	mi_tronco.name = "Tronco"
 	mi_tronco.mesh = _fundir(geo["tronco_pecas"])
@@ -134,6 +186,79 @@ static func construir(visual: Node3D, pos: Vector3) -> Vector3:
 	visual.add_child(mi_copa)
 	return copa_centro
 
+
+static func aplicar_estagio(visual: Node3D, pos: Vector3,
+		estagio: int) -> void:
+	# Troca as malhas do tronco/copa pelo estágio de dano
+	# (golpe 1 = danificado, golpe 2 = muito danificado).
+	var geo := geometria(pos, clampi(estagio, 0, 2))
+	var mi_tronco := visual.get_node("Tronco") as MeshInstance3D
+	var mi_copa := visual.get_node("Copa") as MeshInstance3D
+	if mi_tronco != null:
+		mi_tronco.mesh = _fundir(geo["tronco_pecas"])
+	if mi_copa != null:
+		mi_copa.mesh = _fundir(geo["copa_pecas"])
+		mi_copa.material_override = _material_vento(
+			(geo["copa_centro"] as Vector3).y)
+
+
+static func _dano_tronco(pecas: Array, dir: Vector3, rumo: float,
+		estagio: int) -> void:
+	# Entalhe do machado no ponto de corte + lascas + destroços
+	# na base, como na folha de estágios. Estágio 3: só o toco
+	# com a ponta lascada e os destroços à volta.
+	var corte := _ponto_tronco(T_CORTE, dir, 0)
+	if estagio < 3:
+		# Cunha escura do entalhe, aberta para dir, com madeira
+		# clara exposta e farpas a sair.
+		_caixa(pecas, corte + dir * 0.10, Vector3(0.30, 0.20, 0.34),
+			COR_ANEL, Vector3(0, -rumo, 0.5))
+		_caixa(pecas, corte + dir * 0.16 + Vector3(0, 0.06, 0),
+			Vector3(0.22, 0.10, 0.26), COR_MADEIRA_CLARA,
+			Vector3(0, -rumo, 0.5))
+		var n_farpas := 4 if estagio == 1 else 8
+		for i in range(n_farpas):
+			var ang := rumo + sin(float(i) * 3.1) * 0.9
+			var dir_f := Vector3(cos(ang), 0, sin(ang))
+			_caixa(pecas, corte + dir_f * 0.20
+					+ Vector3(0, 0.05 + 0.05 * sin(float(i) * 7.0), 0),
+				Vector3(0.26, 0.045, 0.045), COR_MADEIRA_CLARA,
+				Vector3(sin(float(i) * 5.0) * 0.7, -ang,
+					0.6 + 0.3 * cos(float(i) * 4.0)))
+	else:
+		# Ponta do toco lascada: farpas verticais de madeira
+		# clara à volta do corte.
+		for i in range(7):
+			var ang := rumo + float(i) * TAU / 7.0
+			var dir_f := Vector3(cos(ang), 0, sin(ang))
+			var alt := 0.22 + 0.16 * (sin(float(i) * 6.3) * 0.5 + 0.5)
+			_caixa(pecas, corte + dir_f * 0.11 + Vector3(0, alt * 0.5, 0),
+				Vector3(0.07, alt, 0.07), COR_MADEIRA_CLARA,
+				Vector3(dir_f.z * 0.25, -ang, -dir_f.x * 0.25))
+	# Destroços na base: folhas caídas (planas, acastanhadas),
+	# cocos caídos e lascas espalhadas.
+	var n_folhas_chao := 1 if estagio == 1 else 3
+	for i in range(n_folhas_chao):
+		var yaw := rumo + 0.8 + float(i) * 2.2
+		var dir_f := Vector3(cos(yaw), 0, -sin(yaw))
+		var malha := _malha_folha(COMP_FOLHA * 0.9,
+			COR_FOLHA.lerp(COR_FOLHA_MORTA, 0.55))
+		pecas.append([malha, dir_f * 0.55 + Vector3(0, 0.05, 0),
+			Vector3(0, yaw, -0.06), Color.WHITE])
+	var n_cocos_chao := 1 if estagio == 1 else 3
+	for i in range(n_cocos_chao):
+		var yaw := rumo - 0.6 + float(i) * 1.9
+		_esfera(pecas, Vector3(cos(yaw), 0, -sin(yaw)) * 0.62
+			+ Vector3(0, 0.17, 0), 0.17,
+			COR_COCO if i % 2 == 0 else COR_COCO_ESCURO)
+	var n_lascas := 4 if estagio == 1 else 9
+	for i in range(n_lascas):
+		var ang := rumo + float(i) * 2.4
+		var dist := 0.45 + 0.35 * (sin(float(i) * 8.9) * 0.5 + 0.5)
+		_caixa(pecas, Vector3(cos(ang), 0, sin(ang)) * dist
+				+ Vector3(0, 0.03, 0),
+			Vector3(0.20, 0.05, 0.06), COR_MADEIRA_CLARA,
+			Vector3(0, ang * 1.7, 0))
 
 static func _malha_folha(comp: float, cor: Color) -> ArrayMesh:
 	# Uma folha ao longo de +X: talo central em 5 trechos que

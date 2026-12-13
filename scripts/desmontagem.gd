@@ -80,11 +80,13 @@ func limpar() -> void:
 
 # ---------- materiais e malhas partilhados ----------
 
-func _material(cor: Color, emissao: float = 0.0) -> StandardMaterial3D:
-	var chave := "%s|%.2f" % [cor.to_html(), emissao]
+func _material(cor: Color, emissao: float = 0.0,
+		cor_vertice: bool = false) -> StandardMaterial3D:
+	var chave := "%s|%.2f|%s" % [cor.to_html(), emissao, cor_vertice]
 	if not _materiais.has(chave):
 		var m := StandardMaterial3D.new()
 		m.albedo_color = cor
+		m.vertex_color_use_as_albedo = cor_vertice
 		m.roughness = 0.9
 		if emissao > 0.0:
 			m.emission_enabled = true
@@ -144,7 +146,8 @@ func _lancar(malha: Mesh, cor: Color, pos: Vector3, rot: Vector3,
 	if mi == null:
 		return
 	mi.mesh = malha
-	mi.material_override = _material(cor, float(opcoes.get("emissao", 0.0)))
+	mi.material_override = _material(cor, float(opcoes.get("emissao", 0.0)),
+		bool(opcoes.get("cor_vertice", false)))
 	mi.position = pos
 	mi.rotation = rot
 	mi.scale = Vector3.ONE
@@ -312,11 +315,16 @@ func quebrar_arvore(pos: Vector3, coqueiro: bool, dir_queda: Vector3) -> int:
 
 func quebrar_coqueiro(pos: Vector3, dir_queda: Vector3) -> int:
 	# Coqueiro da folha de referência (scripts/coqueiro.gd):
-	# as peças nascem da geometria partilhada — 7 segmentos do
-	# tronco curvo tombam e separam-se, as 8 folhas serrilhadas
-	# espalham e flutuam, o cacho de 5 cocos cai e quica.
+	# as peças nascem da geometria partilhada do estágio 2 —
+	# os 4 segmentos acima do entalhe tombam, as folhas que
+	# restam espalham e flutuam, os cocos caem e quicam, e o
+	# toco lascado fica a assentar antes de limpar.
 	_rng.seed = int(absf(sin(pos.x * 12.9898 + pos.z * 78.233) * 43758.5453) * 100000.0) + 7
-	var geo := Coqueiro.geometria(pos)
+	# Parte da geometria do estágio 2 (muito danificado): a
+	# parte de cima já vem tombada do entalhe, e o toco
+	# (estágio 3) fica como peça que assenta e limpa.
+	var geo := Coqueiro.geometria(pos, 2)
+	var geo_toco := Coqueiro.geometria(pos, 3)
 	var chao := pos.y
 	var antes := _pecas.size()
 	var queda := dir_queda
@@ -325,8 +333,16 @@ func quebrar_coqueiro(pos: Vector3, dir_queda: Vector3) -> int:
 		queda = Vector3(1, 0, 0)
 	queda = queda.normalized()
 	var eixo_tombo := Vector3(-queda.z, 0, queda.x)
+	# Toco lascado: nasce onde estava, sem velocidade, assenta
+	# ~2,4 s e encolhe para o pool — nada bloqueia o caminho
+	# (colisor do nó já desligado por quem chama).
+	_lancar(Coqueiro._fundir(geo_toco["tronco_pecas"]),
+		Color.WHITE, pos, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, {
+			"grav": 0.0, "chao_y": chao, "restit": 0.0, "vida": 2.4,
+			"cor_vertice": true,
+		})
 	var segmentos: Array = geo["segmentos"]
-	for i in range(segmentos.size()):
+	for i in range(3, segmentos.size()):
 		var seg: Dictionary = segmentos[i]
 		var fm := (float(i) + 0.5) / float(segmentos.size())
 		var vel := queda * (0.7 + fm * 1.7) + Vector3(0, 0.6 + fm * 0.8, 0)

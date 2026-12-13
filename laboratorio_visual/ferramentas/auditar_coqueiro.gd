@@ -6,8 +6,11 @@ extends SceneTree
 ## scripts/coqueiro.gd, tronco+copa fundidos = 2 draw calls).
 ## - palmeira intocada; coqueiro continua só com machado,
 ##   3 golpes, +2 Madeira +2 Folhas, lascas/abanão;
-## - golpe final desmonta nas peças da nova geometria
-##   (7 segmentos + miolo + 8 folhas + 5 cocos = 21 peças),
+## - estágios de destruição (folha do Marcelo): golpe 1 =
+##   danificado (entalhe, folhas rasgadas, destroços), golpe
+##   2 = muito danificado (tronco partido, copa descaída);
+## - golpe final desmonta a partir do estágio 2 (toco lascado
+##   + 4 segmentos + miolo + 5 folhas + 2 cocos = 13 peças),
 ##   assentam e limpam, colisor desligado;
 ## - save/load: derrubado continua coletado sem peças.
 ## Missões 0->5: sonda auditar_coleta_ferramentas.gd.
@@ -15,7 +18,7 @@ extends SceneTree
 ## Uso (Xvfb, opengl3, 1280x720):
 ##   godot --path . --resolution 1280x720 --rendering-driver opengl3
 ##     -s res://laboratorio_visual/ferramentas/auditar_coqueiro.gd
-##     -- <cap_dia> <cap_desmontagem> <cap_noite>
+##     -- <cap_dia> <cap_estagio1> <cap_estagio2> <cap_destruido> <cap_noite>
 
 var _main: Node3D
 var _erros := 0
@@ -61,11 +64,11 @@ func _pecas() -> int:
 
 func _init() -> void:
 	var args := OS.get_cmdline_user_args()
-	if args.size() < 3:
-		push_error("uso: auditar_coqueiro.gd -- <dia> <desmontagem> <noite>")
+	if args.size() < 5:
+		push_error("uso: auditar_coqueiro.gd -- <dia> <estagio1> <estagio2> <destruido> <noite>")
 		quit(1)
 		return
-	_caps = [args[0], args[1], args[2]]
+	_caps = [args[0], args[1], args[2], args[3], args[4]]
 	_run()
 
 
@@ -204,21 +207,30 @@ func _run() -> void:
 	_ok(bool(nos[a]["active"]) and int(nos[a]["hits"]) == 1,
 		"de pe apos 1 golpe")
 	_ok(_pecas() >= 6, "lascas no golpe 1 (%d pecas)" % _pecas())
+	_ok(int(rec.call("get_estagio_coqueiro", nos[a])) == 1,
+		"golpe 1: estagio danificado")
+	await _esperar_limpeza()
+	await _ir_para(a, 1.35)
+	await _capturar(_caps[1], "captura estagio 1 danificado")
 	_ok(await _tentar(a), "golpe 2 de machado")
 	_ok(bool(nos[a]["active"]) and int(nos[a]["hits"]) == 2,
 		"de pe apos 2 golpes")
 	_ok(_toast().contains("2/3"), "toast 2/3")
+	_ok(int(rec.call("get_estagio_coqueiro", nos[a])) == 2,
+		"golpe 2: estagio muito danificado")
 	_ok(await _esperar_limpeza(), "lascas limpam antes do golpe final")
+	await _ir_para(a, 1.35)
+	await _capturar(_caps[2], "captura estagio 2 muito danificado")
 	_ok(await _tentar(a), "golpe 3 de machado")
 	_ok(not bool(nos[a]["active"]), "coqueiro cai no 3o golpe")
 	_ok(int(_inv()["madeira"]) == mad1 + 2
 		and int(_inv()["folhas"]) == fol1 + 2,
 		"rendimento +2 Madeira +2 Folhas")
 	await create_timer(0.45).timeout
-	_ok(_pecas() == 21,
-		"desmontagem 21 pecas (7 segmentos+miolo+8 folhas+5 cocos) = %d"
+	_ok(_pecas() == 13,
+		"destruido 13 pecas (toco+4 segmentos+miolo+5 folhas+2 cocos) = %d"
 		% _pecas())
-	await _capturar(_caps[1], "captura desmontagem")
+	await _capturar(_caps[3], "captura destruido com toco")
 	_ok((nos[a]["shape"] as CollisionShape3D).disabled,
 		"colisor desligado apos cair")
 	_ok(await _esperar_limpeza(), "pecas assentam e limpam (pool a 0)")
@@ -226,17 +238,24 @@ func _run() -> void:
 	# Noite: outro coqueiro de pé, leitura com pouca luz.
 	dia.call("set_time_of_day", 22.0)
 	await _ir_para(coqueiros[1], 1.35)
-	await _capturar(_caps[2], "captura coqueiro noite")
+	await _capturar(_caps[4], "captura coqueiro noite")
 	dia.call("set_time_of_day", 10.0)
 
-	# Save/load: derrubado continua coletado, sem peças.
+	# Save/load: parcial repõe o estágio; derrubado continua
+	# coletado, sem peças.
+	_ok(await _tentar(coqueiros[1]), "golpe parcial noutro coqueiro")
+	_ok(int(rec.call("get_estagio_coqueiro", nos[coqueiros[1]])) == 1,
+		"parcial em estagio 1 antes do save")
+	_ok(await _esperar_limpeza(), "lascas do parcial limpam")
 	var dados: Dictionary = rec.call("get_save_data")
 	rec.call("apply_save_data", dados)
 	_ok(not bool(nos[a]["active"])
 		and not (nos[a]["body"] as Node3D).visible,
 		"load mantem coqueiro derrubado coletado")
-	_ok(bool(nos[coqueiros[1]]["active"]),
-		"load mantem os outros coqueiros de pe")
+	_ok(bool(nos[coqueiros[1]]["active"])
+		and int(nos[coqueiros[1]]["hits"]) == 1
+		and int(rec.call("get_estagio_coqueiro", nos[coqueiros[1]])) == 1,
+		"load repoe golpes e estagio danificado")
 	_ok(_pecas() == 0, "load nao relanca pecas")
 
 	cam.size = 12.5
