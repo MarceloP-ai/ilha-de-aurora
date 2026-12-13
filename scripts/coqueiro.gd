@@ -18,8 +18,8 @@ extends RefCounted
 ## Mapeamento: golpe 1 -> estágio 1, golpe 2 -> estágio 2,
 ## golpe 3 -> destruído (desmontagem + toco).
 ##
-## Só o coqueiro muda — a palmeira mantém o visual anterior
-## (_build_palmeira em resources.gd). Geometria determinística
+## A palmeira tem o construtor gémeo em scripts/palmeira.gd
+## (sem cocos, saia de fibras). Geometria determinística
 ## a partir da posição do nó (rumo da curva e variação iguais
 ## em todas as sessões) e partilhada com a desmontagem:
 ## geometria() devolve as peças do tronco, das folhas e dos

@@ -27,6 +27,7 @@ const Desmontagem := preload("res://scripts/desmontagem.gd")
 const CamaFolhas := preload("res://scripts/cama_folhas.gd")
 const RochaComum := preload("res://scripts/rocha_comum.gd")
 const Coqueiro := preload("res://scripts/coqueiro.gd")
+const Palmeira := preload("res://scripts/palmeira.gd")
 
 const COLLECT_RADIUS := 1.6
 # 6C: FIRE_POS era a fogueira ORIGINAL — que a 6B removeu da
@@ -433,6 +434,9 @@ func apply_save_data(d: Dictionary) -> void:
 		if String(n["type"]) == "coqueiro":
 			n["estagio"] = 0
 			Coqueiro.aplicar_estagio(n["visual"], n["pos"], 0)
+		if String(n["type"]) == "palmeira":
+			n["estagio"] = 0
+			Palmeira.aplicar_estagio(n["visual"], n["pos"], 0)
 	for idx in (d.get("collected", []) as Array):
 		var i: int = int(idx)
 		if i >= 0 and i < _nodes.size():
@@ -455,6 +459,10 @@ func apply_save_data(d: Dictionary) -> void:
 				if String(_nodes[j]["type"]) == "coqueiro":
 					_nodes[j]["estagio"] = clampi(int(p[1]), 0, 2)
 					Coqueiro.aplicar_estagio(_nodes[j]["visual"],
+						_nodes[j]["pos"], clampi(int(p[1]), 0, 2))
+				if String(_nodes[j]["type"]) == "palmeira":
+					_nodes[j]["estagio"] = clampi(int(p[1]), 0, 2)
+					Palmeira.aplicar_estagio(_nodes[j]["visual"],
 						_nodes[j]["pos"], clampi(int(p[1]), 0, 2))
 	# Camas: apagar as atuais e reconstruir as guardadas.
 	clear_beds()
@@ -528,171 +536,6 @@ func _box(parent: Node, pos: Vector3, size: Vector3, mat: Material, rot_y: float
 	return mesh
 
 
-func _fundir_pecas(pecas: Array) -> ArrayMesh:
-	# Funde peças (BoxMesh/CylinderMesh/SphereMesh) numa só malha
-	# com cor por vértice — mesmo padrão de _fundir_caixas_setor
-	# (main.gd). Cada peça: [malha, offset, rot_euler, cor].
-	# Uma palmeira são ~15 peças: sem fundir eram ~15 draw calls
-	# por árvore; fundida, tronco = 1 e copa = 1.
-	var verts := PackedVector3Array()
-	var normals := PackedVector3Array()
-	var tangents := PackedFloat32Array()
-	var uvs := PackedVector2Array()
-	var cores := PackedColorArray()
-	var indices := PackedInt32Array()
-	for peca in pecas:
-		var malha: PrimitiveMesh = peca[0]
-		var offset: Vector3 = peca[1]
-		var rot: Vector3 = peca[2]
-		var cor: Color = peca[3]
-		var base_rot := Basis.from_euler(rot, EULER_ORDER_YXZ)
-		var src: Array = malha.surface_get_arrays(0)
-		var base := verts.size()
-		var v: PackedVector3Array = src[Mesh.ARRAY_VERTEX]
-		var n: PackedVector3Array = src[Mesh.ARRAY_NORMAL]
-		var t: PackedFloat32Array = src[Mesh.ARRAY_TANGENT]
-		for i in range(v.size()):
-			verts.append(base_rot * v[i] + offset)
-			normals.append(base_rot * n[i])
-			cores.append(cor)
-			var tv := base_rot * Vector3(t[i * 4], t[i * 4 + 1], t[i * 4 + 2])
-			tangents.append_array([tv.x, tv.y, tv.z, t[i * 4 + 3]])
-		uvs.append_array(src[Mesh.ARRAY_TEX_UV])
-		var idx: PackedInt32Array = src[Mesh.ARRAY_INDEX]
-		for i in range(idx.size()):
-			indices.append(idx[i] + base)
-	var arr: Array = []
-	arr.resize(Mesh.ARRAY_MAX)
-	arr[Mesh.ARRAY_VERTEX] = verts
-	arr[Mesh.ARRAY_NORMAL] = normals
-	arr[Mesh.ARRAY_TANGENT] = tangents
-	arr[Mesh.ARRAY_COLOR] = cores
-	arr[Mesh.ARRAY_TEX_UV] = uvs
-	arr[Mesh.ARRAY_INDEX] = indices
-	var malha_fundida := ArrayMesh.new()
-	malha_fundida.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-	return malha_fundida
-
-
-func _mat_vertice() -> StandardMaterial3D:
-	# Material das peças fundidas: a cor vem dos vértices.
-	var m := StandardMaterial3D.new()
-	m.vertex_color_use_as_albedo = true
-	m.roughness = 0.9
-	return m
-
-
-func _mat_vento_copa(altura: float, base_y: float) -> ShaderMaterial:
-	# Copa com o shader de vento do item 8, como as copas dos
-	# arbustos (main.gd _vento_vegetacao, força 0,7): só a copa
-	# balança, o tronco fica StandardMaterial. albedo branco +
-	# usar_cor_vertice: a cor final é a cor por vértice da copa.
-	var m := ShaderMaterial.new()
-	m.shader = load("res://laboratorio_visual/shaders/vento_vegetacao.gdshader") as Shader
-	m.set_shader_parameter("albedo_color", Vector4(1, 1, 1, 1))
-	m.set_shader_parameter("normal_texture", load("res://materiais/texturas/nrm_grama.png") as Texture2D)
-	m.set_shader_parameter("roughness_texture", load("res://materiais/texturas/rgh_grama.png") as Texture2D)
-	m.set_shader_parameter("roughness", 0.9)
-	m.set_shader_parameter("specular", 0.5)
-	m.set_shader_parameter("usar_cor_vertice", true)
-	m.set_shader_parameter("wind_strength", 0.7)
-	m.set_shader_parameter("wind_speed", 1.2)
-	m.set_shader_parameter("wind_amplitude", 0.06)
-	m.set_shader_parameter("wind_direction", Vector2(1.0, 0.35))
-	m.set_shader_parameter("altura", altura)
-	m.set_shader_parameter("base_y", base_y)
-	return m
-
-
-func _caixa_peca(size: Vector3) -> BoxMesh:
-	var b := BoxMesh.new()
-	b.size = size
-	return b
-
-
-func _esfera_peca(raio: float) -> SphereMesh:
-	var s := SphereMesh.new()
-	s.radius = raio
-	s.height = raio * 2.0
-	s.radial_segments = 12
-	s.rings = 8
-	return s
-
-
-func _build_palmeira(visual: Node3D, pos: Vector3, coqueiro: bool) -> Vector3:
-	# Palmeira/coqueiro low-poly em código (sem asset externo: a
-	# paleta e o estilo diorama ficam garantidos, como nos ícones
-	# e texturas desenhados em código). Tronco inclinado com
-	# anéis, copa de folhas compridas em duas camadas com vento;
-	# o coqueiro é mais baixo e grosso e leva 3 cocos. Inclinação
-	# e rumo determinísticos a partir da posição (a mesma árvore
-	# em todas as sessões). Devolve o centro da copa (colisor).
-	var semente := sin(pos.x * 12.9898 + pos.z * 78.233) * 43758.5453
-	var h01: float = semente - floor(semente)
-	var rumo := h01 * TAU
-	var inclinacao := deg_to_rad(7.0 + h01 * 6.0)  # 7-13 graus
-	var altura := 2.9 if coqueiro else 3.4
-	var raio_base := 0.26 if coqueiro else 0.20
-	var raio_topo := 0.17 if coqueiro else 0.13
-	# Eixo do tronco inclinado para o rumo; a base fica na origem.
-	var eixo := Vector3(sin(inclinacao) * cos(rumo), cos(inclinacao), sin(inclinacao) * sin(rumo))
-	var rot_tronco := Vector3(inclinacao * sin(rumo), 0.0, -inclinacao * cos(rumo))
-	var cor_tronco := Color(0.58, 0.42, 0.24)
-	var cor_anel := Color(0.45, 0.30, 0.16)
-	var pecas_tronco: Array = []
-	var tronco := CylinderMesh.new()
-	tronco.top_radius = raio_topo
-	tronco.bottom_radius = raio_base
-	tronco.height = altura
-	tronco.radial_segments = 10
-	pecas_tronco.append([tronco, eixo * (altura * 0.5), rot_tronco, cor_tronco])
-	for i in range(3):
-		var f := 0.28 + float(i) * 0.24
-		var anel := CylinderMesh.new()
-		anel.top_radius = lerpf(raio_base, raio_topo, f) + 0.035
-		anel.bottom_radius = lerpf(raio_base, raio_topo, f) + 0.035
-		anel.height = 0.14
-		anel.radial_segments = 10
-		pecas_tronco.append([anel, eixo * (altura * f), rot_tronco, cor_anel])
-	var mi_tronco := MeshInstance3D.new()
-	mi_tronco.name = "Tronco"
-	mi_tronco.mesh = _fundir_pecas(pecas_tronco)
-	mi_tronco.material_override = _mat_vertice()
-	visual.add_child(mi_tronco)
-	# Copa: centro arredondado + folhas compridas achatadas.
-	var copa_centro := eixo * altura + Vector3(0, 0.10, 0)
-	var cor_folha := Color(0.25, 0.55, 0.25) if coqueiro else Color(0.30, 0.62, 0.28)
-	var cor_folha_clara := Color(0.38, 0.68, 0.30)
-	var pecas_copa: Array = []
-	pecas_copa.append([_esfera_peca(0.34), copa_centro, Vector3.ZERO, cor_folha])
-	# Camada de baixo: 7 folhas compridas a descer; camada de
-	# cima: 5 folhas mais curtas levantadas, desencontradas.
-	for camada in range(2):
-		var n_folhas := 7 if camada == 0 else 5
-		var comp := 1.75 if camada == 0 else 1.25
-		var descida := -0.48 if camada == 0 else 0.18
-		for i in range(n_folhas):
-			var yaw := rumo + float(i) * TAU / float(n_folhas) + (0.45 if camada == 1 else 0.0)
-			var dir := Vector3(cos(yaw), 0, -sin(yaw))
-			var centro := copa_centro + dir * (comp * 0.42) + Vector3(0, sin(descida) * comp * 0.42, 0)
-			var cor := cor_folha_clara if (i + camada) % 2 == 0 else cor_folha
-			pecas_copa.append([_caixa_peca(Vector3(comp, 0.08, 0.44)), centro, Vector3(0, yaw, descida), cor])
-	if coqueiro:
-		var cor_coco := Color(0.42, 0.36, 0.18)
-		for i in range(3):
-			var yaw_c := rumo + float(i) * TAU / 3.0 + 0.4
-			var offset_c := Vector3(cos(yaw_c) * 0.30, -0.34, -sin(yaw_c) * 0.30)
-			pecas_copa.append([_esfera_peca(0.17), copa_centro + offset_c, Vector3.ZERO, cor_coco])
-	var mi_copa := MeshInstance3D.new()
-	mi_copa.name = "Copa"
-	mi_copa.mesh = _fundir_pecas(pecas_copa)
-	# Vento: base da copa presa (h=0 em copa_centro.y-0,5), topo
-	# a balançar no máximo 0,06 x 0,7 = 0,042 m, como os arbustos.
-	mi_copa.material_override = _mat_vento_copa(1.3, copa_centro.y - 0.5)
-	visual.add_child(mi_copa)
-	return copa_centro
-
-
 func _make_node(rtype: String, pos: Vector3) -> void:
 	# Corpo estático com colisão (o Nino não atravessa o nó antes
 	# de o coletar) + visual que balança. Sem etiqueta flutuante:
@@ -763,12 +606,14 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 			box_shape.size = Vector3(0.85, 0.40, 0.85)
 			shape.position = Vector3(0, 0.20, 0)
 		"palmeira":
-			# Árvore da praia: tronco+copa fundidos (2 draw calls),
-			# colisor só no tronco — o Nino encosta e coleta sem
-			# atravessar; a copa fica acima da cabeça dele.
-			var copa_centro := _build_palmeira(visual, pos, false)
-			box_shape.size = Vector3(0.55, copa_centro.y, 0.55)
-			shape.position = Vector3(copa_centro.x * 0.5, copa_centro.y * 0.5, copa_centro.z * 0.5)
+			# Palmeira da folha de referência (2026-12-13):
+			# tronco curvo segmentado, copa serrilhada com
+			# vento e saia de fibras sob a copa, sem cocos —
+			# scripts/palmeira.gd, 2 draw calls. Colisor só
+			# no tronco (segue a curva a meio caminho).
+			var copa_palm := Palmeira.construir(visual, pos)
+			box_shape.size = Vector3(0.55, copa_palm.y, 0.55)
+			shape.position = Vector3(copa_palm.x * 0.35, copa_palm.y * 0.5, copa_palm.z * 0.35)
 		"coqueiro":
 			# Coqueiro da folha de referência (2026-12-13):
 			# tronco curvo segmentado, copa serrilhada com
@@ -1111,6 +956,10 @@ func get_estagio_coqueiro(n: Dictionary) -> int:
 	return int(n.get("estagio", 0))
 
 
+func get_estagio_palmeira(n: Dictionary) -> int:
+	return int(n.get("estagio", 0))
+
+
 
 func _required_tool(rtype: String) -> String:
 	# Ferramenta OBRIGATÓRIA para o nó: sem ela, nem um golpe.
@@ -1223,6 +1072,12 @@ func collect_nearest() -> bool:
 		if rtype == "coqueiro":
 			n["estagio"] = int(n["hits"])
 			Coqueiro.aplicar_estagio(visual, n["pos"], int(n["hits"]))
+		# Palmeira idem (folha de referência 2026-12-13):
+		# 1 = entalhe/folhas rasgadas/folha caída, 2 =
+		# tronco partido e copa descaída; o 3.º derruba.
+		if rtype == "palmeira":
+			n["estagio"] = int(n["hits"])
+			Palmeira.aplicar_estagio(visual, n["pos"], int(n["hits"]))
 		_show_toast("%s %d/%d" % [String(TYPE_NAMES[rtype]), int(n["hits"]), needed])
 		return true
 	# Nó completo: sem respawn, dá os recursos. Árvores,
