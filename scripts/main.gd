@@ -1431,6 +1431,7 @@ func _integrar_setor() -> void:
 	_construir_ponte()
 	_liberar_travessia()
 	_construir_guarda_norte()
+	_construir_guarda_sul()
 	print("main: setor integrado (offset +46 X, ponte z=0, topo y=2,7, limite leste 55,0, novas ruinas)")
 
 
@@ -1504,11 +1505,29 @@ func _novas_ruinas_setor() -> void:
 	if grid != null:
 		for x in range(-7, 10):
 			for z in range(-16, -8):
+				# Agua/espuma antiga a y=-1 tem colisao alta
+				# (topo y=2,5): sem limpar, bloqueia a terra nova.
+				grid.set_cell_item(Vector3i(x, -1, z), -1)
 				if grid.get_cell_item(Vector3i(x, 0, z)) < 0:
 					var item_norte := 1 if (x + z) % 5 == 0 else 5
 					grid.set_cell_item(Vector3i(x, 0, z), item_norte)
 					celulas_norte += 1
 	print("main: terraco norte do templo — celulas novas=", celulas_norte)
+	# Monolito (2026-12-13): o setor expande tambem para sul —
+	# terraco novo ate z=15,9 (celulas locais z 7..15, mesma
+	# terra x -7..9) para o monolito integro em escala total
+	# caber sem cruzar o feixe nem tapar o puzzle. Areia com
+	# areia clara esparsa, como a praia sul da praca.
+	var celulas_sul := 0
+	if grid != null:
+		for x in range(-7, 10):
+			for z in range(7, 16):
+				grid.set_cell_item(Vector3i(x, -1, z), -1)
+				if grid.get_cell_item(Vector3i(x, 0, z)) < 0:
+					var item_sul := 4 if (x + z) % 5 == 0 else 0
+					grid.set_cell_item(Vector3i(x, 0, z), item_sul)
+					celulas_sul += 1
+	print("main: terraco sul do monolito — celulas novas=", celulas_sul)
 	var vegetacao := expansao.get_node_or_null("Vegetacao") as Node
 	var ocultas := 0
 	if vegetacao != null:
@@ -1536,13 +1555,13 @@ func _ajustar_base_setor() -> void:
 		push_error("main: BaseSetor não encontrada")
 		return
 	base.position.x += 1.5
-	# Templo novo: base estende-se para norte até z=-16,6
-	# (terraço novo), mesma aresta sul.
+	# Templo novo: base estende-se para norte até z=-16,6;
+	# monolito: e para sul até z=16,6 (terraços novos).
 	var malha_base := (base.mesh as BoxMesh).duplicate() as BoxMesh
-	malha_base.size = Vector3(21.0, 1.5, 24.6)
+	malha_base.size = Vector3(21.0, 1.5, 33.2)
 	base.mesh = malha_base
-	base.position.z -= 3.8
-	print("main: BaseSetor deslocada +1,5 X (aresta a 36,5), estendida p/ norte (z -16,6..8)")
+	base.position.z += 0.5
+	print("main: BaseSetor deslocada +1,5 X (aresta a 36,5), estendida p/ norte e sul (z -16,6..16,6)")
 
 
 func _construir_ponte() -> void:
@@ -1702,6 +1721,22 @@ func _construir_guarda_norte() -> void:
 	sb.add_child(cs)
 	add_child(sb)
 	print("main: guarda norte construída (x 36..56, z=-15,9, y 0..7)")
+
+
+func _construir_guarda_sul() -> void:
+	# Espelho da guarda norte: a terra do terraco sul do
+	# monolito acaba a z=15,5 e depois e vazio (sem agua a
+	# sul do setor). Guarda invisivel a face sul, z=15,9.
+	var sb := StaticBody3D.new()
+	sb.name = "GuardaSul"
+	sb.position = Vector3(46.0, 3.5, 15.9)
+	var cs := CollisionShape3D.new()
+	var forma := BoxShape3D.new()
+	forma.size = Vector3(20.0, 7.0, 0.5)
+	cs.shape = forma
+	sb.add_child(cs)
+	add_child(sb)
+	print("main: guarda sul construida (x 36..56, z=15,9, y 0..7)")
 
 
 func _flame_material(color: Color, energy: float) -> StandardMaterial3D:

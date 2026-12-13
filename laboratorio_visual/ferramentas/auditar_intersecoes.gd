@@ -42,7 +42,8 @@ func _coletar(no: Node, caminho: String) -> void:
 		if mi.mesh != null:
 			var a := _aabb_transformado(mi.mesh.get_aabb(), mi.global_transform)
 			if mi.name in ["RuinasNovasFusao", "TemploFrente", "TemploEste",
-					"TemploTelhado", "Bloco", "PortaoLaje", "Tabuas"]:
+					"TemploTelhado", "Bloco", "PortaoLaje", "Tabuas"] \
+					or mi.name.begins_with("Monolito_"):
 				_fused_aabbs.append({"nome": mi.name, "caminho": p, "aabb": a})
 			else:
 				_entradas.append({"nome": mi.name, "caminho": p, "tipo": "visual", "aabb": a})

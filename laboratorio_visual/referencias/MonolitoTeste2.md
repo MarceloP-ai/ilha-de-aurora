@@ -52,3 +52,31 @@ nítida) e em elementos extra, ao custo de gerar uma segunda
 folha coerente. Recomendação: adotar duas imagens para
 objetos com detalhe fino (glifos, ornamentos); monolítica
 chega para objetos simples.
+
+## Aplicado em produção (2026-12-13, "Aplique no game base")
+
+- Local medido: a praça atual não tinha sítio para a
+  plataforma de 6,4 m sem cruzar o feixe (z=4,5 / x=53 /
+  z=-3,5) nem tapar bloco/placa/portão; o terraço este do
+  templo só cabia a meia escala encostado à borda. O setor
+  expandiu para sul (terraço até z=15,9, 153 células, base
+  estendida, guarda sul — espelho da expansão norte do
+  templo) e o monolito íntegro ficou em escala total em
+  (47,5; 10,5), alinhado ao eixo placa/portão, entrada
+  pelo vão da muralha sul. Escadas norte a z=6,3 (1,8 m
+  livres do feixe); faixa sul andável entre escadas e
+  guarda.
+- Construtor promovido para `scripts/monolito.gd`, geometria
+  fundida por material (11 draw calls); texturas referenciadas
+  de `laboratorio_visual/monolito2/texturas/` (já no
+  repositório, zero binários novos). Colisores: plataforma +
+  escadas cheias (não subíveis), pedestal, obelisco —
+  registados nos sólidos da auditoria do feixe (512
+  combinações, 0 cruzamentos). Variante quebrada continua
+  no laboratório para futuro.
+- Auditoria apanhou colisão invisível no terraço novo:
+  células de água/espuma antigas a y=-1 (colisão alta, topo
+  y=2,5) bloqueavam a terra nova a z=7,0. `main.gd` limpa
+  y=-1 nos terraços norte e sul antes de pôr a terra.
+  Acesso ao terraço: contornar a muralha sul pelo este ou
+  oeste; o vão central é vista para a escada norte.

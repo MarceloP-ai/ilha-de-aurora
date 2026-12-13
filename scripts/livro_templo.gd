@@ -67,6 +67,7 @@ enum Estado {
 
 const BotaoCircularScene := preload("res://scenes/botao_circular.tscn")
 const IlhaGohud := preload("res://ui/ilha_gohud.gd")
+const Monolito := preload("res://scripts/monolito.gd")
 
 # Layout global (chão topo y=1,0; setor com offset +46 X).
 const CRISTAL_SOL := Vector3(42.5, 1.0, 4.5)
@@ -84,6 +85,16 @@ const PLACA := Vector3(47.5, 1.0, 2.5)
 const PORTAO := Vector3(47.5, 1.0, -1.5)
 const ENTRADA_TEMPLO := Vector3(45.5, 1.45, -7.0)
 const FEIXE_Y := 2.75
+# Monolito (teste 2, duas imagens; "Aplique no game base"
+# 2026-12-13): marco íntegro em escala total no terraço sul
+# novo (setor expandido para sul no main.gd, como o templo
+# expandiu para norte). A praça atual não tinha sítio para
+# 6,4 m de plataforma sem cruzar o feixe (z=4,5 / x=53 /
+# z=-3,5) nem tapar bloco/placa/portão; a sul fica alinhado
+# ao eixo placa/portão (x=47,5), com entrada pelo vão da
+# muralha sul. Escadas norte a z=6,3: 1,8 m livres do feixe;
+# faixa sul entre escadas (z=14,7) e guarda (z=15,9) andável.
+const MONOLITO_POS := Vector3(47.5, 1.0, 10.5)
 
 # Paleta do projeto (17 cores / derivados já usados no setor).
 const COR_CAPA := Color(0.10, 0.32, 0.42)
@@ -167,6 +178,7 @@ func setup(nino: CharacterBody3D, canvas: CanvasLayer, recursos: Node, main_node
 	_recursos = recursos
 	_main = main_node
 	_construir_geometria()
+	_construir_monolito()
 	_construir_cristal_sol()
 	_construir_livro()
 	_construir_espelhos()
@@ -393,6 +405,8 @@ func _construir_geometria() -> void:
 	pecas.append([_caixa_peca(Vector3(7.0, 0.06, 4.6)), Vector3(47.5, 1.03, 0.9), Vector3.ZERO, Vector3.ONE, COR_AREIA])
 	pecas.append([_caixa_peca(Vector3(5.0, 0.06, 5.0)), Vector3(42.5, 1.03, 4.5), Vector3.ZERO, Vector3.ONE, COR_PEDRA_CHAO])
 	pecas.append([_caixa_peca(Vector3(2.6, 0.06, 2.2)), Vector3(45.5, 1.03, -4.2), Vector3.ZERO, Vector3.ONE, COR_PEDRA_CHAO])
+	# Caminho do vão da muralha sul até às escadas do monolito.
+	pecas.append([_caixa_peca(Vector3(2.4, 0.06, 1.6)), Vector3(47.5, 1.03, 6.6), Vector3.ZERO, Vector3.ONE, COR_PEDRA_CHAO])
 	# Muro do terraço norte (z=-1,5, topo y=2,5) com portão ao
 	# centro. Em produção o troço oeste fecha até à borda da
 	# terra (x=38,8): no laboratório acabava a x=40,0 e dava
@@ -413,11 +427,11 @@ func _construir_geometria() -> void:
 		_colisor("ColunaMarco", Vector3(dados[0], 1.0 + dados[2] * 0.5, dados[1]), Vector3(0.78, dados[2], 0.78))
 	# Paredes quebradas baixas no perímetro, com vãos.
 	pecas.append([_caixa_peca(Vector3(4.2, 0.9, 0.5)), Vector3(44.0, 1.45, 6.3), Vector3.ZERO, Vector3.ONE, COR_ROCHA])
-	pecas.append([_caixa_peca(Vector3(3.4, 0.6, 0.5)), Vector3(51.5, 1.3, 6.3), Vector3.ZERO, Vector3.ONE, COR_ROCHA])
+	pecas.append([_caixa_peca(Vector3(2.4, 0.6, 0.5)), Vector3(52.0, 1.3, 6.3), Vector3.ZERO, Vector3.ONE, COR_ROCHA])
 	pecas.append([_caixa_peca(Vector3(0.5, 1.1, 3.6)), Vector3(55.2, 1.55, 1.8), Vector3.ZERO, Vector3.ONE, COR_ROCHA])
 	pecas.append([_caixa_peca(Vector3(0.5, 0.8, 3.2)), Vector3(39.3, 1.4, 3.4), Vector3.ZERO, Vector3.ONE, COR_ROCHA])
 	_colisor("ParedeSulA", Vector3(44.0, 1.45, 6.3), Vector3(4.2, 0.9, 0.5))
-	_colisor("ParedeSulB", Vector3(51.5, 1.3, 6.3), Vector3(3.4, 0.6, 0.5))
+	_colisor("ParedeSulB", Vector3(52.0, 1.3, 6.3), Vector3(2.4, 0.6, 0.5))
 	_colisor("ParedeEsteA", Vector3(55.2, 1.55, 1.8), Vector3(0.5, 1.1, 3.6))
 	_colisor("ParedeOesteA", Vector3(39.3, 1.4, 3.4), Vector3(0.5, 0.8, 3.2))
 	# Escombros e arbustos só nas bordas, longe dos caminhos.
@@ -622,6 +636,14 @@ func _construir_geometria() -> void:
 	luz.omni_range = 8.0
 	luz.shadow_enabled = false
 	add_child(luz)
+
+# ---------- Monolito (marco do terraço sul) ----------
+
+func _construir_monolito() -> void:
+	var construtor = Monolito.new()
+	var solidos: Array = construtor.construir(self, MONOLITO_POS)
+	_solidos.append_array(solidos)
+
 
 # ---------- Cristal do Sol (fonte do feixe) ----------
 
@@ -1519,6 +1541,8 @@ func estado() -> Dictionary:
 		"livro_pos": LIVRO_POS, "noite": _noite,
 		"luz_armazenada": _noite,
 		"raios_visiveis": _raios_sol.filter(func(r): return r.visible).size(),
+		"monolito": {"pos": MONOLITO_POS, "altura": 6.15,
+			"plataforma": 6.4},
 	}
 
 

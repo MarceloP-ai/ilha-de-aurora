@@ -5,7 +5,8 @@ extends SceneTree
 ## explorável (interior 8,3x6,2 m, porta 1,8x3,0 m, feixe
 ## final ao cristal da janela redonda), Livro da Luz no
 ## altar, luz armazenada à noite, calor,
-## save novo/antigo. Nino real a andar pela rota.
+## save novo/antigo, monolito do terraco sul (teste 2,
+## duas imagens) sem tapar puzzle/feixe. Nino real a andar.
 ##
 ## Uso (Xvfb, opengl3, 1280x720):
 ##   godot --path . --resolution 1280x720 --rendering-driver opengl3
@@ -341,11 +342,59 @@ func _run() -> void:
 		and not bool(_lab.call("barreira_visivel")),
 		"save antigo resolvido migra com barreira aberta")
 
+	# 6) Monolito do terraco sul: marco integro em escala
+	# total, fora do feixe e dos caminhos do puzzle.
+	_ok(_estado()["monolito"]["pos"] == Vector3(47.5, 1.0, 10.5),
+		"monolito no terraco sul (47,5; 10,5)")
+	var malhas_monolito := 0
+	for filho in _lab.get_node("Monolito").get_children():
+		if filho is MeshInstance3D:
+			malhas_monolito += 1
+	print("MONOLITO malhas fundidas=", malhas_monolito)
+	_ok(malhas_monolito <= 12,
+		"monolito fundido por material (%d draw calls)" % malhas_monolito)
+	_ok((_lab.call("feixe_intersecoes") as Array).is_empty(),
+		"feixe sem cruzar o monolito")
+	await _teleportar(Vector3(47.5, 1.0, 5.6))
+	_ok(await _andar_para(Vector3(47.5, 1.0, 6.0)),
+		"rota praca -> vao da muralha sul")
+	await _andar_para(Vector3(47.5, 1.0, 10.5), 4.0)
+	_ok(_nino().position.z < 6.6 and _nino().position.y < 1.3,
+		"escadas do monolito bloqueiam, nao subiveis (z=%.2f y=%.2f)"
+		% [_nino().position.z, _nino().position.y])
+	# Terraço acessível contornando a muralha sul pelo este
+	# (vão central é vista para a escada norte, que bloqueia).
+	_ok(await _andar_para(Vector3(50.5, 1.0, 3.4)),
+		"rota praca -> norte do espelho Lua")
+	_ok(await _andar_para(Vector3(54.3, 1.0, 3.4)),
+		"rota praca -> contornar muralha sul pelo este")
+	_ok(await _andar_para(Vector3(54.3, 1.0, 10.5)),
+		"rota corredor este do terraco")
+	_ok(await _andar_para(Vector3(52.6, 1.0, 14.6)),
+		"rota contornar monolito pelo este")
+	_ok(await _andar_para(Vector3(52.6, 1.0, 14.6)),
+		"corredor este do terraco sul andavel")
+	_ok(await _andar_para(Vector3(47.5, 1.0, 15.1)),
+		"faixa sul entre escadas e guarda andavel")
+	await _capturar("monolito-frente")
+	await _teleportar(Vector3(41.8, 1.0, 15.0))
+	await _capturar("monolito-iso")
+	_main.get_node("CicloDiaNoite").call("set_time_of_day", 23.0)
+	for i in range(10):
+		await process_frame
+	await _teleportar(Vector3(47.5, 1.0, 15.1))
+	await _capturar("monolito-noite")
+	_main.get_node("CicloDiaNoite").call("set_time_of_day", 10.0)
+	for i in range(10):
+		await process_frame
+	print("DRAW_CALLS monolito=", RenderingServer.get_rendering_info(
+		RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+
 	# Visao geral: afastar a camara ortografica temporariamente.
 	var cam := _main.get_node("Camera3D") as Camera3D
 	var tamanho_antes := cam.size
-	cam.size = 30.0
-	await _teleportar(Vector3(47.0, 1.0, -5.0))
+	cam.size = 38.0
+	await _teleportar(Vector3(47.0, 1.0, 0.0))
 	await _capturar("geral-topo")
 	cam.size = tamanho_antes
 	print("DRAW_CALLS geral=", RenderingServer.get_rendering_info(
