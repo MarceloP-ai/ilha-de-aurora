@@ -540,7 +540,14 @@ func _construir_vegetacao_invasora() -> void:
 	var mat_flor := _vento(0.7, 0.63, 0.0, true, Color.WHITE)
 
 	# Escombros: 12 pedras junto às paredes e ao altar.
-	var escombro_pos := [Vector2(0.8, 0.0), Vector2(1.5, 3.8), Vector2(2.5, -0.2), Vector2(3.5, 3.5), Vector2(4.8, 0.8), Vector2(5.8, 2.0), Vector2(0.3, 2.2), Vector2(2.0, 1.0), Vector2(4.0, 1.5), Vector2(6.0, 0.0), Vector2(1.8, 2.8), Vector2(5.0, 4.0)]
+	# V1 (varredura 2026-12-12): os braseiros do puzzle estão em
+	# (1,7; 0,7), (4,3; 0,7) e (2,25; -1,25) locais do setor
+	# (47,7/50,3/48,25 globais). As pedras que estavam em (4,8; 0,8)
+	# e (2,0; 1,0) sobrepunham o CorpoTocha e foram relocalizadas
+	# para fora das ruínas, a >0,6 m de qualquer braseiro
+	# (sudoeste: (-1,8; 4,6); oeste: (-1,1; 3,3)) — sítios livres
+	# verificados pela sonda de interseções, sem pares novos.
+	var escombro_pos := [Vector2(0.8, 0.0), Vector2(1.5, 3.8), Vector2(2.5, -0.2), Vector2(3.5, 3.5), Vector2(-1.8, 4.6), Vector2(5.8, 2.0), Vector2(0.3, 2.2), Vector2(-1.1, 3.3), Vector2(4.0, 1.5), Vector2(6.0, 0.0), Vector2(1.8, 2.8), Vector2(5.0, 4.0)]
 	var dados_pedra: Array = []
 	for c in escombro_pos:
 		dados_pedra.append([Vector3(c.x + _rng.randf_range(-0.2, 0.2), CHAO_Y + 0.2, c.y + _rng.randf_range(-0.2, 0.2)), _rng.randf_range(0, TAU), _rng.randf_range(0.8, 1.6)])
@@ -555,7 +562,11 @@ func _construir_vegetacao_invasora() -> void:
 	for c in arbusto_pos:
 		dados_arbusto.append([Vector3(float(c.x), CHAO_Y, float(c.y)), _rng.randf_range(0, TAU), _rng.randf_range(0.8, 1.1)])
 	# Flores junto ao altar e à fogueira.
-	var flor_pos := [Vector2(1.2, 1.2), Vector2(2.8, 3.2), Vector2(4.6, 0.6), Vector2(5.6, 2.2), Vector2(0.9, 3.4), Vector2(3.8, 2.6)]
+	# V1: as flores de (1,2; 1,2) e (4,6; 0,6) sobrepunham os
+	# braseiros Sol/Lua; relocalizadas para (5,2; 1,4) — a 1,14 m
+	# do centro da Lua, AABB livre — e (-1,9; 2,2), oeste das
+	# ruínas. Ver comentário dos escombros acima.
+	var flor_pos := [Vector2(5.2, 1.4), Vector2(2.8, 3.2), Vector2(-1.9, 2.2), Vector2(5.6, 2.2), Vector2(0.9, 3.4), Vector2(3.8, 2.6)]
 	var dados_flor: Array = []
 	for c in flor_pos:
 		dados_flor.append([Vector3(float(c.x), CHAO_Y, float(c.y)), _rng.randf_range(0, TAU), _rng.randf_range(0.8, 1.2)])

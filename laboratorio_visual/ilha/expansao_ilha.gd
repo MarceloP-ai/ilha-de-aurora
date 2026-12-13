@@ -354,6 +354,16 @@ func _multimesh(nome: String, malha: Mesh, mat: Material, dados: Array, tipo_cor
 	return inst
 
 
+func _x_terra(px: float) -> float:
+	# V2 (varredura 2026-12-12): a célula de terra mais a oeste é
+	# x=-7 e ocupa [-7, -6); o jitter a partir de gx=-7 punha
+	# centros em x<-7, já sobre a célula de espuma x=-8
+	# (Grama_MM_0#3/#4, Flor_MM_0#5). Limitar o centro a x>=-6,9
+	# mantém a instância em célula de terra sem mexer no RNG
+	# (só as instâncias da costa oeste são afetadas).
+	return maxf(px, -6.9)
+
+
 func _construir_vegetacao() -> void:
 	var pai := Node3D.new()
 	pai.name = "Vegetacao"
@@ -392,7 +402,7 @@ func _construir_vegetacao() -> void:
 				continue
 			if _hash2(gx * 2 + 1, gz * 3 + 1) < 0.35:
 				continue
-			var px := float(gx) + _rng.randf_range(-0.5, 0.5)
+			var px := _x_terra(float(gx) + _rng.randf_range(-0.5, 0.5))
 			var pz := float(gz) + _rng.randf_range(-0.5, 0.5)
 			dados_grama.append([Vector3(px, _chao_y(gx, gz) + 0.25, pz), _rng.randf_range(0, TAU), _rng.randf_range(0.8, 1.3)])
 
@@ -401,14 +411,14 @@ func _construir_vegetacao() -> void:
 	for c in arbusto_pos:
 		if _em_ruinas(c.x, c.y):
 			continue
-		dados_arbusto.append([Vector3(float(c.x) + _rng.randf_range(-0.3, 0.3), _chao_y(c.x, c.y), float(c.y) + _rng.randf_range(-0.3, 0.3)), _rng.randf_range(0, TAU), _rng.randf_range(0.8, 1.1)])
+		dados_arbusto.append([Vector3(_x_terra(float(c.x) + _rng.randf_range(-0.3, 0.3)), _chao_y(c.x, c.y), float(c.y) + _rng.randf_range(-0.3, 0.3)), _rng.randf_range(0, TAU), _rng.randf_range(0.8, 1.1)])
 
 	# Flores: centro-sul, fora das ruínas.
 	var flor_pos := [Vector2i(-6, 3), Vector2i(-4, 4), Vector2i(-2, 3), Vector2i(7, 3), Vector2i(9, 3), Vector2i(-7, 4), Vector2i(-5, 1), Vector2i(8, 1), Vector2i(-3, 2), Vector2i(9, 5), Vector2i(-6, 5), Vector2i(7, 5)]
 	for c in flor_pos:
 		if _em_ruinas(c.x, c.y):
 			continue
-		dados_flor.append([Vector3(float(c.x) + _rng.randf_range(-0.3, 0.3), _chao_y(c.x, c.y), float(c.y) + _rng.randf_range(-0.3, 0.3)), _rng.randf_range(0, TAU), _rng.randf_range(0.8, 1.2)])
+		dados_flor.append([Vector3(_x_terra(float(c.x) + _rng.randf_range(-0.3, 0.3)), _chao_y(c.x, c.y), float(c.y) + _rng.randf_range(-0.3, 0.3)), _rng.randf_range(0, TAU), _rng.randf_range(0.8, 1.2)])
 
 	# Pedras: afloramentos no topo do planalto (y=2) + costa + centro.
 	# StandardMaterial rocha — NUNCA vento.
@@ -416,7 +426,7 @@ func _construir_vegetacao() -> void:
 	for c in pedra_pos:
 		if _em_ruinas(c.x, c.y):
 			continue
-		dados_pedra.append([Vector3(float(c.x) + _rng.randf_range(-0.3, 0.3), _chao_y(c.x, c.y) + 0.2, float(c.y) + _rng.randf_range(-0.3, 0.3)), _rng.randf_range(0, TAU), _rng.randf_range(1.2, 2.4)])
+		dados_pedra.append([Vector3(_x_terra(float(c.x) + _rng.randf_range(-0.3, 0.3)), _chao_y(c.x, c.y) + 0.2, float(c.y) + _rng.randf_range(-0.3, 0.3)), _rng.randf_range(0, TAU), _rng.randf_range(1.2, 2.4)])
 
 	# Árvores: 2 no planalto, 2 no centro. Tronco StandardMaterial;
 	# só a copa leva vento (padrão do item 8).

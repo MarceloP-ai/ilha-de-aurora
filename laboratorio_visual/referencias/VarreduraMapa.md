@@ -102,3 +102,38 @@ MD5s: `scenes/main.tscn` e800c0f6…, `scripts/resources.gd` ea28769b…,
 
 Aprovação das correções opcionais V1/V2 (e decisão V3). Sem aprovação,
 nada muda — nenhum achado é bloqueante nem visível ao zoom de jogo.
+
+## 7. Correções V1/V2 aplicadas (2026-12-12, aprovação do Marcelo)
+
+V3 (arbustos sólidos) **não** foi feito — decisão de desenho pendente.
+
+- **V1** (`laboratorio_visual/ilha/ruinas.gd`, geração da vegetação
+  invasora — é código de produção via setor integrado): as 4
+  instâncias que sobrepunham os braseiros foram relocalizadas para
+  sítios livres, a >0,6 m de qualquer braseiro: escombro
+  (4,8; 0,8)→(-1,8; 4,6) e (2,0; 1,0)→(-1,1; 3,3); flor
+  (1,2; 1,2)→(5,2; 1,4) (1,14 m do centro da Lua, AABB livre) e
+  (4,6; 0,6)→(-1,9; 2,2). Coordenadas locais do setor.
+- **V2** (`laboratorio_visual/ilha/expansao_ilha.gd`): novo
+  `_x_terra()` limita o centro das instâncias (grama, arbusto,
+  flor, pedra) a x>=-6,9 local — a célula de terra mais a oeste
+  (x=-7) ocupa [-7, -6) e o jitter punha centros sobre a espuma
+  (x=-8). Sem mexer no RNG; só a costa oeste é afetada.
+  `Grama_MM_0#3/#4` e `Flor_MM_0#5` ficaram com centro global
+  x=39,10, item de terra (5).
+
+**Auditoria depois:** sonda nova
+`auditar_correcoes_varredura.gd` (Xvfb) 0 erros — 0 sobreposições
+com os 3 CorpoTocha, 0 instâncias do setor sobre água/espuma.
+Interseções: **25 → 20 pares** (saíram os 4 pares CorpoTocha e o
+par escombro×flor entre os próprios ofensores; nenhum par novo;
+ilha principal continua 0; restam crescimento natural do setor +
+halo intencional). Rota do setor **34/34 waypoints**, limite leste
+55,00. Puzzle do Livro da Luz (`auditar_livro_producao.gd`):
+erros=0, Sol→Lua→Estrela dissolve a barreira. Headless 120
+frames: 0 SCRIPT ERROR. Capturas depois (mesmo enquadramento da
+varredura):
+`ilha-de-aurora-correcoes-braseiros.png` (MD5 `bbb5c007…`) e
+`ilha-de-aurora-correcoes-costa.png` (MD5 `9688389f…`); draw calls
+no spawn de dia 368 (Xvfb/llvmpipe, não é FPS do S24). ZIP não
+reconstruído. Validação no S24 pendente.
