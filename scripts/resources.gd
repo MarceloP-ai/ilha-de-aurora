@@ -545,7 +545,8 @@ func _box(parent: Node, pos: Vector3, size: Vector3, mat: Material, rot_y: float
 
 func _make_node(rtype: String, pos: Vector3) -> void:
 	# Corpo estático com colisão (o Nino não atravessa o nó antes
-	# de o coletar) + visual que balança. Sem etiqueta flutuante:
+	# de o coletar) + visual (balança, exceto pedras/minérios,
+	# que são estáticos). Sem etiqueta flutuante:
 	# o nó reconhece-se pela forma e pela cor do adereço.
 	var body := StaticBody3D.new()
 	body.name = "Recurso" + String(TYPE_NAMES[rtype]) + str(_nodes.size() + 1)
@@ -1400,14 +1401,18 @@ func _update_nodes(delta: float) -> void:
 				(n["body"] as Node3D).visible = false
 				# SEM respawn: o nó fica coletado a sessão toda.
 		elif bool(n["active"]):
-			# Rocha comum assenta no chão (folha de referência);
-			# os outros nós balançam para se lerem coletáveis.
-			if String(n["type"]) in ["pedra", "rocha_praia"]:
+			# Pedras e minérios são ESTÁTICOS (pedido do Marcelo,
+			# 2026-12-13): assentados no chão, sem flutuar nem
+			# pulsar. Os outros nós balançam para se lerem
+			# coletáveis. O abanão do golpe (rotation.z abaixo)
+			# é feedback de interação e mantém-se.
+			if String(n["type"]) in ["pedra", "rocha_praia", "rocha"]:
 				visual.position.y = 0.0
+				visual.scale = Vector3.ONE
 			else:
 				visual.position.y = 0.10 + sin(_time * 2.0 + float(n["phase"])) * 0.06
-			var p: float = 1.0 + sin(_time * 2.0 + float(n["phase"])) * 0.03
-			visual.scale = Vector3(p, p, p)
+				var p: float = 1.0 + sin(_time * 2.0 + float(n["phase"])) * 0.03
+				visual.scale = Vector3(p, p, p)
 			# Abanão do golpe: volta devagar a 0 depois do golpe.
 			visual.rotation.z = lerpf(visual.rotation.z, 0.0, delta * 4.0)
 		# Nó inativo (coletado): não faz nada — não volta.
