@@ -169,7 +169,11 @@ func _init() -> void:
 	var mat_sand_light_top: StandardMaterial3D = load("res://materiais/material_terreno_areia_clara.tres")
 	var mat_grass_top: StandardMaterial3D = load("res://materiais/material_terreno_grama.tres")
 	var mat_grass_dark_top: StandardMaterial3D = load("res://materiais/material_terreno_grama_escura.tres")
-	var mat_foam: StandardMaterial3D = load("res://materiais/material_espuma.tres")
+	# Espuma: ShaderMaterial proprio (faixa da folha, UV do mundo).
+	var mat_foam := ShaderMaterial.new()
+	mat_foam.shader = load("res://shaders/espuma.gdshader")
+	mat_foam.set_shader_parameter("foam_texture", load("res://materiais/texturas/espuma_faixa.png") as Texture2D)
+	mat_foam.set_shader_parameter("alpha", 0.55)
 
 	# Água: ShaderMaterial com o shader próprio (ondas + fresnel).
 	# As texturas passam a ser os PNGs cozidos (idênticos aos
@@ -177,7 +181,10 @@ func _init() -> void:
 	var water_shader: Shader = load("res://shaders/water.gdshader")
 	var mat_water := ShaderMaterial.new()
 	mat_water.shader = water_shader
-	mat_water.set_shader_parameter("albedo_texture", load("res://materiais/texturas/tex_agua.png") as Texture2D)
+	mat_water.set_shader_parameter("albedo_texture", load("res://materiais/texturas/agua_superficie.png") as Texture2D)
+	mat_water.set_shader_parameter("deep_texture", load("res://materiais/texturas/agua_profunda.png") as Texture2D)
+	mat_water.set_shader_parameter("caustics_texture", load("res://materiais/texturas/agua_causticas.png") as Texture2D)
+	mat_water.set_shader_parameter("bubbles_texture", load("res://materiais/texturas/agua_bolhas.png") as Texture2D)
 	mat_water.set_shader_parameter("normal_texture", load("res://materiais/texturas/nrm_agua.png") as Texture2D)
 	mat_water.set_shader_parameter("alpha", 0.78)
 	# Fixar o valor no material (não só no default do shader):

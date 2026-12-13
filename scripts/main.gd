@@ -59,7 +59,7 @@ const PROP_MM_NAMES: Array[String] = ["Pedra_MM_0", "Pedra_MM_1", "Tronco_MM", "
 # azimute de 45° e inclinação de cerca de 45° (atan(14.14 / 14.14)).
 const CAMERA_OFFSET := Vector3(10.0, 14.14, 10.0)
 
-var _foam_mat: StandardMaterial3D
+var _foam_mat: ShaderMaterial
 var _water_mat: ShaderMaterial = null
 var _dust_mat: StandardMaterial3D = null
 var _time := 0.0
@@ -411,7 +411,7 @@ func _ready() -> void:
 	# Material da espuma, para animar o deslocamento UV devagar.
 	# (A água tem ShaderMaterial e se anima sozinha no shader.)
 	var foam_mesh = grid_map.mesh_library.get_item_mesh(ITEM_FOAM)
-	_foam_mat = foam_mesh.surface_get_material(0) as StandardMaterial3D
+	_foam_mat = foam_mesh.surface_get_material(0) as ShaderMaterial
 	# Material da água (ShaderMaterial): o main anima os fatores
 	# noite/pôr do sol do shader a cada quadro (ver _process).
 	var water_mesh = grid_map.mesh_library.get_item_mesh(ITEM_WATER)
@@ -2003,8 +2003,7 @@ func _process(delta: float) -> void:
 	# escreve nada (antes: 2 set_shader_parameter + 2 albedo a
 	# cada quadro). O deslocamento UV da espuma continua a cada
 	# quadro: é a animação da espuma, não um valor parado.
-	if _foam_mat != null:
-		_foam_mat.uv1_offset = Vector3(sin(_time * 0.3 + 1.0) * 0.06, 0, 0)
+	# Espuma anima-se no shader (UV do mundo); aqui so o ciclo.
 	if _day_night != null:
 		var nf: float = _day_night.get_night_factor()
 		var hh: float = _day_night.get_hour()
@@ -2017,8 +2016,7 @@ func _process(delta: float) -> void:
 				# 0.42 -> 0.30 à noite (antes 0.60 -> 0.45) e emissão
 				# 0.05 -> 0 (antes 0.12 -> 0). A espuma nunca volta
 				# a ler como neve, nem ao entardecer nem à noite.
-				_foam_mat.albedo_color = Color(lerpf(1.0, 0.45, nf), lerpf(1.0, 0.55, nf), lerpf(1.0, 0.70, nf), lerpf(0.42, 0.30, nf))
-				_foam_mat.emission_energy_multiplier = lerpf(0.05, 0.0, nf)
+				_foam_mat.set_shader_parameter("night_factor", nf)
 			if _dust_mat != null:
 				_dust_mat.albedo_color = Color(1.0, 0.95, 0.75, lerpf(0.55, 0.12, nf))
 			if _water_mat != null:
