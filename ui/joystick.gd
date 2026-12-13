@@ -6,6 +6,7 @@ extends Control
 
 const RADIUS := 110.0
 const KNOB_RADIUS := 48.0
+const TAMANHO_BASE := 240.0
 
 ## TESTE (2026-12-12): arte do direcional enviada pelo Marcelo
 ## (anel castanho/dourado com octógono central). Base e manopla
@@ -21,6 +22,11 @@ const KNOB_ART_PATH := "res://ui/joystick_manopla.png"
 ## (433/973 do diâmetro da base de 220 px).
 const KNOB_ART_SIZE := 98.0
 
+## Escala do editor de HUD (ui/editar_hud.gd): o raio de
+## arrasto, a manopla e o desenho acompanham o tamanho real
+## do controlo — sem scale, para o toque e o desenho baterem
+## sempre certo. 1.0 = tamanho aprovado (240 px, raio 110).
+var _escala := 1.0
 var _dragging := false
 var _drag_id := -1
 var _knob_offset := Vector2.ZERO
@@ -28,10 +34,25 @@ var _base_art: Texture2D
 var _knob_art: Texture2D
 
 func get_value() -> Vector2:
-	return _knob_offset / RADIUS
+	return _knob_offset / (RADIUS * _escala)
+
+
+func set_escala(escala: float) -> void:
+	_escala = clampf(escala, 0.65, 1.30)
+	custom_minimum_size = Vector2(TAMANHO_BASE, TAMANHO_BASE) * _escala
+	# Manopla dentro do novo raio (encolher a meio do arrasto
+	# não pode deixar o valor acima de 1).
+	var raio := RADIUS * _escala
+	if _knob_offset.length() > raio:
+		_knob_offset = _knob_offset.normalized() * raio
+	queue_redraw()
+
+
+func get_escala() -> float:
+	return _escala
 
 func _ready() -> void:
-	custom_minimum_size = Vector2(240.0, 240.0)
+	custom_minimum_size = Vector2(TAMANHO_BASE, TAMANHO_BASE) * _escala
 	if USE_IMAGE_ART:
 		if ResourceLoader.exists(BASE_ART_PATH):
 			_base_art = load(BASE_ART_PATH)
@@ -41,31 +62,34 @@ func _ready() -> void:
 func _draw() -> void:
 	var center := size * 0.5
 	if _base_art != null and _knob_art != null:
-		var d := RADIUS * 2.0
+		var d := RADIUS * _escala * 2.0
 		draw_texture_rect(_base_art, Rect2(center - Vector2(d, d) * 0.5, Vector2(d, d)), false)
 		var knob := center + _knob_offset
-		draw_texture_rect(_knob_art, Rect2(knob - Vector2(KNOB_ART_SIZE, KNOB_ART_SIZE) * 0.5, Vector2(KNOB_ART_SIZE, KNOB_ART_SIZE)), false)
+		var lado_manopla := KNOB_ART_SIZE * _escala
+		draw_texture_rect(_knob_art, Rect2(knob - Vector2(lado_manopla, lado_manopla) * 0.5, Vector2(lado_manopla, lado_manopla)), false)
 		return
 	# Base temática: pano de areia semitransparente com anel de
 	# folha verde (era branco genérico). Botão: madeira quente
 	# com rebordo de areia e uma folha pequena ao centro.
-	draw_circle(center, RADIUS, Color(0.93, 0.86, 0.68, 0.20))
-	draw_arc(center, RADIUS, 0.0, TAU, 48, Color(0.32, 0.58, 0.18, 0.75), 4.0)
-	draw_arc(center, RADIUS - 8.0, 0.0, TAU, 48, Color(0.93, 0.86, 0.68, 0.35), 2.0)
+	var raio := RADIUS * _escala
+	draw_circle(center, raio, Color(0.93, 0.86, 0.68, 0.20))
+	draw_arc(center, raio, 0.0, TAU, 48, Color(0.32, 0.58, 0.18, 0.75), maxf(2.0, 4.0 * _escala))
+	draw_arc(center, raio - 8.0 * _escala, 0.0, TAU, 48, Color(0.93, 0.86, 0.68, 0.35), 2.0)
 	# Marcas direcionais subtis (N/E/S/O) no anel exterior.
 	for ang in [ -PI * 0.5, 0.0, PI * 0.5, PI ]:
 		var d := Vector2(cos(ang), sin(ang))
-		draw_line(center + d * (RADIUS - 14.0), center + d * (RADIUS - 2.0), Color(0.93, 0.86, 0.68, 0.55), 3.0)
+		draw_line(center + d * (raio - 14.0 * _escala), center + d * (raio - 2.0 * _escala), Color(0.93, 0.86, 0.68, 0.55), 3.0)
 	var knob := center + _knob_offset
-	draw_circle(knob, KNOB_RADIUS, Color(0.55, 0.36, 0.18, 0.88))
-	draw_arc(knob, KNOB_RADIUS, 0.0, TAU, 48, Color(0.93, 0.86, 0.68, 0.95), 3.0)
-	draw_circle(knob, 12.0, Color(0.32, 0.58, 0.18, 0.9))
+	draw_circle(knob, KNOB_RADIUS * _escala, Color(0.55, 0.36, 0.18, 0.88))
+	draw_arc(knob, KNOB_RADIUS * _escala, 0.0, TAU, 48, Color(0.93, 0.86, 0.68, 0.95), 3.0)
+	draw_circle(knob, 12.0 * _escala, Color(0.32, 0.58, 0.18, 0.9))
 
 func _update_knob(global_pos: Vector2) -> void:
 	var center := global_position + size * 0.5
 	var offset := global_pos - center
-	if offset.length() > RADIUS:
-		offset = offset.normalized() * RADIUS
+	var raio := RADIUS * _escala
+	if offset.length() > raio:
+		offset = offset.normalized() * raio
 	_knob_offset = offset
 	queue_redraw()
 

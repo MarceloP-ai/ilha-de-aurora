@@ -639,6 +639,13 @@ func _posicionar_botao_luz() -> void:
 	# vizinhos, acima dos 51 px do arco aprovado.
 	IlhaGohud.place_arc_button(_botao_luz, centros["luz"], vp)
 	_botao_luz.pivot_offset = _botao_luz.size * 0.5
+	# Editor de HUD: se a Luz foi personalizada, a posição do
+	# jogador vence o arco (desbloquear/carregar save chama
+	# isto fora do _apply_safe_area do main).
+	if _main != null and _main.has_method("get_editar_hud"):
+		var editor: Node = _main.call("get_editar_hud")
+		if editor != null and editor.has_method("reaplicar"):
+			editor.call("reaplicar")
 
 
 # ---------- entrada e prompt ----------

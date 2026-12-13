@@ -58,6 +58,10 @@ var _day_night: Node = null
 var _warmth: Node = null
 
 var _barra: PanelContainer = null
+var _fila: HBoxContainer = null
+var _pilulas: Array = []  # {no, inv, tamanho base}
+var _escala_barra := 1.0
+var _barra_personalizada := false
 var _detalhe_painel: PanelContainer = null
 var _detalhe_rotulo: Label = null
 var _detalhe_aberto := ""
@@ -96,6 +100,7 @@ func _construir_barra() -> void:
 	_barra.add_theme_stylebox_override("panel", estilo)
 	_canvas.add_child(_barra)
 	var fila := HBoxContainer.new()
+	_fila = fila
 	fila.name = "FilaBarra"
 	fila.add_theme_constant_override("separation", 12)
 	fila.alignment = BoxContainer.ALIGNMENT_BEGIN
@@ -152,6 +157,7 @@ func _mover_pilula(nome: String, fila: HBoxContainer, tamanho: Vector2, chave: S
 	pilula.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	pilula.mouse_filter = Control.MOUSE_FILTER_STOP
 	pilula.clip_contents = true
+	_pilulas.append({"no": pilula, "inv": pai if reservar else null, "tamanho": tamanho})
 	_ignorar_filhos(pilula)
 	var c := chave
 	pilula.gui_input.connect(func(evento: InputEvent) -> void:
@@ -242,16 +248,105 @@ func apply_safe_area(m: Vector4) -> void:
 
 func _aplicar_margens() -> void:
 	var m := _margens
-	if _barra != null:
+	if _barra != null and not _barra_personalizada:
+		# Tamanho escala com o editor de HUD; posição padrão
+		# encostada à esquerda com as margens da área segura.
 		_barra.offset_left = 12.0 + m.x
 		_barra.offset_top = 12.0 + m.y
-		_barra.offset_right = 796.0 + m.x
-		_barra.offset_bottom = 68.0 + m.y
-	if _detalhe_painel != null:
-		_detalhe_painel.offset_left = 12.0 + m.x
-		_detalhe_painel.offset_top = 96.0 + m.y
-		_detalhe_painel.offset_right = -188.0 - m.z
-		_detalhe_painel.offset_bottom = 132.0 + m.y
+		_barra.offset_right = 12.0 + m.x + 784.0 * _escala_barra
+		_barra.offset_bottom = 12.0 + m.y + 56.0 * _escala_barra
+	_posicionar_detalhe()
+
+
+func _posicionar_detalhe() -> void:
+	# A faixa de detalhe vive por baixo da barra (segue-a quando
+	# o editor de HUD a move/redimensiona) e termina antes de
+	# Configurações/Mochila na posição aprovada.
+	if _detalhe_painel == null or _barra == null:
+		return
+	var m := _margens
+	var vp := get_viewport().get_visible_rect().size if is_inside_tree() else Vector2(1280, 720)
+	var esquerda := _barra.offset_left
+	var topo := _barra.offset_bottom + 28.0
+	_detalhe_painel.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_detalhe_painel.offset_left = esquerda
+	_detalhe_painel.offset_top = topo
+	_detalhe_painel.offset_right = minf(esquerda + 1080.0, vp.x - 188.0 - m.z)
+	_detalhe_painel.offset_bottom = topo + 36.0
+
+
+# ---------- editor de HUD (ui/editar_hud.gd) ----------
+
+func aplicar_rect_barra(rect: Rect2, escala: float) -> void:
+	# Posição/tamanho vindos do editor: a barra escala por
+	# fontes e mínimos (nunca por scale, para o texto ficar
+	# nítido) e o rect manda até Repor padrão.
+	_barra_personalizada = true
+	_escala_barra = clampf(escala, 0.75, 1.25)
+	if _barra != null:
+		_barra.set_anchors_preset(Control.PRESET_TOP_LEFT)
+		_barra.offset_left = rect.position.x
+		_barra.offset_top = rect.position.y
+		_barra.offset_right = rect.position.x + rect.size.x
+		_barra.offset_bottom = rect.position.y + rect.size.y
+		_barra.scale = Vector2.ONE
+	_escalar_conteudo_barra()
+	_posicionar_detalhe()
+
+
+func repor_barra() -> void:
+	_barra_personalizada = false
+	_escala_barra = 1.0
+	_escalar_conteudo_barra()
+	_aplicar_margens()
+
+
+func get_escala_barra() -> float:
+	return _escala_barra
+
+
+func _escalar_conteudo_barra() -> void:
+	var s := _escala_barra
+	if _fila != null:
+		_fila.add_theme_constant_override("separation", int(round(12.0 * s)))
+	if _barra != null:
+		var estilo := _barra.get_theme_stylebox("panel") as StyleBoxFlat
+		if estilo != null:
+			# Margem lateral compensa o arredondamento inteiro
+			# da separação: largura total = 784 * s exata.
+			var sep := int(round(12.0 * s))
+			var margem := maxf(4.0, (60.0 * s - 3.0 * sep) * 0.5)
+			estilo.content_margin_left = margem
+			estilo.content_margin_right = margem
+			estilo.content_margin_top = 6.0 * s
+			estilo.content_margin_bottom = 6.0 * s
+	for entrada in _pilulas:
+		var tamanho: Vector2 = (entrada["tamanho"] as Vector2) * s
+		(entrada["no"] as Control).custom_minimum_size = tamanho
+		if entrada["inv"] != null:
+			(entrada["inv"] as Control).custom_minimum_size = tamanho
+		_escalar_filhos(entrada["no"], s)
+
+
+func _escalar_filhos(no: Node, s: float) -> void:
+	# Fontes e mínimos dos filhos das pílulas (rótulos, ícones,
+	# GoBar do calor): base guardada em meta à primeira vez.
+	for filho in no.get_children():
+		if filho is Control:
+			var c := filho as Control
+			if not c.has_meta("ilha_hud_min_base"):
+				c.set_meta("ilha_hud_min_base", c.custom_minimum_size)
+			var min_base: Vector2 = c.get_meta("ilha_hud_min_base")
+			if min_base != Vector2.ZERO:
+				c.custom_minimum_size = min_base * s
+			if c is Label:
+				var rotulo := c as Label
+				if not rotulo.has_meta("ilha_hud_fonte_base"):
+					var fonte := rotulo.get_theme_font_size("font_size")
+					rotulo.set_meta("ilha_hud_fonte_base", fonte if fonte > 0 else 16)
+				rotulo.add_theme_font_size_override("font_size",
+					maxi(10, int(round(float(rotulo.get_meta("ilha_hud_fonte_base")) * s))))
+		_escalar_filhos(filho, s)
 
 
 func set_detalhe_visivel(v: bool) -> void:

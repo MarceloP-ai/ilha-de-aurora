@@ -86,3 +86,33 @@ Produção intocada (MD5s conferidos na sessão).
 Decisões do Marcelo: padrão grupo vs individual; escala global
 sim/não; limites de escala; barra superior editável ou fixa;
 toast/dica editáveis ou não.
+
+## Aplicado em produção (2026-12-12)
+
+Aprovado pelo Marcelo ("Sim") com **grupo do arco como modo
+padrão** (individual disponível no painel). Gestor em
+`ui/editar_hud.gd`, criado pelo `main.gd` depois de todos os
+donos do HUD; botão "Editar HUD" real nas Configurações.
+
+- Só elementos **personalizados** são reaplicados por cima dos
+  donos: o main chama `reaplicar()` no fim de
+  `_apply_safe_area_margins` e o resize reaplica um quadro
+  depois (o botão Luz ouve `size_changed` por conta própria).
+  Sem personalização, o HUD é exatamente o aprovado e o
+  overlay escondido não custa draw calls em jogo.
+- Joystick com raio parametrizado (`joystick.gd`
+  `set_escala`: raio/manopla/desenho acompanham o tamanho
+  real) e barra escalada por fontes/mínimos
+  (`hud_novo.gd` `aplicar_rect_barra`/`repor_barra`; a faixa
+  de detalhe segue a barra). Nunca `scale`.
+- Layout `user://ilha_hud_layout.cfg` versão 1 (centros
+  normalizados + escala + personalizado + modo); ficheiro
+  inválido/de outra versão cai para o padrão sem erro.
+- Cancelar/Repor devolvem os não personalizados aos donos
+  (tamanhos base + `_apply_safe_area`) antes de reaplicar os
+  personalizados — nenhum elemento fica preso no sítio editado.
+- Sonda: `laboratorio_visual/ferramentas/auditar_editar_hud_producao.gd`
+  (edição, persistência, botões movidos a funcionar —
+  Pular/Coletar/Confirmar/Cancelar/Dormir/Luz —,
+  Mochila/Configurações, missões, save/load, ecrã largo).
+  Validação no S24 (área segura real/notch) pendente.

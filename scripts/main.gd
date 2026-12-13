@@ -154,6 +154,11 @@ var _fps_worst_ms := 0.0
 # detalhe, do protótipo do laboratório (a secção POR
 # PRIORIDADE foi eliminada em 2026-12-12, decisão do Marcelo).
 var _hud_novo: Node = null
+# Editor de HUD (ui/editar_hud.gd): reposicionar/redimensionar
+# ícones e botões, grupo do arco por padrão (aprovado
+# 2026-12-12). Criado depois de todos os donos do HUD.
+var _editar_hud: Node = null
+var _editar_hud_btn: Button = null
 
 # Fase 2 — setor (ruínas + caverna) integrado em produção.
 # Geometria MEDIDA (sonda medir_fase2.gd), não assumida:
@@ -408,6 +413,15 @@ func _ready() -> void:
 	# para dentro (ver _apply_safe_area). Reaplica ao redimensionar
 	# (rotação do telemóvel).
 	_apply_safe_area()
+	# Editor de HUD depois dos donos e da área segura: o
+	# padrão capturado é o layout aprovado já posicionado
+	# (o Coletar, p.ex., só vai para o arco no
+	# _apply_safe_area) e o personalizado aplica-se por cima.
+	if not embed_mode:
+		_editar_hud = preload("res://ui/editar_hud.gd").new()
+		_editar_hud.name = "EditarHud"
+		add_child(_editar_hud)
+		_editar_hud.setup(self, $CanvasLayer)
 	get_viewport().size_changed.connect(_on_viewport_resized)
 	# Material da espuma, para animar o deslocamento UV devagar.
 	# (A água tem ShaderMaterial e se anima sozinha no shader.)
@@ -595,6 +609,27 @@ func _toggle_settings() -> void:
 		_update_settings_labels()
 
 
+func _on_editar_hud_pressed() -> void:
+	play_sound("click")
+	if _editar_hud != null and _editar_hud.has_method("entrar_edicao"):
+		_editar_hud.entrar_edicao()
+
+
+func preparar_editar_hud() -> void:
+	# Chamado pelo editor ao entrar: Configurações fecham já
+	# (sem tween — o jogo vai congelar) e a faixa de detalhe
+	# esconde-se.
+	_settings_open = false
+	if _settings_root != null:
+		_settings_root.visible = false
+	if _hud_novo != null and _hud_novo.has_method("set_detalhe_visivel"):
+		_hud_novo.set_detalhe_visivel(false)
+
+
+func get_editar_hud() -> Node:
+	return _editar_hud
+
+
 func _close_settings() -> void:
 	play_sound("click")
 	_settings_open = false
@@ -644,7 +679,7 @@ func _build_settings() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_settings_root.add_child(center)
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(540, 460)
+	panel.custom_minimum_size = Vector2(540, 540)
 	_settings_panel = panel
 	var style := IlhaGohud.hud_panel_style(16, 0.97)
 	style.content_margin_left = 24.0
@@ -714,6 +749,17 @@ func _build_settings() -> void:
 	ThemedButtons.style_button(_load_btn, "wood", "criar")
 	_load_btn.pressed.connect(_on_load_pressed)
 	v.add_child(_load_btn)
+	# Editar HUD: reposicionar/redimensionar ícones e botões
+	# (ui/editar_hud.gd, grupo do arco por padrão).
+	_editar_hud_btn = Button.new()
+	_editar_hud_btn.name = "BotaoEditarHud"
+	_editar_hud_btn.text = "Editar HUD"
+	_editar_hud_btn.focus_mode = Control.FOCUS_NONE
+	_editar_hud_btn.custom_minimum_size = Vector2(480, 56)
+	_editar_hud_btn.add_theme_font_size_override("font_size", 20)
+	ThemedButtons.style_button(_editar_hud_btn, "wood", "config")
+	_editar_hud_btn.pressed.connect(_on_editar_hud_pressed)
+	v.add_child(_editar_hud_btn)
 	var cont_btn := Button.new()
 	cont_btn.text = "Continuar"
 	cont_btn.focus_mode = Control.FOCUS_NONE
@@ -929,6 +975,10 @@ func _apply_safe_area_margins(m: Vector4) -> void:
 		_warmth.apply_safe_area(m)
 	if _inventory != null and _inventory.has_method("apply_safe_area"):
 		_inventory.apply_safe_area(m)
+	# Editor de HUD por último: o layout personalizado vence
+	# sempre os donos (sem personalização é no-op).
+	if _editar_hud != null and _editar_hud.has_method("reaplicar"):
+		_editar_hud.reaplicar()
 
 
 func set_fire_level(level: int) -> void:
