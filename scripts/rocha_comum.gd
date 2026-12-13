@@ -22,10 +22,12 @@ extends RefCounted
 ## sessões e em todos os estágios. Tudo fundido numa só malha
 ## com cor por vértice (1 draw call por rocha).
 ##
-## Pegadas/colisores inalterados: pedra ~0,66 de largura
-## (AABB diagonal), rocha da praia ~1,12 (colisores 0,55 e
-## 0,95 como antes; a diagonal do aglomerado rodado é maior
-## que a pegada real).
+## Tamanho ampliado a pedido do Marcelo (2026-12-13, "achei
+## a rocha pequena"): pedra escala 0,60 -> 1,00 (1,67x,
+## ~1,1 m de largura e ~0,92 m de altura) e rocha da praia
+## 0,88 -> 1,25 (1,42x, ~1,6 x ~1,15 m), com colisores
+## acompanhando em resources.gd (0,90 e 1,35). A diagonal do
+## aglomerado rodado é maior que a pegada real.
 
 const CINZA_CLARO := Color(0.63, 0.64, 0.67)
 const CINZA := Color(0.52, 0.53, 0.57)
@@ -36,6 +38,12 @@ const BASE_CASTANHA := Color(0.45, 0.36, 0.28)
 const BASE_CASTANHA_CLARA := Color(0.58, 0.47, 0.36)
 
 static var _mat_cache: StandardMaterial3D = null
+
+
+static func escala_de(grande: bool) -> float:
+	# Fonte única da escala: malha, estágios e entulho do
+	# desmontagem.gd leem daqui para nunca divergirem.
+	return 1.25 if grande else 1.00
 
 
 static func construir(parent: Node, pos: Vector3, grande: bool) -> MeshInstance3D:
@@ -69,7 +77,7 @@ static func _semente(pos: Vector3) -> float:
 static func malha(pos: Vector3, grande: bool, estagio: int) -> ArrayMesh:
 	# Geometria unitária (~1,0 de largura, ~0,92 de altura)
 	# escalada para o tamanho do nó; o rumo vem da posição.
-	var escala := 0.88 if grande else 0.60
+	var escala := escala_de(grande)
 	var h01 := _semente(pos)
 	var rumo := h01 * TAU
 	var pecas: Array = []

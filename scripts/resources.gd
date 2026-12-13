@@ -720,8 +720,12 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 			# estágios de dano (intacta/rachada/muito rachada/
 			# entulho) — scripts/rocha_comum.gd, 1 draw call.
 			rocha_mi = RochaComum.construir(visual, pos, false)
-			box_shape.size = Vector3(0.55, 0.60, 0.55)
-			shape.position = Vector3(0, 0.30, 0)
+			# Colisor acompanha a rocha ampliada (2026-12-13):
+			# visual ~1,1 x 0,92 m; colisor um pouco menor que
+			# a diagonal para o Nino encostar e coletar (raio
+			# de coleta 1,6 m a partir do centro).
+			box_shape.size = Vector3(0.90, 0.90, 0.90)
+			shape.position = Vector3(0, 0.45, 0)
 		"sucata":
 			var metal := _mat(Color(0.78, 0.80, 0.83), 0.6)
 			var metal_dark := _mat(Color(0.55, 0.58, 0.62), 0.7)
@@ -762,8 +766,9 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 			# referência, em versão maior (+2 Pedra); estágios
 			# de dano iguais aos da pedra comum.
 			rocha_mi = RochaComum.construir(visual, pos, true)
-			box_shape.size = Vector3(0.95, 0.95, 0.95)
-			shape.position = Vector3(0, 0.47, 0)
+			# Idem, versão praia ampliada: visual ~1,6 x 1,15 m.
+			box_shape.size = Vector3(1.35, 1.15, 1.35)
+			shape.position = Vector3(0, 0.57, 0)
 	shape.shape = box_shape
 	body.add_child(shape)
 	_nodes.append({

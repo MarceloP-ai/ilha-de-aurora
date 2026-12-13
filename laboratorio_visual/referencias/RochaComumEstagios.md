@@ -48,3 +48,20 @@ rendimentos +1/+2, durabilidade -12 na picareta, save/load
 relança entulho). Missões 0->5 revalidadas pela sonda de
 coleta; interseções e headless verificados. Capturas:
 intacta/rachada/entulho/praia. Validação no S24 pendente.
+
+## Rocha ampliada (2026-12-13)
+
+Marcelo: "Achei a rocha pequena". Escala da pedra comum
+0,60 -> 1,00 (1,67x; AABB medido 1,10 x 0,92 x 0,96 m) e da
+rocha da praia 0,88 -> 1,25 (1,42x; AABB 1,59 x 1,15 x
+1,49 m) — a da praia chega à cintura do Nino (2,5 m).
+Colisores acompanham: 0,55 -> 0,90 (altura 0,90) e 0,95 ->
+1,35 (altura 1,15), um pouco menores que a diagonal do
+visual para o Nino encostar e coletar dentro do raio de
+coleta (1,6 m do centro). Escala com fonte única
+(`RochaComum.escala_de`), lida também pelo entulho do
+`desmontagem.gd`: estágios, fragmentos e pilha de entulho
+ampliam juntos. Golpes, rendimentos, posições e saves
+inalterados. Sonda atualizada com AABB/colisores novos;
+capturas `ilha-de-aurora-rocha-ampliada-*.png`. Validação
+no S24 pendente.

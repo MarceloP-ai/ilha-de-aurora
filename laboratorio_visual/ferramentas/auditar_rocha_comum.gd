@@ -188,10 +188,19 @@ func _run() -> void:
 	var aabb_p := mi_pedra.get_aabb()
 	var aabb_r := mi_praia.get_aabb()
 	print("AABB pedra=", aabb_p, " praia=", aabb_r)
-	_ok(aabb_p.position.y >= -0.02 and aabb_p.size.y > 0.45
-		and aabb_p.size.x < 0.85, "pedra assenta no chao, pegada ok")
-	_ok(aabb_r.position.y >= -0.02 and aabb_r.size.y > 0.70
-		and aabb_r.size.x < 1.15, "rocha da praia maior, no chao")
+	# Rocha ampliada (2026-12-13, "achei a rocha pequena"):
+	# pedra escala 1,00 (~1,1 x 0,92 m), praia 1,25 (~1,6 x
+	# 1,15 m); colisores 0,90 / 1,35 acompanhando.
+	_ok(aabb_p.position.y >= -0.02 and aabb_p.size.y > 0.80
+		and aabb_p.size.x > 0.95 and aabb_p.size.x < 1.45,
+		"pedra ampliada assenta no chao, pegada ok")
+	_ok(aabb_r.position.y >= -0.02 and aabb_r.size.y > 1.0
+		and aabb_r.size.x > 1.3 and aabb_r.size.x < 1.9,
+		"rocha da praia ampliada maior, no chao")
+	var col_p: Vector3 = (nos[pedras[0]]["shape"].shape as BoxShape3D).size
+	var col_r: Vector3 = (nos[praias[0]]["shape"].shape as BoxShape3D).size
+	_ok(col_p.x >= 0.85 and col_r.x >= 1.3,
+		"colisores acompanham o visual (%s / %s)" % [col_p, col_r])
 	_ok(int(rec.call("get_estagio_rocha", nos[pedras[0]])) == 0,
 		"estagio inicial intacta")
 

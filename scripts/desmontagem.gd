@@ -377,7 +377,7 @@ func quebrar_rocha_comum(pos: Vector3, grande: bool, dir_queda: Vector3) -> int:
 	# encolhem/limpam em ~2,2 s. Sem colisão: nada bloqueia.
 	_rng.seed = int(absf(sin(pos.x * 12.9898 + pos.z * 78.233) * 43758.5453) * 100000.0) + 13
 	var chao := pos.y
-	var escala := 0.88 if grande else 0.60
+	var escala: float = preload("res://scripts/rocha_comum.gd").escala_de(grande)
 	var antes := _pecas.size()
 	var queda := dir_queda
 	queda.y = 0.0
