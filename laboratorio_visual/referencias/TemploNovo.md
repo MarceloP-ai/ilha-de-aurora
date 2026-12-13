@@ -119,3 +119,20 @@ no relatório de entrega.
   dessas faces) continuam a desvanecer alfa 0,15 dentro.
 - Geometria, colisores, puzzle, feixe, save: intocados
   (só tiras decorativas finas de musgo/bronze sem colisor).
+
+## 7. Correção da planta pendente (2026-12-13)
+
+- Marcelo viu musgo/planta a descer a parede superior
+  direita (este) com textura de pedra. Causa dupla:
+  (1) as vinhas de geometria antigas (caule + folhas) iam
+  nos grupos frente/este sem etiqueta de material e caíam
+  no padrão `tijolo_fade`; (2) os sprites de trepadeira
+  não desenhavam — quad de costas para a câmara (cull) e
+  ordenação transparente atrás das paredes com fade.
+- Correção em `scripts/livro_templo.gd`: peças de fade
+  sem etiqueta fundem em `TemploPlantasFade` com cor por
+  vértice verde + fade; sprites com `CULL_DISABLED` e
+  `render_priority = 1`. Sem binários novos.
+- Auditoria: ruínas produção 109 OK, 0 erros; headless
+  0 SCRIPT ERROR. Capturas antes/depois do canto este:
+  `ilha-de-aurora-templo-planta-{antes,depois}.png`.

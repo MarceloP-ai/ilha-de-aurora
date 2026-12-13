@@ -416,6 +416,7 @@ func _construir_texturas_templo(pecas: Array, frente: Array,
 	# Frente/este/telhado desvanecem como antes.
 	var restantes: Array = []
 	var grupos: Dictionary = {}
+	var plantas_fade: Array = []
 	for origem in [[pecas, false], [frente, true], [este, true], [telhado, true]]:
 		for peca in origem[0]:
 			if peca.size() >= 6 and MATERIAIS_TEMPLO.has(peca[5]):
@@ -426,15 +427,19 @@ func _construir_texturas_templo(pecas: Array, frente: Array,
 			elif not origem[1]:
 				restantes.append(peca)
 			else:
-				# Peça de fade sem etiqueta: tijolo por omissão.
-				var chave_padrao := "tijolo_fade"
-				if not grupos.has(chave_padrao):
-					grupos[chave_padrao] = []
-				grupos[chave_padrao].append(peca)
+				# Peça de fade sem etiqueta são as vinhas de
+				# geometria (caule + folhas verdes): cor por
+				# vértice com fade, NUNCA tijolo — senão a
+				# planta pendente lê como pedra branca.
+				plantas_fade.append(peca)
 	for chave in grupos:
 		var desvanece: bool = chave.ends_with("_fade")
 		var etiqueta: String = chave.trim_suffix("_fade")
 		_malha_texturizada("TemploTex_" + chave, grupos[chave], etiqueta, desvanece)
+	if not plantas_fade.is_empty():
+		var plantas := _malha_fundida(self, "TemploPlantasFade",
+			plantas_fade, 0.0, 0.99)
+		_mats_fade_templo.append(plantas.material_override)
 	_construir_trepadeiras_templo()
 	return restantes
 
@@ -450,6 +455,14 @@ func _trepadeira_templo(indice: int, pos: Vector3, tamanho: Vector2,
 	mat.albedo_texture = load(
 		"res://materiais/texturas/templo_trepadeira%d.png" % indice)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	# QuadMesh nasce de costas para a câmara do jogo nas
+	# paredes frente/este: sem isto o sprite verde não
+	# desenhava e só se via a vinha de geometria.
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# Paredes frente/este são transparentes (fade): sem
+	# prioridade o sprite desenhava antes e a parede
+	# tapava-o por completo.
+	mat.render_priority = 1
 	mat.roughness = 0.9
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	if desvanece:
