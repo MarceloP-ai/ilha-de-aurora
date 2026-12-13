@@ -44,6 +44,14 @@ const COR_FOLHA_MORTA := Color(0.45, 0.42, 0.20)
 const COR_MADEIRA_CLARA := Color(0.78, 0.62, 0.40)
 
 static var _mat_tronco: StandardMaterial3D = null
+# Cache anti-travamento (bug S24 2026-12-13): reconstruir a
+# geometria fundida no golpe custava ~11 ms síncronos (mais
+# upload da malha nova e material de vento novo), acima do
+# orçamento de 8,3 ms/quadro a 120 FPS. Os estágios são
+# pré-construídos em repouso (preaquecer, chamado um por
+# quadro por resources.gd) e o golpe só troca referências.
+static var _cache_geo := {}
+static var _cache_malhas := {}
 
 
 static func _semente(pos: Vector3) -> float:
@@ -76,6 +84,60 @@ static func _ponto_tronco(t: float, dir: Vector3,
 
 
 static func geometria(pos: Vector3, estagio: int = 0) -> Dictionary:
+	# Cache por posição+estágio: a geometria é determinística
+	# e ninguém a muta (construir/desmontagem só leem), por
+	# isso partilhar o dicionário é seguro e o golpe final
+	# deixa de reconstruir os estágios 2 e 3.
+	var chave := "%.2f|%.2f|%d" % [pos.x, pos.z, estagio]
+	if not _cache_geo.has(chave):
+		_cache_geo[chave] = _geometria_nova(pos, estagio)
+	return _cache_geo[chave]
+
+
+static func _malhas_estagio(pos: Vector3, estagio: int) -> Dictionary:
+	var chave := "%.2f|%.2f|%d" % [pos.x, pos.z, estagio]
+	if not _cache_malhas.has(chave):
+		var geo := geometria(pos, estagio)
+		_cache_malhas[chave] = {
+			"tronco": _fundir(geo["tronco_pecas"]),
+			"copa": _fundir(geo["copa_pecas"]),
+			"copa_y": (geo["copa_centro"] as Vector3).y,
+		}
+	return _cache_malhas[chave]
+
+
+static func malha_toco(pos: Vector3) -> ArrayMesh:
+	return _malhas_estagio(pos, 3)["tronco"]
+
+
+static func preaquecer(pos: Vector3) -> Node3D:
+	# Pré-constrói estágios 1/2 e o toco fora do golpe e
+	# devolve um nó de aquecimento com todas as malhas e
+	# materiais reais: quem chama põe-no um quadro debaixo
+	# da ilha (invisível, mas desenhado) para o upload GPU
+	# e a compilação do shader de vento acontecerem no
+	# arranque, não no primeiro golpe. Depois liberta-o.
+	var holder := Node3D.new()
+	holder.name = "AquecimentoArvore"
+	holder.position = Vector3(pos.x, -60.0, pos.z)
+	for estagio in [1, 2, 3]:
+		var malhas := _malhas_estagio(pos, estagio)
+		var mi_t := MeshInstance3D.new()
+		mi_t.mesh = malhas["tronco"]
+		mi_t.material_override = _material_tronco()
+		mi_t.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi_t.custom_aabb = AABB(Vector3(-5, -5, -5), Vector3(10, 10, 10))
+		holder.add_child(mi_t)
+		var mi_c := MeshInstance3D.new()
+		mi_c.mesh = malhas["copa"]
+		mi_c.material_override = _material_vento(float(malhas["copa_y"]))
+		mi_c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi_c.custom_aabb = AABB(Vector3(-5, -5, -5), Vector3(10, 10, 10))
+		holder.add_child(mi_c)
+	return holder
+
+
+static func _geometria_nova(pos: Vector3, estagio: int = 0) -> Dictionary:
 	# Peças locais (origem na base do tronco, chão y=0):
 	# tronco_pecas/copa_pecas no formato [malha, offset, rot,
 	# cor] do fundidor; folhas/fibras/segmentos para a
@@ -180,16 +242,16 @@ static func geometria(pos: Vector3, estagio: int = 0) -> Dictionary:
 static func construir(visual: Node3D, pos: Vector3) -> Vector3:
 	# Tronco + copa fundidos (2 draw calls). Devolve o centro
 	# da copa (colisor/altura em resources.gd).
-	var geo := geometria(pos, 0)
+	var malhas := _malhas_estagio(pos, 0)
 	var mi_tronco := MeshInstance3D.new()
 	mi_tronco.name = "Tronco"
-	mi_tronco.mesh = _fundir(geo["tronco_pecas"])
+	mi_tronco.mesh = malhas["tronco"]
 	mi_tronco.material_override = _material_tronco()
 	visual.add_child(mi_tronco)
 	var mi_copa := MeshInstance3D.new()
 	mi_copa.name = "Copa"
-	mi_copa.mesh = _fundir(geo["copa_pecas"])
-	var copa_centro: Vector3 = geo["copa_centro"]
+	mi_copa.mesh = malhas["copa"]
+	var copa_centro: Vector3 = geometria(pos, 0)["copa_centro"]
 	mi_copa.material_override = _material_vento(copa_centro.y)
 	visual.add_child(mi_copa)
 	return copa_centro
@@ -199,15 +261,23 @@ static func aplicar_estagio(visual: Node3D, pos: Vector3,
 		estagio: int) -> void:
 	# Troca as malhas do tronco/copa pelo estágio de dano
 	# (golpe 1 = danificado, golpe 2 = muito danificado).
-	var geo := geometria(pos, clampi(estagio, 0, 2))
+	# Só troca referências de malhas pré-construídas e
+	# ajusta o base_y do material de vento EXISTENTE —
+	# nada é reconstruído nem criado no golpe.
+	var malhas := _malhas_estagio(pos, clampi(estagio, 0, 2))
 	var mi_tronco := visual.get_node("Tronco") as MeshInstance3D
 	var mi_copa := visual.get_node("Copa") as MeshInstance3D
 	if mi_tronco != null:
-		mi_tronco.mesh = _fundir(geo["tronco_pecas"])
+		mi_tronco.mesh = malhas["tronco"]
 	if mi_copa != null:
-		mi_copa.mesh = _fundir(geo["copa_pecas"])
-		mi_copa.material_override = _material_vento(
-			(geo["copa_centro"] as Vector3).y)
+		mi_copa.mesh = malhas["copa"]
+		var mat := mi_copa.material_override as ShaderMaterial
+		if mat != null:
+			mat.set_shader_parameter("base_y",
+				float(malhas["copa_y"]) - 0.6)
+		else:
+			mi_copa.material_override = _material_vento(
+				float(malhas["copa_y"]))
 
 
 static func _dano_tronco(pecas: Array, dir: Vector3, rumo: float,

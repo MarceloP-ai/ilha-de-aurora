@@ -226,7 +226,7 @@ func quebrar_coqueiro(pos: Vector3, dir_queda: Vector3) -> int:
 	# parte de cima já vem tombada do entalhe, e o toco
 	# (estágio 3) fica como peça que assenta e limpa.
 	var geo := Coqueiro.geometria(pos, 2)
-	var geo_toco := Coqueiro.geometria(pos, 3)
+	var _geo_toco := Coqueiro.geometria(pos, 3)
 	var chao := pos.y
 	var antes := _pecas.size()
 	var queda := dir_queda
@@ -238,7 +238,7 @@ func quebrar_coqueiro(pos: Vector3, dir_queda: Vector3) -> int:
 	# Toco lascado: nasce onde estava, sem velocidade, assenta
 	# ~2,4 s e encolhe para o pool — nada bloqueia o caminho
 	# (colisor do nó já desligado por quem chama).
-	_lancar(Coqueiro._fundir(geo_toco["tronco_pecas"]),
+	_lancar(Coqueiro.malha_toco(pos),
 		Color.WHITE, pos, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, {
 			"grav": 0.0, "chao_y": chao, "restit": 0.0, "vida": 2.4,
 			"cor_vertice": true,
@@ -301,7 +301,7 @@ func quebrar_palmeira(pos: Vector3, dir_queda: Vector3) -> int:
 	# parte de cima já vem tombada do entalhe, e o toco
 	# (estágio 3) fica como peça que assenta e limpa.
 	var geo := Palmeira.geometria(pos, 2)
-	var geo_toco := Palmeira.geometria(pos, 3)
+	var _geo_toco := Palmeira.geometria(pos, 3)
 	var chao := pos.y
 	var antes := _pecas.size()
 	var queda := dir_queda
@@ -313,7 +313,7 @@ func quebrar_palmeira(pos: Vector3, dir_queda: Vector3) -> int:
 	# Toco lascado: nasce onde estava, sem velocidade, assenta
 	# ~2,4 s e encolhe para o pool — nada bloqueia o caminho
 	# (colisor do nó já desligado por quem chama).
-	_lancar(Palmeira._fundir(geo_toco["tronco_pecas"]),
+	_lancar(Palmeira.malha_toco(pos),
 		Color.WHITE, pos, Vector3.ZERO, Vector3.ZERO, Vector3.ZERO, {
 			"grav": 0.0, "chao_y": chao, "restit": 0.0, "vida": 2.4,
 			"cor_vertice": true,

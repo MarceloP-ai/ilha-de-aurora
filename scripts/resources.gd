@@ -168,6 +168,11 @@ var _dig_count := 0
 # GDScript): peças cinemáticas em pool no golpe final e lascas
 # nos golpes não finais, em vez de encolher e sumir.
 var _desmontagem: Node3D = null
+# Fila de pré-aquecimento dos estágios das árvores: um por
+# quadro nos primeiros instantes, para o golpe nunca
+# reconstruir geometria (bug S24 2026-12-13, travamentos).
+var _preaquecer_fila: Array = []
+var _aquecimento_atual: Node3D = null
 
 var _counter_labels := {}
 var _counter_icons := {}
@@ -185,6 +190,8 @@ func setup(nino: Node3D, canvas: CanvasLayer) -> void:
 	add_child(_desmontagem)
 	for def in NODE_DEFS:
 		_make_node(String(def[0]), def[1])
+		if String(def[0]) in ["palmeira", "coqueiro"]:
+			_preaquecer_fila.append([String(def[0]), def[1]])
 	_build_torch()
 	_build_hud(canvas)
 
@@ -1408,6 +1415,21 @@ func _update_nodes(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	# Pré-aquece UMA árvore por quadro (estágios 1/2 + toco):
+	# ~11 ms espalhados no arranque, zero no golpe. O machado
+	# só existe minutos depois, por isso a fila acaba muito
+	# antes do primeiro golpe possível.
+	if _aquecimento_atual != null:
+		# Já foi desenhado um quadro debaixo da ilha: upload
+		# GPU e shader quentes, pode sair.
+		_aquecimento_atual.queue_free()
+		_aquecimento_atual = null
+	if not _preaquecer_fila.is_empty():
+		var item: Array = _preaquecer_fila.pop_front()
+		_aquecimento_atual = Palmeira.preaquecer(item[1]) \
+			if String(item[0]) == "palmeira" \
+			else Coqueiro.preaquecer(item[1])
+		add_child(_aquecimento_atual)
 	_update_nodes(delta)
 	# A tocha fica sempre vertical no mundo: compensa a rotação do
 	# braço que a segura (direito, ou esquerdo quando há ferramenta
