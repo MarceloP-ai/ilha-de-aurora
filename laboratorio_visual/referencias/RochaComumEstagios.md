@@ -65,3 +65,27 @@ ampliam juntos. Golpes, rendimentos, posições e saves
 inalterados. Sonda atualizada com AABB/colisores novos;
 capturas `ilha-de-aurora-rocha-ampliada-*.png`. Validação
 no S24 pendente.
+
+## Rochas à altura do rosto (2026-12-13)
+
+Marcelo: "As rochas devem ter quase o tamanho do
+personagem, mais ou menos na altura do rosto" (Nino
+~2,5 m, rosto ~2,2 m). Pedra comum escala 2,35 (AABB
+2,59 x 2,17 x 2,26 m), rocha da praia 2,50 (AABB
+3,18 x 2,30 x 2,98 m) e rocha dura de minério escala
+2,65 (topo dos cristais 2,17 m, largura ~2,0 m;
+`ESCALA_MINERIO` em desmontagem.gd, mesma escala no
+visual e nas peças). Largura proporcional à altura;
+estágios, lascas (altura de impacto ~1,1 m) e entulho
+escalam juntos. Colisores 2,10 / 2,30 / 1,85: meia-
+largura + cápsula do Nino (0,325) = 1,38 / 1,48 /
+1,25 m do centro, dentro do raio de coleta de 1,6 m —
+o Nino encosta e coleta sem ficar longe. Estáticas em
+repouso mantidas. Duas pedras afastadas o mínimo para
+não sobrepor vizinhos com o novo tamanho ((-6,5.5) ->
+(-5,4), (-3.5,11) -> (-4.5,10); índices/saves iguais).
+Sondas atualizadas (aproximação a 1,50 m): rocha comum,
+pedras estáticas, coleta/missões, interseções (pares
+restantes são os intencionais pré-existentes do
+livro/feixe). Capturas `ilha-de-aurora-rochas-rosto-*.png`.
+Validação no S24 pendente.

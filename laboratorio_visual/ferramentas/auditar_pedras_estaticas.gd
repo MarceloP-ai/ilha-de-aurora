@@ -85,7 +85,7 @@ func _capturar(indice: int, caminho: String, nome: String) -> void:
 	var p: Vector3 = nos[indice]["pos"]
 	await _esperar_livre()
 	var nino := _main.get_node("Nino") as Node3D
-	nino.position = Vector3(p.x - 1.15, 1.0, p.z - 0.35)
+	nino.position = Vector3(p.x - 2.05, 1.0, p.z - 0.35)
 	nino.velocity = Vector3.ZERO
 	for i in range(10):
 		await physics_frame
@@ -101,7 +101,7 @@ func _tentar(indice: int) -> bool:
 	var p: Vector3 = nos[indice]["pos"]
 	await _esperar_livre()
 	var nino := _main.get_node("Nino") as Node3D
-	nino.position = Vector3(p.x, 1.0, p.z + 1.05)
+	nino.position = Vector3(p.x, 1.0, p.z + 1.50)
 	nino.velocity = Vector3.ZERO
 	for i in range(3):
 		await physics_frame

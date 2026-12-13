@@ -102,7 +102,7 @@ func _ir_para(indice: int) -> void:
 	var nos: Array = _rec().call("get_nodes")
 	var p: Vector3 = nos[indice]["pos"]
 	await _esperar_livre()
-	_nino().position = Vector3(p.x, 1.0, p.z + 1.05)
+	_nino().position = Vector3(p.x, 1.0, p.z + 1.50)
 	_nino().velocity = Vector3.ZERO
 	for i in range(3):
 		await physics_frame
@@ -128,7 +128,7 @@ func _pos_captura(indice: int) -> void:
 	var nos: Array = _rec().call("get_nodes")
 	var p: Vector3 = nos[indice]["pos"]
 	await _esperar_livre()
-	_nino().position = Vector3(p.x - 1.15, 1.0, p.z - 0.35)
+	_nino().position = Vector3(p.x - 2.05, 1.0, p.z - 0.35)
 	_nino().velocity = Vector3.ZERO
 	for i in range(8):
 		await physics_frame
@@ -188,24 +188,44 @@ func _run() -> void:
 	var aabb_p := mi_pedra.get_aabb()
 	var aabb_r := mi_praia.get_aabb()
 	print("AABB pedra=", aabb_p, " praia=", aabb_r)
-	# Rocha ampliada (2026-12-13, "achei a rocha pequena"):
-	# pedra escala 1,00 (~1,1 x 0,92 m), praia 1,25 (~1,6 x
-	# 1,15 m); colisores 0,90 / 1,35 acompanhando.
-	_ok(aabb_p.position.y >= -0.02 and aabb_p.size.y > 0.80
-		and aabb_p.size.x > 0.95 and aabb_p.size.x < 1.45,
-		"pedra ampliada assenta no chao, pegada ok")
-	_ok(aabb_r.position.y >= -0.02 and aabb_r.size.y > 1.0
-		and aabb_r.size.x > 1.3 and aabb_r.size.x < 1.9,
-		"rocha da praia ampliada maior, no chao")
+	# Rochas à altura do rosto (2026-12-13; Nino ~2,5 m,
+	# rosto ~2,2 m): pedra escala 2,35 (~2,16 m de altura),
+	# praia 2,50 (~2,30 m); colisores 2,10 / 2,30 com
+	# meia-largura + cápsula (0,325) dentro do raio de
+	# coleta de 1,6 m (1,38 / 1,48 m do centro).
+	_ok(aabb_p.position.y >= -0.02 and aabb_p.size.y > 2.05
+		and aabb_p.size.y < 2.30,
+		"pedra a altura do rosto, assenta no chao")
+	_ok(aabb_r.position.y >= -0.02 and aabb_r.size.y > 2.18
+		and aabb_r.size.y < 2.42,
+		"rocha da praia a altura do rosto, maior, no chao")
 	var col_p: Vector3 = (nos[pedras[0]]["shape"].shape as BoxShape3D).size
 	var col_r: Vector3 = (nos[praias[0]]["shape"].shape as BoxShape3D).size
-	_ok(col_p.x >= 0.85 and col_r.x >= 1.3,
-		"colisores acompanham o visual (%s / %s)" % [col_p, col_r])
+	_ok(col_p.x >= 2.0 and col_r.x >= 2.2
+		and col_p.x * 0.5 + 0.325 < 1.6
+		and col_r.x * 0.5 + 0.325 < 1.6,
+		"colisores acompanham e coleta alcanca (%s / %s)" % [col_p, col_r])
+	# Minério também à altura do rosto: visual dos cristais.
+	var minerios := _ativos("rocha")
+	_ok(minerios.size() == 4, "4 rochas duras de minerio")
+	var vis_m: Node3D = nos[minerios[0]]["visual"]
+	var topo_m := 0.0
+	for filho in vis_m.get_children():
+		var mi_m := filho as MeshInstance3D
+		if mi_m != null:
+			topo_m = maxf(topo_m,
+			(mi_m.global_transform * mi_m.get_aabb()).end.y
+			- (nos[minerios[0]]["pos"] as Vector3).y)
+	var col_m: Vector3 = (nos[minerios[0]]["shape"].shape as BoxShape3D).size
+	print("MINERIO topo=", topo_m, " colisor=", col_m)
+	_ok(topo_m > 2.05 and topo_m < 2.30
+		and col_m.x * 0.5 + 0.325 < 1.6,
+		"minerio a altura do rosto e coleta alcanca")
 	_ok(int(rec.call("get_estagio_rocha", nos[pedras[0]])) == 0,
 		"estagio inicial intacta")
 
 	# Captura intacta (rocha da praia, maior e legível).
-	cam.size = 6.0
+	cam.size = 8.0
 	await _pos_captura(praias[0])
 	await _capturar(_caps[0], "captura intacta")
 

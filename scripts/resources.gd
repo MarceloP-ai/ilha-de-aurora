@@ -84,8 +84,8 @@ const NODE_DEFS: Array = [
 	["pedra", Vector3(-2.5, 1, 19)], ["pedra", Vector3(25, 1, 2)],
 	["pedra", Vector3(4, 1, -3.5)], ["pedra", Vector3(27.5, 1, -12.5)],
 	["pedra", Vector3(4, 1, 2)], ["pedra", Vector3(14, 1, -2)],
-	["pedra", Vector3(-6, 1, 5.5)], ["pedra", Vector3(6.5, 1, 2)],
-	["pedra", Vector3(28.5, 1, -7.5)], ["pedra", Vector3(-3.5, 1, 11)],
+	["pedra", Vector3(-5, 1, 4)], ["pedra", Vector3(6.5, 1, 2)],
+	["pedra", Vector3(28.5, 1, -7.5)], ["pedra", Vector3(-4.5, 1, 10)],
 	["sucata", Vector3(-17.5, 1, 2.5)], ["sucata", Vector3(-17.5, 1, 9)],
 	["sucata", Vector3(-25, 1, 0)], ["sucata", Vector3(-25, 1, 10)],
 	["sucata", Vector3(-15, 1, 0)], ["sucata", Vector3(-27.5, 1, 5)],
@@ -579,12 +579,12 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 			# estágios de dano (intacta/rachada/muito rachada/
 			# entulho) — scripts/rocha_comum.gd, 1 draw call.
 			rocha_mi = RochaComum.construir(visual, pos, false)
-			# Colisor acompanha a rocha ampliada (2026-12-13):
-			# visual ~1,1 x 0,92 m; colisor um pouco menor que
-			# a diagonal para o Nino encostar e coletar (raio
-			# de coleta 1,6 m a partir do centro).
-			box_shape.size = Vector3(0.90, 0.90, 0.90)
-			shape.position = Vector3(0, 0.45, 0)
+			# Colisor acompanha a rocha à altura do rosto
+			# (2026-12-13): visual ~2,16 m de altura; colisor
+			# 2,10 (meia-largura 1,05 + cápsula 0,325 = 1,38 m
+			# do centro, dentro do raio de coleta de 1,6 m).
+			box_shape.size = Vector3(2.10, 2.10, 2.10)
+			shape.position = Vector3(0, 1.05, 0)
 		"sucata":
 			var metal := _mat(Color(0.78, 0.80, 0.83), 0.6)
 			var metal_dark := _mat(Color(0.55, 0.58, 0.62), 0.7)
@@ -596,14 +596,20 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 			shape.position = Vector3(0, 0.22, 0)
 		"rocha":
 			# Rocha dura: pedra escura grande com cristais roxos de
-			# minério a brilhar — só a picareta a parte.
+			# minério a brilhar — só a picareta a parte. Escala
+			# 2,65 à altura do rosto (2026-12-13): topo dos
+			# cristais ~2,17 m, largura ~2,0 m; a desmontagem
+			# usa a mesma escala (ESCALA_MINERIO).
+			var em := 2.65
 			var dark := _mat(Color(0.30, 0.30, 0.38))
 			var crystal := _mat(Color(0.72, 0.45, 0.85), 0.5, 2.0)
-			_box(visual, Vector3(0, 0.30, 0), Vector3(0.75, 0.60, 0.75), dark, 0.3)
-			_box(visual, Vector3(-0.15, 0.68, 0.1), Vector3(0.22, 0.28, 0.22), crystal, 0.5)
-			_box(visual, Vector3(0.20, 0.62, -0.12), Vector3(0.16, 0.22, 0.16), crystal, -0.4)
-			box_shape.size = Vector3(0.75, 0.75, 0.75)
-			shape.position = Vector3(0, 0.37, 0)
+			_box(visual, Vector3(0, 0.30, 0) * em, Vector3(0.75, 0.60, 0.75) * em, dark, 0.3)
+			_box(visual, Vector3(-0.15, 0.68, 0.1) * em, Vector3(0.22, 0.28, 0.22) * em, crystal, 0.5)
+			_box(visual, Vector3(0.20, 0.62, -0.12) * em, Vector3(0.16, 0.22, 0.16) * em, crystal, -0.4)
+			# Colisor 1,85: meia-largura 0,925 + cápsula = 1,25 m
+			# do centro, dentro do raio de coleta de 1,6 m.
+			box_shape.size = Vector3(1.85, 2.10, 1.85)
+			shape.position = Vector3(0, 1.05, 0)
 		"areia":
 			# Monte de areia para escavar: areia mais escura, com
 			# uma marca de pá — só a pá o escava.
@@ -636,9 +642,11 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 			# referência, em versão maior (+2 Pedra); estágios
 			# de dano iguais aos da pedra comum.
 			rocha_mi = RochaComum.construir(visual, pos, true)
-			# Idem, versão praia ampliada: visual ~1,6 x 1,15 m.
-			box_shape.size = Vector3(1.35, 1.15, 1.35)
-			shape.position = Vector3(0, 0.57, 0)
+			# Idem, versão praia à altura do rosto: visual
+			# ~2,30 m de altura; colisor 2,30 (1,15 + cápsula
+			# 0,325 = 1,48 m do centro < raio de coleta 1,6 m).
+			box_shape.size = Vector3(2.30, 2.30, 2.30)
+			shape.position = Vector3(0, 1.15, 0)
 	shape.shape = box_shape
 	body.add_child(shape)
 	_nodes.append({

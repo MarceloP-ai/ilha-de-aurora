@@ -22,12 +22,14 @@ extends RefCounted
 ## sessões e em todos os estágios. Tudo fundido numa só malha
 ## com cor por vértice (1 draw call por rocha).
 ##
-## Tamanho ampliado a pedido do Marcelo (2026-12-13, "achei
-## a rocha pequena"): pedra escala 0,60 -> 1,00 (1,67x,
-## ~1,1 m de largura e ~0,92 m de altura) e rocha da praia
-## 0,88 -> 1,25 (1,42x, ~1,6 x ~1,15 m), com colisores
-## acompanhando em resources.gd (0,90 e 1,35). A diagonal do
-## aglomerado rodado é maior que a pegada real.
+## Tamanho à altura do rosto a pedido do Marcelo
+## (2026-12-13, "quase o tamanho do personagem, mais ou
+## menos na altura do rosto"; Nino ~2,5 m, rosto ~2,2 m):
+## pedra escala 2,35 (~2,16 m de altura) e rocha da praia
+## 2,50 (~2,30 m), largura proporcional, com colisores
+## acompanhando em resources.gd (2,10 e 2,30, menores que a
+## diagonal para o Nino encostar dentro do raio de coleta
+## de 1,6 m). Estágios e entulho escalam juntos (escala_de).
 
 const CINZA_CLARO := Color(0.63, 0.64, 0.67)
 const CINZA := Color(0.52, 0.53, 0.57)
@@ -43,7 +45,7 @@ static var _mat_cache: StandardMaterial3D = null
 static func escala_de(grande: bool) -> float:
 	# Fonte única da escala: malha, estágios e entulho do
 	# desmontagem.gd leem daqui para nunca divergirem.
-	return 1.25 if grande else 1.00
+	return 2.50 if grande else 2.35
 
 
 static func construir(parent: Node, pos: Vector3, grande: bool) -> MeshInstance3D:

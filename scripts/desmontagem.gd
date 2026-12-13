@@ -45,6 +45,9 @@ const Coqueiro := preload("res://scripts/coqueiro.gd")
 const Palmeira := preload("res://scripts/palmeira.gd")
 
 const POOL_TAMANHO := 80
+# Escala do minério à altura do rosto (2026-12-13), a mesma
+# usada no visual em resources.gd (_make_node, "rocha").
+const ESCALA_MINERIO := 2.65
 
 var _pool: Array = []  # MeshInstance3D livres/ocupadas
 var _pecas: Array = []  # dicionários das peças em voo/repouso
@@ -389,17 +392,17 @@ func quebrar_minerio(pos: Vector3, dir_queda: Vector3) -> int:
 	var tons := [Color(0.22, 0.22, 0.30), Color(0.27, 0.27, 0.35),
 		Color(0.19, 0.19, 0.25)]
 	# 6 blocos: 2 camadas de 3, nascendo dentro do volume da
-	# rocha original (centro ~0,40 acima do chão).
+	# rocha original ampliada (escala ESCALA_MINERIO).
 	for i in range(6):
 		var camada := i / 3
 		var ang := float(i % 3) * TAU / 3.0 + float(camada) * 0.6
 		var radial := Vector3(cos(ang), 0, sin(ang))
-		var tam := Vector3(0.46, 0.34, 0.46) if camada == 0 \
-			else Vector3(0.36, 0.30, 0.36)
-		var centro := pos + radial * 0.18 \
-			+ Vector3(0, 0.25 + float(camada) * 0.30, 0)
-		var vel := radial * _rng.randf_range(0.8, 1.5) + queda * 0.8 \
-			+ Vector3(0, _rng.randf_range(1.0, 1.8), 0)
+		var tam := (Vector3(0.46, 0.34, 0.46) if camada == 0 \
+			else Vector3(0.36, 0.30, 0.36)) * ESCALA_MINERIO
+		var centro := pos + radial * 0.18 * ESCALA_MINERIO \
+			+ Vector3(0, (0.25 + float(camada) * 0.30) * ESCALA_MINERIO, 0)
+		var vel := radial * _rng.randf_range(1.2, 2.2) + queda * 1.2 \
+			+ Vector3(0, _rng.randf_range(1.4, 2.4), 0)
 		var giro := Vector3(_rng.randf_range(-4.0, 4.0),
 			_rng.randf_range(-3.0, 3.0), _rng.randf_range(-4.0, 4.0))
 		_lancar(_malha_caixa(tam), tons[i % tons.size()], centro,
@@ -410,8 +413,10 @@ func quebrar_minerio(pos: Vector3, dir_queda: Vector3) -> int:
 	# Cristais: os mesmos 2 do nó, com emissão, saltam mais alto.
 	var cor_cristal := Color(0.72, 0.45, 0.85)
 	var cristais := [
-		[Vector3(-0.15, 0.78, 0.10), Vector3(0.22, 0.28, 0.22)],
-		[Vector3(0.20, 0.72, -0.12), Vector3(0.16, 0.22, 0.16)],
+		[Vector3(-0.15, 0.78, 0.10) * ESCALA_MINERIO,
+			Vector3(0.22, 0.28, 0.22) * ESCALA_MINERIO],
+		[Vector3(0.20, 0.72, -0.12) * ESCALA_MINERIO,
+			Vector3(0.16, 0.22, 0.16) * ESCALA_MINERIO],
 	]
 	for c in cristais:
 		var offset: Vector3 = c[0]
@@ -500,9 +505,10 @@ func lascas(pos: Vector3, tipo: String, dir_queda: Vector3) -> int:
 		altura_impacto = 1.1
 	elif tipo == "rocha":
 		cor = Color(0.72, 0.45, 0.85)
+		altura_impacto = 1.10
 	elif tipo == "pedra" or tipo == "rocha_praia":
 		cor = Color(0.50, 0.51, 0.55)
-		altura_impacto = 0.55 if tipo == "rocha_praia" else 0.38
+		altura_impacto = 1.15 if tipo == "rocha_praia" else 1.05
 	for i in range(6):
 		var ang := _rng.randf() * TAU
 		var vel := Vector3(cos(ang), 0, sin(ang)) \

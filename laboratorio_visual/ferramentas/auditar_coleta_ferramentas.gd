@@ -91,7 +91,13 @@ func _ir_para(indice: int) -> void:
 	var nos: Array = _rec().call("get_nodes")
 	var p: Vector3 = nos[indice]["pos"]
 	await _esperar_livre()
-	_nino().position = Vector3(p.x, 1.0, p.z + 1.0)
+	# Rochas à altura do rosto: aproximar a 1,50 m (fora do
+	# colisor, dentro do raio de coleta 1,6); os outros nós
+	# a 1,0 m, para o collect_nearest não apanhar uma rocha
+	# grande vizinha em vez do nó alvo.
+	var dist := 1.50 if String(nos[indice]["type"]) in \
+		["pedra", "rocha_praia", "rocha"] else 1.0
+	_nino().position = Vector3(p.x, 1.0, p.z + dist)
 	_nino().velocity = Vector3.ZERO
 	for i in range(3):
 		await physics_frame
