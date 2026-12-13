@@ -1,10 +1,12 @@
 extends CharacterBody3D
-## Nino — personagem de blocos, original, versão melhorada.
-## Mesmo Nino de sempre: camisa azul-petróleo, calça azul-escura,
-## cabelo castanho, cabeça grande de brinquedo. Rosto legível, cabelo
-## em camadas, ombros, colarinho, mãos e sapatos, brilho de vinil,
-## pivôs de verdade nos braços e nas pernas, leve inclinação para a
-## frente ao andar, olhar ao redor parado e piscar.
+## Nino — personagem de blocos, original. Visual da folha de
+## referência do Marcelo (2026-12-13, expressão determinada):
+## explorador voxel de cabeça grande, cabelo castanho escuro com
+## volume, camisa azul clara, lenço laranja, mochila castanha
+## sempre nas costas, calça cargo, botas e relógio — construído
+## em scripts/nino_visual.gd sobre os mesmos pivôs, no _ready.
+## Pivôs de verdade nos braços e nas pernas, leve inclinação para
+## a frente ao andar, olhar ao redor parado e piscar.
 ## Física igual: cápsula r=0.25 h=1.7 em (0, 0.85, 0), SPEED 5.0,
 ## velocity + move_and_slide(), gravidade. Sem combate, sem inventário.
 ## Com tocha equipada (set_torch_equipped), o braço direito fica
@@ -366,7 +368,15 @@ func try_jump() -> void:
 @onready var _collision: CollisionShape3D = $CollisionShape3D
 @onready var _shadow: MeshInstance3D = $SombraContato
 
+const NinoVisual := preload("res://scripts/nino_visual.gd")
+
 func _ready() -> void:
+	# Visual novo (folha de referência, expressão determinada):
+	# caixas fundidas por pivô/cor sobre os pivôs da cena; as
+	# malhas antigas ficam escondidas. Vale também para a
+	# instância da Mochila (pedestal), que entra na árvore antes
+	# de o script ser retirado.
+	NinoVisual.aplicar(self)
 	# O Nino é dinâmico, não pode ser assado na posição de spawn.
 	# As malhas agora vivem dentro de grupos (CorpoGrupo, CabecaGrupo,
 	# pivôs de braços/pernas), por isso o gi_mode é desligado de

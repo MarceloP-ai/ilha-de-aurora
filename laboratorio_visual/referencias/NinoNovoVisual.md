@@ -56,3 +56,26 @@ câmera ortográfica e combinam com o resto do jogo em caixas.
    mais amigável; mochila sempre nas costas (visual) ou só quando
    fizer sentido; voxel de arestas vivas ou suavizar para o
    brinquedo arredondado atual.
+
+## Aplicado em produção (2026-12-13)
+
+Marcelo aprovou com a expressão determinada ("Pode deixar
+determinada"). O construtor foi promovido para
+`scripts/nino_visual.gd` e é chamado no `_ready` do Nino
+(`scripts/nino.gd`); mochila sempre nas costas, arestas voxel
+como na prévia. As 69 caixas são fundidas por pivô + cor em
+MultiMeshInstance3D (33 grupos; olhos/sobrancelhas continuam nós
+próprios para o piscar) em vez de uma malha por caixa. A
+aplicação é idempotente (meta `nino_visual_aplicado`), por isso a
+instância do pedestal da Mochila e o laboratório não duplicam —
+a cena comparativa do laboratório fica histórica (o "atual" já
+nasce com o visual novo).
+
+Auditoria `auditar_nino_visual_producao.gd` (main.tscn real):
+38 verificações OK, 0 erros — intro deitado/levantar, andar,
+pular, agachar, pegar, colocar, braços do livro, tocha +
+machado nas duas mãos, Mochila (pedestal + equipado), ruínas,
+dormir/acordar na cama; altura 2,59 m no AABB (cabelo), draw
+calls spawn dia 340 / noite 365 (VM llvmpipe, não é FPS do S24).
+Missões 0->5 e rota das ruínas revalidadas nas sondas próprias.
+Validação no S24 pendente.
