@@ -1,0 +1,796 @@
+extends Node3D
+## LABORATÓRIO — Edição do HUD (reposicionar + redimensionar).
+##
+## Pedido do Marcelo (2026-12-12): "Quero a opção de reposicionar
+## os icones e redimensionar os icones do hud".
+##
+## Protótipo sobre a main.tscn REAL, sem tocar produção:
+## - Entrada "Editar HUD" injetada no painel de Configurações.
+## - Modo de edição congela o jogo (SceneTree.paused) e mostra
+##   contornos/alças sobre joystick, arco de ações, Config,
+##   Mochila e barra superior. Botões contextuais escondidos
+##   (Coletar/Confirmar/Cancelar/Rotacionar/Dormir/Luz) aparecem
+##   só durante a edição para poderem ser colocados.
+## - Arrastar move; alça do canto e slider redimensionam o
+##   elemento selecionado; slider global põe a mesma escala em
+##   todos. Modo "Grupo do arco" move/escala o arco inteiro à
+##   volta do Coletar, preservando a geometria do polegar;
+##   modo "Individual" é livre, botão a botão.
+## - Snap (8 px) ao centro/bordas da área segura e aos centros
+##   dos outros elementos, com guias visíveis. Nada sai da área
+##   segura; escalas têm mínimo/máximo por elemento para o alvo
+##   de toque nunca ficar inutilizável.
+## - Posições guardam-se NORMALIZADAS (centro / tamanho do
+##   viewport) + escala num ConfigFile próprio em user:// —
+##   separado do save do jogo — por isso o mesmo layout serve
+##   1280x720 e ecrãs largos (~1600x720, stretch expand).
+## - Confirmar grava; Cancelar repõe o layout de entrada;
+##   Repor padrão volta às posições/escalas aprovadas.
+##
+## Notas de implementação (produção, se aprovado):
+## - Botões redimensionam pelo tamanho REAL (offsets +
+##   custom_minimum_size), nunca por scale: o BotaoCircular usa
+##   scale no squash de premir e a arte de face completa /
+##   ícone desenhado já acompanham o tamanho.
+## - Joystick e barra superior usam scale no protótipo porque o
+##   desenho do joystick tem raio fixo (110) e a barra é um
+##   HBox de pílulas; em produção o limpo é parametrizar o
+##   raio do joystick e escalar fontes/mínimos da barra.
+## - Os donos atuais (main/resources/placement/missions/
+##   livro_templo/hud_novo/inventory) repõem posições em
+##   apply_safe_area/resize; em produção o gestor de layout tem
+##   de reaplicar DEPOIS deles (aqui reaplica-se em
+##   size_changed com um quadro de atraso).
+
+const IlhaGohud := preload("res://ui/ilha_gohud.gd")
+const ThemedButtons := preload("res://ui/themed_buttons.gd")
+
+## Ficheiro do layout (laboratório; produção usaria
+## user://ilha_hud_layout.cfg). Separado do save do jogo.
+@export var caminho_layout := "user://ilha_hud_layout_lab.cfg"
+
+const SNAP_PX := 8.0
+const MARGEM_SEGURA := 4.0
+
+# id, nó no CanvasLayer, rótulo, grupo, escala mín/máx, tipo.
+const DEFS := [
+	{"id": "barra", "no": "BarraSuperior", "rotulo": "Barra superior", "grupo": "", "min": 0.75, "max": 1.25, "tipo": "barra"},
+	{"id": "joystick", "no": "Joystick", "rotulo": "Joystick", "grupo": "", "min": 0.65, "max": 1.30, "tipo": "joystick"},
+	{"id": "config", "no": "BotaoConfig", "rotulo": "Configurações", "grupo": "", "min": 0.70, "max": 1.50, "tipo": "botao"},
+	{"id": "mochila", "no": "BotaoMochila", "rotulo": "Mochila", "grupo": "", "min": 0.70, "max": 1.50, "tipo": "botao"},
+	{"id": "coletar", "no": "BotaoColetar", "rotulo": "Coletar", "grupo": "arco", "min": 0.70, "max": 1.50, "tipo": "botao"},
+	{"id": "confirmar", "no": "BotaoConfirmar", "rotulo": "Confirmar", "grupo": "arco", "min": 0.70, "max": 1.50, "tipo": "botao"},
+	{"id": "cancelar", "no": "BotaoCancelar", "rotulo": "Cancelar", "grupo": "arco", "min": 0.70, "max": 1.50, "tipo": "botao"},
+	{"id": "dormir", "no": "BotaoDormir", "rotulo": "Dormir", "grupo": "arco", "min": 0.70, "max": 1.50, "tipo": "botao"},
+	{"id": "pular", "no": "BotaoPular", "rotulo": "Pular", "grupo": "arco", "min": 0.70, "max": 1.50, "tipo": "botao"},
+	{"id": "agachar", "no": "BotaoAgachar", "rotulo": "Agachar", "grupo": "arco", "min": 0.70, "max": 1.50, "tipo": "botao"},
+	{"id": "rotacionar", "no": "BotaoRotacionar", "rotulo": "Rotacionar", "grupo": "arco", "min": 0.70, "max": 1.50, "tipo": "botao"},
+	{"id": "luz", "no": "BotaoHabilidadeLuz", "rotulo": "Luz", "grupo": "arco", "min": 0.70, "max": 1.50, "tipo": "botao"},
+]
+
+var _main: Node = null
+var _canvas: CanvasLayer = null
+var _nos: Dictionary = {}        # id -> Control
+var _defs: Dictionary = {}       # id -> Dictionary
+var _padrao: Dictionary = {}     # id -> {centro: Vector2 norm, escala: float, tamanho: Vector2}
+var _estado: Dictionary = {}     # id -> {centro, escala}
+var _entrada: Dictionary = {}    # snapshot ao entrar (Cancelar)
+var _editando := false
+var _modo_grupo := false
+var _selecionado := "coletar"
+var _margens_teste := Vector4(-1, -1, -1, -1)
+var _visibilidade_antes: Dictionary = {}
+
+var _overlay: CanvasLayer = null
+var _alcas: Dictionary = {}      # id -> Panel (contorno)
+var _rotulos: Dictionary = {}    # id -> Label
+var _alca_tamanho: Panel = null
+var _guia_v: ColorRect = null
+var _guia_h: ColorRect = null
+var _painel: PanelContainer = null
+var _seletor: OptionButton = null
+var _slider_elemento: HSlider = null
+var _slider_global: HSlider = null
+var _rotulo_estado: Label = null
+var _btn_individual: Button = null
+var _btn_grupo: Button = null
+var _a_atualizar_ui := false
+
+var _arrasto_id := ""
+var _arrasto_redimensionar := false
+var _arrasto_inicio_ponteiro := Vector2.ZERO
+var _arrasto_inicio_estado: Dictionary = {}
+var _arrasto_inicio_centro_px := Vector2.ZERO
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_main = get_node_or_null("Ilha")
+	if _main != null:
+		# A raiz do laboratório é ALWAYS (editor); o jogo tem de
+		# continuar pausável para o modo de edição o congelar.
+		_main.process_mode = Node.PROCESS_MODE_PAUSABLE
+	if _main == null:
+		push_error("EditarHud: cena Ilha em falta")
+		return
+	_canvas = _main.get_node_or_null("CanvasLayer") as CanvasLayer
+	if _canvas == null:
+		push_error("EditarHud: CanvasLayer em falta")
+		return
+	_registar_elementos()
+	_construir_overlay()
+	_injetar_botao_configuracoes()
+	# Layout guardado de sessões anteriores (se existir).
+	carregar_layout()
+	aplicar_estado()
+	get_viewport().size_changed.connect(_ao_redimensionar_ecra)
+
+
+func _ao_redimensionar_ecra() -> void:
+	# Os donos de produção repõem posições no resize; reaplicar
+	# o layout personalizado um quadro depois.
+	await get_tree().process_frame
+	aplicar_estado()
+	_atualizar_alcas()
+
+
+# ---------- registo / estado ----------
+
+func _registar_elementos() -> void:
+	var vp := get_viewport().get_visible_rect().size
+	for def in DEFS:
+		var id := String(def["id"])
+		var no := _canvas.get_node_or_null(String(def["no"])) as Control
+		if no == null:
+			push_error("EditarHud: elemento em falta: " + String(def["no"]))
+			continue
+		_defs[id] = def
+		_nos[id] = no
+		var rect := no.get_global_rect()
+		_padrao[id] = {
+			"centro": rect.get_center() / vp,
+			"escala": 1.0,
+			"tamanho": rect.size,
+		}
+		_estado[id] = {"centro": rect.get_center() / vp, "escala": 1.0}
+
+
+func get_estado() -> Dictionary:
+	return _estado.duplicate(true)
+
+
+func esta_editando() -> bool:
+	return _editando
+
+
+func get_selecionado() -> String:
+	return _selecionado
+
+
+func _rect_visual(id: String) -> Rect2:
+	var vp := get_viewport().get_visible_rect().size
+	var est: Dictionary = _estado[id]
+	var tamanho: Vector2 = (_padrao[id]["tamanho"] as Vector2) * float(est["escala"])
+	var centro: Vector2 = (est["centro"] as Vector2) * vp
+	return Rect2(centro - tamanho * 0.5, tamanho)
+
+
+func get_rect_visual(id: String) -> Rect2:
+	return _rect_visual(id)
+
+
+func _area_segura() -> Rect2:
+	var vp := get_viewport().get_visible_rect().size
+	var m := _margens_teste
+	if m.x < 0.0:
+		m = IlhaGohud.margins_for(get_viewport())
+	return Rect2(
+		Vector2(m.x + MARGEM_SEGURA, m.y + MARGEM_SEGURA),
+		Vector2(vp.x - m.x - m.z - MARGEM_SEGURA * 2.0,
+			vp.y - m.y - m.w - MARGEM_SEGURA * 2.0))
+
+
+func set_margens_teste(m: Vector4) -> void:
+	_margens_teste = m
+	_limitar_todos()
+	aplicar_estado()
+	_atualizar_alcas()
+
+
+func _limitar_centro(id: String, centro_px: Vector2) -> Vector2:
+	var area := _area_segura()
+	var tamanho: Vector2 = (_padrao[id]["tamanho"] as Vector2) * float(_estado[id]["escala"])
+	var metade := tamanho * 0.5
+	# Se o elemento for maior que a área, centra-o (não sai).
+	var min_c := area.position + metade
+	var max_c := area.position + area.size - metade
+	if max_c.x < min_c.x:
+		min_c.x = area.get_center().x
+		max_c.x = min_c.x
+	if max_c.y < min_c.y:
+		min_c.y = area.get_center().y
+		max_c.y = min_c.y
+	return Vector2(clampf(centro_px.x, min_c.x, max_c.x),
+		clampf(centro_px.y, min_c.y, max_c.y))
+
+
+func _limitar_todos() -> void:
+	var vp := get_viewport().get_visible_rect().size
+	for id in _estado:
+		var centro_px: Vector2 = (_estado[id]["centro"] as Vector2) * vp
+		_estado[id]["centro"] = _limitar_centro(id, centro_px) / vp
+
+
+func aplicar_estado() -> void:
+	var vp := get_viewport().get_visible_rect().size
+	for id in _nos:
+		var no: Control = _nos[id]
+		var def: Dictionary = _defs[id]
+		var est: Dictionary = _estado[id]
+		var escala := float(est["escala"])
+		var centro: Vector2 = (est["centro"] as Vector2) * vp
+		var tamanho_base: Vector2 = _padrao[id]["tamanho"]
+		match String(def["tipo"]):
+			"botao":
+				# Tamanho real: arte/ícone acompanham, squash de
+				# premir (scale) continua livre.
+				var tamanho := tamanho_base * escala
+				no.set_anchors_preset(Control.PRESET_TOP_LEFT)
+				no.custom_minimum_size = tamanho
+				no.offset_left = centro.x - tamanho.x * 0.5
+				no.offset_top = centro.y - tamanho.y * 0.5
+				no.offset_right = centro.x + tamanho.x * 0.5
+				no.offset_bottom = centro.y + tamanho.y * 0.5
+				no.scale = Vector2.ONE
+				no.pivot_offset = tamanho * 0.5
+			"joystick":
+				# Raio do desenho é fixo: scale no protótipo.
+				no.set_anchors_preset(Control.PRESET_TOP_LEFT)
+				no.offset_left = centro.x - tamanho_base.x * 0.5
+				no.offset_top = centro.y - tamanho_base.y * 0.5
+				no.offset_right = centro.x + tamanho_base.x * 0.5
+				no.offset_bottom = centro.y + tamanho_base.y * 0.5
+				no.pivot_offset = tamanho_base * 0.5
+				no.scale = Vector2(escala, escala)
+			"barra":
+				no.set_anchors_preset(Control.PRESET_TOP_LEFT)
+				no.offset_left = centro.x - tamanho_base.x * 0.5
+				no.offset_top = centro.y - tamanho_base.y * 0.5
+				no.offset_right = centro.x + tamanho_base.x * 0.5
+				no.offset_bottom = centro.y + tamanho_base.y * 0.5
+				no.pivot_offset = tamanho_base * 0.5
+				no.scale = Vector2(escala, escala)
+	_atualizar_alcas()
+
+
+# ---------- persistência ----------
+
+func guardar_layout() -> Error:
+	var cfg := ConfigFile.new()
+	cfg.set_value("hud", "versao", 1)
+	cfg.set_value("hud", "referencia", get_viewport().get_visible_rect().size)
+	for id in _estado:
+		cfg.set_value(id, "centro", _estado[id]["centro"])
+		cfg.set_value(id, "escala", float(_estado[id]["escala"]))
+	return cfg.save(caminho_layout)
+
+
+func carregar_layout() -> bool:
+	var cfg := ConfigFile.new()
+	if cfg.load(caminho_layout) != OK:
+		return false
+	for id in _estado:
+		if cfg.has_section(id):
+			var centro: Vector2 = cfg.get_value(id, "centro", _estado[id]["centro"])
+			var escala := float(cfg.get_value(id, "escala", 1.0))
+			_estado[id]["centro"] = Vector2(
+				clampf(centro.x, 0.0, 1.0), clampf(centro.y, 0.0, 1.0))
+			_estado[id]["escala"] = clampf(escala,
+				float(_defs[id]["min"]), float(_defs[id]["max"]))
+	_limitar_todos()
+	return true
+
+
+# ---------- modo de edição ----------
+
+func entrar_edicao() -> void:
+	if _editando:
+		return
+	_editando = true
+	_entrada = _estado.duplicate(true)
+	_visibilidade_antes.clear()
+	for id in _nos:
+		var no: Control = _nos[id]
+		_visibilidade_antes[id] = no.visible
+		no.visible = true
+	var painel_config := _canvas.get_node_or_null("PainelConfig") as Control
+	if painel_config != null:
+		painel_config.visible = false
+	get_tree().paused = true
+	_overlay.visible = true
+	if _nos.has(_selecionado):
+		_canvas.move_child(_nos[_selecionado], -1)
+	aplicar_estado()
+	_atualizar_ui()
+
+
+func sair_confirmar() -> void:
+	if not _editando:
+		return
+	guardar_layout()
+	_sair()
+
+
+func sair_cancelar() -> void:
+	if not _editando:
+		return
+	_estado = _entrada.duplicate(true)
+	aplicar_estado()
+	_sair()
+
+
+func _sair() -> void:
+	_editando = false
+	_overlay.visible = false
+	_esconder_guias()
+	for id in _nos:
+		(_nos[id] as Control).visible = bool(_visibilidade_antes.get(id, true))
+	get_tree().paused = false
+	aplicar_estado()
+
+
+func repor_padrao() -> void:
+	for id in _estado:
+		_estado[id] = {
+			"centro": _padrao[id]["centro"],
+			"escala": 1.0,
+		}
+	_limitar_todos()
+	aplicar_estado()
+	_atualizar_ui()
+
+
+func selecionar(id: String) -> void:
+	if not _nos.has(id):
+		return
+	_selecionado = id
+	if _editando and _nos.has(id):
+		# Coletar/Confirmar e Dormir/Cancelar partilham ranhura:
+		# o selecionado vem para a frente para se ver o ícone.
+		_canvas.move_child(_nos[id], -1)
+	_atualizar_ui()
+	_atualizar_alcas()
+
+
+func definir_modo_grupo(grupo: bool) -> void:
+	_modo_grupo = grupo
+	_atualizar_ui()
+	_atualizar_alcas()
+
+
+func _ids_afetados(id: String) -> Array:
+	if _modo_grupo and String(_defs[id]["grupo"]) == "arco":
+		var ids: Array = []
+		for outro in _defs:
+			if String(_defs[outro]["grupo"]) == "arco":
+				ids.append(outro)
+		return ids
+	return [id]
+
+
+func arrastar_selecionado_para(centro_px: Vector2) -> void:
+	_mover_para(_selecionado, centro_px, true)
+	aplicar_estado()
+	_atualizar_ui()
+
+
+func _mover_para(id: String, centro_px: Vector2, com_snap: bool) -> void:
+	var vp := get_viewport().get_visible_rect().size
+	var ids := _ids_afetados(id)
+	var atual: Vector2 = (_estado[id]["centro"] as Vector2) * vp
+	var destino := centro_px
+	if com_snap:
+		destino = _aplicar_snap(id, destino)
+	var delta := destino - atual
+	# Limitar o delta para nenhum afetado sair da área segura.
+	for outro in ids:
+		var c: Vector2 = (_estado[outro]["centro"] as Vector2) * vp + delta
+		var limitado := _limitar_centro(outro, c)
+		delta += limitado - c
+	for outro in ids:
+		var c2: Vector2 = (_estado[outro]["centro"] as Vector2) * vp + delta
+		_estado[outro]["centro"] = c2 / vp
+
+
+func _aplicar_snap(id: String, centro_px: Vector2) -> Vector2:
+	var area := _area_segura()
+	var tamanho: Vector2 = (_padrao[id]["tamanho"] as Vector2) * float(_estado[id]["escala"])
+	var xs: Array[float] = [area.get_center().x,
+		area.position.x + tamanho.x * 0.5,
+		area.position.x + area.size.x - tamanho.x * 0.5]
+	var ys: Array[float] = [area.get_center().y,
+		area.position.y + tamanho.y * 0.5,
+		area.position.y + area.size.y - tamanho.y * 0.5]
+	var vp := get_viewport().get_visible_rect().size
+	var afetados := _ids_afetados(id)
+	for outro in _estado:
+		if outro in afetados:
+			continue
+		var c: Vector2 = (_estado[outro]["centro"] as Vector2) * vp
+		xs.append(c.x)
+		ys.append(c.y)
+	var resultado := centro_px
+	var guia_x := -1.0
+	var guia_y := -1.0
+	for x in xs:
+		if absf(resultado.x - x) <= SNAP_PX:
+			resultado.x = x
+			guia_x = x
+			break
+	for y in ys:
+		if absf(resultado.y - y) <= SNAP_PX:
+			resultado.y = y
+			guia_y = y
+			break
+	_mostrar_guias(guia_x, guia_y)
+	return resultado
+
+
+func definir_escala_selecionado(escala: float) -> void:
+	var id := _selecionado
+	var def: Dictionary = _defs[id]
+	var nova := clampf(escala, float(def["min"]), float(def["max"]))
+	if _modo_grupo and String(def["grupo"]) == "arco":
+		var antiga := float(_estado[id]["escala"])
+		if antiga <= 0.0:
+			return
+		var fator := nova / antiga
+		var vp := get_viewport().get_visible_rect().size
+		var ancora: Vector2 = (_estado["coletar"]["centro"] as Vector2) * vp
+		for outro in _ids_afetados(id):
+			var c: Vector2 = (_estado[outro]["centro"] as Vector2) * vp
+			_estado[outro]["centro"] = (ancora + (c - ancora) * fator) / vp
+			_estado[outro]["escala"] = clampf(
+				float(_estado[outro]["escala"]) * fator,
+				float(_defs[outro]["min"]), float(_defs[outro]["max"]))
+	else:
+		_estado[id]["escala"] = nova
+	_limitar_todos()
+	aplicar_estado()
+	_atualizar_ui()
+
+
+func definir_escala_global(escala: float) -> void:
+	for id in _estado:
+		_estado[id]["escala"] = clampf(escala,
+			float(_defs[id]["min"]), float(_defs[id]["max"]))
+	_limitar_todos()
+	aplicar_estado()
+	_atualizar_ui()
+
+
+# ---------- overlay / alças ----------
+
+func _estilo_contorno(cor: Color, largura: int) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(cor.r, cor.g, cor.b, 0.08)
+	sb.border_color = cor
+	sb.set_border_width_all(largura)
+	sb.set_corner_radius_all(14)
+	return sb
+
+
+func _construir_overlay() -> void:
+	_overlay = CanvasLayer.new()
+	_overlay.name = "EditarHudOverlay"
+	_overlay.layer = 90
+	_overlay.process_mode = Node.PROCESS_MODE_ALWAYS
+	_overlay.visible = false
+	add_child(_overlay)
+
+	var dim := ColorRect.new()
+	dim.color = Color(0.05, 0.08, 0.08, 0.28)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_overlay.add_child(dim)
+
+	_guia_v = ColorRect.new()
+	_guia_v.color = Color(0.35, 0.95, 0.85, 0.85)
+	_guia_v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_guia_v.visible = false
+	_overlay.add_child(_guia_v)
+	_guia_h = ColorRect.new()
+	_guia_h.color = Color(0.35, 0.95, 0.85, 0.85)
+	_guia_h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_guia_h.visible = false
+	_overlay.add_child(_guia_h)
+
+	for def in DEFS:
+		var id := String(def["id"])
+		if not _nos.has(id):
+			continue
+		var alca := Panel.new()
+		alca.name = "Alca_" + id
+		alca.mouse_filter = Control.MOUSE_FILTER_STOP
+		alca.add_theme_stylebox_override("panel",
+			_estilo_contorno(Color(0.55, 0.90, 0.85), 2))
+		var rotulo := Label.new()
+		rotulo.text = String(def["rotulo"])
+		rotulo.add_theme_font_size_override("font_size", 14)
+		rotulo.add_theme_color_override("font_color", Color(1, 0.97, 0.88))
+		rotulo.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
+		rotulo.add_theme_constant_override("shadow_offset_x", 1)
+		rotulo.add_theme_constant_override("shadow_offset_y", 1)
+		rotulo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		alca.add_child(rotulo)
+		_rotulos[id] = rotulo
+		var capturado := id
+		alca.gui_input.connect(func(evento: InputEvent) -> void:
+			_ao_input_alca(capturado, evento, false))
+		_overlay.add_child(alca)
+		_alcas[id] = alca
+
+	_alca_tamanho = Panel.new()
+	_alca_tamanho.name = "AlcaTamanho"
+	_alca_tamanho.custom_minimum_size = Vector2(28, 28)
+	_alca_tamanho.mouse_filter = Control.MOUSE_FILTER_STOP
+	_alca_tamanho.add_theme_stylebox_override("panel",
+		_estilo_contorno(Color(1.0, 0.80, 0.30), 3))
+	var marca := Label.new()
+	marca.text = "↘"
+	marca.add_theme_font_size_override("font_size", 18)
+	marca.add_theme_color_override("font_color", Color(1, 0.97, 0.88))
+	marca.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_alca_tamanho.add_child(marca)
+	_alca_tamanho.gui_input.connect(func(evento: InputEvent) -> void:
+		_ao_input_alca(_selecionado, evento, true))
+	_overlay.add_child(_alca_tamanho)
+
+	_construir_painel()
+
+
+func _construir_painel() -> void:
+	_painel = PanelContainer.new()
+	_painel.name = "PainelEditarHud"
+	_painel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_painel.offset_left = -470.0
+	_painel.offset_right = 470.0
+	_painel.offset_top = 84.0
+	_painel.offset_bottom = 218.0
+	var estilo := IlhaGohud.hud_panel_style(18, 0.96)
+	estilo.content_margin_left = 16.0
+	estilo.content_margin_right = 16.0
+	estilo.content_margin_top = 10.0
+	estilo.content_margin_bottom = 10.0
+	_painel.add_theme_stylebox_override("panel", estilo)
+	_overlay.add_child(_painel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	_painel.add_child(v)
+
+	var titulo := Label.new()
+	titulo.text = "Editar HUD — arrasta os ícones; ↘ ou slider redimensiona"
+	titulo.add_theme_font_size_override("font_size", 19)
+	titulo.add_theme_color_override("font_color", Color(1, 0.97, 0.88))
+	v.add_child(titulo)
+
+	var linha1 := HBoxContainer.new()
+	linha1.add_theme_constant_override("separation", 8)
+	v.add_child(linha1)
+	_seletor = OptionButton.new()
+	_seletor.custom_minimum_size = Vector2(180, 40)
+	_seletor.focus_mode = Control.FOCUS_NONE
+	for def in DEFS:
+		if _nos.has(String(def["id"])):
+			_seletor.add_item(String(def["rotulo"]))
+			_seletor.set_item_metadata(_seletor.item_count - 1, String(def["id"]))
+	_seletor.item_selected.connect(func(indice: int) -> void:
+		if not _a_atualizar_ui:
+			selecionar(String(_seletor.get_item_metadata(indice))))
+	linha1.add_child(_seletor)
+	_btn_individual = _botao_painel("Individual", func() -> void: definir_modo_grupo(false))
+	linha1.add_child(_btn_individual)
+	_btn_grupo = _botao_painel("Grupo do arco", func() -> void: definir_modo_grupo(true))
+	linha1.add_child(_btn_grupo)
+	_rotulo_estado = Label.new()
+	_rotulo_estado.add_theme_font_size_override("font_size", 16)
+	_rotulo_estado.add_theme_color_override("font_color", Color(0.93, 0.86, 0.68))
+	linha1.add_child(_rotulo_estado)
+
+	var linha2 := HBoxContainer.new()
+	linha2.add_theme_constant_override("separation", 8)
+	v.add_child(linha2)
+	var rot_el := Label.new()
+	rot_el.text = "Tamanho"
+	linha2.add_child(rot_el)
+	_slider_elemento = HSlider.new()
+	_slider_elemento.custom_minimum_size = Vector2(220, 40)
+	_slider_elemento.min_value = 0.65
+	_slider_elemento.max_value = 1.50
+	_slider_elemento.step = 0.01
+	_slider_elemento.value_changed.connect(func(valor: float) -> void:
+		if not _a_atualizar_ui:
+			definir_escala_selecionado(valor))
+	linha2.add_child(_slider_elemento)
+	var rot_gl := Label.new()
+	rot_gl.text = "Todos"
+	linha2.add_child(rot_gl)
+	_slider_global = HSlider.new()
+	_slider_global.custom_minimum_size = Vector2(180, 40)
+	_slider_global.min_value = 0.70
+	_slider_global.max_value = 1.30
+	_slider_global.step = 0.01
+	_slider_global.value = 1.0
+	_slider_global.value_changed.connect(func(valor: float) -> void:
+		if not _a_atualizar_ui:
+			definir_escala_global(valor))
+	linha2.add_child(_slider_global)
+
+	var linha3 := HBoxContainer.new()
+	linha3.add_theme_constant_override("separation", 8)
+	v.add_child(linha3)
+	linha3.add_child(_botao_painel("Repor padrão", func() -> void: repor_padrao()))
+	linha3.add_child(_botao_painel("Cancelar", func() -> void: sair_cancelar()))
+	linha3.add_child(_botao_painel("Confirmar", func() -> void: sair_confirmar()))
+
+
+func _botao_painel(texto: String, acao: Callable) -> Button:
+	var b := Button.new()
+	b.text = texto
+	b.custom_minimum_size = Vector2(175, 40)
+	b.clip_text = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_size_override("font_size", 17)
+	ThemedButtons.style_button(b, "wood", "config")
+	b.pressed.connect(acao)
+	return b
+
+
+func _injetar_botao_configuracoes() -> void:
+	var painel_config := _canvas.get_node_or_null("PainelConfig") as Control
+	if painel_config == null:
+		return
+	var vboxes := painel_config.find_children("*", "VBoxContainer", true, false)
+	if vboxes.is_empty():
+		return
+	var v := vboxes[0] as VBoxContainer
+	var b := Button.new()
+	b.name = "BotaoEditarHudLab"
+	b.text = "Editar HUD"
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(480, 56)
+	b.add_theme_font_size_override("font_size", 20)
+	ThemedButtons.style_button(b, "wood", "config")
+	b.pressed.connect(func() -> void:
+		if _main.has_method("_close_settings"):
+			_main.call("_close_settings")
+		entrar_edicao())
+	v.add_child(b)
+	# Antes do "Continuar" (último).
+	v.move_child(b, maxi(0, v.get_child_count() - 2))
+
+
+func _atualizar_alcas() -> void:
+	if _overlay == null:
+		return
+	for id in _alcas:
+		var alca: Panel = _alcas[id]
+		var rect := _rect_visual(id)
+		alca.position = rect.position
+		alca.size = rect.size
+		var selecionado: bool = String(id) == _selecionado
+		var no_grupo: bool = _modo_grupo and String(_defs[id]["grupo"]) == "arco" \
+			and String(_defs[_selecionado]["grupo"]) == "arco"
+		var cor := Color(1.0, 0.80, 0.30) if selecionado else (
+			Color(0.45, 0.95, 0.55) if no_grupo else Color(0.55, 0.90, 0.85))
+		alca.add_theme_stylebox_override("panel",
+			_estilo_contorno(cor, 4 if selecionado else 2))
+		var rotulo: Label = _rotulos[id]
+		rotulo.position = Vector2(4, 2 if rect.position.y < 24.0 else -22)
+		rotulo.visible = selecionado
+	if _alca_tamanho != null and _estado.has(_selecionado):
+		var rect_sel := _rect_visual(_selecionado)
+		var vp := get_viewport().get_visible_rect().size
+		_alca_tamanho.position = (rect_sel.position + rect_sel.size - Vector2(14, 14)).clamp(Vector2.ZERO, vp - Vector2(28, 28))
+		_alca_tamanho.size = Vector2(28, 28)
+
+
+func _atualizar_ui() -> void:
+	if _seletor == null:
+		return
+	_a_atualizar_ui = true
+	for i in range(_seletor.item_count):
+		if String(_seletor.get_item_metadata(i)) == _selecionado:
+			_seletor.select(i)
+			break
+	var escala := float(_estado[_selecionado]["escala"])
+	_slider_elemento.value = escala
+	_rotulo_estado.text = "%s · %d%% · %s" % [
+		String(_defs[_selecionado]["rotulo"]),
+		int(round(escala * 100.0)),
+		"grupo do arco" if _modo_grupo else "individual"]
+	_btn_individual.modulate = Color(1, 1, 1) if not _modo_grupo else Color(0.65, 0.65, 0.65)
+	_btn_grupo.modulate = Color(1, 1, 1) if _modo_grupo else Color(0.65, 0.65, 0.65)
+	_a_atualizar_ui = false
+
+
+func _mostrar_guias(x: float, y: float) -> void:
+	var vp := get_viewport().get_visible_rect().size
+	if _guia_v != null:
+		_guia_v.visible = x >= 0.0 and _editando
+		if x >= 0.0:
+			_guia_v.position = Vector2(x - 1.0, 0)
+			_guia_v.size = Vector2(2, vp.y)
+	if _guia_h != null:
+		_guia_h.visible = y >= 0.0 and _editando
+		if y >= 0.0:
+			_guia_h.position = Vector2(0, y - 1.0)
+			_guia_h.size = Vector2(vp.x, 2)
+
+
+func _esconder_guias() -> void:
+	if _guia_v != null:
+		_guia_v.visible = false
+	if _guia_h != null:
+		_guia_h.visible = false
+
+
+func _posicao_ponteiro(evento: InputEvent) -> Vector2:
+	if evento is InputEventMouseButton:
+		return (evento as InputEventMouseButton).global_position
+	if evento is InputEventMouseMotion:
+		return (evento as InputEventMouseMotion).global_position
+	if evento is InputEventScreenTouch:
+		return (evento as InputEventScreenTouch).position
+	if evento is InputEventScreenDrag:
+		return (evento as InputEventScreenDrag).position
+	return Vector2.ZERO
+
+
+func _ao_input_alca(id: String, evento: InputEvent, redimensionar: bool) -> void:
+	if not _editando:
+		return
+	var premido := false
+	var solto := false
+	var a_mover := false
+	if evento is InputEventMouseButton:
+		var mb := evento as InputEventMouseButton
+		if mb.button_index != MOUSE_BUTTON_LEFT:
+			return
+		premido = mb.pressed
+		solto = not mb.pressed
+	elif evento is InputEventScreenTouch:
+		premido = (evento as InputEventScreenTouch).pressed
+		solto = not premido
+	elif evento is InputEventMouseMotion or evento is InputEventScreenDrag:
+		a_mover = true
+	else:
+		return
+	var ponteiro := _posicao_ponteiro(evento)
+	if premido:
+		selecionar(id)
+		_arrasto_id = id
+		_arrasto_redimensionar = redimensionar
+		_arrasto_inicio_ponteiro = ponteiro
+		_arrasto_inicio_estado = _estado.duplicate(true)
+		_arrasto_inicio_centro_px = _rect_visual(id).get_center()
+		get_viewport().set_input_as_handled()
+	elif a_mover and _arrasto_id == id:
+		if _arrasto_redimensionar:
+			var centro := _rect_visual(id).get_center()
+			var dist0 := maxf(10.0, _arrasto_inicio_ponteiro.distance_to(_arrasto_inicio_centro_px))
+			var dist1 := ponteiro.distance_to(centro)
+			var escala0 := float(_arrasto_inicio_estado[id]["escala"])
+			definir_escala_selecionado(escala0 * dist1 / dist0)
+		else:
+			_estado = _arrasto_inicio_estado.duplicate(true)
+			var centro0: Vector2 = (_arrasto_inicio_estado[id]["centro"] as Vector2) \
+				* get_viewport().get_visible_rect().size
+			_mover_para(id, centro0 + (ponteiro - _arrasto_inicio_ponteiro), true)
+			aplicar_estado()
+			_atualizar_ui()
+		get_viewport().set_input_as_handled()
+	elif solto and _arrasto_id == id:
+		_arrasto_id = ""
+		_esconder_guias()
+		get_viewport().set_input_as_handled()
