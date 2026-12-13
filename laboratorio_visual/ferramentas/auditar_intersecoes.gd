@@ -7,12 +7,12 @@ extends SceneTree
 ##  3. visual a sair fora do seu próprio colisor (> 0,05 m — o Nino
 ##     atravessaria o visual sem colisão);
 ##  4. cápsula do Nino (0,65 x 2,21 m) em 10 pontos da rota spawn->ponte->
-##     ruínas->caverna contra todos os colisores/visuais;
+##     ruínas->templo contra todos os colisores/visuais;
 ##  5. células órfãs do GridMap (terra sem vizinho de terra) e espuma
 ##     sem terra vizinha; bases da ilha/setor.
 ## Excluem-se: GridMap (chão), Nino e o seu corpo, HUD/Control, Label3D,
 ## luzes, nuvens/estrelas, e as malhas FUNDIDAS (RuinasNovasFusao,
-## CavernaParedesFade, CavernaTeto, Bloco, PortaoLaje, Ponte/Tabuas) — as
+## TemploFrente/Este/Telhado, Bloco, PortaoLaje, Ponte/Tabuas) — as
 ## caixas que as compõem foram verificadas por análise analítica
 ## (ver nota Intersecoes.md); aqui só se verifica a AABB global delas.
 ## Uso: godot --path . --headless -s res://laboratorio_visual/ferramentas/auditar_intersecoes.gd
@@ -41,8 +41,8 @@ func _coletar(no: Node, caminho: String) -> void:
 		var mi := no as MeshInstance3D
 		if mi.mesh != null:
 			var a := _aabb_transformado(mi.mesh.get_aabb(), mi.global_transform)
-			if mi.name in ["RuinasNovasFusao", "CavernaParedesFade",
-					"CavernaTeto", "Bloco", "PortaoLaje", "Tabuas"]:
+			if mi.name in ["RuinasNovasFusao", "TemploFrente", "TemploEste",
+					"TemploTelhado", "Bloco", "PortaoLaje", "Tabuas"]:
 				_fused_aabbs.append({"nome": mi.name, "caminho": p, "aabb": a})
 			else:
 				_entradas.append({"nome": mi.name, "caminho": p, "tipo": "visual", "aabb": a})
@@ -182,8 +182,8 @@ func _init() -> void:
 		["spawn", Vector3(0, 1.0, 0)], ["meio-ilha", Vector3(10, 1.0, 0)],
 		["perto-ponte", Vector3(20, 1.0, 0)], ["meio-rampa-ilha", Vector3(28.03, 1.85, 0)],
 		["tabuleiro", Vector3(34.5, 2.7, 0)], ["meio-rampa-setor", Vector3(40.97, 1.85, 0)],
-		["patio-ruinas", Vector3(47.5, 1.0, 0.5)], ["porta-caverna", Vector3(45.5, 1.0, -4.6)],
-		["interior-caverna", Vector3(45.0, 1.0, -6.2)], ["frente-bau", Vector3(43.4, 1.0, -6.8)],
+		["patio-ruinas", Vector3(47.5, 1.0, 0.5)], ["pe-escada-templo", Vector3(45.5, 1.0, -4.9)],
+		["interior-templo", Vector3(45.5, 1.45, -9.3)], ["frente-bau", Vector3(43.6, 1.45, -12.2)],
 	]
 	var n_nino := 0
 	for pt in pontos:

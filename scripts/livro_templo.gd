@@ -23,8 +23,8 @@ extends Node3D
 ##   empurrar o bloco por toque em passos de 1 m sobre a placa
 ##   para o portão do terraço norte descer e FICAR aberto, e
 ##   o feixe final acerta o cristal e dissolve a barreira.
-## - O Livro da Luz fica GUARDADO DENTRO da caverna, sobre um
-##   pedestal ao lado do baú: recompensa no fim do puzzle. A
+## - O Livro da Luz fica GUARDADO DENTRO do templo, sobre o
+##   altar central: recompensa no fim do puzzle. A
 ##   coleta (braços levantados, voo, capa/páginas, partículas,
 ##   feixe, toast, ícone no arco) é a de produção; a Luz
 ##   revela as pegadas douradas do livro até ao baú e os
@@ -33,12 +33,17 @@ extends Node3D
 ##   2,5). A 2,25 o troço Lua->Estrela atravessava o muro
 ##   (visto pelo Marcelo nas capturas do laboratório); a sonda
 ##   varre as 512 combinações de ângulos sem cruzamentos.
-## - Geometria estática fundida em poucas malhas com cor por
-##   vértice (padrão item 5); colisores em caixas registadas
-##   também como sólidos para auditar o feixe. Teto da caverna
-##   em malha própria (CavernaTeto) com fade do main.gd, como
-##   a caverna anterior; paredes sul/este desvanecem quando o
-##   Nino entra, senão tapam livro e baú na ortográfica.
+## - Templo novo (folha do Marcelo, aprovado do laboratório
+##   em 2026-12-13) substitui a câmara da caverna: interior
+##   livre 8,3x6,2 m, altura 3,45 m, porta 1,8x3,0 m com a
+##   barreira nela, plataforma/escada em rampa, pórtico,
+##   frontão com janela redonda (cristal-alvo do feixe final,
+##   que sobe em diagonal do espelho Sol), telhado partido
+##   com claraboia, musgo/trepadeiras, nichos, altar e baú.
+##   O setor expande para norte (terraço até z=-15,9; guarda
+##   norte recuada no main.gd). Geometria estática fundida
+##   com cor por vértice; frente/este/telhado em malhas
+##   próprias que desvanecem (alfa 0,15) com o Nino dentro.
 ## - Interação sem conflito: o prompt só ganha o "interagir"
 ##   quando o alvo (livro/espelho/bloco) é o mais perto — se
 ##   um nó de recurso estiver mais perto, o Coletar fica com
@@ -65,8 +70,10 @@ const IlhaGohud := preload("res://ui/ilha_gohud.gd")
 
 # Layout global (chão topo y=1,0; setor com offset +46 X).
 const CRISTAL_SOL := Vector3(42.5, 1.0, 4.5)
-const LIVRO_POS := Vector3(46.3, 1.0, -6.9)
-const LIVRO_BASE_Y := 2.18
+const LIVRO_POS := Vector3(45.5, 1.45, -10.8)  # altar dentro do templo
+const LIVRO_BASE_Y := 2.72
+const BAU_POS := Vector3(42.4, 1.45, -12.8)
+const CRISTAL_ALVO := Vector3(45.5, 5.68, -6.5)  # janela redonda
 const ESPELHOS: Array = [
 	{"nome": "Lua", "pos": Vector3(53.0, 1.0, 4.5), "cor": Color(0.75, 0.85, 1.0), "certo": 1},
 	{"nome": "Estrela", "pos": Vector3(53.0, 1.0, -3.5), "cor": Color(0.72, 0.55, 1.0), "certo": 2},
@@ -75,7 +82,7 @@ const ESPELHOS: Array = [
 const BLOCO_INICIO := Vector3(45.5, 1.0, 2.5)
 const PLACA := Vector3(47.5, 1.0, 2.5)
 const PORTAO := Vector3(47.5, 1.0, -1.5)
-const ENTRADA_CAVERNA := Vector3(45.5, 1.0, -5.5)
+const ENTRADA_TEMPLO := Vector3(45.5, 1.45, -7.0)
 const FEIXE_Y := 2.75
 
 # Paleta do projeto (17 cores / derivados já usados no setor).
@@ -95,6 +102,9 @@ const COR_PEDRA_CHAO := Color(0.62, 0.60, 0.55)
 const COR_AREIA := Color(0.93, 0.86, 0.68)
 const COR_FOLHA := Color(0.32, 0.58, 0.18)
 const COR_CRISTAL := Color(0.62, 0.42, 0.95)
+const COR_MUSGO := Color(0.35, 0.52, 0.22)
+const COR_PEDRA_TEMPLO := Color(0.52, 0.53, 0.55)
+const COR_PEDRA_CLARA := Color(0.64, 0.64, 0.62)
 
 var _main: Node
 var _nino: CharacterBody3D
@@ -111,7 +121,7 @@ var _sequencia_ativa := false
 var _tempo := 0.0
 var _noite := false
 var _avisou_noite := false
-var _dentro_caverna := false
+var _dentro_templo := false
 var _a_empurrar := false
 var _bloco_pos := BLOCO_INICIO
 
@@ -134,7 +144,7 @@ var _feixes: Array = []
 var _raios_sol: Array = []
 var _mat_cristal_sol: StandardMaterial3D
 var _luz_cristal: OmniLight3D
-var _mat_parede_caverna: StandardMaterial3D
+var _mats_fade_templo: Array = []
 var _barreira: MeshInstance3D
 var _barreira_mat: StandardMaterial3D
 var _barreira_colisao: CollisionShape3D
@@ -165,7 +175,7 @@ func setup(nino: CharacterBody3D, canvas: CanvasLayer, recursos: Node, main_node
 	_construir_feixes_pegadas()
 	_construir_ui()
 	_atualizar_feixes()
-	print("livro_templo: novas ruinas em producao — Cristal do Sol, Tres Espelhos, livro dentro da caverna")
+	print("livro_templo: novas ruinas em producao — Cristal do Sol, Tres Espelhos, templo exploravel, livro no altar")
 
 
 # ---------- materiais e malhas simples ----------
@@ -342,12 +352,38 @@ func _colisor(nome: String, pos: Vector3, tamanho: Vector3, rot_y: float = 0.0) 
 		Vector3(ex * 2.0, tamanho.y, ez * 2.0))})
 
 
+func _colisor_rot(nome: String, pos: Vector3, tamanho: Vector3, rot: Vector3) -> void:
+	# Colisor rodado (rampa da escada do templo) + AABB dos cantos
+	# registada para a auditoria do feixe.
+	var corpo := StaticBody3D.new()
+	corpo.name = nome + "Corpo"
+	corpo.position = pos
+	corpo.rotation = rot
+	var cs := CollisionShape3D.new()
+	var forma := BoxShape3D.new()
+	forma.size = tamanho
+	cs.shape = forma
+	corpo.add_child(cs)
+	add_child(corpo)
+	var base := Basis.from_euler(rot, EULER_ORDER_YXZ)
+	var minimo := Vector3(1e9, 1e9, 1e9)
+	var maximo := Vector3(-1e9, -1e9, -1e9)
+	for sx in [-0.5, 0.5]:
+		for sy in [-0.5, 0.5]:
+			for sz in [-0.5, 0.5]:
+				var canto: Vector3 = pos + base * Vector3(
+					sx * tamanho.x, sy * tamanho.y, sz * tamanho.z)
+				minimo = minimo.min(canto)
+				maximo = maximo.max(canto)
+	_solidos.append({"nome": nome, "aabb": AABB(minimo, maximo - minimo)})
+
+
 # ---------- geometria estática das novas ruínas (fundida) ----------
 
 func _construir_geometria() -> void:
 	# Tudo o que não se mexe vai para UMA malha fundida com cor
-	# por vértice (1 draw call) + colisores em caixa. Paredes
-	# sul/este da caverna e teto ficam em malhas próprias com
+	# por vértice (1 draw call) + colisores em caixa. Frente/
+	# este/telhado do templo ficam em malhas próprias com
 	# material transparente para o fade.
 	var pecas: Array = []
 	# Passeios/praça/pátio (leitura do percurso, sem colisão).
@@ -356,8 +392,7 @@ func _construir_geometria() -> void:
 	pecas.append([_caixa_peca(Vector3(12.5, 0.06, 2.6)), Vector3(49.25, 1.03, -3.5), Vector3.ZERO, Vector3.ONE, COR_PEDRA_CHAO])
 	pecas.append([_caixa_peca(Vector3(7.0, 0.06, 4.6)), Vector3(47.5, 1.03, 0.9), Vector3.ZERO, Vector3.ONE, COR_AREIA])
 	pecas.append([_caixa_peca(Vector3(5.0, 0.06, 5.0)), Vector3(42.5, 1.03, 4.5), Vector3.ZERO, Vector3.ONE, COR_PEDRA_CHAO])
-	pecas.append([_caixa_peca(Vector3(2.4, 0.06, 3.4)), Vector3(45.5, 1.03, -4.6), Vector3.ZERO, Vector3.ONE, COR_PEDRA_CHAO])
-	pecas.append([_caixa_peca(Vector3(8.8, 0.08, 2.8)), Vector3(43.9, 1.04, -6.8), Vector3.ZERO, Vector3.ONE, COR_ROCHA_ESCURA])
+	pecas.append([_caixa_peca(Vector3(2.6, 0.06, 2.2)), Vector3(45.5, 1.03, -4.2), Vector3.ZERO, Vector3.ONE, COR_PEDRA_CHAO])
 	# Muro do terraço norte (z=-1,5, topo y=2,5) com portão ao
 	# centro. Em produção o troço oeste fecha até à borda da
 	# terra (x=38,8): no laboratório acabava a x=40,0 e dava
@@ -391,26 +426,180 @@ func _construir_geometria() -> void:
 		pecas.append([_caixa_peca(Vector3(0.9, 0.5, 0.7)), pos, Vector3(0, 0.5, 0), Vector3.ONE, COR_ROCHA_CLARA])
 		_colisor("Escombro", pos, Vector3(0.9, 0.5, 0.7), 0.5)
 	for pos in [Vector3(39.8, 1.45, 0.8), Vector3(55.0, 1.45, 5.8),
-			Vector3(49.8, 1.45, -5.9), Vector3(40.0, 1.45, 6.1)]:
+			Vector3(52.8, 1.45, -6.2), Vector3(40.0, 1.45, 6.1)]:
 		pecas.append([_esfera_peca(0.55), pos, Vector3.ZERO, Vector3(1.15, 0.8, 1.15), COR_FOLHA])
-	# Câmara da caverna: paredes norte/oeste + lintel da entrada.
-	pecas.append([_caixa_peca(Vector3(9.4, 3.2, 0.7)), Vector3(43.9, 2.6, -8.15), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CAVERNA])
-	pecas.append([_caixa_peca(Vector3(0.7, 3.2, 3.4)), Vector3(39.35, 2.6, -6.8), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CAVERNA])
-	pecas.append([_caixa_peca(Vector3(2.4, 0.7, 0.8)), Vector3(45.5, 3.85, -5.45), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CAVERNA])
-	_colisor("CavernaNorte", Vector3(43.9, 2.6, -8.15), Vector3(9.4, 3.2, 0.7))
-	_colisor("CavernaOeste", Vector3(39.35, 2.6, -6.8), Vector3(0.7, 3.2, 3.4))
-	_colisor("CavernaLintel", Vector3(45.5, 3.85, -5.45), Vector3(2.4, 0.7, 0.8))
-	# Baú da recompensa + cristais da caverna.
-	pecas.append([_caixa_peca(Vector3(1.05, 0.62, 0.72)), Vector3(41.5, 1.31, -6.8), Vector3.ZERO, Vector3.ONE, COR_MADEIRA])
-	pecas.append([_caixa_peca(Vector3(1.12, 0.24, 0.78)), Vector3(41.5, 1.74, -6.8), Vector3.ZERO, Vector3.ONE, COR_MADEIRA_ESCURA])
-	pecas.append([_caixa_peca(Vector3(0.22, 0.3, 0.1)), Vector3(41.5, 1.55, -6.4), Vector3.ZERO, Vector3.ONE, COR_DOURADO])
-	_colisor("BauRecompensa", Vector3(41.5, 1.4, -6.8), Vector3(1.12, 0.9, 0.78))
-	for pos in [Vector3(40.4, 1.45, -7.6), Vector3(42.7, 1.35, -7.5), Vector3(46.9, 1.4, -7.4)]:
+	# TEMPLO novo (folha do Marcelo) substitui a câmara da
+	# caverna no extremo norte. Proporções para o Nino (2,5 m)
+	# CABER e EXPLORAR: interior livre 8,3x6,2 m, altura livre
+	# 3,45 m, porta 1,8x3,0 m, corredores >= 1,6 m, altar com
+	# 3,0 m livres de cada lado. Estático opaco entra na fusão
+	# geral; frente/este/telhado vão para malhas com fade.
+	var frente: Array = []
+	var este: Array = []
+	var telhado: Array = []
+	# Terraço de pedra + plataforma em degraus (topo y=1,45).
+	pecas.append([_caixa_peca(Vector3(13.4, 0.1, 11.0)), Vector3(45.5, 1.0, -10.3), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CAVERNA])
+	pecas.append([_caixa_peca(Vector3(11.4, 0.28, 9.2)), Vector3(45.5, 1.14, -10.6), Vector3.ZERO, Vector3.ONE, COR_PEDRA_TEMPLO])
+	pecas.append([_caixa_peca(Vector3(10.6, 0.45, 8.4)), Vector3(45.5, 1.225, -10.7), Vector3.ZERO, Vector3.ONE, COR_PEDRA_CLARA])
+	_colisor("PlataformaBase", Vector3(45.5, 1.14, -10.6), Vector3(11.4, 0.28, 9.2))
+	_colisor("Plataforma", Vector3(45.5, 1.225, -10.7), Vector3(10.6, 0.45, 8.4))
+	# Escada sul: 3 degraus visuais + rampa de colisão (o Nino
+	# não sobe degraus verticais), rente ao chão e à plataforma.
+	for i in range(3):
+		pecas.append([_caixa_peca(Vector3(2.6, 0.15, 0.47)), Vector3(45.5, 1.075 + i * 0.15, -5.32 - i * 0.47), Vector3.ZERO, Vector3.ONE, COR_PEDRA_CLARA])
+	pecas.append([_caixa_peca(Vector3(2.6, 0.3, 1.66)), Vector3(45.5, 1.07, -5.7), Vector3(0.274, 0, 0), Vector3.ONE, COR_PEDRA_TEMPLO])
+	_colisor_rot("RampaEscada", Vector3(45.5, 1.07, -5.7), Vector3(2.6, 0.3, 1.66), Vector3(0.274, 0, 0))
+	# Guardiões de pedra a ladear a escada.
+	for gx in [43.7, 47.3]:
+		pecas.append([_caixa_peca(Vector3(0.62, 0.5, 0.62)), Vector3(gx, 1.25, -5.55), Vector3.ZERO, Vector3.ONE, COR_PEDRA_TEMPLO])
+		pecas.append([_esfera_peca(0.34), Vector3(gx, 1.78, -5.55), Vector3.ZERO, Vector3(1, 0.9, 1), COR_PEDRA_CLARA])
+		pecas.append([_caixa_peca(Vector3(0.36, 0.24, 0.3)), Vector3(gx, 1.66, -5.22), Vector3.ZERO, Vector3.ONE, COR_PEDRA_TEMPLO])
+		_colisor("Guardiao", Vector3(gx, 1.4, -5.55), Vector3(0.68, 0.9, 0.68))
+	# Chão interior em lajes com juntas escuras.
+	pecas.append([_caixa_peca(Vector3(8.3, 0.06, 6.2)), Vector3(45.5, 1.48, -10.45), Vector3.ZERO, Vector3.ONE, COR_PEDRA_CLARA])
+	for i in range(7):
+		pecas.append([_caixa_peca(Vector3(0.05, 0.02, 6.2)), Vector3(42.4 + i * 1.04, 1.52, -10.45), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CAVERNA])
+	for i in range(5):
+		pecas.append([_caixa_peca(Vector3(8.3, 0.02, 0.05)), Vector3(45.5, 1.52, -12.7 + i * 1.15), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CAVERNA])
+	# Paredes (altura livre 3,45 m). Frente com porta 1,8 m.
+	pecas.append([_caixa_peca(Vector3(9.7, 3.45, 0.7)), Vector3(45.5, 3.175, -13.9), Vector3.ZERO, Vector3.ONE, COR_PEDRA_TEMPLO])
+	pecas.append([_caixa_peca(Vector3(0.7, 3.45, 6.9)), Vector3(41.0, 3.175, -10.45), Vector3.ZERO, Vector3.ONE, COR_PEDRA_TEMPLO])
+	este.append([_caixa_peca(Vector3(0.7, 3.45, 6.9)), Vector3(50.0, 3.175, -10.45), Vector3.ZERO, Vector3.ONE, COR_PEDRA_TEMPLO])
+	frente.append([_caixa_peca(Vector3(3.6, 3.45, 0.7)), Vector3(42.8, 3.175, -7.0), Vector3.ZERO, Vector3.ONE, COR_PEDRA_TEMPLO])
+	frente.append([_caixa_peca(Vector3(3.6, 3.45, 0.7)), Vector3(48.2, 3.175, -7.0), Vector3.ZERO, Vector3.ONE, COR_PEDRA_TEMPLO])
+	frente.append([_caixa_peca(Vector3(1.8, 0.45, 0.7)), Vector3(45.5, 4.675, -7.0), Vector3.ZERO, Vector3.ONE, COR_PEDRA_TEMPLO])
+	_colisor("ParedeFundo", Vector3(45.5, 3.175, -13.9), Vector3(9.7, 3.45, 0.7))
+	_colisor("ParedeOeste", Vector3(41.0, 3.175, -10.45), Vector3(0.7, 3.45, 6.9))
+	_colisor("ParedeEste", Vector3(50.0, 3.175, -10.45), Vector3(0.7, 3.45, 6.9))
+	_colisor("ParedeFrenteO", Vector3(42.8, 3.175, -7.0), Vector3(3.6, 3.45, 0.7))
+	_colisor("ParedeFrenteE", Vector3(48.2, 3.175, -7.0), Vector3(3.6, 3.45, 0.7))
+	_colisor("LintelPorta", Vector3(45.5, 4.675, -7.0), Vector3(1.8, 0.45, 0.7))
+	# Ombreiras + arco da porta.
+	for ox in [44.45, 46.55]:
+		frente.append([_caixa_peca(Vector3(0.34, 3.0, 0.9)), Vector3(ox, 2.95, -7.0), Vector3.ZERO, Vector3.ONE, COR_PEDRA_TEMPLO])
+		_colisor("Ombreira", Vector3(ox, 2.95, -7.0), Vector3(0.34, 3.0, 0.9))
+	frente.append([_caixa_peca(Vector3(2.5, 0.34, 0.9)), Vector3(45.5, 4.62, -7.0), Vector3.ZERO, Vector3.ONE, COR_PEDRA_TEMPLO])
+	_colisor("ArcoPorta", Vector3(45.5, 4.62, -7.0), Vector3(2.5, 0.34, 0.9))
+	# Pilastras interiores encostadas às paredes + capitéis.
+	for px in [41.5, 49.5]:
+		for pz in [-8.8, -10.8, -12.8]:
+			pecas.append([_cilindro_peca(0.34, 0.37, 3.45), Vector3(px, 3.175, pz), Vector3.ZERO, Vector3.ONE, COR_PEDRA_CLARA])
+			pecas.append([_caixa_peca(Vector3(0.85, 0.28, 0.85)), Vector3(px, 4.72, pz), Vector3.ZERO, Vector3.ONE, COR_PEDRA_TEMPLO])
+			_colisor("Pilastra", Vector3(px, 3.175, pz), Vector3(0.74, 3.45, 0.74))
+	# Pórtico sul: 4 colunas + entablamento partido ao centro
+	# (vão por onde o feixe sobe até à janela redonda).
+	for cx in [41.8, 43.4, 47.6, 49.2]:
+		pecas.append([_cilindro_peca(0.34, 0.37, 3.15), Vector3(cx, 3.025, -6.15), Vector3.ZERO, Vector3.ONE, COR_PEDRA_CLARA])
+		pecas.append([_caixa_peca(Vector3(0.85, 0.3, 0.85)), Vector3(cx, 1.6, -6.15), Vector3.ZERO, Vector3.ONE, COR_PEDRA_TEMPLO])
+		pecas.append([_caixa_peca(Vector3(0.85, 0.28, 0.85)), Vector3(cx, 4.72, -6.15), Vector3.ZERO, Vector3.ONE, COR_PEDRA_TEMPLO])
+		_colisor("ColunaPortico", Vector3(cx, 3.025, -6.15), Vector3(0.74, 3.15, 0.74))
+	for seg in [[42.6, 3.6], [48.4, 3.6]]:
+		frente.append([_caixa_peca(Vector3(seg[1], 0.42, 0.8)), Vector3(seg[0], 5.07, -6.15), Vector3.ZERO, Vector3.ONE, COR_PEDRA_TEMPLO])
+		_colisor("EntablamentoPortico", Vector3(seg[0], 5.07, -6.15), Vector3(seg[1], 0.42, 0.8))
+	# Entablamento perimetral (frente partida ao centro).
+	pecas.append([_caixa_peca(Vector3(10.2, 0.42, 0.95)), Vector3(45.5, 5.11, -13.9), Vector3.ZERO, Vector3.ONE, COR_PEDRA_TEMPLO])
+	pecas.append([_caixa_peca(Vector3(0.95, 0.42, 7.4)), Vector3(41.0, 5.11, -10.45), Vector3.ZERO, Vector3.ONE, COR_PEDRA_TEMPLO])
+	este.append([_caixa_peca(Vector3(0.95, 0.42, 7.4)), Vector3(50.0, 5.11, -10.45), Vector3.ZERO, Vector3.ONE, COR_PEDRA_TEMPLO])
+	_colisor("EntabFundo", Vector3(45.5, 5.11, -13.9), Vector3(10.2, 0.42, 0.95))
+	_colisor("EntabOeste", Vector3(41.0, 5.11, -10.45), Vector3(0.95, 0.42, 7.4))
+	_colisor("EntabEste", Vector3(50.0, 5.11, -10.45), Vector3(0.95, 0.42, 7.4))
+	for seg in [[42.7, 3.8], [48.3, 3.8]]:
+		frente.append([_caixa_peca(Vector3(seg[1], 0.42, 0.95)), Vector3(seg[0], 5.11, -7.0), Vector3.ZERO, Vector3.ONE, COR_PEDRA_TEMPLO])
+		_colisor("EntabFrente", Vector3(seg[0], 5.11, -7.0), Vector3(seg[1], 0.42, 0.95))
+	# Frontão em degraus com janela redonda ao centro (linhas
+	# baixas partidas para a janela; cristal-alvo nela).
+	var linhas := [[9.0, 5.5], [7.2, 5.85], [5.0, 6.2], [2.8, 6.55]]
+	for li in range(linhas.size()):
+		var largura: float = linhas[li][0]
+		var y: float = linhas[li][1]
+		if li < 2:
+			var lado := (largura - 1.3) * 0.5
+			frente.append([_caixa_peca(Vector3(lado, 0.36, 0.8)), Vector3(45.5 - 0.65 - lado * 0.5, y, -7.0), Vector3.ZERO, Vector3.ONE, COR_PEDRA_TEMPLO])
+			frente.append([_caixa_peca(Vector3(lado, 0.36, 0.8)), Vector3(45.5 + 0.65 + lado * 0.5, y, -7.0), Vector3.ZERO, Vector3.ONE, COR_PEDRA_TEMPLO])
+			_colisor("Frontao", Vector3(45.5 - 0.65 - lado * 0.5, y, -7.0), Vector3(lado, 0.36, 0.8))
+			_colisor("Frontao", Vector3(45.5 + 0.65 + lado * 0.5, y, -7.0), Vector3(lado, 0.36, 0.8))
+		else:
+			frente.append([_caixa_peca(Vector3(largura, 0.36, 0.8)), Vector3(45.5, y, -7.0), Vector3.ZERO, Vector3.ONE, COR_PEDRA_TEMPLO])
+			_colisor("Frontao", Vector3(45.5, y, -7.0), Vector3(largura, 0.36, 0.8))
+	# Telhado partido em degraus: claraboia central sobre o
+	# altar, lado este mais destruído.
+	var niveis := [[41.7, 5.5, 1.9], [42.85, 5.9, 1.7], [43.9, 6.3, 1.5]]
+	for nv in niveis:
+		telhado.append([_caixa_peca(Vector3(nv[2], 0.34, 6.4)), Vector3(nv[0], nv[1], -10.45), Vector3.ZERO, Vector3.ONE, COR_PEDRA_CLARA])
+		telhado.append([_caixa_peca(Vector3(nv[2], 0.34, 2.6)), Vector3(91.0 - nv[0], nv[1], -12.3), Vector3.ZERO, Vector3.ONE, COR_PEDRA_CLARA])
+		telhado.append([_caixa_peca(Vector3(nv[2], 0.34, 1.8)), Vector3(91.0 - nv[0], nv[1], -8.2), Vector3.ZERO, Vector3.ONE, COR_PEDRA_CLARA])
+		_colisor("TelhadoOeste", Vector3(nv[0], nv[1], -10.45), Vector3(nv[2], 0.34, 6.4))
+		_colisor("TelhadoEste", Vector3(91.0 - nv[0], nv[1], -12.3), Vector3(nv[2], 0.34, 2.6))
+		_colisor("TelhadoEste", Vector3(91.0 - nv[0], nv[1], -8.2), Vector3(nv[2], 0.34, 1.8))
+	# Altar central (mesa/sarcófago) com o Livro da Luz.
+	pecas.append([_caixa_peca(Vector3(2.3, 0.9, 1.25)), Vector3(45.5, 1.9, -10.8), Vector3.ZERO, Vector3.ONE, COR_PEDRA_TEMPLO])
+	pecas.append([_caixa_peca(Vector3(2.7, 0.24, 1.6)), Vector3(45.5, 2.47, -10.8), Vector3.ZERO, Vector3.ONE, COR_PEDRA_CLARA])
+	pecas.append([_caixa_peca(Vector3(1.5, 0.55, 0.08)), Vector3(45.5, 1.9, -10.13), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CAVERNA])
+	pecas.append([_esfera_peca(0.2), Vector3(45.5, 1.9, -10.06), Vector3.ZERO, Vector3(1, 1, 0.35), COR_DOURADO])
+	_colisor("Altar", Vector3(45.5, 2.0, -10.8), Vector3(2.7, 1.15, 1.6))
+	# Nichos na parede do fundo com urnas + disco dourado.
+	for nx in [42.9, 45.5, 48.1]:
+		pecas.append([_caixa_peca(Vector3(1.05, 1.7, 0.14)), Vector3(nx, 2.85, -13.5), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CAVERNA])
+		pecas.append([_caixa_peca(Vector3(1.25, 0.26, 0.2)), Vector3(nx, 3.82, -13.48), Vector3.ZERO, Vector3.ONE, COR_PEDRA_CLARA])
+	for nx in [42.9, 48.1]:
+		pecas.append([_cilindro_peca(0.3, 0.33, 0.75), Vector3(nx, 2.05, -13.15), Vector3.ZERO, Vector3.ONE, Color(0.55, 0.42, 0.30)])
+		_colisor("Urna", Vector3(nx, 2.05, -13.15), Vector3(0.66, 0.75, 0.66))
+	pecas.append([_esfera_peca(0.34), Vector3(45.5, 2.95, -13.42), Vector3.ZERO, Vector3(1, 1, 0.3), COR_DOURADO])
+	# Baú da recompensa (noroeste interior) + cristais.
+	pecas.append([_caixa_peca(Vector3(1.05, 0.62, 0.72)), BAU_POS + Vector3(0, 0.31, 0), Vector3.ZERO, Vector3.ONE, COR_MADEIRA])
+	pecas.append([_caixa_peca(Vector3(1.12, 0.24, 0.78)), BAU_POS + Vector3(0, 0.74, 0), Vector3.ZERO, Vector3.ONE, COR_MADEIRA_ESCURA])
+	pecas.append([_caixa_peca(Vector3(0.22, 0.3, 0.1)), BAU_POS + Vector3(0, 0.55, 0.4), Vector3.ZERO, Vector3.ONE, COR_DOURADO])
+	_colisor("BauRecompensa", BAU_POS + Vector3(0, 0.45, 0), Vector3(1.12, 0.9, 0.78))
+	for pos in [Vector3(49.0, 1.85, -12.9), Vector3(49.1, 1.75, -8.1), Vector3(42.0, 1.8, -12.95)]:
 		pecas.append([_esfera_peca(0.3), pos, Vector3.ZERO, Vector3(0.7, 1.6, 0.7), COR_CRISTAL])
-	# Pedestal do livro (dentro da caverna).
-	pecas.append([_caixa_peca(Vector3(1.1, 0.85, 0.9)), LIVRO_POS + Vector3(0, 0.43, 0), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CLARA])
-	pecas.append([_caixa_peca(Vector3(1.35, 0.18, 1.1)), LIVRO_POS + Vector3(0, 0.94, 0), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CLARA])
-	_colisor("PedestalLivro", LIVRO_POS + Vector3(0, 0.5, 0), Vector3(1.35, 1.05, 1.1))
+	# Escombros nos cantos (longe dos corredores).
+	for pos in [Vector3(41.85, 1.68, -13.05), Vector3(49.15, 1.64, -13.05),
+			Vector3(40.6, 1.2, -5.9), Vector3(50.5, 1.18, -6.3)]:
+		pecas.append([_caixa_peca(Vector3(0.72, 0.42, 0.6)), pos, Vector3(0, 0.5, 0), Vector3.ONE, COR_PEDRA_CLARA])
+		_colisor("EscombroTemplo", pos, Vector3(0.72, 0.42, 0.6), 0.5)
+	# Musgo a escorrer + trepadeiras pendentes.
+	for pos in [Vector3(42.4, 4.95, -6.6), Vector3(48.7, 4.95, -6.6),
+			Vector3(41.9, 5.35, -9.0), Vector3(49.2, 5.35, -12.0)]:
+		pecas.append([_caixa_peca(Vector3(1.1, 0.1, 0.5)), pos, Vector3.ZERO, Vector3.ONE, COR_MUSGO])
+	for vinha in [[frente, Vector3(42.6, 5.0, -6.58), 1.9],
+			[frente, Vector3(48.5, 5.0, -6.58), 2.4],
+			[frente, Vector3(44.2, 6.35, -6.58), 1.2],
+			[este, Vector3(50.42, 5.0, -9.4), 2.1],
+			[pecas, Vector3(42.2, 4.85, -13.5), 1.6]]:
+		var destino: Array = vinha[0]
+		var vpos: Vector3 = vinha[1]
+		var comp: float = vinha[2]
+		destino.append([_caixa_peca(Vector3(0.07, comp, 0.07)), vpos + Vector3(0, -comp * 0.5, 0), Vector3.ZERO, Vector3.ONE, Color(0.30, 0.45, 0.18)])
+		for i in range(4):
+			var t := float(i + 1) / 5.0
+			destino.append([_esfera_peca(0.16), vpos + Vector3(0.12 if i % 2 == 0 else -0.12, -comp * t, 0.05), Vector3.ZERO, Vector3(1.1, 0.55, 0.5), Color(0.38, 0.60, 0.22)])
+	# Malhas com fade (frente/este/telhado): materiais próprios
+	# transparentes, alfa animado em _atualizar_fade_templo.
+	for dados_fade in [["TemploFrente", frente], ["TemploEste", este], ["TemploTelhado", telhado]]:
+		var malha_fade := _malha_fundida(self, dados_fade[0], dados_fade[1], 0.0, 1.0, true)
+		var mat_fade := malha_fade.material_override as StandardMaterial3D
+		mat_fade.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_mats_fade_templo.append(mat_fade)
+	# Janela redonda (aro) + cristal-alvo do feixe final.
+	var aro := MeshInstance3D.new()
+	aro.name = "JanelaRedonda"
+	var torus := TorusMesh.new()
+	torus.inner_radius = 0.44
+	torus.outer_radius = 0.60
+	torus.rings = 20
+	torus.ring_segments = 8
+	torus.material = _mat(COR_ROCHA_CAVERNA)
+	aro.mesh = torus
+	aro.position = Vector3(45.5, 5.68, -6.58)
+	aro.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(aro)
+	_esfera(self, "CristalJanela", 0.34, CRISTAL_ALVO,
+		_mat(Color(1.0, 0.85, 0.4), 1.3), Vector3(0.8, 1.25, 0.8))
+	# Feixe de luz da claraboia até ao altar (translúcido).
+	var feixe_luz := _caixa(self, "LuzClaraboia", Vector3(2.3, 4.4, 2.7),
+		Vector3(45.5, 4.15, -10.8), _mat(Color(1.0, 0.9, 0.6), 0.7, 0.10),
+		Vector3(0.32, 0, 0))
+	feixe_luz.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Altar do Cristal do Sol + poste.
 	pecas.append([_caixa_peca(Vector3(1.9, 0.55, 1.4)), CRISTAL_SOL + Vector3(0, 0.28, 0), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CLARA])
 	pecas.append([_caixa_peca(Vector3(2.2, 0.22, 1.7)), CRISTAL_SOL + Vector3(0, 0.66, 0), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CLARA])
@@ -424,39 +613,15 @@ func _construir_geometria() -> void:
 		_colisor("Espelho" + String(dados["nome"]), pos + Vector3(0, 0.8, 0), Vector3(1.3, 1.6, 1.3))
 	pecas.append([_cilindro_peca(0.72, 0.78, 0.12), PLACA + Vector3(0, 0.08, 0), Vector3.ZERO, Vector3.ONE, COR_BRONZE])
 	_malha_fundida(self, "RuinasNovasFusao", pecas, 0.0, 1.0, true)
-	# Paredes sul/este da caverna: material próprio que desvanece
-	# com o Nino dentro (senão tapam livro e baú na ortográfica).
-	var paredes := _malha_fundida(self, "CavernaParedesFade", [
-		[_caixa_peca(Vector3(0.7, 3.2, 3.4)), Vector3(48.45, 2.6, -6.8), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CAVERNA],
-		[_caixa_peca(Vector3(5.2, 3.2, 0.7)), Vector3(42.1, 2.6, -5.45), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CAVERNA],
-		[_caixa_peca(Vector3(1.9, 3.2, 0.7)), Vector3(47.55, 2.6, -5.45), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CAVERNA],
-	], 0.0, 1.0, true)
-	_mat_parede_caverna = paredes.material_override as StandardMaterial3D
-	_mat_parede_caverna.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_colisor("CavernaEste", Vector3(48.45, 2.6, -6.8), Vector3(0.7, 3.2, 3.4))
-	_colisor("CavernaSulOeste", Vector3(42.1, 2.6, -5.45), Vector3(5.2, 3.2, 0.7))
-	_colisor("CavernaSulEste", Vector3(47.55, 2.6, -5.45), Vector3(1.9, 3.2, 0.7))
-	# Teto da caverna (malha própria; o main.gd desvanece-o com o
-	# Nino dentro, como na caverna anterior — padrão aprovado).
-	var teto := _malha_fundida(self, "CavernaTeto", [
-		[_caixa_peca(Vector3(9.8, 0.45, 3.9)), Vector3(43.9, 4.42, -6.85), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CAVERNA],
-		[_caixa_peca(Vector3(2.2, 0.5, 1.4)), Vector3(41.2, 4.85, -7.3), Vector3(0, 0.4, 0), Vector3.ONE, COR_ROCHA],
-		[_caixa_peca(Vector3(1.7, 0.45, 1.1)), Vector3(46.4, 4.82, -6.4), Vector3(0, -0.3, 0), Vector3.ONE, COR_ROCHA],
-	], 0.0, 1.0, true)
-	var mat_teto := teto.material_override as StandardMaterial3D
-	mat_teto.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_solidos.append({"nome": "CavernaTeto", "aabb": AABB(
-		Vector3(39.0, 4.2, -8.8), Vector3(9.8, 0.9, 3.9))})
-	# Luz quente da câmara (sem sombra, como a caverna anterior).
+	# Luz quente do interior do templo (sem sombra).
 	var luz := OmniLight3D.new()
-	luz.name = "LuzCaverna"
-	luz.position = Vector3(43.9, 3.1, -6.8)
-	luz.light_color = Color(1.0, 0.75, 0.45)
-	luz.light_energy = 0.85
-	luz.omni_range = 7.0
+	luz.name = "LuzTemplo"
+	luz.position = Vector3(45.5, 4.2, -10.8)
+	luz.light_color = Color(1.0, 0.82, 0.5)
+	luz.light_energy = 0.8
+	luz.omni_range = 8.0
 	luz.shadow_enabled = false
 	add_child(luz)
-
 
 # ---------- Cristal do Sol (fonte do feixe) ----------
 
@@ -532,7 +697,7 @@ func _construir_cristal_sol() -> void:
 	add_child(_luz_cristal)
 
 
-# ---------- Livro da Luz (dentro da caverna) ----------
+# ---------- Livro da Luz (no altar do templo) ----------
 
 func _construir_livro() -> void:
 	_livro = Node3D.new()
@@ -750,30 +915,29 @@ func _construir_bloco_placa_portao() -> void:
 
 
 func _construir_barreira() -> void:
-	# Cristal-alvo a sul da barreira, à altura do feixe: o troço
-	# final termina nele sem entrar na barreira nem no lintel.
-	_esfera(self, "CristalBarreira", 0.34, Vector3(45.5, FEIXE_Y, -5.15),
-		_mat(COR_CRISTAL, 0.9), Vector3(0.75, 1.5, 0.75))
+	# Barreira de luz na porta do templo (1,8x3,0 m); o feixe
+	# final sobe do espelho Sol até ao cristal da janela
+	# redonda e dissolve-a.
 	var pecas: Array = [
-		[_caixa_peca(Vector3(1.9, 2.5, 0.14)), Vector3.ZERO, Vector3.ZERO, Vector3.ONE, Color(0.55, 0.85, 1.0)],
+		[_caixa_peca(Vector3(1.8, 3.0, 0.14)), Vector3.ZERO, Vector3.ZERO, Vector3.ONE, Color(0.55, 0.85, 1.0)],
 	]
 	for i in range(3):
-		pecas.append([_caixa_peca(Vector3(0.16, 0.16, 0.03)), Vector3(0.0, -0.62 + float(i) * 0.62, 0.09), Vector3(0.0, 0.0, PI * 0.25), Vector3.ONE, COR_CREME])
-	_barreira = _malha_fundida(self, "BarreiraLuzCaverna", pecas, 1.15, 0.38)
-	_barreira.position = Vector3(45.5, 2.25, -5.45)
+		pecas.append([_caixa_peca(Vector3(0.16, 0.16, 0.03)), Vector3(0.0, -0.85 + float(i) * 0.85, 0.09), Vector3(0.0, 0.0, PI * 0.25), Vector3.ONE, COR_CREME])
+	_barreira = _malha_fundida(self, "BarreiraLuzTemplo", pecas, 1.15, 0.38)
+	_barreira.position = Vector3(45.5, 2.95, -7.0)
 	_barreira_mat = _barreira.material_override as StandardMaterial3D
 	var corpo := StaticBody3D.new()
 	corpo.name = "ColisorBarreiraLuz"
-	corpo.position = Vector3(45.5, 2.25, -5.45)
+	corpo.position = Vector3(45.5, 2.95, -7.0)
 	add_child(corpo)
 	_barreira_colisao = CollisionShape3D.new()
 	var forma := BoxShape3D.new()
-	forma.size = Vector3(1.9, 2.5, 0.3)
+	forma.size = Vector3(1.8, 3.0, 0.3)
 	_barreira_colisao.shape = forma
 	corpo.add_child(_barreira_colisao)
 	var pilar_mat := _mat(COR_DOURADO, 1.5, 0.0)
 	_pilar_recompensa = _cilindro(self, "PilarRecompensa", 0.22, 0.38, 3.0,
-		Vector3(45.5, 2.5, -5.9), pilar_mat)
+		Vector3(45.5, 2.95, -7.6), pilar_mat)
 	_pilar_recompensa.visible = false
 
 
@@ -783,7 +947,7 @@ func feixe_pontos() -> Array:
 	return [
 		Vector3(CRISTAL_SOL.x - 0.75, FEIXE_Y, CRISTAL_SOL.z),
 		Vector3(53.0, FEIXE_Y, 4.5), Vector3(53.0, FEIXE_Y, -3.5),
-		Vector3(45.5, FEIXE_Y, -3.5), Vector3(45.5, FEIXE_Y, -5.15),
+		Vector3(45.5, FEIXE_Y, -3.5), CRISTAL_ALVO,
 	]
 
 
@@ -825,7 +989,7 @@ func feixe_intersecoes() -> Array:
 		Vector3(PORTAO.x - 0.95, y_portao, PORTAO.z - 0.225),
 		Vector3(1.9, 2.5, 0.45))})
 	solidos.append({"nome": "Barreira", "aabb": AABB(
-		Vector3(45.5 - 0.95, 1.0, -5.45 - 0.15), Vector3(1.9, 2.5, 0.3))})
+		Vector3(45.5 - 0.9, 1.45, -7.0 - 0.15), Vector3(1.8, 3.0, 0.3))})
 	solidos.append({"nome": "Bloco", "aabb": AABB(
 		_bloco_pos + Vector3(-0.46, 0.02, -0.46), Vector3(0.92, 0.92, 0.92))})
 	var pontos := feixe_pontos()
@@ -842,12 +1006,11 @@ func _construir_feixes_pegadas() -> void:
 	for i in range(pontos.size() - 1):
 		_feixes.append(_segmento_luz(pontos[i], pontos[i + 1], 0.055, 0.75))
 	# Pegadas douradas reveladas pela Luz DEPOIS de ler o livro:
-	# do pedestal do livro até ao baú, dentro da caverna.
+	# do altar até ao baú, dentro do templo.
 	# MultiMeshInstance3D: 1 draw call.
 	var rota: Array[Vector3] = [
-		Vector3(45.3, 1.1, -6.9), Vector3(44.4, 1.1, -6.9),
-		Vector3(43.5, 1.1, -6.9), Vector3(42.6, 1.1, -6.85),
-		Vector3(41.9, 1.1, -6.8),
+		Vector3(44.3, 1.58, -10.6), Vector3(43.5, 1.58, -11.3),
+		Vector3(42.9, 1.58, -12.0), Vector3(42.55, 1.58, -12.45),
 	]
 	var transformacoes: Array[Transform3D] = []
 	for i in range(rota.size()):
@@ -948,7 +1111,7 @@ func _process(delta: float) -> void:
 			_simbolos[i].position.y = base.y + 3.55 + sin(_tempo * 2.0 + float(i) * 1.3) * 0.06
 			_simbolos[i].rotation.y = sin(_tempo * 1.1 + float(i)) * 0.22
 	_atualizar_sol()
-	_atualizar_paredes_caverna()
+	_atualizar_fade_templo()
 	_atualizar_prompt()
 
 
@@ -970,13 +1133,17 @@ func _atualizar_sol() -> void:
 			_toast("O Cristal do Sol guarda a luz do dia — o feixe continua.")
 
 
-func _atualizar_paredes_caverna() -> void:
+func _atualizar_fade_templo() -> void:
+	# Frente/este/telhado desvanecem com o Nino dentro (alfa
+	# 0,15), senão tapam o interior na câmara ortográfica.
+	# Colisores sempre ativos.
 	var pos := _nino.position
-	var dentro := pos.x > 39.7 and pos.x < 48.1 and pos.z < -5.5 and pos.z > -7.9
-	if dentro != _dentro_caverna:
-		_dentro_caverna = dentro
-		_mat_parede_caverna.albedo_color.a = 0.18 if dentro else 1.0
-
+	var dentro := pos.x > 41.3 and pos.x < 49.7 and pos.z < -7.0 \
+		and pos.z > -13.6 and pos.y > 1.2
+	if dentro != _dentro_templo:
+		_dentro_templo = dentro
+		for m in _mats_fade_templo:
+			(m as StandardMaterial3D).albedo_color.a = 0.15 if dentro else 1.0
 
 func _toast(texto: String) -> void:
 	if _recursos != null and _recursos.has_method("show_toast"):
@@ -996,7 +1163,7 @@ func _atualizar_prompt() -> void:
 		dist_recurso = float(_recursos.call("get_nearest_node_distance"))
 	var candidatos: Array = []
 	if not _habilidade:
-		candidatos.append({"tipo": "livro", "indice": -1, "pos": LIVRO_POS, "raio": 2.6})
+		candidatos.append({"tipo": "livro", "indice": -1, "pos": LIVRO_POS, "raio": 2.9})
 	candidatos.append({"tipo": "bloco", "indice": -1, "pos": _bloco_pos, "raio": 2.0})
 	for i in range(3):
 		candidatos.append({"tipo": "espelho", "indice": i, "pos": ESPELHOS[i]["pos"], "raio": 2.4})
@@ -1149,11 +1316,11 @@ func _resolver_puzzle() -> void:
 	if pilar_mat != null:
 		tw.tween_property(pilar_mat, "albedo_color:a", 0.34, 0.65)
 	tw.chain().tween_callback(func() -> void: _barreira.visible = false)
-	_particulas.global_position = Vector3(45.5, FEIXE_Y, -5.3)
+	_particulas.global_position = CRISTAL_ALVO
 	_particulas.restart()
 	_main.call("play_sound", "craft")
 	_toast("O feixe acertou o cristal — a barreira dissolveu-se!")
-	print("livro_templo: puzzle resolvido — barreira dissolvida, livro guardado na caverna")
+	print("livro_templo: puzzle resolvido — barreira da porta dissolvida, livro no altar do templo")
 
 
 # ---------- sequência de pegar o livro ----------
@@ -1240,7 +1407,7 @@ func _sequencia_coleta() -> void:
 	_nino.call("end_book_pickup")
 	_sequencia_ativa = false
 	etapa_coleta.emit("fim")
-	print("livro_templo: habilidade da Luz desbloqueada dentro da caverna (vezes=", _desbloqueios, ")")
+	print("livro_templo: habilidade da Luz desbloqueada no templo (vezes=", _desbloqueios, ")")
 
 
 func _mostrar_feixe(de: Vector3, para: Vector3) -> void:
@@ -1345,7 +1512,10 @@ func estado() -> Dictionary:
 		"passos": _passos.duplicate(), "bloco": _bloco_pos,
 		"feixes_visiveis": _feixes.filter(func(f): return f.visible).size(),
 		"feixe_y": FEIXE_Y, "feixe_intersecoes": feixe_intersecoes(),
-		"fonte_sol": true, "livro_dentro": LIVRO_POS.z < -5.8,
+		"fonte_sol": true, "livro_dentro": LIVRO_POS.z < -7.0,
+		"templo": {"interior": Vector2(8.3, 6.2), "altura_livre": 3.45,
+			"porta": Vector2(1.8, 3.0), "chao_y": 1.45,
+			"dentro": _dentro_templo},
 		"livro_pos": LIVRO_POS, "noite": _noite,
 		"luz_armazenada": _noite,
 		"raios_visiveis": _raios_sol.filter(func(r): return r.visible).size(),

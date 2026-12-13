@@ -176,9 +176,10 @@ var _editar_hud_btn: Button = null
 # - island_limit_east = 55,0 (regra da Tarefa 5D: centro da
 #   última célula de terra do setor, 55,5, menos 0,5 — a cápsula
 #   do Nino tem r=0,325 e a 55,0 fica com o pé todo sobre a terra).
-# - A GuardaNorte fecha a borda norte do setor (z=-8,5, sem água).
-# - O fade do teto da caverna é a lógica da Tarefa 5E, com os
-#   retângulos deslocados +20 em X (offset 26 -> 46).
+# - A GuardaNorte fecha a borda norte do setor (z=-15,9 desde
+#   o templo novo, sem água a norte).
+# - O fade frente/este/telhado do templo vive no
+#   livro_templo.gd (alfa 0,15 com o Nino dentro).
 const SETOR_OFFSET_X := 46.0
 const SETOR_LIMITE_LESTE := 55.0
 const SETOR_MAT_MADEIRA := "res://materiais/material_objeto_madeira.tres"
@@ -187,23 +188,7 @@ const PONTE_X1 := 39.5
 const PONTE_Z := 0.0
 const PONTE_LARGURA := 2.0
 const PONTE_TOPO := 2.7
-const TETO_ENTRAR_X0 := 39.7
-const TETO_ENTRAR_X1 := 48.1
-const TETO_ENTRAR_Z0 := -7.9
-const TETO_ENTRAR_Z1 := -5.5
-const TETO_SAIR_X0 := 38.7
-const TETO_SAIR_X1 := 49.1
-const TETO_SAIR_Z0 := -8.9
-const TETO_SAIR_Z1 := -4.5
-const TETO_Y_ENTRAR := 1.6
-const TETO_Y_SAIR := 2.6
-const TETO_ALFA_DENTRO := 0.10
-const TETO_ALFA_FORA := 1.0
-const TETO_VELOCIDADE := 3.0
 var _mat_madeira_setor: StandardMaterial3D
-var _mat_teto_setor: StandardMaterial3D
-var _teto_dentro := false
-var _teto_alfa := 1.0
 
 
 func play_sound(sound_name: String) -> void:
@@ -442,7 +427,7 @@ func _ready() -> void:
 	camera.look_at(nino.position, Vector3.UP)
 	# Fase 2: ligar o setor (ruínas + caverna) já instanciado em
 	# main.tscn como "Setor" — ponte, guarda norte, limite leste
-	# e fade do teto da caverna. Em modo embed não corre (como os
+	# e templo novo. Em modo embed não corre (como os
 	# adereços: os filhos runtime não se embutem na cena salva).
 	if not embed_mode:
 		_integrar_setor()
@@ -1434,7 +1419,7 @@ func _integrar_setor() -> void:
 	# só se faz a ligação, como a exploracao.gd fazia no lab:
 	# limpar a luz/ambiente/câmara/rótulos do laboratório, ajustar
 	# a base, construir a ponte e a guarda norte, libertar o leste
-	# e preparar o fade do teto da caverna. Os scripts do setor
+	# O fade do templo vive no livro_templo.gd. Os scripts do setor
 	# (caverna.gd, ruinas.gd, expansao_ilha.gd) continuam a ser
 	# os do laboratório — produção depende deles, sem cópia.
 	var m := load(SETOR_MAT_MADEIRA) as StandardMaterial3D
@@ -1446,7 +1431,6 @@ func _integrar_setor() -> void:
 	_construir_ponte()
 	_liberar_travessia()
 	_construir_guarda_norte()
-	_preparar_teto_caverna()
 	print("main: setor integrado (offset +46 X, ponte z=0, topo y=2,7, limite leste 55,0, novas ruinas)")
 
 
@@ -1511,6 +1495,20 @@ func _novas_ruinas_setor() -> void:
 					var item := 5 if z <= -2 else (0 if z >= 5 else 1)
 					grid.set_cell_item(Vector3i(x, 0, z), item)
 					restauradas += 1
+	# Templo novo (2026-12-13): o setor expande para norte —
+	# terraço novo até z=-15,9 (células locais z -16..-9, mesma
+	# terra x -7..9) para o templo explorável caber; a câmara
+	# da caverna tinha 2,8 m de fundo. Limite leste e ponte
+	# intocados; guarda norte recua para a nova face.
+	var celulas_norte := 0
+	if grid != null:
+		for x in range(-7, 10):
+			for z in range(-16, -8):
+				if grid.get_cell_item(Vector3i(x, 0, z)) < 0:
+					var item_norte := 1 if (x + z) % 5 == 0 else 5
+					grid.set_cell_item(Vector3i(x, 0, z), item_norte)
+					celulas_norte += 1
+	print("main: terraco norte do templo — celulas novas=", celulas_norte)
 	var vegetacao := expansao.get_node_or_null("Vegetacao") as Node
 	var ocultas := 0
 	if vegetacao != null:
@@ -1538,7 +1536,13 @@ func _ajustar_base_setor() -> void:
 		push_error("main: BaseSetor não encontrada")
 		return
 	base.position.x += 1.5
-	print("main: BaseSetor deslocada +1,5 X (aresta a 36,5)")
+	# Templo novo: base estende-se para norte até z=-16,6
+	# (terraço novo), mesma aresta sul.
+	var malha_base := (base.mesh as BoxMesh).duplicate() as BoxMesh
+	malha_base.size = Vector3(21.0, 1.5, 24.6)
+	base.mesh = malha_base
+	base.position.z -= 3.8
+	print("main: BaseSetor deslocada +1,5 X (aresta a 36,5), estendida p/ norte (z -16,6..8)")
 
 
 func _construir_ponte() -> void:
@@ -1681,64 +1685,23 @@ func _liberar_travessia() -> void:
 
 
 func _construir_guarda_norte() -> void:
-	# Fase 2: o setor não tem água a norte — a terra acaba a
-	# z=-8,5 e depois é vazio (as bases não têm colisão). Guarda
-	# invisível à face norte da terra do setor (x 36..56, y 0..4,5
-	# — cobre o chão y=1,0 e o topo do planalto y=2,0 com o Nino
-	# de 2,21 m). A ilha precisa de z até -30,5, por isso um
-	# clamp não resolve.
+	# O setor não tem água a norte — a terra acaba e depois é
+	# vazio (as bases não têm colisão). Guarda invisível à face
+	# norte da terra do setor. Templo novo (2026-12-13): o
+	# terraço norte vai até z=-15,9, por isso a guarda recua
+	# para lá (antes z=-8,75 cortava o interior do templo) e
+	# sobe até y=7 (chão do templo 1,45 + Nino). A ilha precisa
+	# de z até -30,5, por isso um clamp não resolve.
 	var sb := StaticBody3D.new()
 	sb.name = "GuardaNorte"
-	sb.position = Vector3(46.0, 2.25, -8.75)
+	sb.position = Vector3(46.0, 3.5, -15.9)
 	var cs := CollisionShape3D.new()
 	var forma := BoxShape3D.new()
-	forma.size = Vector3(20.0, 4.5, 0.5)
+	forma.size = Vector3(20.0, 7.0, 0.5)
 	cs.shape = forma
 	sb.add_child(cs)
 	add_child(sb)
-	print("main: guarda norte construída (x 36..56, z=-8,75, y 0..4,5)")
-
-
-func _preparar_teto_caverna() -> void:
-	# Fade do teto da caverna nova (malha própria CavernaTeto,
-	# construída pelo livro_templo.gd). Se não existir, o fade fica
-	# desligado (erro registado, sem quebrar a cena).
-	var teto := get_node_or_null("LivroTemplo/CavernaTeto") as MeshInstance3D
-	if teto != null:
-		_mat_teto_setor = teto.material_override as StandardMaterial3D
-	if nino == null or _mat_teto_setor == null:
-		push_error("main: teto da caverna não encontrado para o fade (Nino=", nino != null, ", material=", _mat_teto_setor != null, ")")
-		return
-	print("main: fade do teto da caverna pronto (alfa inicial=", _mat_teto_setor.albedo_color.a, ")")
-
-
-func _update_teto_caverna(delta: float) -> void:
-	# Teto que desvanece — mesma ideia do _update_roof_fade
-	# (telhado do abrigo): a câmara isométrica vê a caverna de
-	# cima, por isso o teto tapa o Nino lá dentro. Quando o Nino
-	# está dentro da pegada da caverna (e no chão, y<1,6), o teto
-	# desvanece para alfa 0,10; fora, volta a 1,0. A saída exige
-	# y>2,6 (histerese em y): o salto dentro da caverna leva os
-	# pés a y≈2,41 e não restaura o teto. A transição é suave
-	# (3,0/s, ~0,3 s) e o alfa só se escreve quando ainda não
-	# chegou ao alvo. Só a malha CavernaTeto desvanece — paredes,
-	# chão, baú, tochas e cristais nunca são tocados.
-	if nino == null or _mat_teto_setor == null:
-		return
-	var p: Vector3 = nino.position
-	if not _teto_dentro:
-		if p.x >= TETO_ENTRAR_X0 and p.x <= TETO_ENTRAR_X1 and p.z >= TETO_ENTRAR_Z0 and p.z <= TETO_ENTRAR_Z1 and p.y < TETO_Y_ENTRAR:
-			_teto_dentro = true
-	else:
-		if p.x < TETO_SAIR_X0 or p.x > TETO_SAIR_X1 or p.z < TETO_SAIR_Z0 or p.z > TETO_SAIR_Z1 or p.y > TETO_Y_SAIR:
-			_teto_dentro = false
-	var alvo := TETO_ALFA_DENTRO if _teto_dentro else TETO_ALFA_FORA
-	var novo := move_toward(_teto_alfa, alvo, delta * TETO_VELOCIDADE)
-	if not is_equal_approx(novo, _teto_alfa):
-		_teto_alfa = novo
-		var c := _mat_teto_setor.albedo_color
-		c.a = novo
-		_mat_teto_setor.albedo_color = c
+	print("main: guarda norte construída (x 36..56, z=-15,9, y 0..7)")
 
 
 func _flame_material(color: Color, energy: float) -> StandardMaterial3D:
@@ -1965,7 +1928,6 @@ func _process(delta: float) -> void:
 	_time += delta
 	_update_fps_monitor(delta)
 	_update_roof_fade(delta)
-	_update_teto_caverna(delta)
 	# Botões de ação (Pular/Agachar): escondem-se com a Mochila
 	# aberta, com o caderno de criação aberto ou a dormir — antes
 	# ficavam por cima do painel de equipamento e, com o caderno

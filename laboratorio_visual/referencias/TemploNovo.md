@@ -4,7 +4,8 @@ Data: 2026-12-13. Pedido do Marcelo (folha de referência):
 "Esse é o novo modelo do templo, vamos substituir e veja a
 proporção o personagem deve caber lá dentro e ter espaço
 para explorar". Prévia em `laboratorio_visual/ilha/
-TemploNovo.tscn` + `templo_novo.gd`; produção intocada.
+TemploNovo.tscn` + `templo_novo.gd`. Aprovado pelo Marcelo
+("Sim", 2026-12-13) e aplicado em produção (secção 5).
 
 ## 1. Proporções (Nino = 2,5 m, cápsula r = 0,325 m)
 
@@ -66,3 +67,25 @@ no relatório de entrega.
    abre a barreira da porta com espelhos alinhados.
 4. Revalidar rota da ponte, interseções, calor, missões
    0→5 e S24 (leitura do interior com fade, FPS).
+
+## 5. Aplicado em produção (2026-12-13)
+
+- `scripts/livro_templo.gd`: câmara da caverna substituída
+  pelo templo — geometria estática fundida com cor por
+  vértice (frente/este/telhado em malhas próprias com fade
+  alfa 0,15), cristal-alvo na janela redonda, barreira na
+  porta 1,8x3,0 m, livro no altar, baú noroeste, pegadas
+  altar -> baú, escada em rampa de colisão.
+- `scripts/main.gd`: terraço norte novo no GridMap do setor
+  (136 células, z -16..-9), BaseSetor estendida para norte
+  (z -16,6..8), GuardaNorte recuada para z=-15,9; fade do
+  teto da caverna removido (o fade do templo vive no
+  livro_templo.gd). Ponte e limite leste 55,0 intocados.
+- Save: chaves atuais mantidas; save resolvido abre a
+  barreira da porta com espelhos alinhados.
+- Auditoria: sonda `auditar_ruinas_producao.gd` (rota ponte
+  -> praça -> espelhos -> escada/barreira -> Sol -> templo
+  -> 4 lados do altar -> livro -> baú -> sair, 512
+  combinações sem cruzamentos, noite, calor, save novo/
+  antigo) + coleta/missões + interseções + headless.
+  Resultados e capturas no relatório de entrega.
