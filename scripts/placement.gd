@@ -25,6 +25,18 @@ const MAX_EXTRA_FIRES := 2
 const GHOST_DIST := 2.0
 const GHOST_DIST_SHELTER := 2.5
 const MOVE_RADIUS := 3.0
+# Cama DENTRO da Cabana: o interior livre mede 2,96 (entre as
+# paredes laterais, faces internas a x=+-1,48) x 1,55 (parede dos
+# fundos, face interna z=-0,84, até aos postes da frente z=0,71);
+# a cama mede 1,9 x 0,72 — CABE encostada aos fundos, com um
+# corredor de 0,80 à frente para o Nino entrar e dormir. O que
+# impedia era a validação (pegadas sobrepostas = inválido) e a
+# grelha inteira (o centro da cama só podia ficar a 0 ou 1 m do
+# centro da Cabana, nunca a -0,46). Por isso o fantasma da cama
+# encaixa neste lugar quando o alvo está na pegada da Cabana, e
+# o fantasma da Cabana aceita uma cama já colocada na pegada,
+# recolhendo-a para este mesmo lugar ao Confirmar.
+const BED_IN_SHELTER_LOCAL := Vector2(0.0, -0.46)
 
 const BUILD_DEFS := {
 	"fogueira": {"name": "Fogueira", "cost": {"madeira": 3, "pedra": 2}, "half": Vector2(0.9, 0.9)},
@@ -71,6 +83,9 @@ var _move_bed_orig_pos := Vector3.ZERO
 var _ghost: Node3D = null
 var _ghost_mat: StandardMaterial3D = null
 var _ghost_cell := Vector2i.ZERO
+var _ghost_pos := Vector2.ZERO
+var _ghost_inside_shelter: Node3D = null
+var _ghost_adopt_bed: Node3D = null
 # Telhados dos abrigos colocados: {"node": corpo, "mats": [telhado,
 # cumeeira]} — o Main desvanece-os quando o Nino está dentro do
 # abrigo (ver main.gd _update_roof_fade), como no abrigo original.
@@ -112,6 +127,17 @@ func find_wake_spot(bed_pos: Vector3, bed_rot: float) -> Vector3:
 	# cama nesse lado (0,36 ao lado, 0,95 à cabeça/pés) + 0,55 de
 	# margem para o Nino não acordar em cima da própria cama.
 	# Se nenhum lado for livre, cai no +Z (comportamento antigo).
+	# Cama dentro de uma Cabana: acordar no corredor à frente da
+	# cama (dentro da Cabana), não fora dela — o _spot_free
+	# rejeitaria esse lugar por sobrepor a pegada da Cabana.
+	for s in get_shelter_infos():
+		var sp: Vector2 = s["pos"]
+		var srot: int = int(s.get("rot", 0))
+		var local := _local_offset(Vector2(bed_pos.x, bed_pos.z), sp, srot)
+		if absf(local.x) <= 1.48 and local.y >= -0.84 and local.y <= 0.85:
+			var front := Vector2(sin(deg_to_rad(srot)), cos(deg_to_rad(srot)))
+			var wake := Vector2(bed_pos.x, bed_pos.z) + front * 1.0
+			return Vector3(wake.x, 1.0, wake.y)
 	var z_side := Vector3(sin(bed_rot), 0.0, cos(bed_rot))
 	var x_side := Vector3(cos(bed_rot), 0.0, -sin(bed_rot))
 	var cands: Array = [
@@ -132,7 +158,7 @@ func _spot_free(p: Vector3, bed_pos: Vector3) -> bool:
 	# dormiu), nó de recurso ativo ou morrinho.
 	var c := Vector2(p.x, p.z)
 	var n := Vector2(0.45, 0.45)
-	if absf(c.x) > 11.0 or absf(c.y) > 11.0:
+	if absf(c.x) > 27.5 or absf(c.y) > 27.5:
 		return false
 	if not _is_land(int(round(c.x)), int(round(c.y))):
 		return false
@@ -246,6 +272,10 @@ var _pending_move_node: StaticBody3D = null
 var _pending_move_orig := Vector3.ZERO
 var _pending_move_bed: Node3D = null
 var _pending_move_bed_orig := Vector3.ZERO
+var _pending_pos := Vector2.ZERO
+var _pending_adopt_bed: Node3D = null
+var _pending_adopt_bed_orig := Vector3.ZERO
+var _pending_move_orig_rot := 0.0
 
 var _confirm_btn: BotaoCircular = null
 var _cancel_btn: BotaoCircular = null
@@ -506,22 +536,24 @@ func _rotated_half(kind: String, rot_deg: int) -> Vector2:
 	return h
 
 
-func _build_solid(kind: String, cell: Vector2i, rot_deg: int = 0) -> Node3D:
+func _build_solid(kind: String, cell: Vector2i, rot_deg: int = 0, pos_override := Vector2.INF) -> Node3D:
 	var n := get_placed_count(kind) + 1
+	var pos := Vector2(float(cell.x), float(cell.y)) if pos_override == Vector2.INF else pos_override
 	if kind == "cama":
 		# A cama é construída pelo resources.gd (regista a posição
-		# para bed_built() e para o Dormir das missões).
-		return _resources.add_bed_at(Vector3(float(cell.x), 1.0, float(cell.y)), deg_to_rad(rot_deg))
+		# para bed_built() e para o Dormir das missões). Dentro da
+		# Cabana nasce encostada aos fundos (pos fora da grelha).
+		return _resources.add_bed_at(Vector3(pos.x, 1.0, pos.y), deg_to_rad(rot_deg))
 	var body := StaticBody3D.new()
 	body.name = "Colocado" + String(BUILD_DEFS[kind]["name"]) + str(n)
-	body.position = Vector3(float(cell.x), 0.0, float(cell.y))
+	body.position = Vector3(pos.x, 0.0, pos.y)
 	# Rodar o nó INTEIRO (visuais + colisões): a rotação aplica-se
 	# a tudo, não só à malha.
 	body.rotation.y = deg_to_rad(rot_deg)
 	_main.add_child(body)
 	if kind == "abrigo":
 		_build_shelter_parts(body, false)
-		_shelters.append({"pos": Vector2(float(cell.x), float(cell.y)), "node": body, "rot": rot_deg})
+		_shelters.append({"pos": pos, "node": body, "rot": rot_deg})
 	elif kind == "fogueira":
 		var flames := _build_campfire_parts(body, false)
 		var light := OmniLight3D.new()
@@ -575,9 +607,56 @@ func _rects_overlap(c1: Vector2, h1: Vector2, c2: Vector2, h2: Vector2) -> bool:
 	return absf(c1.x - c2.x) < h1.x + h2.x and absf(c1.y - c2.y) < h1.y + h2.y
 
 
-func _validate(cell: Vector2i, kind: String, rot_deg: int = 0) -> bool:
+func _local_offset(world: Vector2, center: Vector2, rot_deg: int) -> Vector2:
+	var d := world - center
+	var r := deg_to_rad(rot_deg)
+	return Vector2(d.x * cos(r) - d.y * sin(r), d.x * sin(r) + d.y * cos(r))
+
+
+func _world_offset(local: Vector2, rot_deg: int) -> Vector2:
+	var r := deg_to_rad(rot_deg)
+	return Vector2(local.x * cos(r) + local.y * sin(r), -local.x * sin(r) + local.y * cos(r))
+
+
+func _resolve_placement(cell: Vector2i, kind: String, rot_deg: int) -> Dictionary:
+	# Posição FINAL do fantasma: normalmente o centro da célula;
+	# cama com alvo na pegada de uma Cabana encaixa encostada aos
+	# fundos dela; Cabana com uma cama na pegada recolhe essa cama
+	# para dentro ao Confirmar (ver _execute_pending).
+	var pos := Vector2(float(cell.x), float(cell.y))
+	var inside: Node3D = null
+	var adopt: Node3D = null
+	if kind == "cama":
+		for s in get_shelter_infos():
+			var sp: Vector2 = s["pos"]
+			var local := _local_offset(pos, sp, int(s.get("rot", 0)))
+			if absf(local.x) <= 1.75 and absf(local.y) <= 1.1:
+				pos = sp + _world_offset(BED_IN_SHELTER_LOCAL, int(s.get("rot", 0)))
+				inside = s["node"]
+				break
+	elif kind == "abrigo" and _move_node == null and _resources != null:
+		for bp in _resources.get_bed_positions():
+			var bpos: Vector3 = bp
+			var local := _local_offset(Vector2(bpos.x, bpos.z), pos, rot_deg)
+			if absf(local.x) <= 1.75 and absf(local.y) <= 1.1:
+				adopt = _resources.get_bed_body_at(bpos)
+				break
+	return {"pos": pos, "inside": inside, "adopt": adopt}
+
+
+func _validate(cell: Vector2i, kind: String, rot_deg: int = 0, resolved: Dictionary = {}) -> bool:
 	var half: Vector2 = _rotated_half(kind, rot_deg)
-	var c := Vector2(float(cell.x), float(cell.y))
+	if resolved.is_empty():
+		resolved = _resolve_placement(cell, kind, rot_deg)
+	var c: Vector2 = resolved["pos"]
+	var inside_shelter: Node3D = resolved.get("inside")
+	var adopt_bed: Node3D = resolved.get("adopt")
+	# Cama dentro da Cabana só cabe paralela às paredes (1,9 de
+	# comprimento não cabe nos 1,55 de profundidade rodada a 90°).
+	if kind == "cama" and inside_shelter != null:
+		for s in get_shelter_infos():
+			if s["node"] == inside_shelter and (rot_deg - int(s.get("rot", 0))) % 180 != 0:
+				return false
 	# Dentro da ilha (margem ~1 m dentro do raio 30, como 11.0/12.0 antes).
 	if absf(c.x) > 27.5 or absf(c.y) > 27.5:
 		return false
@@ -596,13 +675,15 @@ func _validate(cell: Vector2i, kind: String, rot_deg: int = 0) -> bool:
 	# Construções já colocadas (e as originais, salvo a que se move).
 	for p in _placed:
 		var b: Node3D = p["body"]
+		if b == inside_shelter:
+			continue
 		var pc: Vector2i = p["cell"]
 		var ph: Vector2 = _rotated_half(String(p["kind"]), int(p.get("rot", 0)))
 		if _rects_overlap(c, half + Vector2(0.15, 0.15), Vector2(float(pc.x), float(pc.y)), ph):
 			return false
 	for s in _shelters:
 		var node: Node3D = s["node"]
-		if node == _move_node:
+		if node == _move_node or node == inside_shelter:
 			continue
 		var sp: Vector2 = s["pos"]
 		if _rects_overlap(c, half + Vector2(0.15, 0.15), sp, _rotated_half("abrigo", int(s.get("rot", 0)))):
@@ -619,6 +700,8 @@ func _validate(cell: Vector2i, kind: String, rot_deg: int = 0) -> bool:
 		for bp in _resources.get_bed_positions():
 			var bpos: Vector3 = bp
 			if _move_bed_body != null and bpos.distance_to(_move_bed_orig_pos) < 0.1:
+				continue
+			if adopt_bed != null and _resources.get_bed_body_at(bpos) == adopt_bed:
 				continue
 			if _rects_overlap(c, half + Vector2(0.15, 0.15), Vector2(bpos.x, bpos.z), Vector2(1.0, 1.0)):
 				return false
@@ -639,7 +722,7 @@ func _validate(cell: Vector2i, kind: String, rot_deg: int = 0) -> bool:
 	# é (sin(rot), cos(rot)) — a 90° a entrada fica a leste, etc.
 	for s in _shelters:
 		var node2: Node3D = s["node"]
-		if node2 == _move_node:
+		if node2 == _move_node or node2 == inside_shelter:
 			continue
 		var sp2: Vector2 = s["pos"]
 		var srot: int = int(s.get("rot", 0))
@@ -957,8 +1040,13 @@ func _execute_pending() -> void:
 					s["pos"] = Vector2(float(cell.x), float(cell.y))
 					s["rot"] = _pending_rotation
 			if _pending_move_bed != null:
-				var new_bed := _pending_move_bed_orig + delta
+				# A cama acompanha translação E rotação da Cabana,
+				# mantendo o lugar relativo (encostada aos fundos).
+				var local := _local_offset(Vector2(_pending_move_bed_orig.x, _pending_move_bed_orig.z), Vector2(_pending_move_orig.x, _pending_move_orig.z), int(round(rad_to_deg(_pending_move_orig_rot))))
+				var new2 := Vector2(float(cell.x), float(cell.y)) + _world_offset(local, _pending_rotation)
+				var new_bed := Vector3(new2.x, _pending_move_bed_orig.y, new2.y)
 				_pending_move_bed.position = new_bed
+				_pending_move_bed.rotation.y += deg_to_rad(_pending_rotation) - _pending_move_orig_rot
 				_resources.update_bed_position(_pending_move_bed_orig, new_bed)
 		if kind == "fogueira" and _resources != null and _resources.has_method("set_fire_pos"):
 			_resources.set_fire_pos(Vector3(float(cell.x), 1.0, float(cell.y)))
@@ -967,7 +1055,15 @@ func _execute_pending() -> void:
 	else:
 		# Construir: a versão sólida (recursos já gastos no Confirmar),
 		# com a rotação escolhida no fantasma.
-		_build_solid(kind, cell, _pending_rotation)
+		_build_solid(kind, cell, _pending_rotation, _pending_pos)
+		if kind == "abrigo" and _pending_adopt_bed != null:
+			# A cama que estava na pegada fica dentro, encostada
+			# aos fundos e alinhada com a Cabana.
+			var bed2 := _pending_pos + _world_offset(BED_IN_SHELTER_LOCAL, _pending_rotation)
+			var new_bed_pos := Vector3(bed2.x, 1.0, bed2.y)
+			_pending_adopt_bed.position = new_bed_pos
+			_pending_adopt_bed.rotation.y = deg_to_rad(_pending_rotation)
+			_resources.update_bed_position(_pending_adopt_bed_orig, new_bed_pos)
 		if _resources != null:
 			_resources.play_sound("craft")
 			_resources.show_toast("%s construída!" % label)
@@ -975,6 +1071,7 @@ func _execute_pending() -> void:
 	_pending_kind = ""
 	_pending_move_node = null
 	_pending_move_bed = null
+	_pending_adopt_bed = null
 	_set_placing_flags(false)
 
 
@@ -990,9 +1087,14 @@ func confirm_placement() -> bool:
 	_pending_rotation = _rotation_deg
 	# Gastar já (construir) e guardar o que vai surgir a meio da
 	# animação de colocar; mover não custa nada.
+	_pending_pos = _ghost_pos
+	_pending_adopt_bed = _ghost_adopt_bed
+	if _pending_adopt_bed != null:
+		_pending_adopt_bed_orig = _pending_adopt_bed.position
 	if _move_node != null:
 		_pending_move_node = _move_node
 		_pending_move_orig = _move_orig_pos
+		_pending_move_orig_rot = _move_orig_rot
 		_pending_move_bed = _move_bed_body
 		_pending_move_bed_orig = _move_bed_orig_pos
 	else:
@@ -1051,11 +1153,15 @@ func _update_ghost() -> void:
 	# ficava enterrado dentro do chão (topo y=1,0) e nunca se via.
 	# O abrigo e a fogueira têm peças a y≥1,14, por isso apareciam.
 	# Agora o fantasma da cama fica a y=1,0, como a cama sólida.
-	_ghost.position = Vector3(float(cell.x), 1.0 if _kind == "cama" else 0.0, float(cell.y))
+	var resolved := _resolve_placement(cell, _kind, _rotation_deg)
+	_ghost_pos = resolved["pos"]
+	_ghost_inside_shelter = resolved.get("inside")
+	_ghost_adopt_bed = resolved.get("adopt")
+	_ghost.position = Vector3(_ghost_pos.x, 1.0 if _kind == "cama" else 0.0, _ghost_pos.y)
 	# A rotação aplica-se ao fantasma inteiro (visuais) — a versão
 	# sólida e as colisões rodam da mesma forma ao Confirmar.
 	_ghost.rotation.y = deg_to_rad(_rotation_deg)
-	var valid := _validate(cell, _kind, _rotation_deg)
+	var valid := _validate(cell, _kind, _rotation_deg, resolved)
 	if valid != _ghost_valid:
 		_ghost_valid = valid
 		_set_ghost_tint(valid)

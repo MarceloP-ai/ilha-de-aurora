@@ -1395,13 +1395,23 @@ func _update_roof_fade(delta: float) -> void:
 	var placed_roofs: Array = []
 	if _placement != null and _placement.has_method("get_shelter_roofs"):
 		placed_roofs = _placement.get_shelter_roofs()
-	if placed_roofs.size() != _roofs_cache_placed_count:
+	# O cache também se reconstrói se alguma entrada apontar para
+	# um nó já libertado (save/load apaga e reconstrói as Cabana
+	# colocadas com a MESMA contagem — sem isto, atribuir o nó
+	# libertado a uma variável tipada dava SCRIPT ERROR).
+	var cache_stale := placed_roofs.size() != _roofs_cache_placed_count
+	if not cache_stale:
+		for entry in _roofs_cache:
+			if not is_instance_valid(entry["node"]):
+				cache_stale = true
+				break
+	if cache_stale:
 		_roofs_cache = placed_roofs.duplicate()
 		_roofs_cache_placed_count = placed_roofs.size()
 	for entry in _roofs_cache:
-		var node: Node3D = entry["node"]
-		if node == null:
+		if not is_instance_valid(entry["node"]):
 			continue
+		var node: Node3D = entry["node"]
 		var rot: float = node.rotation.y
 		var wx: float = nino.position.x - node.position.x
 		var wz: float = nino.position.z - node.position.z
