@@ -178,3 +178,27 @@ procedural por cima, cor/contraste originais:
   (iso/frente/lateral/interior/partes/escala/noite/perto)
   inspecionadas, headless da cena principal 0 SCRIPT ERROR.
   Produção intacta; aplicação no jogo base pendente de aprovação.
+
+## Nós do topo fora da lona (2026-12-14, observação do Marcelo)
+
+Ele não gostou dos dois nós no topo da barraca, um na frente e
+outro atrás, porque atravessavam a lona. Causa: os A estavam em
+z=±1,58, dentro do comprimento da lona (±1,80), e a esfera do nó
+(centro y=2,64, raios 0,15×0,21×0,15) furava as duas águas perto
+da cumeeira. Correção de construção, como numa tenda real: os A
+passaram para fora das pontas da lona (z=±1,94), os nós amarram
+pernas cruzadas + cumeeira fora do pano (esfera achatada em z,
+0,14×0,20×0,13), a cumeeira sobra até ±2,02, a corda de
+cumeeira ata de nó a nó sobre a lona, as varas laterais baixas
+passam por fora da bainha (antes corriam sob o pano, x=±1,46
+sobre as pedras) e as estacas junto às pernas vão para fora dos
+dois lados (a de trás furava a água perto da bainha). Medidas
+3,20 × 3,60 × 2,85, interior livre 2,74, entrada sem haste
+central, texturas e peças conectadas inalterados. Auditoria: 47
+verificações OK, ERROS=0 — inclui A fora das pontas da lona e
+nenhum vértice dos nós acima da superfície drapeada (pior excesso
+medido −0,030 m, ou seja folga), 11 capturas
+(iso/frente/lateral/interior/partes/escala/noite/perto/trás/
+topo/topo_tras) inspecionadas, headless da cena principal 0
+SCRIPT ERROR. Produção intacta; aplicação no jogo base pendente
+de aprovação.

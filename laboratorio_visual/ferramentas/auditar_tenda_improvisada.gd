@@ -194,8 +194,32 @@ func _initialize() -> void:
 			ilho_ok = true
 	_ok(ilho_ok, "ilho da espia encostado a superficie da lona")
 
+	# Nos do topo fora da lona (observacao do Marcelo: os
+	# dois nos atravessavam o pano). Os A ficam fora das
+	# pontas da lona e nenhum vertice da estrutura na zona
+	# dos nos, dentro do comprimento da lona, passa acima
+	# da superficie drapeada (perfil analitico com barriga).
+	_ok(Tenda.Z_FRENTE > Tenda.COMPRIMENTO / 2.0
+			and Tenda.Z_TRAS < -Tenda.COMPRIMENTO / 2.0,
+			"A fora das pontas da lona (nos nao furam o pano)")
+	var pior := -9.0
+	for v in verts:
+		if absf(v.x) <= 0.22 and v.y >= 2.35 \
+				and absf(v.z) <= Tenda.COMPRIMENTO / 2.0 \
+				and absf(v.z) >= 1.30:
+			var ts := absf(v.x) / Tenda.MEIA_LARGURA
+			var cede := sin(PI * clampf((v.z - Tenda.Z_TRAS)
+					/ (Tenda.Z_FRENTE - Tenda.Z_TRAS), 0.0, 1.0))
+			var y_lona := lerpf(Tenda.CUMEEIRA_Y, 0.0,
+					pow(ts, 0.92)) - 0.06 * cede * (1.0 - ts * 0.55)
+			pior = maxf(pior, v.y - y_lona)
+	print("No do topo vs lona: pior excesso=", pior)
+	_ok(pior <= 0.02,
+			"nenhum vertice dos nos acima da superficie da lona")
+
 	for nome in ["iso", "frente", "lateral", "interior",
-			"partes", "escala", "noite", "perto"]:
+			"partes", "escala", "noite", "perto", "tras",
+			"topo", "topo_tras"]:
 		await _cap(lab, nome)
 
 	print("ERROS=", _erros)

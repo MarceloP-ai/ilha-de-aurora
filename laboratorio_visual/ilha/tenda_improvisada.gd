@@ -54,6 +54,20 @@ extends RefCounted
 ## recortadas das amostras seamless (madeira/lona/corda/
 ## pedra), substituindo as procedurais anteriores.
 ##
+## Revisao 2026-12-14 (observacao do Marcelo: os dois nos
+## do topo, frente e tras, atravessavam a lona): os A
+## estavam em z=+-1,58, DENTRO do comprimento da lona
+## (+-1,80), e a esfera do no furava as duas aguas perto
+## da cumeeira. Agora os A ficam FORA das pontas da lona
+## (z=+-1,94), como numa tenda real: nos e pontas das
+## pernas cruzam sobre a cumeeira fora do pano, a
+## cumeeira sobra ate +-2,02 e a corda de cumeeira ata
+## nos dois nos. As varas laterais baixas passam por
+## fora da bainha (antes corriam sob a lona) e as
+## estacas junto as pernas vao para fora dos dois lados.
+## Medidas da folha, entrada sem haste e texturas
+## inalteradas.
+##
 ## Medidas da folha (chao local y=0; em producao somar o
 ## y=1,0 do terreno): largura 3,20 (bainha da lona no chao),
 ## comprimento 3,60 (lona/cumeeira, eixo Z), altura total
@@ -89,8 +103,10 @@ const ALTURA := 2.85
 const INTERIOR_LIVRE := 2.74
 const MEIA_LARGURA := LARGURA / 2.0
 const CUMEEIRA_Y := 2.80 # topo da lona nos A; barriga -0,06
-const Z_FRENTE := 1.58
-const Z_TRAS := -1.58
+# A fora das pontas da lona (lona z=+-1,80): os nos do
+# topo amarram pernas+cumeeira fora do pano, sem o furar.
+const Z_FRENTE := 1.94
+const Z_TRAS := -1.94
 
 # Deslocamento de cada parte na vista das partes
 # individuais (t=1).
@@ -180,8 +196,10 @@ static func _parte_estrutura(pecas: Array) -> void:
 					Vector3(-0.16 * lado, 2.80, zf), 0.075,
 					MADEIRA if lado < 0.0 else MADEIRA_CLARA)
 			# Pe enterrado / estaca curta ao lado da perna.
-			_vara(pecas, Vector3(1.56 * lado, -0.05, zf + 0.28),
-					Vector3(1.50 * lado, 0.42, zf + 0.24), 0.045,
+			_vara(pecas, Vector3(1.56 * lado, -0.05,
+						zf + 0.28 * signf(zf)),
+					Vector3(1.50 * lado, 0.42,
+						zf + 0.24 * signf(zf)), 0.045,
 					MADEIRA_ESCURA)
 		if zf > 0.0:
 			# Frente SEM haste central (pedido do Marcelo):
@@ -211,21 +229,33 @@ static func _parte_estrutura(pecas: Array) -> void:
 		# y~2,52) a envolver tambem a cumeeira (y=2,76):
 		# esfera alongada entre os dois pontos de contacto.
 		_esfera(pecas, Vector3(0.0, 2.64, zf),
-				Vector3(0.15, 0.21, 0.15), CORDA)
+				Vector3(0.14, 0.20, 0.13), CORDA)
 		for dy in [-0.10, 0.0, 0.10]:
-			_anel(pecas, Vector3(0.0, 2.64 + dy, zf), 0.145,
+			_anel(pecas, Vector3(0.0, 2.64 + dy, zf), 0.135,
 					0.024, CORDA_ESCURA)
-	# Cumeeira ao comprido: comprimento exato da folha,
-	# 3,60 de ponta a ponta, assente no cruzamento dos A.
-	_vara(pecas, Vector3(0.0, 2.76, -COMPRIMENTO / 2.0),
-			Vector3(0.0, 2.76, COMPRIMENTO / 2.0), 0.06, MADEIRA)
-	# Varas laterais baixas a ligar os dois A.
+	# Cumeeira ao comprido: a lona tem os 3,60 da folha e
+	# a vara sobra nas pontas ate aos A (fora da lona),
+	# assente no cruzamento das pernas e atada nos nos.
+	_vara(pecas, Vector3(0.0, 2.76, -2.02),
+			Vector3(0.0, 2.76, 2.02), 0.06, MADEIRA)
+	# Varas laterais baixas a ligar os dois A por FORA da
+	# bainha da lona (antes corriam sob o pano): saem da
+	# perna, afastam-se para x=+-1,46 e correm ao comprido
+	# sobre as pedras de ancoragem.
 	for lado in [-1.0, 1.0]:
-		_vara(pecas, Vector3(1.16 * lado, 0.58, Z_TRAS),
-				Vector3(1.16 * lado, 0.58, Z_FRENTE), 0.045,
-				MADEIRA_ESCURA)
+		var trilho := [
+			Vector3(1.13 * lado, 0.58, Z_TRAS),
+			Vector3(1.46 * lado, 0.48, -1.70),
+			Vector3(1.46 * lado, 0.48, 1.70),
+			Vector3(1.13 * lado, 0.58, Z_FRENTE),
+		]
+		for k in range(trilho.size() - 1):
+			_vara(pecas, trilho[k], trilho[k + 1], 0.045,
+					MADEIRA_ESCURA)
 		for zf in [Z_FRENTE, Z_TRAS]:
 			_amarracao(pecas, Vector3(1.13 * lado, 0.58, zf), 0.10)
+		for zb in [-1.70, 1.70]:
+			_amarracao(pecas, Vector3(1.46 * lado, 0.48, zb), 0.08)
 
 
 static func _amarracao(pecas: Array, centro: Vector3, raio: float) -> void:
@@ -303,8 +333,8 @@ static func _parte_cordas(pecas: Array) -> void:
 	# a lona (liga as duas amarracoes do topo), bainhas ao
 	# chao (sob as pedras) e bordas inclinadas da frente/
 	# tras (da cumeeira aos cantos da bainha).
-	_vara(pecas, Vector3(0.0, 2.82, -COMPRIMENTO / 2.0),
-			Vector3(0.0, 2.82, COMPRIMENTO / 2.0), 0.028, CORDA)
+	_vara(pecas, Vector3(0.0, 2.82, Z_TRAS),
+			Vector3(0.0, 2.82, Z_FRENTE), 0.028, CORDA)
 	for lado in [-1.0, 1.0]:
 		_vara(pecas, Vector3(1.58 * lado, 0.07, -COMPRIMENTO / 2.0),
 				Vector3(1.58 * lado, 0.07, COMPRIMENTO / 2.0),

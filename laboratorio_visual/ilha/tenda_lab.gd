@@ -149,6 +149,15 @@ func vista(nome: String) -> void:
 		"perto":
 			_cam.size = 4.0
 			_apontar(Vector3(5.2, 3.6, 6.4), Vector3(0.7, 0.85, 0.5))
+		"tras":
+			_cam.size = 7.2
+			_apontar(Vector3(-9.5, 9.5, -9.5), Vector3(0.0, 0.9, 0.0))
+		"topo":
+			_cam.size = 2.4
+			_apontar(Vector3(3.4, 4.6, 6.2), Vector3(0.0, 2.5, 1.8))
+		"topo_tras":
+			_cam.size = 2.4
+			_apontar(Vector3(-3.4, 4.6, -6.2), Vector3(0.0, 2.5, -1.8))
 		"escala":
 			_cam.size = 7.6
 			_apontar(Vector3(6.0, 5.0, 11.0), Vector3(0.0, 1.0, 0.4))
