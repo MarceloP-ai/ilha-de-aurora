@@ -39,9 +39,10 @@ const FAINT_DELAY := 10.0
 const FAINT_LIE_WAIT := 0.9
 const FAINT_FADE_OUT := 1.0
 const FAINT_FADE_IN := 1.2
-# Interior da Cabana (retângulo rodado): metade 1,7 x 1,15 —
-# dentro das paredes (±1,58 / fundos), com a entrada aberta.
-const SHELTER_HALF := Vector2(1.7, 1.15)
+# Interior da Cabana (retângulo rodado): metade 1,9 x 1,65 —
+# dentro das paredes da cabana nova (±1,74 / ±1,44) e do
+# alpendre da porta.
+const SHELTER_HALF := Vector2(1.9, 1.65)
 
 var _nino: Node3D = null
 var _resources: Node = null

@@ -122,10 +122,10 @@ func _initialize() -> void:
 	_ok(await _posicionar("cama", cell, 2.0), "fantasma da cama verde (ordem A)")
 	await _confirmar()
 	_ok(_cama_pos().distance_to(Vector3(cell.x, 1, cell.y)) < 0.01, "cama colocada na célula")
-	_ok(await _posicionar("abrigo", cell, 2.5), "fantasma da Cabana VERDE sobre a cama (bug do S24)")
+	_ok(await _posicionar("abrigo", cell, 2.8), "fantasma da Cabana VERDE sobre a cama (bug do S24)")
 	await _capturar("fantasma")
 	await _confirmar()
-	var esperado := Vector3(float(cell.x), 1.0, float(cell.y) - 0.59)
+	var esperado := Vector3(float(cell.x), 1.0, float(cell.y) - 0.90)
 	_ok(_cama_pos().distance_to(esperado) < 0.01, "cama recolhida para os fundos da Cabana " + str(_cama_pos()))
 	_ok(int(_place().call("get_placed_count", "abrigo")) == 1, "Cabana construída")
 
@@ -139,7 +139,7 @@ func _initialize() -> void:
 	await _esperar(10)
 	var dentro := _nino().position
 	print("NINO_DENTRO ", dentro)
-	_ok(absf(dentro.x - float(cell.x)) < 0.6 and dentro.z < float(cell.y) + 0.85 and dentro.z > float(cell.y) - 0.2, "Nino entra e fica no corredor à frente da cama")
+	_ok(absf(dentro.x - float(cell.x)) < 0.6 and dentro.z < float(cell.y) + 1.44 and dentro.z > float(cell.y) - 0.35, "Nino entra e fica no corredor à frente da cama")
 	await _capturar("dia")
 
 	# Noite: calor dentro + Dormir na cama dentro da Cabana.
@@ -153,7 +153,7 @@ func _initialize() -> void:
 	var missoes := _main.get_node("Missoes")
 	_ok(bool(missoes.call("can_sleep")), "can_sleep junto à cama dentro da Cabana")
 	var wake: Vector3 = _place().call("find_wake_spot", _cama_pos(), 0.0)
-	_ok(absf(wake.x - float(cell.x)) < 0.6 and wake.z > float(cell.y) - 0.2 and wake.z < float(cell.y) + 0.85, "acordar no corredor dentro da Cabana " + str(wake))
+	_ok(absf(wake.x - float(cell.x)) < 0.6 and wake.z > float(cell.y) - 0.35 and wake.z < float(cell.y) + 1.44, "acordar no corredor dentro da Cabana " + str(wake))
 	_ok(bool(missoes.call("_begin_sleep", 1.0)), "começar a dormir")
 	await _esperar(80)
 	_ok(bool(_nino().call("is_sleeping")) or bool(missoes.call("is_sleeping")), "Nino a dormir na cama dentro da Cabana")
@@ -162,7 +162,7 @@ func _initialize() -> void:
 	# ---------- Ordem B: Cabana primeiro, cama dentro ----------
 	await _nova_cena()
 	cell = _celula_livre()
-	_ok(await _posicionar("abrigo", cell, 2.5), "fantasma da Cabana verde (ordem B)")
+	_ok(await _posicionar("abrigo", cell, 2.8), "fantasma da Cabana verde (ordem B)")
 	await _confirmar()
 	# Nino a sul da Cabana virado para norte: alvo = centro dela.
 	_nino().position = Vector3(float(cell.x), 1.0, float(cell.y) + 2.0)
@@ -173,16 +173,16 @@ func _initialize() -> void:
 	await _esperar(6)
 	_ok(bool(_place().call("get_ghost_valid")), "fantasma da cama VERDE dentro da Cabana")
 	var ghost_pos: Vector2 = _place().get("_ghost_pos")
-	_ok(ghost_pos.distance_to(Vector2(float(cell.x), float(cell.y) - 0.59)) < 0.01, "fantasma encaixado aos fundos " + str(ghost_pos))
+	_ok(ghost_pos.distance_to(Vector2(float(cell.x), float(cell.y) - 0.90)) < 0.01, "fantasma encaixado aos fundos " + str(ghost_pos))
 	await _confirmar()
-	_ok(_cama_pos().distance_to(Vector3(float(cell.x), 1.0, float(cell.y) - 0.59)) < 0.01, "cama nasceu dentro da Cabana")
+	_ok(_cama_pos().distance_to(Vector3(float(cell.x), 1.0, float(cell.y) - 0.90)) < 0.01, "cama nasceu dentro da Cabana")
 
 	# Save/load das construções: Cabana reconstruída, cama intacta.
 	var dados: Dictionary = _place().call("get_save_data")
 	_place().call("apply_save_data", dados)
 	await _esperar(20)
 	_ok(int(_place().call("get_placed_count", "abrigo")) == 1, "save/load repõe a Cabana")
-	_ok(_cama_pos().distance_to(Vector3(float(cell.x), 1.0, float(cell.y) - 0.59)) < 0.01, "save/load mantém a cama dentro")
+	_ok(_cama_pos().distance_to(Vector3(float(cell.x), 1.0, float(cell.y) - 0.90)) < 0.01, "save/load mantém a cama dentro")
 
 	print("ERROS=", _erros)
 	quit(1 if _erros > 0 else 0)

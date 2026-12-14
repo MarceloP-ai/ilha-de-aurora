@@ -177,10 +177,10 @@ func _initialize() -> void:
 	print("DRAW_CALLS_DIA ", Performance.get_monitor(
 		Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
 
-	_ok(await _posicionar("abrigo", cell, 2.5),
+	_ok(await _posicionar("abrigo", cell, 2.8),
 		"fantasma da Cabana VERDE sobre a cama nova")
 	await _confirmar()
-	var esperado := Vector3(float(cell.x), 1.0, float(cell.y) - 0.59)
+	var esperado := Vector3(float(cell.x), 1.0, float(cell.y) - 0.90)
 	_ok(_cama_pos().distance_to(esperado) < 0.01,
 		"cama recolhida para os fundos da Cabana " + str(_cama_pos()))
 
@@ -194,8 +194,8 @@ func _initialize() -> void:
 	await _esperar(10)
 	var dentro := _nino().position
 	_ok(absf(dentro.x - float(cell.x)) < 0.6
-		and dentro.z < float(cell.y) + 0.85
-		and dentro.z > float(cell.y) - 0.2,
+		and dentro.z < float(cell.y) + 1.44
+		and dentro.z > float(cell.y) - 0.35,
 		"Nino entra e fica no corredor à frente da cama")
 	await _capturar("cabana")
 	var ciclo := _main.get_node("CicloDiaNoite")
@@ -206,8 +206,8 @@ func _initialize() -> void:
 	_ok(bool(missoes.call("can_sleep")), "can_sleep junto à cama nova")
 	var wake: Vector3 = _place().call("find_wake_spot", _cama_pos(), 0.0)
 	_ok(absf(wake.x - float(cell.x)) < 0.6
-		and wake.z > float(cell.y) - 0.2
-		and wake.z < float(cell.y) + 0.85,
+		and wake.z > float(cell.y) - 0.35
+		and wake.z < float(cell.y) + 1.44,
 		"acordar no corredor dentro da Cabana " + str(wake))
 	_ok(bool(missoes.call("_begin_sleep", 1.0)), "começar a dormir")
 	await _esperar(80)
@@ -247,7 +247,7 @@ func _initialize() -> void:
 	# ---------- Ordem B: Cabana primeiro, cama dentro ----------
 	await _nova_cena()
 	cell = _celula_livre()
-	_ok(await _posicionar("abrigo", cell, 2.5), "fantasma da Cabana verde (ordem B)")
+	_ok(await _posicionar("abrigo", cell, 2.8), "fantasma da Cabana verde (ordem B)")
 	await _confirmar()
 	_nino().position = Vector3(float(cell.x), 1.0, float(cell.y) + 2.0)
 	_nino().velocity = Vector3.ZERO
@@ -259,7 +259,7 @@ func _initialize() -> void:
 		"fantasma da cama nova VERDE dentro da Cabana")
 	await _confirmar()
 	_ok(_cama_pos().distance_to(
-		Vector3(float(cell.x), 1.0, float(cell.y) - 0.59)) < 0.01,
+		Vector3(float(cell.x), 1.0, float(cell.y) - 0.90)) < 0.01,
 		"cama nova nasceu dentro da Cabana")
 	_ok(_visual_cama() != null, "visual novo dentro da Cabana")
 
@@ -268,7 +268,7 @@ func _initialize() -> void:
 	_rec().call("apply_save_data", dados_rec)
 	await _esperar(20)
 	_ok(_cama_pos().distance_to(
-		Vector3(float(cell.x), 1.0, float(cell.y) - 0.59)) < 0.01,
+		Vector3(float(cell.x), 1.0, float(cell.y) - 0.90)) < 0.01,
 		"save/load mantém a cama")
 	_ok(_visual_cama() != null, "save/load repõe o visual novo")
 

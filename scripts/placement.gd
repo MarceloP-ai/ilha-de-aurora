@@ -19,31 +19,31 @@ const IlhaGohud := preload("res://ui/ilha_gohud.gd")
 const BotaoCircularScene := preload("res://scenes/botao_circular.tscn")
 const CamaFolhas := preload("res://scripts/cama_folhas.gd")
 const Fogueira := preload("res://scripts/fogueira.gd")
+const Cabana := preload("res://scripts/cabana.gd")
 
 const MAX_EXTRA_FIRES := 2
-# Distância do fantasma ao Nino, por tipo: o abrigo é largo
-# (pegada 3,2) e a 2 células sobrepunha o próprio Nino na
-# validação — por isso fica a 2,5 células; fogueira e cama a 2,0.
+# Distância do fantasma ao Nino, por tipo: a cabana nova é
+# larga (pegada 4,76 x 3,90) e a 2 células sobrepunha o
+# próprio Nino na validação — por isso fica a 2,8 células;
+# fogueira e cama a 2,0.
 const GHOST_DIST := 2.0
-const GHOST_DIST_SHELTER := 2.5
+const GHOST_DIST_SHELTER := 2.8
 const MOVE_RADIUS := 3.0
-# Cama DENTRO da Cabana: a cama ampliada mede 2,7 x 1,0 (o Nino
-# tem ~2,5 m; a antiga, 1,9 x 0,72, era menor que ele). A Cabana
-# alargou um pouco com ela: interior livre de 3,16 (faces internas
-# a x=+-1,58) x 1,80 (fundos a z=-1,09, postes da frente a
-# z=0,71), por isso a cama CABE encostada aos fundos com um
-# corredor de 0,80 à frente para o Nino entrar e dormir. O que
-# impedia era a validação (pegadas sobrepostas = inválido) e a
-# grelha inteira (o centro da cama só podia ficar a 0 ou 1 m do
-# centro da Cabana, nunca a -0,59). Por isso o fantasma da cama
-# encaixa neste lugar quando o alvo está na pegada da Cabana, e
-# o fantasma da Cabana aceita uma cama já colocada na pegada,
-# recolhendo-a para este mesmo lugar ao Confirmar.
-const BED_IN_SHELTER_LOCAL := Vector2(0.0, -0.59)
+# Cama DENTRO da Cabana: a cama mede 2,7 x 1,0 (o Nino tem
+# ~2,5 m). A cabana nova da folha do Marcelo (2026-12-14) tem
+# interior livre de 3,48 x 2,88 (faces internas a x=+-1,74,
+# fundos a z=-1,44, frente a z=1,44), por isso a cama CABE
+# encostada aos fundos (centro local z=-0,90) com um corredor
+# de 1,84 à frente para o Nino entrar pela porta, circular e
+# dormir. O fantasma da cama encaixa neste lugar quando o
+# alvo está na pegada da Cabana, e o fantasma da Cabana aceita
+# uma cama já colocada na pegada, recolhendo-a para este mesmo
+# lugar ao Confirmar.
+const BED_IN_SHELTER_LOCAL := Vector2(0.0, -0.90)
 
 const BUILD_DEFS := {
 	"fogueira": {"name": "Fogueira", "cost": {"madeira": 3, "pedra": 2}, "half": Vector2(0.9, 0.9)},
-	"abrigo": {"name": "Cabana", "cost": {"madeira": 6, "folhas": 4}, "half": Vector2(1.85, 1.3)},
+	"abrigo": {"name": "Cabana", "cost": {"madeira": 6, "folhas": 4}, "half": Vector2(2.38, 1.95)},
 	"cama": {"name": "Cama de folhas", "cost": {"madeira": 4, "folhas": 4}, "half": Vector2(1.4, 0.55)},
 }
 
@@ -137,7 +137,7 @@ func find_wake_spot(bed_pos: Vector3, bed_rot: float) -> Vector3:
 		var sp: Vector2 = s["pos"]
 		var srot: int = int(s.get("rot", 0))
 		var local := _local_offset(Vector2(bed_pos.x, bed_pos.z), sp, srot)
-		if absf(local.x) <= 1.58 and local.y >= -1.09 and local.y <= 0.85:
+		if absf(local.x) <= 1.74 and local.y >= -1.44 and local.y <= 1.44:
 			var front := Vector2(sin(deg_to_rad(srot)), cos(deg_to_rad(srot)))
 			var wake := Vector2(bed_pos.x, bed_pos.z) + front * 0.95
 			return Vector3(wake.x, 1.0, wake.y)
@@ -431,37 +431,16 @@ func _ghost_box(parent: Node, pos: Vector3, size: Vector3, rot := Vector3.ZERO) 
 # ---------- modelos (fantasma e sólido usam a mesma geometria) ----------
 
 func _build_shelter_parts(parent: Node, ghost: bool) -> void:
-	var wood_dark := _ghost_mat if ghost else _mat(Color(0.42, 0.28, 0.14))
-	# Paredes da Cabana: tábuas com pregos da folha de referência
-	# (material_objeto_madeira.tres v3); postes ficam madeira escura.
-	var wood_light: Material = _ghost_mat if ghost else load("res://materiais/material_objeto_madeira.tres")
-	var leaf := _ghost_mat if ghost else _mat(Color(0.32, 0.58, 0.18), 1.0, true)
-	var leaf_dark := _ghost_mat if ghost else _mat(Color(0.24, 0.48, 0.14), 1.0, true)
-	for px in [-1.60, 1.60]:
-		for pz in [-1.18, 0.85]:
-			if ghost:
-				_ghost_box(parent, Vector3(px, 2.3, pz), Vector3(0.28, 2.6, 0.28))
-			else:
-				_box_solid(parent, Vector3(px, 2.3, pz), Vector3(0.28, 2.6, 0.28), wood_dark, true)
-	if ghost:
-		_ghost_box(parent, Vector3(0, 1.9, -1.18), Vector3(3.4, 1.8, 0.18))
-		_ghost_box(parent, Vector3(-1.67, 1.9, -0.165), Vector3(0.18, 1.8, 2.03))
-		_ghost_box(parent, Vector3(1.67, 1.9, -0.165), Vector3(0.18, 1.8, 2.03))
-		_ghost_box(parent, Vector3(0, 3.45, 0.95), Vector3(3.5, 0.22, 0.25))
-		_ghost_box(parent, Vector3(0, 3.7, -0.15), Vector3(4.4, 0.18, 3.2), Vector3(0.25, 0, 0))
-		_ghost_box(parent, Vector3(0, 3.95, -0.70), Vector3(4.4, 0.16, 0.22))
-	else:
-		_box_solid(parent, Vector3(0, 1.9, -1.18), Vector3(3.4, 1.8, 0.18), wood_light, true)
-		_box_solid(parent, Vector3(-1.67, 1.9, -0.165), Vector3(0.18, 1.8, 2.03), wood_light, true)
-		_box_solid(parent, Vector3(1.67, 1.9, -0.165), Vector3(0.18, 1.8, 2.03), wood_light, true)
-		_box_solid(parent, Vector3(0, 3.45, 0.95), Vector3(3.5, 0.22, 0.25), wood_dark, false)
-		_box_solid(parent, Vector3(0, 3.7, -0.15), Vector3(4.4, 0.18, 3.2), leaf, false, Vector3(0.25, 0, 0))
-		_box_solid(parent, Vector3(0, 3.95, -0.70), Vector3(4.4, 0.16, 0.22), leaf_dark, false)
-		# Telhado que desvanece quando o Nino está dentro do abrigo
-		# (como no abrigo original): materiais próprios, alfa ligada.
-		leaf.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		leaf_dark.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_solid_shelters.append({"node": parent, "mats": [leaf, leaf_dark]})
+	# Nova cabana da folha do Marcelo (2026-12-14): troncos,
+	# fundacao de pedra, palha com hera, chamine com lareira
+	# exterior, porta aberta para dentro e interior vazio
+	# (scripts/cabana.gd). Fantasma e solida usam a mesma
+	# geometria; o fantasma so troca o material e nao leva
+	# colisores. Frente/lateral/telhado desvanecem com o Nino
+	# dentro (main.gd _update_roof_fade).
+	var fade_mats := Cabana.construir(parent, _ghost_mat if ghost else null)
+	if not ghost:
+		_solid_shelters.append({"node": parent, "mats": fade_mats})
 
 
 func _build_campfire_parts(parent: Node, ghost: bool) -> Array:
@@ -523,7 +502,7 @@ func _build_ghost(kind: String) -> Node3D:
 
 func _rotated_half(kind: String, rot_deg: int) -> Vector2:
 	# Pegada rodada: a 90°/270° a largura e a profundidade trocam
-	# (a Cabana é 3,7 x 2,6; rodada fica 2,6 x 3,7). A 0°/180°
+	# (a Cabana é 4,76 x 3,90; rodada fica 3,90 x 4,76). A 0°/180°
 	# a pegada é a mesma.
 	var h: Vector2 = BUILD_DEFS[kind]["half"]
 	if rot_deg % 180 == 90:
@@ -624,7 +603,7 @@ func _resolve_placement(cell: Vector2i, kind: String, rot_deg: int) -> Dictionar
 		for s in get_shelter_infos():
 			var sp: Vector2 = s["pos"]
 			var local := _local_offset(pos, sp, int(s.get("rot", 0)))
-			if absf(local.x) <= 1.85 and absf(local.y) <= 1.3:
+			if absf(local.x) <= 2.38 and absf(local.y) <= 1.95:
 				pos = sp + _world_offset(BED_IN_SHELTER_LOCAL, int(s.get("rot", 0)))
 				inside = s["node"]
 				break
@@ -632,7 +611,7 @@ func _resolve_placement(cell: Vector2i, kind: String, rot_deg: int) -> Dictionar
 		for bp in _resources.get_bed_positions():
 			var bpos: Vector3 = bp
 			var local := _local_offset(Vector2(bpos.x, bpos.z), pos, rot_deg)
-			if absf(local.x) <= 1.85 and absf(local.y) <= 1.3:
+			if absf(local.x) <= 2.38 and absf(local.y) <= 1.95:
 				adopt = _resources.get_bed_body_at(bpos)
 				break
 	return {"pos": pos, "inside": inside, "adopt": adopt}
@@ -646,7 +625,8 @@ func _validate(cell: Vector2i, kind: String, rot_deg: int = 0, resolved: Diction
 	var inside_shelter: Node3D = resolved.get("inside")
 	var adopt_bed: Node3D = resolved.get("adopt")
 	# Cama dentro da Cabana só cabe paralela às paredes (2,7 de
-	# comprimento não cabe nos 1,80 de profundidade rodada a 90°).
+	# comprimento não cabe nos 2,88 de profundidade rodada a 90°
+	# com o corredor; o encaixe é o dos fundos).
 	if kind == "cama" and inside_shelter != null:
 		for s in get_shelter_infos():
 			if s["node"] == inside_shelter and (rot_deg - int(s.get("rot", 0))) % 180 != 0:
@@ -711,7 +691,7 @@ func _validate(cell: Vector2i, kind: String, rot_deg: int = 0, resolved: Diction
 	if _rects_overlap(c, half, Vector2(_nino.position.x, _nino.position.z), Vector2(0.45, 0.45)):
 		return false
 	# Entrada de cada abrigo livre: zona a sul da frente, 1 célula
-	# de margem — a entrada tem 2,92 de largura e fica sempre livre.
+	# de margem — a porta e o alpendre ficam sempre livres.
 	# A zona RODA com o abrigo: a frente local é +z, que no mundo
 	# é (sin(rot), cos(rot)) — a 90° a entrada fica a leste, etc.
 	for s in _shelters:
@@ -720,9 +700,9 @@ func _validate(cell: Vector2i, kind: String, rot_deg: int = 0, resolved: Diction
 			continue
 		var sp2: Vector2 = s["pos"]
 		var srot: int = int(s.get("rot", 0))
-		var off := Vector2(sin(deg_to_rad(srot)), cos(deg_to_rad(srot))) * 2.2
+		var off := Vector2(sin(deg_to_rad(srot)), cos(deg_to_rad(srot))) * 2.85
 		var zone_c := sp2 + off
-		var zone_half := Vector2(1.7, 1.3) if srot % 180 == 0 else Vector2(1.3, 1.7)
+		var zone_half := Vector2(1.95, 1.15) if srot % 180 == 0 else Vector2(1.15, 1.95)
 		if _rects_overlap(c, half, zone_c, zone_half):
 			return false
 	return true
@@ -895,7 +875,7 @@ func _hide_place_ui() -> void:
 func rotate_ghost() -> void:
 	# Rodar o fantasma 90° (0 → 90 → 180 → 270 → 0). Revalida o
 	# local: um sítio válido a 0° pode ser inválido a 90° (o abrigo
-	# é 3,7 x 2,6 e rodado fica 2,6 x 3,7).
+	# é 4,76 x 3,90 e rodado fica 3,90 x 4,76).
 	if not _placing or _ghost == null:
 		return
 	_rotation_deg = (_rotation_deg + 90) % 360
@@ -1132,7 +1112,7 @@ func cancel_placement() -> void:
 func _update_ghost() -> void:
 	if _ghost == null or _nino == null:
 		return
-	# 2 células à frente do Nino (2,5 no abrigo, que é largo),
+	# 2 células à frente do Nino (2,8 na cabana, que é larga),
 	# alinhado à grelha.
 	var yaw: float = _nino.rotation.y
 	var fwd := Vector3(sin(yaw), 0.0, cos(yaw))

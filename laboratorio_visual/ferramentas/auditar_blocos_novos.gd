@@ -95,18 +95,17 @@ func _run() -> void:
 	_ok(mat_dan != null and _tex_path(mat_dan).ends_with("tex_madeira_danificada.png"),
 		"madeira danificada guardada (sem sistema)")
 
-	# --- Cabana com paredes de tábuas ---
+	# --- Cabana nova de troncos (folha 2026-12-14) ---
 	var pos: Node = _main.get_node("Posicionamento")
 	var cabana: Node3D = pos.call("_build_solid", "abrigo", Vector2i(4, 8), 0)
 	_ok(cabana != null, "cabana construida")
 	var parede_ok := false
 	for filho in cabana.get_children():
 		var mi := filho as MeshInstance3D
-		if mi != null and mi.mesh is BoxMesh:
-			var bm := mi.mesh as BoxMesh
-			if bm.material != null and _tex_path(bm.material).ends_with("tex_madeira.png"):
+		if mi != null and String(mi.name).begins_with("Cabana"):
+			if mi.material_override != null and _tex_path(mi.material_override).ends_with("cabana_atlas.png"):
 				parede_ok = true
-	_ok(parede_ok, "paredes da cabana com material de tabuas")
+	_ok(parede_ok, "cabana com atlas de troncos/pedra/palha da folha")
 
 	# --- Capturas (sem HUD; nevoa desligada so na captura) ---
 	_main.set_process(false) # camera segue o Nino no _process do main
@@ -140,12 +139,12 @@ func _run() -> void:
 	cam.position = Vector3(47.5, 1, 0) + Vector3(10, 14.14, 10)
 	cam.look_at(Vector3(47.5, 1, 0), Vector3.UP)
 	await _capturar(_caps[4], "ruinas pedra")
-	# Cabana de tabuas de perto.
+	# Cabana nova de perto.
 	nino.visible = false
 	cam.size = 9.0
 	cam.position = Vector3(4, 1.5, 8) + Vector3(7, 9.9, 7)
 	cam.look_at(Vector3(4, 1.5, 8), Vector3.UP)
-	await _capturar(_caps[5], "cabana tabuas")
+	await _capturar(_caps[5], "cabana nova")
 	print("DRAW_CALLS fim=", RenderingServer.get_rendering_info(
 		RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
 	print("auditar_blocos_novos: erros=", _erros)

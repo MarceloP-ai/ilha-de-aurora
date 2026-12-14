@@ -29,6 +29,7 @@ extends Node3D
 
 const ThemedButtons := preload("res://ui/themed_buttons.gd")
 const IlhaGohud := preload("res://ui/ilha_gohud.gd")
+const Cabana := preload("res://scripts/cabana.gd")
 
 const ISLAND_HALF := 36
 
@@ -1331,55 +1332,26 @@ func _box_part(parent: Node, local_pos: Vector3, size: Vector3, mat: Material, c
 # _build_campfire_parts) e não dependem daqui.
 # ============================================================
 func _build_shelter() -> void:
-	# Abrigo simples na clareira central, em (3, -2): 4 postes de
-	# madeira, paredes dos fundos e dos lados em tábuas, frente
-	# (sul) aberta para uma área livre — a fogueira foi afastada
-	# para (6, 2) para a entrada não ficar bloqueada, e a área em
-	# frente (x 1.5..4.5, z -1..4) fica reservada para um futuro
-	# crafting. Pegada ~3,7x2,6 (interior livre 3,16 de largura), ~2,9 de altura acima do chão.
-	# O telhado e a viga da frente não têm colisão: ficam acima da
-	# cabeça do Nino (topo ~3.2) e o Nino não pula — a entrada fica livre.
-	var wood_dark := _prop_material(Color(0.42, 0.28, 0.14, 1))
-	var wood_light := _prop_material(Color(0.58, 0.40, 0.20, 1), 0.9)
-	# Telhado de folhas: verde-amarelado profundo e sem especular —
-	# o verde pálido anterior, com especular ativo, sob a luz
-	# azul do entardecer lia como vidro azul. O verde-amarelado
-	# mantém-se verde sob luz quente e verde escuro à noite.
-	var leaf := _prop_material(Color(0.32, 0.58, 0.18, 1), 1.0, true)
-	var leaf_dark := _prop_material(Color(0.24, 0.48, 0.14, 1), 1.0, true)
+	# Cabana inicial da folha do Marcelo (2026-12-14), na
+	# clareira central em (3, -2) se este construtor voltar a
+	# correr: troncos, fundacao de pedra, palha com hera,
+	# chamine com lareira exterior, porta aberta para dentro e
+	# interior vazio (scripts/cabana.gd, mesma geometria da
+	# cabana colocavel). Frente/lateral/telhado desvanecem com
+	# o Nino dentro para a cama e o sono se verem.
 	var body := _new_static_body("Abrigo", Vector3(3, 0, -2))
-	# Telhado que desvanece: quando o Nino está DENTRO do abrigo
-	# (a dormir na cama, por exemplo), o telhado fica quase
-	# transparente — senão, visto de cima, o telhado tapava o Nino
-	# e a cama e o jogador não via o sono. Materiais próprios do
-	# telhado (não partilhados), com transparência alfa ligada.
-	leaf.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	leaf_dark.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_shelter_roofs.append({"node": body, "mats": [leaf, leaf_dark]})
-	# Postes (chão y=1.0; centro y=2.3, altura 2.6).
-	# Cama ampliada (2,7 x 1,0, tamanho do Nino): a Cabana alargou
-	# com ela (postes a ±1,60, paredes laterais a ±1,67, face
-	# interior a ±1,58; fundos a z=-1,18) para a cama caber
-	# encostada aos fundos com corredor de 0,80 à frente.
-	for px in [-1.60, 1.60]:
-		for pz in [-1.18, 0.85]:
-			_box_part(body, Vector3(px, 2.3, pz), Vector3(0.28, 2.6, 0.28), wood_dark, true)
-	# Parede dos fundos (norte) e paredes laterais.
-	_box_part(body, Vector3(0, 1.9, -1.18), Vector3(3.4, 1.8, 0.18), wood_light, true)
-	_box_part(body, Vector3(-1.67, 1.9, -0.165), Vector3(0.18, 1.8, 2.03), wood_light, true)
-	_box_part(body, Vector3(1.67, 1.9, -0.165), Vector3(0.18, 1.8, 2.03), wood_light, true)
-	# Viga da frente, telhado inclinado de folhas e cumeeira.
-	_box_part(body, Vector3(0, 3.45, 0.95), Vector3(3.5, 0.22, 0.25), wood_dark, false)
-	_box_part(body, Vector3(0, 3.7, -0.15), Vector3(4.4, 0.18, 3.2), leaf, false, Vector3(0.25, 0, 0))
-	_box_part(body, Vector3(0, 3.95, -0.70), Vector3(4.4, 0.16, 0.22), leaf_dark, false)
+	var fade_mats := Cabana.construir(body)
+	_shelter_roofs.append({"node": body, "mats": fade_mats})
+
 
 func _update_roof_fade(delta: float) -> void:
 	# Telhado que desvanece: a câmara isométrica vê o abrigo de
 	# cima, por isso o telhado tapa tudo o que está lá dentro —
 	# o Nino a dormir na cama ficava invisível. Quando o Nino
-	# está debaixo do telhado (pegada do telhado, 3,9x2,9, no
-	# referencial do abrigo — que pode ter sido movido/rodado),
-	# o telhado desvanece para alfa 0,10; fora, volta a 1,0.
+	# está dentro da cabana (pegada 4,76x3,90, no referencial
+	# dela — que pode ter sido movida/rodada), a frente, a
+	# lateral leste e o telhado desvanecem para alfa 0,10;
+	# fora, voltam a 1,0.
 	# Tarefa 6B: vale SÓ para abrigos COLOCADOS
 	# (placement.gd regista os telhados deles) — o abrigo
 	# original já não existe e o _shelter_roofs já não entra
@@ -1416,7 +1388,7 @@ func _update_roof_fade(delta: float) -> void:
 		var wz: float = nino.position.z - node.position.z
 		var lx: float = wx * cos(rot) - wz * sin(rot)
 		var lz: float = wx * sin(rot) + wz * cos(rot)
-		var inside: bool = absf(lx) < 2.2 and lz > -1.75 and lz < 1.45
+		var inside: bool = absf(lx) < 2.38 and lz > -1.95 and lz < 1.95
 		var target: float = 0.10 if inside else 1.0
 		for mat in (entry["mats"] as Array):
 			var m: StandardMaterial3D = mat
