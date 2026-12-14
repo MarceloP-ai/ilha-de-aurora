@@ -6,7 +6,7 @@ extends Node3D
 ## como a do jogo, para o Marcelo julgar o metodo novo de
 ## criacao por partes antes de qualquer producao.
 ## A sonda auditar_tenda_improvisada.gd conduz as vistas:
-## iso/frente/lateral/interior/explodido/escala/noite.
+## iso/frente/lateral/interior/partes/escala/noite.
 
 const Tenda := preload(
 		"res://laboratorio_visual/ilha/tenda_improvisada.gd")
@@ -101,7 +101,8 @@ func _ready() -> void:
 func vista(nome: String) -> void:
 	_escala.visible = nome == "escala"
 	_cama_interior.visible = nome in ["interior", "escala"]
-	Tenda.definir_explodido(partes, 1.0 if nome == "explodido" else 0.0)
+	Tenda.definir_partes_individuais(partes,
+			1.0 if nome == "partes" else 0.0)
 	_noite(nome == "noite")
 	match nome:
 		"iso", "noite":
@@ -116,7 +117,7 @@ func vista(nome: String) -> void:
 		"interior":
 			_cam.size = 5.6
 			_apontar(Vector3(3.4, 3.2, 8.5), Vector3(-0.2, 0.8, -0.2))
-		"explodido":
+		"partes":
 			_cam.size = 12.8
 			_apontar(Vector3(11.0, 10.0, 11.0), Vector3(0.0, 1.6, 0.0))
 		"escala":

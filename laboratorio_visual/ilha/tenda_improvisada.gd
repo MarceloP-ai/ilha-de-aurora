@@ -2,10 +2,8 @@ extends RefCounted
 ## Tenda improvisada (abrigo) -- LABORATORIO (2026-12-14).
 ##
 ## Teste de um metodo novo de criacao de estruturas pedido pelo
-## Marcelo: em vez de extrair texturas de uma folha e mapear
-## numa geometria unica (metodo das folhas modelo+texturas da
-## cabana/fogueira/rocha), a folha dele ja vem "fatiada"
-## (visao explodida em 5 partes) e cada parte e construida
+## Marcelo: a folha dele mostra o modelo completo e as partes
+## da tenda INDIVIDUALMENTE, e cada parte e construida
 ## SEPARADAMENTE, como um grupo proprio, e so depois montada:
 ##
 ##   01 EstruturaMadeira -- chassis em A, cumeeira, travessas,
@@ -19,13 +17,21 @@ extends RefCounted
 ##      da lona ao chao;
 ##   05 PisoTerra -- piso de terra batida, interior VAZIO.
 ##
-## Cada parte e uma malha fundida com cor por vertice
-## (5 draw calls no total), sem texturas extraidas: a paleta
-## foi amostrada visualmente da referencia. Como as partes
-## sao grupos independentes, a vista explodida e so afastar
-## os grupos (definir_explodido) -- e numa futura producao
+## Cada parte e uma malha fundida com cor por vertice e UV
+## para o atlas de texturas da tenda (tenda_atlas.png, 3x2:
+## madeira/lona/corda/pedra/terra/ponta, extraido/gerado da
+## folha por tools/extrair_texturas_tenda.py), 5 draw calls
+## no total. Como as partes sao grupos independentes, a
+## vista das partes individuais e so afastar os grupos
+## (definir_partes_individuais) -- e numa futura producao
 ## cada parte pode nascer/animar em sequencia (montar a tenda
 ## peca a peca) ou ser trocada sem tocar nas outras.
+##
+## Revisao 2026-12-14 (pedido do Marcelo): texturas em todas
+## as partes e SEM a haste de madeira no meio da entrada --
+## a frente reforca-se com duas escoras diagonais das pernas
+## do A ao vertice e uma travessa alta curta, deixando o
+## triangulo da entrada livre para o Nino entrar pelo centro.
 ##
 ## Dimensoes propostas (chao local y=0; em producao somar o
 ## y=1,0 do terreno): corpo 3,4 (comprimento, eixo Z) x 2,9
@@ -34,8 +40,9 @@ extends RefCounted
 ## A cama de folhas (2,7 x 1,0) cabe ao comprido dentro com
 ## ~0,7 de folga nas pontas e corredor lateral; o Nino
 ## (~2,59 com cabelo) fica de pe no centro sob a cumeeira.
-## Frente (+Z) aberta em triangulo com poste central, como
-## na referencia. Sem colisores/custo/save: e so laboratorio.
+## Frente (+Z) aberta em triangulo SEM haste central: a
+## entrada faz-se pelo centro. Sem colisores/custo/save:
+## e so laboratorio.
 
 const LONA := Color(0.43, 0.63, 0.29)
 const LONA_CLARA := Color(0.58, 0.75, 0.41)
@@ -57,8 +64,9 @@ const CUMEEIRA_Y := 2.88
 const Z_FRENTE := 1.55
 const Z_TRAS := -1.55
 
-# Deslocamento de cada parte na vista explodida (t=1).
-const EXPLOSAO := {
+# Deslocamento de cada parte na vista das partes
+# individuais (t=1).
+const PARTES_INDIVIDUAIS := {
 	"EstruturaMadeira": Vector3(-2.7, 0.5, -0.7),
 	"LonaVerde": Vector3(0.0, 2.7, 0.0),
 	"CordasAmarras": Vector3(2.7, 0.8, -0.7),
@@ -72,7 +80,8 @@ static var _mat_lona_cache: StandardMaterial3D = null
 
 static func construir(parent: Node) -> Dictionary:
 	# Monta as 5 partes como grupos irmaos e devolve
-	# {nome: MeshInstance3D} para a vista explodida.
+	# {nome: MeshInstance3D} para a vista das partes
+	# individuais.
 	var partes := {}
 	var construtores := {
 		"EstruturaMadeira": _parte_estrutura,
@@ -94,16 +103,23 @@ static func construir(parent: Node) -> Dictionary:
 	return partes
 
 
-static func definir_explodido(partes: Dictionary, t: float) -> void:
+static func definir_partes_individuais(partes: Dictionary,
+		t: float) -> void:
 	for nome in partes:
 		var mi := partes[nome] as Node3D
-		mi.position = (EXPLOSAO[nome] as Vector3) * t
+		mi.position = (PARTES_INDIVIDUAIS[nome] as Vector3) * t
+
+
+const ATLAS := "res://materiais/texturas/tenda_atlas.png"
 
 
 static func _material() -> StandardMaterial3D:
 	if _mat_cache == null:
 		_mat_cache = StandardMaterial3D.new()
+		_mat_cache.albedo_texture = load(ATLAS)
 		_mat_cache.vertex_color_use_as_albedo = true
+		_mat_cache.texture_filter = BaseMaterial3D\
+				.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		_mat_cache.roughness = 0.92
 	return _mat_cache
 
@@ -113,7 +129,10 @@ static func _material_lona() -> StandardMaterial3D:
 	# interior nao desaparecer visto pela frente aberta.
 	if _mat_lona_cache == null:
 		_mat_lona_cache = StandardMaterial3D.new()
+		_mat_lona_cache.albedo_texture = load(ATLAS)
 		_mat_lona_cache.vertex_color_use_as_albedo = true
+		_mat_lona_cache.texture_filter = BaseMaterial3D\
+				.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		_mat_lona_cache.roughness = 0.85
 		_mat_lona_cache.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return _mat_lona_cache
@@ -133,17 +152,29 @@ static func _parte_estrutura(pecas: Array) -> void:
 			_vara(pecas, Vector3(1.52 * lado, -0.05, zf + 0.28),
 					Vector3(1.46 * lado, 0.42, zf + 0.24), 0.045,
 					MADEIRA_ESCURA)
-		# Travessa horizontal do A.
-		_vara(pecas, Vector3(-0.98, 1.72, zf), Vector3(0.98, 1.72, zf),
-				0.055, MADEIRA)
-		# Amarracoes: cruzamento do topo e travessa/pernas.
+		if zf > 0.0:
+			# Frente SEM haste central (pedido do Marcelo):
+			# em vez da travessa baixa, duas escoras diagonais
+			# das pernas do A ao vertice e uma travessa alta
+			# curta -- o triangulo da entrada fica livre.
+			for lado in [-1.0, 1.0]:
+				_vara(pecas, Vector3(0.52 * lado, 1.58, zf),
+						Vector3(0.0, 2.78, zf), 0.05,
+						MADEIRA_CLARA)
+				_amarracao(pecas, Vector3(0.52 * lado, 1.58, zf),
+						0.10)
+			_vara(pecas, Vector3(-0.42, 2.38, zf),
+					Vector3(0.42, 2.38, zf), 0.05, MADEIRA)
+			_amarracao(pecas, Vector3(0.0, 2.78, zf), 0.11)
+		else:
+			# Travessa horizontal do A de tras.
+			_vara(pecas, Vector3(-0.98, 1.72, zf),
+					Vector3(0.98, 1.72, zf), 0.055, MADEIRA)
+			for lado in [-1.0, 1.0]:
+				_amarracao(pecas, Vector3(0.72 * lado, 1.72, zf),
+						0.10)
+		# Amarracao do cruzamento do topo.
 		_amarracao(pecas, Vector3(0.0, 2.92, zf), 0.13)
-		for lado in [-1.0, 1.0]:
-			_amarracao(pecas, Vector3(0.72 * lado, 1.72, zf), 0.10)
-	# Poste central da frente (vista frontal da referencia).
-	_vara(pecas, Vector3(0.0, -0.05, Z_FRENTE),
-			Vector3(0.0, 2.80, Z_FRENTE), 0.06, MADEIRA_CLARA)
-	_amarracao(pecas, Vector3(0.0, 1.72, Z_FRENTE), 0.10)
 	# Cumeeira ao comprido, a sobrar nas duas pontas.
 	_vara(pecas, Vector3(0.0, CUMEEIRA_Y, -2.02),
 			Vector3(0.0, CUMEEIRA_Y, 1.98), 0.07, MADEIRA)
@@ -289,11 +320,34 @@ static func _parte_piso(pecas: Array) -> void:
 				9)
 
 
-# ---------- primitivas fundidas com cor por vertice ----------
-# Cada peca: [verts, normais, cores, indices] acumulados.
+# ---------- primitivas fundidas com cor e UV ----------
+# Cada peca: [verts, normais, cores, indices, uvs, regioes].
+# A regiao do atlas (3x2: 0 madeira, 1 lona, 2 corda,
+# 3 pedra, 4 terra, 5 ponta) vem da familia da cor do
+# vertice, salvo override explicito (pontas cortadas).
 
 static func _novo() -> Array:
-	return [[], [], [], []]
+	return [[], [], [], [], [], []]
+
+
+static func _regiao_da_cor(cor: Color) -> int:
+	var familias := [
+		[MADEIRA, MADEIRA_CLARA, MADEIRA_ESCURA],
+		[LONA, LONA_CLARA, LONA_ESCURA, LONA_COSTURA],
+		[CORDA, CORDA_ESCURA],
+		[PEDRA, PEDRA_ESCURA],
+		[TERRA, TERRA_ESCURA],
+	]
+	var melhor := 0
+	var menor := 1e9
+	for regiao in range(familias.size()):
+		for ref in familias[regiao]:
+			var d := Vector3(cor.r - ref.r, cor.g - ref.g,
+					cor.b - ref.b).length_squared()
+			if d < menor:
+				menor = d
+				melhor = regiao
+	return melhor
 
 
 static func _fundir(pecas: Array) -> ArrayMesh:
@@ -301,11 +355,25 @@ static func _fundir(pecas: Array) -> ArrayMesh:
 	var n := PackedVector3Array()
 	var c := PackedColorArray()
 	var idx := PackedInt32Array()
+	var uv := PackedVector2Array()
 	for peca in pecas:
 		var base := v.size()
 		v.append_array(peca[0])
 		n.append_array(peca[1])
 		c.append_array(peca[2])
+		for k in range(peca[0].size()):
+			var regiao := int(peca[5][k])
+			if regiao < 0:
+				regiao = _regiao_da_cor(peca[2][k])
+			var origem := Vector2(float(regiao % 3) / 3.0,
+					float(regiao / 3) / 2.0)
+			var tamanho := Vector2(1.0 / 3.0, 1.0 / 2.0)
+			var bruto: Vector2 = peca[4][k]
+			var dentro := Vector2(fposmod(bruto.x, 1.0),
+					fposmod(bruto.y, 1.0))
+			# Margem dentro da celula contra sangramento.
+			dentro = Vector2(0.045, 0.045) + dentro * 0.91
+			uv.append(origem + dentro * tamanho)
 		for i in peca[3]:
 			idx.append(base + int(i))
 	var arrays := []
@@ -313,10 +381,22 @@ static func _fundir(pecas: Array) -> ArrayMesh:
 	arrays[Mesh.ARRAY_VERTEX] = v
 	arrays[Mesh.ARRAY_NORMAL] = n
 	arrays[Mesh.ARRAY_COLOR] = c
+	arrays[Mesh.ARRAY_TEX_UV] = uv
 	arrays[Mesh.ARRAY_INDEX] = idx
 	var malha := ArrayMesh.new()
 	malha.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return malha
+
+
+static func _uv_plano(ponto: Vector3, normal: Vector3) -> Vector2:
+	# UV planar pelo eixo dominante (lona, aba traseira).
+	var escala := 0.24
+	if absf(normal.y) >= absf(normal.x) \
+			and absf(normal.y) >= absf(normal.z):
+		return Vector2(ponto.x, ponto.z) * escala
+	if absf(normal.x) >= absf(normal.z):
+		return Vector2(ponto.z, ponto.y) * escala
+	return Vector2(ponto.x, ponto.y) * escala
 
 
 static func _tri(pecas: Array, a: Vector3, b: Vector3, c: Vector3,
@@ -329,6 +409,9 @@ static func _tri(pecas: Array, a: Vector3, b: Vector3, c: Vector3,
 	p[1] = [normal, normal, normal]
 	p[2] = [cor, cor, cor]
 	p[3] = [0, 1, 2]
+	p[4] = [_uv_plano(a, normal), _uv_plano(b, normal),
+			_uv_plano(c, normal)]
+	p[5] = [-1, -1, -1]
 	pecas.append(p)
 
 
@@ -350,6 +433,7 @@ static func _cilindro(pecas: Array, a: Vector3, b: Vector3, raio: float,
 			else Vector3.RIGHT
 	var u := eixo.cross(ref).normalized()
 	var w := eixo.cross(u).normalized()
+	var comprimento := a.distance_to(b)
 	var p := _novo()
 	for k in range(lados):
 		var ang := TAU * float(k) / float(lados)
@@ -362,23 +446,66 @@ static func _cilindro(pecas: Array, a: Vector3, b: Vector3, raio: float,
 		p[1].append(dir)
 		p[2].append(cor)
 		p[2].append(cor)
+		# U a volta, V ao comprido (veio/torcao acompanham).
+		p[4].append(Vector2(float(k) / float(lados), 0.0))
+		p[4].append(Vector2(float(k) / float(lados),
+				comprimento * 0.45))
+		p[5].append(-1)
+		p[5].append(-1)
 	for k in range(lados):
 		var k2 := (k + 1) % lados
 		p[3].append_array([k * 2, k2 * 2, k * 2 + 1,
 				k2 * 2, k2 * 2 + 1, k * 2 + 1])
-	# Tampas (pontas dos postes leem como corte de madeira).
+	# Tampas (pontas dos postes leem como corte de madeira,
+	# com a regiao dos aneis do atlas).
+	var regiao_tampa := 5 if _regiao_da_cor(cor) == 0 else -1
 	var centro_a: int = p[0].size()
 	p[0].append(a)
 	p[1].append(-eixo)
 	p[2].append(cor.lerp(Color(0.85, 0.70, 0.48), 0.55))
+	p[4].append(Vector2(0.5, 0.5))
+	p[5].append(regiao_tampa)
 	var centro_b: int = p[0].size()
 	p[0].append(b)
 	p[1].append(eixo)
 	p[2].append(cor.lerp(Color(0.85, 0.70, 0.48), 0.55))
+	p[4].append(Vector2(0.5, 0.5))
+	p[5].append(regiao_tampa)
 	for k in range(lados):
 		var k2 := (k + 1) % lados
-		p[3].append_array([centro_a, k2 * 2, k * 2])
-		p[3].append_array([centro_b, k * 2 + 1, k2 * 2 + 1])
+		var ang := TAU * float(k) / float(lados)
+		var uv_tampa := Vector2(0.5 + 0.5 * cos(ang),
+				0.5 + 0.5 * sin(ang))
+		# Vertices de tampa por sector (UV radial dos aneis).
+		var va: int = p[0].size()
+		p[0].append(p[0][k * 2])
+		p[1].append(-eixo)
+		p[2].append(p[2][k * 2])
+		p[4].append(uv_tampa)
+		p[5].append(regiao_tampa)
+		var vb: int = p[0].size()
+		p[0].append(p[0][k * 2 + 1])
+		p[1].append(eixo)
+		p[2].append(p[2][k * 2 + 1])
+		p[4].append(uv_tampa)
+		p[5].append(regiao_tampa)
+		var va2: int = p[0].size()
+		var ang2 := TAU * float(k2) / float(lados)
+		p[0].append(p[0][k2 * 2])
+		p[1].append(-eixo)
+		p[2].append(p[2][k2 * 2])
+		p[4].append(Vector2(0.5 + 0.5 * cos(ang2),
+				0.5 + 0.5 * sin(ang2)))
+		p[5].append(regiao_tampa)
+		var vb2: int = p[0].size()
+		p[0].append(p[0][k2 * 2 + 1])
+		p[1].append(eixo)
+		p[2].append(p[2][k2 * 2 + 1])
+		p[4].append(Vector2(0.5 + 0.5 * cos(ang2),
+				0.5 + 0.5 * sin(ang2)))
+		p[5].append(regiao_tampa)
+		p[3].append_array([centro_a, va2, va])
+		p[3].append_array([centro_b, vb, vb2])
 	pecas.append(p)
 
 
@@ -398,6 +525,9 @@ static func _esfera(pecas: Array, centro: Vector3, raios: Vector3,
 					dir.y * raios.y, dir.z * raios.z))
 			p[1].append(dir)
 			p[2].append(cor)
+			p[4].append(Vector2(float(k) / float(lados),
+					float(r) / float(aneis)))
+			p[5].append(-1)
 	for r in range(aneis):
 		for k in range(lados):
 			var k2 := (k + 1) % lados
@@ -424,6 +554,9 @@ static func _anel(pecas: Array, centro: Vector3, raio: float,
 			p[0].append(centro + dir * raio + nrm * tubo)
 			p[1].append(nrm)
 			p[2].append(cor)
+			p[4].append(Vector2(float(k) / float(lados) * 3.0,
+					float(s) / float(seccao)))
+			p[5].append(-1)
 	for k in range(lados):
 		var k2 := (k + 1) % lados
 		for s in range(seccao):
