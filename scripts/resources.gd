@@ -1275,6 +1275,8 @@ func get_survival_book_entries() -> Array:
 			"Cabana simples para posicionar. Protege do frio."],
 		["tenda", "Tenda improvisada", "tenda",
 			"Tenda de lona para posicionar. Protege do frio e cabe a cama."],
+		["caverna", "Abrigo em caverna", "caverna",
+			"Caverna de pedra para posicionar. Protege do frio e cabe a cama."],
 		["cama", "Cama de folhas", "cama",
 			"Cama de folhas para posicionar. Dormir passa a noite."],
 	]:

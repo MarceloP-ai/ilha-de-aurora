@@ -1392,6 +1392,15 @@ func _update_roof_fade(delta: float) -> void:
 		var inside: bool = absf(lx) < half.x and absf(lz) < half.y
 		var target: float = 0.10 if inside else 1.0
 		for mat in (entry["mats"] as Array):
+			if mat is ShaderMaterial:
+				# Casca da caverna GLB: o alfa vive no
+				# uniform "alfa" do shader triplanar.
+				var sm := mat as ShaderMaterial
+				var atual := float(sm.get_shader_parameter("alfa"))
+				var novo_a: float = move_toward(atual, target, delta * 3.0)
+				if not is_equal_approx(novo_a, atual):
+					sm.set_shader_parameter("alfa", novo_a)
+				continue
 			var m: StandardMaterial3D = mat
 			var c: Color = m.albedo_color
 			var new_a: float = move_toward(c.a, target, delta * 3.0)

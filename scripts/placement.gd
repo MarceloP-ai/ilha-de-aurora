@@ -21,6 +21,7 @@ const CamaFolhas := preload("res://scripts/cama_folhas.gd")
 const Fogueira := preload("res://scripts/fogueira.gd")
 const Cabana := preload("res://scripts/cabana.gd")
 const Tenda := preload("res://scripts/tenda_improvisada.gd")
+const Caverna := preload("res://scripts/abrigo_caverna.gd")
 
 const MAX_EXTRA_FIRES := 2
 # Distância do fantasma ao Nino, por tipo: a cabana nova é
@@ -32,6 +33,9 @@ const GHOST_DIST_SHELTER := 2.8
 # Tenda: pegada com espias/estacas 4,90 x 5,40 — o fantasma
 # fica a 3,3 celulas para nao sobrepor o Nino.
 const GHOST_DIST_TENT := 3.3
+# Caverna GLB: pegada com pedras de borda ~5,35 x 5,35
+# (casca 4,60 x 4,80) -- fantasma a 3,4 celulas.
+const GHOST_DIST_CAVE := 3.4
 const MOVE_RADIUS := 3.0
 # Cama DENTRO da Cabana: a cama mede 2,7 x 1,0 (o Nino tem
 # ~2,5 m). A cabana nova da folha do Marcelo (2026-12-14) tem
@@ -48,6 +52,10 @@ const BED_IN_SHELTER_LOCAL := Vector2(0.0, -0.90)
 # relacao a tenda), encostada a agua oeste, com o corredor
 # central livre para entrar/acordar (ver _shelter_spec).
 const BED_IN_TENT_LOCAL := Vector2(-0.55, 0.0)
+# Cama DENTRO da Caverna: ao comprido encostada a parede
+# oeste (interior livre x=+-1,70, fundo z=-2,10, boca
+# z=2,10), corredor livre a leste para entrar/acordar.
+const BED_IN_CAVE_LOCAL := Vector2(-1.05, -0.55)
 
 const BUILD_DEFS := {
 	"fogueira": {"name": "Fogueira", "cost": {"madeira": 3, "pedra": 2}, "half": Vector2(0.9, 0.9)},
@@ -57,6 +65,11 @@ const BUILD_DEFS := {
 	# (6 Madeira + 4 Folhas) — menos madeira, mais folhas e
 	# pedra das ancoragens. Pegada inclui espias/estacas.
 	"tenda": {"name": "Tenda improvisada", "cost": {"madeira": 4, "folhas": 6, "pedra": 2}, "half": Vector2(2.45, 2.70)},
+	# Abrigo em caverna GLB (2026-12-14): abrigo premium,
+	# acima da Tenda e da Cabana; pedra da casca, madeira
+	# do arco e folhas do musgo. Pegada inclui as pedras
+	# de borda (sem base de relva de maquete).
+	"caverna": {"name": "Abrigo em caverna", "cost": {"pedra": 8, "madeira": 4, "folhas": 2}, "half": Vector2(2.70, 2.70)},
 }
 
 static func _shelter_spec(kind: String) -> Dictionary:
@@ -64,6 +77,18 @@ static func _shelter_spec(kind: String) -> Dictionary:
 	# da cama, acordar, entrada livre e fade partilham esta
 	# tabela — o resto do sistema nao distingue os dois.
 	match kind:
+		"caverna":
+			return {
+				"interior_half": Vector2(1.70, 2.10),
+				"snap_half": Vector2(2.30, 2.40),
+				"bed_local": BED_IN_CAVE_LOCAL,
+				"bed_rot_offset": 90,
+				"wake_local": Vector2(0.55, 1.15),
+				"wake_at_local": true,
+				"fade_half": Vector2(2.30, 2.40),
+				"entrance_offset": 3.25,
+				"entrance_half": Vector2(1.90, 0.85),
+			}
 		"tenda":
 			return {
 				"interior_half": Vector2(1.37, 1.80),
@@ -71,6 +96,7 @@ static func _shelter_spec(kind: String) -> Dictionary:
 				"bed_local": BED_IN_TENT_LOCAL,
 				"bed_rot_offset": 90,
 				"wake_local": Vector2(0.30, 1.15),
+				"wake_at_local": true,
 				"fade_half": Vector2(1.60, 1.80),
 				"entrance_offset": 3.15,
 				"entrance_half": Vector2(1.70, 0.85),
@@ -89,7 +115,22 @@ static func _shelter_spec(kind: String) -> Dictionary:
 
 
 static func _is_shelter_kind(kind: String) -> bool:
-	return kind == "abrigo" or kind == "tenda"
+	return kind == "abrigo" or kind == "tenda" or kind == "caverna"
+
+
+static func _body_y(kind: String) -> float:
+	# Altura do no da construcao: cama/tenda nascem sobre
+	# o terreno (y=1,0, chao local y=0); a caverna GLB
+	# assenta com o topo do piso de pedra (local y=0,06)
+	# rente ao terreno; cabana/fogueira ja trazem o y nas
+	# pecas.
+	match kind:
+		"cama", "tenda":
+			return 1.0
+		"caverna":
+			return 0.94
+		_:
+			return 0.0
 
 
 # Morrinho a leste (células em y=1): não se constrói em cima.
@@ -188,8 +229,8 @@ func find_wake_spot(bed_pos: Vector3, bed_rot: float) -> Vector3:
 		var ih: Vector2 = spec["interior_half"]
 		var local := _local_offset(Vector2(bed_pos.x, bed_pos.z), sp, srot)
 		if absf(local.x) <= ih.x and absf(local.y) <= ih.y:
-			if String(s.get("kind", "abrigo")) == "tenda":
-				# Corredor central da tenda, junto a entrada.
+			if bool(spec.get("wake_at_local", false)):
+				# Corredor da tenda/caverna, junto a entrada.
 				var wake_t := sp + _world_offset(spec["wake_local"], srot)
 				return Vector3(wake_t.x, 1.0, wake_t.y)
 			var front := Vector2(sin(deg_to_rad(srot)), cos(deg_to_rad(srot)))
@@ -511,6 +552,17 @@ func _build_tent_parts(parent: Node, ghost: bool) -> void:
 			"half": _shelter_spec("tenda")["fade_half"]})
 
 
+func _build_cave_parts(parent: Node, ghost: bool) -> void:
+	# Abrigo em caverna GLB aprovado (2026-12-14): mesma
+	# geometria do GLB no fantasma e na solida
+	# (scripts/abrigo_caverna.gd); a casca rochosa
+	# desvanece com o Nino dentro.
+	var fade_mats := Caverna.construir(parent, _ghost_mat if ghost else null)
+	if not ghost:
+		_solid_shelters.append({"node": parent, "mats": fade_mats,
+			"half": _shelter_spec("caverna")["fade_half"]})
+
+
 func _build_campfire_parts(parent: Node, ghost: bool) -> Array:
 	# Nova fogueira das folhas do Marcelo (2026-12-14): anel de
 	# pedras, troncos cruzados, brasas, chama pixel e faiscas/
@@ -562,6 +614,8 @@ func _build_ghost(kind: String) -> Node3D:
 			_build_shelter_parts(g, true)
 		"tenda":
 			_build_tent_parts(g, true)
+		"caverna":
+			_build_cave_parts(g, true)
 		"fogueira":
 			_build_campfire_parts(g, true)
 		"cama":
@@ -592,9 +646,7 @@ func _build_solid(kind: String, cell: Vector2i, rot_deg: int = 0, pos_override :
 		return _resources.add_bed_at(Vector3(pos.x, 1.0, pos.y), deg_to_rad(rot_deg))
 	var body := StaticBody3D.new()
 	body.name = "Colocado" + String(BUILD_DEFS[kind]["name"]).replace(" ", "") + str(n)
-	# A tenda e construida com chao local y=0: nasce sobre o
-	# terreno (y=1,0), como a cama; as outras ja trazem o y.
-	body.position = Vector3(pos.x, 1.0 if kind == "tenda" else 0.0, pos.y)
+	body.position = Vector3(pos.x, _body_y(kind), pos.y)
 	# Rodar o nó INTEIRO (visuais + colisões): a rotação aplica-se
 	# a tudo, não só à malha.
 	body.rotation.y = deg_to_rad(rot_deg)
@@ -604,6 +656,9 @@ func _build_solid(kind: String, cell: Vector2i, rot_deg: int = 0, pos_override :
 		_shelters.append({"pos": pos, "node": body, "rot": rot_deg, "kind": kind})
 	elif kind == "tenda":
 		_build_tent_parts(body, false)
+		_shelters.append({"pos": pos, "node": body, "rot": rot_deg, "kind": kind})
+	elif kind == "caverna":
+		_build_cave_parts(body, false)
 		_shelters.append({"pos": pos, "node": body, "rot": rot_deg, "kind": kind})
 	elif kind == "fogueira":
 		var flames := _build_campfire_parts(body, false)
@@ -1057,6 +1112,18 @@ func remove_placed(entry: Dictionary) -> bool:
 	return true
 
 
+func _set_collisions(node: Node, enabled: bool) -> void:
+	# Liga/desliga colisores e luzes RECURSIVAMENTE: a
+	# caverna GLB traz os proxies -colonly aninhados no
+	# modelo, nao como filhos diretos do corpo.
+	if node is CollisionShape3D:
+		(node as CollisionShape3D).set_deferred("disabled", not enabled)
+	if node is OmniLight3D:
+		(node as OmniLight3D).visible = enabled
+	for child in node.get_children():
+		_set_collisions(child, enabled)
+
+
 func _on_move_pressed() -> void:
 	var entry := _nearest_movable()
 	if entry.is_empty():
@@ -1122,11 +1189,7 @@ func start_move(kind: String, node: StaticBody3D, entry: Dictionary = {}) -> boo
 				break
 	# Esconder o original enquanto se move: sem colisão, sem luz.
 	node.visible = false
-	for child in node.get_children():
-		if child is CollisionShape3D:
-			(child as CollisionShape3D).set_deferred("disabled", true)
-		if child is OmniLight3D:
-			(child as OmniLight3D).visible = false
+	_set_collisions(node, false)
 	_ghost = _build_ghost(kind)
 	_ghost_cell = Vector2i.ZERO
 	_ghost_valid = false
@@ -1169,17 +1232,13 @@ func _execute_pending() -> void:
 		# COM a rotação escolhida no fantasma (nó inteiro).
 		var node := _pending_move_node
 		node.position = Vector3(float(cell.x),
-			1.0 if kind == "tenda" else 0.0, float(cell.y))
+			_body_y(kind), float(cell.y))
 		if not _pending_move_entry.is_empty():
 			_pending_move_entry["cell"] = cell
 			_pending_move_entry["rot"] = _pending_rotation
 		node.rotation.y = deg_to_rad(_pending_rotation)
 		node.visible = true
-		for child in node.get_children():
-			if child is CollisionShape3D:
-				(child as CollisionShape3D).set_deferred("disabled", false)
-			if child is OmniLight3D:
-				(child as OmniLight3D).visible = true
+		_set_collisions(node, true)
 		if _is_shelter_kind(kind):
 			for s in _shelters:
 				if s["node"] == node:
@@ -1273,11 +1332,7 @@ func cancel_placement() -> void:
 		node.position = _move_orig_pos
 		node.rotation.y = _move_orig_rot
 		node.visible = true
-		for child in node.get_children():
-			if child is CollisionShape3D:
-				(child as CollisionShape3D).set_deferred("disabled", false)
-			if child is OmniLight3D:
-				(child as OmniLight3D).visible = true
+		_set_collisions(node, true)
 		if _move_bed_body != null:
 			_move_bed_body.position = _move_bed_orig_pos
 	_cleanup_ghost()
@@ -1297,6 +1352,8 @@ func _update_ghost() -> void:
 		dist = GHOST_DIST_SHELTER
 	elif _kind == "tenda":
 		dist = GHOST_DIST_TENT
+	elif _kind == "caverna":
+		dist = GHOST_DIST_CAVE
 	var target := _nino.position + fwd * dist
 	var cell := Vector2i(int(round(target.x)), int(round(target.z)))
 	_ghost_cell = cell
@@ -1307,20 +1364,23 @@ func _update_ghost() -> void:
 	# ficava enterrado dentro do chão (topo y=1,0) e nunca se via.
 	# O abrigo e a fogueira têm peças a y≥1,14, por isso apareciam.
 	# Agora o fantasma da cama fica a y=1,0, como a cama sólida.
-	# Cama a entrar na pegada da Tenda: roda sozinha para o
-	# encaixe ao comprido (90 graus); sair nao desfaz a rotacao.
+	# Cama a entrar na pegada da Tenda/Caverna: roda
+	# sozinha para o encaixe ao comprido (90 graus); sair
+	# nao desfaz a rotacao.
 	if _kind == "cama":
 		var pre := _resolve_placement(cell, _kind, _rotation_deg)
 		var dentro: Node3D = pre.get("inside")
 		if dentro != null and dentro != _ghost_inside_shelter:
 			for s in get_shelter_infos():
-				if s["node"] == dentro and String(s.get("kind", "")) == "tenda":
-					_rotation_deg = (int(s.get("rot", 0)) + 90) % 360
+				var off := int(_shelter_spec(
+						String(s.get("kind", "abrigo")))["bed_rot_offset"])
+				if s["node"] == dentro and off != 0:
+					_rotation_deg = (int(s.get("rot", 0)) + off) % 360
 	var resolved := _resolve_placement(cell, _kind, _rotation_deg)
 	_ghost_pos = resolved["pos"]
 	_ghost_inside_shelter = resolved.get("inside")
 	_ghost_adopt_bed = resolved.get("adopt")
-	_ghost.position = Vector3(_ghost_pos.x, 1.0 if _kind == "cama" or _kind == "tenda" else 0.0, _ghost_pos.y)
+	_ghost.position = Vector3(_ghost_pos.x, _body_y(_kind), _ghost_pos.y)
 	# A rotação aplica-se ao fantasma inteiro (visuais) — a versão
 	# sólida e as colisões rodam da mesma forma ao Confirmar.
 	_ghost.rotation.y = deg_to_rad(_rotation_deg)

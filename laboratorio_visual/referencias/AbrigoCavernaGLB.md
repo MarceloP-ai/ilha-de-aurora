@@ -134,3 +134,41 @@ estrutura/postes madeira rústica) e interior vazio com
   principal headless 120 frames: 0 SCRIPT ERROR.
   Produção intacta; aplicação no jogo base pendente de
   aprovação.
+
+## Aplicacao no jogo base (2026-12-14)
+
+A pedido do Marcelo ("Adicione ao jogo base"), a
+caverna GLB da folha corrigida entrou em producao
+com os padroes aprovados:
+
+- Custo 8 Pedra + 4 Madeira + 2 Folhas, cobrado so
+  ao Confirmar; entrada no Livro de Sobrevivencia
+  depois da Tenda, icone no mesmo sistema desenhado
+  em codigo (`icone_caverna.png`).
+- Modelo de producao em `modelos/abrigo_caverna.glb`
+  (copia do GLB do laboratorio), construtor
+  `scripts/abrigo_caverna.gd`, shaders triplanares
+  em `shaders/caverna_glb_continua*.gdshader`, atlas
+  partilhado `materiais/texturas/caverna_atlas.png`.
+- Fantasma com a mesma geometria do GLB (4 malhas),
+  sem colisores; validacao com a pegada completa das
+  pedras de borda (~5,35 x 5,35 m), sem base de
+  relva de maquete; rotacao 0/90/180/270.
+- Solida assenta com o topo do piso de pedra rente
+  ao terreno (corpo y=0,94); 5 proxies `-colonly`
+  com corredor da entrada livre; casca rochosa
+  desvanece com o Nino dentro (uniform `alfa`).
+- Cama ao comprido encostada a parede oeste nas
+  duas ordens (a caverna recolhe a cama ja posta;
+  o fantasma da cama roda sozinho para o encaixe),
+  dormir/acordar no corredor leste e calor de
+  abrigo a noite.
+- Mover leva a cama dentro (proxies aninhados do
+  GLB desligados recursivamente durante o mover);
+  remover devolve metade (4 Pedra + 2 Madeira +
+  1 Folhas) e a cama fica.
+- Save/load pelo formato existente; saves antigos
+  sem caverna carregam intactos; missoes
+  inalteradas. Sonda
+  `auditar_caverna_producao.gd` (Xvfb 1280x720).
+  Validacao no S24 pendente.
