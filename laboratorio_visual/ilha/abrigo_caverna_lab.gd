@@ -1,14 +1,16 @@
 extends Node3D
 ## Abrigo em caverna -- cena de laboratorio (2026-12-14).
 ##
-## Monta a caverna parte a parte (abrigo_caverna.gd) sobre
-## um retalho de relva, com camara ortografica isometrica
-## como a do jogo, para o Marcelo julgar o modelo da
-## folha antes de qualquer producao. A vista interior
-## mostra a proposta de desvanecimento da cobertura e da
-## fachada com o Nino dentro (como a Cabana e a tenda).
-## A sonda auditar_abrigo_caverna.gd conduz as vistas:
-## iso/frente/lateral/interior/partes/escala/noite/arco.
+## Monta a caverna (abrigo_caverna.gd) sobre um retalho
+## de relva, com camara ortografica isometrica como a do
+## jogo. A estrutura rochosa e UMA peca unica de contorno
+## (teste pedido pelo Marcelo); so arco de madeira, piso
+## e pedras de borda sao separados. A vista interior
+## mostra a peca a desvanecer com o Nino dentro e as
+## vistas contorno/contorno_lateral mostram a silhueta
+## da peca sem textura. A sonda conduz as vistas:
+## iso/frente/lateral/interior/partes/escala/noite/arco/
+## parede/contorno/contorno_lateral.
 
 const Caverna := preload(
 		"res://laboratorio_visual/ilha/abrigo_caverna.gd")
@@ -134,6 +136,7 @@ func vista(nome: String) -> void:
 	_cotas_lateral.visible = nome == "lateral"
 	Caverna.definir_partes_individuais(partes,
 			1.0 if nome == "partes" else 0.0)
+	_contorno(nome.begins_with("contorno"))
 	_desvanecer(nome == "interior")
 	_noite(nome == "noite")
 	match nome:
@@ -169,6 +172,14 @@ func vista(nome: String) -> void:
 			_cam.size = 8.8
 			_apontar(Vector3(6.5, 5.5, 12.0),
 					Vector3(0.0, 1.3, 0.6))
+		"contorno":
+			_cam.size = 6.4
+			_apontar(Vector3(0.0, 2.0, 15.0),
+					Vector3(0.0, 1.85, 0.0))
+		"contorno_lateral":
+			_cam.size = 6.8
+			_apontar(Vector3(15.0, 2.0, 0.0),
+					Vector3(0.0, 1.85, 0.0))
 
 
 func _apontar(de: Vector3, para: Vector3) -> void:
@@ -176,13 +187,27 @@ func _apontar(de: Vector3, para: Vector3) -> void:
 	_cam.look_at(para, Vector3.UP)
 
 
+func _contorno(ativo: bool) -> void:
+	# Silhueta da peca unica: so a estrutura rochosa,
+	# sem textura, para julgar o formato da referencia.
+	for nome in partes:
+		(partes[nome] as MeshInstance3D).visible = \
+				not ativo or nome == "EstruturaRochosa"
+	if ativo:
+		_ambiente.background_color = Color(0.92, 0.94, 0.96)
+		(partes["EstruturaRochosa"] as MeshInstance3D) \
+				.material_override = Caverna.material_contorno()
+
+
 func _desvanecer(ativo: bool) -> void:
-	# Proposta de producao: cobertura e paredes/fachada
-	# desvanecem com o Nino dentro, como a Cabana/templo.
-	for nome in ["CoberturaRochosa", "ParedesLateraisFundo"]:
-		var mi := partes[nome] as MeshInstance3D
-		mi.material_override = Caverna.material_desvanecido() \
-				if ativo else Caverna.material_opaco()
+	# Proposta de producao: a peca rochosa desvanece com
+	# o Nino dentro, como a Cabana/templo. Na vista de
+	# contorno manda a silhueta, nao se mexe no material.
+	if not (partes["ArcoEntrada"] as MeshInstance3D).visible:
+		return
+	var mi := partes["EstruturaRochosa"] as MeshInstance3D
+	mi.material_override = Caverna.material_desvanecido() \
+			if ativo else Caverna.material_opaco()
 
 
 func _noite(ativo: bool) -> void:

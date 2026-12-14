@@ -1,25 +1,23 @@
 #!/usr/bin/env python3
-"""Extrai as texturas do abrigo em caverna da folha do
-Marcelo (389490_8_swsp.png, 1536x2048): modelo montado,
-partes individuais, medidas/escala (Nino ~2,59 m) e quatro
-amostras seamless -- rocha da caverna azul-cinza, piso de
-pedra rustico, pedra com musgo e viga de madeira rustica.
-Folha no metodo recomendado (partes individuais + medidas
-+ figura de escala + amostras separadas), analisada e
-aprovada em 2026-12-14.
+"""Extrai as texturas do abrigo em caverna da folha nova
+do Marcelo (389627_9_1ya5.png, 864x1152), com o mapa de
+destinos escrito na folha: teto/cobertura e paredes/fundo/
+interior em rocha azul-cinza, borda do teto e pedras de
+borda em rocha com musgo, chao/piso em pedra rustica clara
+e arco/postes em madeira rustica. Medidas/escala da folha:
+4,60 x 4,80 x 3,80 m, entrada 2,90 m, interior 4,20 m,
+Nino ~2,59 m.
 
 Uso: python3 tools/extrair_texturas_caverna.py <folha.png>
 Saida: materiais/texturas/caverna_*.png (256x256,
-tileaveis) + caverna_atlas.png (3x2: rocha/piso/musgo/
-madeira/rocha_escura/ponta) usado pelas 5 partes
-individuais da caverna no laboratorio. Recortes DIRETOS
-das amostras, com a cor e o contraste originais (nada de
-normalizar brilho: isso estourava os claros na tenda e a
-textura lia lisa). Tileaveis por espelho 2x2 (rocha/piso/
-musgo) e espelho horizontal + mistura vertical (madeira,
-veio ao comprido no eixo V da viga). A rocha escura e a
-rocha da amostra escurecida para o interior/fundo; a
-ponta e aneis sobre a madeira extraida.
+tileaveis) + caverna_atlas.png (3x2: teto_rocha/piso/
+teto_borda_musgo/madeira/rocha_escura/ponta). Recortes
+DIRETOS das quatro amostras seamless da folha, com cor e
+contraste originais (nada de normalizar brilho). Tileaveis
+por mistura de bordas (rocha/piso/musgo) e espelho
+horizontal + mistura vertical (madeira, veio ao comprido
+no eixo V). A rocha escura deriva da amostra do teto para
+sombra/interior; a ponta e aneis sobre a madeira extraida.
 """
 import hashlib
 import os
@@ -30,20 +28,22 @@ from PIL import Image, ImageFilter
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "materiais", "texturas")
 
-# Amostras na folha 1536x2048: quatro quadrados de
-# 300x300 em y 1608..1908 (medidos por varredura de
-# pixeis fora do fundo claro).
+# Amostras na folha 864x1152: quatro quadrados de
+# 168x168 em y 905..1073 (medidos por varredura de
+# pixeis fora do fundo claro), na ordem escrita na folha:
+# teto, teto/borda, chao/piso, estrutura/postes.
 CROPS = {
-    "caverna_rocha": (65, 1608, 365, 1908),
-    "caverna_piso": (433, 1608, 733, 1908),
-    "caverna_musgo": (802, 1608, 1102, 1908),
-    # Faixa de uma so viga (juntas entre vigas a
-    # x~1245/1320/1395): veio vertical = eixo V.
-    "caverna_madeira": (1252, 1640, 1314, 1880),
+    "caverna_teto_rocha": (37, 905, 205, 1073),
+    "caverna_teto_borda_musgo": (244, 905, 412, 1073),
+    "caverna_piso": (452, 905, 620, 1073),
+    "caverna_madeira": (658, 905, 826, 1073),
 }
-ORDEM_ATLAS = ["caverna_rocha", "caverna_piso", "caverna_musgo",
-               "caverna_madeira", "caverna_rocha_escura",
-               "caverna_ponta"]
+# Atlas por destino do shader: 0 teto/paredes, 1 piso,
+# 2 borda do teto/pedras de borda, 3 madeira, 4 sombra,
+# 5 ponta da madeira.
+ORDEM_ATLAS = ["caverna_teto_rocha", "caverna_piso",
+               "caverna_teto_borda_musgo", "caverna_madeira",
+               "caverna_rocha_escura", "caverna_ponta"]
 
 
 def tileable_vertical(img, feather=40):
@@ -142,14 +142,14 @@ def main():
             # ler como buraco preto.
             crop = contraste(espelhar_tileavel(crop),
                              1.14, 0.92, 1.07)
-        elif nome == "caverna_musgo":
+        elif nome == "caverna_teto_borda_musgo":
             crop = contraste(espelhar_tileavel(crop), 1.16, 1.14)
         else:
             crop = contraste(espelhar_tileavel(crop), 1.20, 0.95)
         tiles[nome] = crop
         print(nome, "emenda", round(emenda(crop), 3))
         save(crop, nome)
-    tiles["caverna_rocha_escura"] = escurecer(tiles["caverna_rocha"])
+    tiles["caverna_rocha_escura"] = escurecer(tiles["caverna_teto_rocha"])
     print("caverna_rocha_escura emenda",
           round(emenda(tiles["caverna_rocha_escura"]), 3))
     save(tiles["caverna_rocha_escura"], "caverna_rocha_escura")

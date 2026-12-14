@@ -10,12 +10,15 @@ shader_type spatial;
 // solucao e a parede lisa de uma peca so). O musgo
 // mistura por ruido continuo (mais no topo e junto ao
 // chao) e a variacao de tom tambem e continua.
+// Destinos escritos na folha 389627_9_1ya5.png:
 // UV2.x = regiao do atlas 3x2, UV2.y = modo:
-//   0 pedra (rocha/rocha_escura/musgo unificados)
-//   1 piso de pedra continuo
-//   2 madeira primitiva (veio ao comprido da viga)
-//   3 ponta primitiva (aneis)
-//   4 relva da base de maquete (amostra de musgo)
+//   regiao 0 teto/cobertura + paredes/fundo (rocha
+//     azul-cinza), 1 chao/piso (pedra rustica clara),
+//     2 borda do teto + pedras de borda (rocha com
+//     musgo), 3 arco/postes (madeira rustica),
+//     4 parede interna/sombra, 5 ponta da madeira
+//   modo 0 pedra continua, 1 piso, 2/3 madeira/ponta,
+//     4 relva da base de maquete
 render_mode diffuse_lambert, specular_schlick_ggx,
 		depth_draw_opaque;
 // Variante de desvanecimento (Nino dentro): igual a
@@ -85,27 +88,39 @@ void fragment() {
 	pesos /= max(pesos.x + pesos.y + pesos.z, 0.0001);
 	vec3 tex;
 	if (modo < 0.5) {
-		// Pedra continua sobre a parede lisa; musgo por
-		// ruido continuo da posicao.
-		float base = regiao > 3.5 ? 4.0 : 0.0;
-		tex = triplanar(base, 0.75, pesos);
+		// Pedra continua sobre a peca unica. A amostra
+		// de musgo entra so onde a folha manda: borda
+		// inclinada do teto, junto ao chao e pedras de
+		// borda (regiao 2 direta); interior sem musgo.
+		float base = regiao > 3.5 ? 4.0
+				: (regiao > 1.5 ? 2.0 : 0.0);
+		tex = triplanar(base, 0.45, pesos);
 		float n = ruido(pos_local.xz * 0.55
 				+ vec2(pos_local.y * 0.37, 2.9)) * 0.65
 				+ ruido(pos_local.xz * 1.35
 				+ vec2(1.7, pos_local.y * 0.61)) * 0.35;
-		float topo = clamp(normal_local.y, 0.0, 1.0);
+		float borda_teto = smoothstep(2.35, 3.05, pos_local.y)
+				* smoothstep(0.18, 0.45, normal_local.y)
+				* (1.0 - smoothstep(0.82, 0.98,
+						normal_local.y));
+		float topo = clamp(normal_local.y, 0.0, 1.0) * 0.35;
 		float junto_chao = smoothstep(1.0, 0.15, pos_local.y);
-		float forca = max(topo, junto_chao * 0.6);
-		float musgo = smoothstep(0.46, 0.68, n) * forca;
-		tex = mix(tex, triplanar(2.0, 0.75, pesos),
-				musgo * 0.9);
+		float forca = max(max(borda_teto, topo),
+				junto_chao * 0.45);
+		if (regiao > 1.5) {
+			forca = 0.0;
+		}
+		float musgo = smoothstep(0.40, 0.62, n) * forca;
+		tex = mix(tex, triplanar(2.0, 0.45, pesos),
+				musgo * 0.95);
 		tex *= 0.95 + ruido(pos_local.xz * 0.8
 				+ vec2(pos_local.y * 0.43, 6.2)) * 0.09;
 		tex = pow(tex, vec3(0.84)) * 1.07;
 	} else if (modo < 1.5) {
-		tex = triplanar(1.0, 0.65, pesos);
+		tex = triplanar(1.0, 0.50, pesos);
 		tex *= 0.96 + ruido(pos_local.xz * 0.7
 				+ vec2(2.2, 5.5)) * 0.07;
+		tex = pow(tex, vec3(0.82)) * 1.08;
 	} else if (modo < 3.5) {
 		// Madeira/ponta: UV primitiva da viga (veio ao
 		// comprido), fract no fragmento sem costura.

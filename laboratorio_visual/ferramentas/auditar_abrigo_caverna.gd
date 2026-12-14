@@ -1,8 +1,8 @@
 extends SceneTree
 ## Auditoria: abrigo em caverna no laboratorio
-## (2026-12-14), folha 389490_8_swsp.png no metodo
-## recomendado (partes individuais + medidas + figura de
-## escala + amostras seamless). Verifica as 5 partes
+## (2026-12-14), folha nova 389627_9_1ya5.png com o
+## mapeamento de texturas escrito no modelo. Verifica
+## as 4 partes
 ## texturizadas (atlas das amostras + UV), as medidas da
 ## folha (largura 4,60, profundidade 4,80, altura 3,80,
 ## entrada 2,90, interior 4,20), paredes/cobertura
@@ -51,6 +51,17 @@ func _caixa(partes: Dictionary, nome: String) -> AABB:
 	return mi.global_transform * mi.get_aabb()
 
 
+func _raiz(pai: Array, x: int) -> int:
+	var r := x
+	while int(pai[r]) != r:
+		r = int(pai[r])
+	while int(pai[x]) != r:
+		var seguinte := int(pai[x])
+		pai[x] = r
+		x = seguinte
+	return r
+
+
 func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	_pasta = String(args[0]) if args.size() > 0 else "/tmp"
@@ -62,20 +73,101 @@ func _initialize() -> void:
 	await _esperar(30)
 
 	var partes: Dictionary = lab.get("partes")
-	_ok(partes.size() == 5, "5 partes construidas separadas")
-	for nome in ["ArcoEntrada", "ParedesLateraisFundo",
-			"CoberturaRochosa", "PisoPedra",
-			"PedrasMusgoBorda"]:
+	_ok(partes.size() == 4,
+			"4 partes: peca rochosa + arco/piso/borda")
+	_ok(not partes.has("ParedesLateraisFundo")
+			and not partes.has("CoberturaRochosa"),
+			"sem paredes/cobertura separadas (peca unica)")
+	for nome in ["ArcoEntrada", "EstruturaRochosa",
+			"PisoPedra", "PedrasMusgoBorda"]:
 		var mi := partes.get(nome) as MeshInstance3D
 		_ok(mi != null and mi.mesh != null
 				and mi.mesh.get_surface_count() == 1,
 				"parte " + nome + " fundida numa superficie")
 
-	# Medidas da folha medidas na malha: corpo = paredes +
-	# cobertura (a base de maquete e as pedras de borda
-	# passam do corpo, como na folha).
-	var corpo := _caixa(partes, "ParedesLateraisFundo") \
-			.merge(_caixa(partes, "CoberturaRochosa"))
+	# Peca unica provada na malha: uma superficie (um
+	# draw call), triangulos completos (lofts + fachadas
+	# trianguladas) e UM so componente ligado por
+	# vertices partilhados -- nao sao pecas encostadas.
+	var estrutura := partes["EstruturaRochosa"] \
+			as MeshInstance3D
+	var arr_e := estrutura.mesh.surface_get_arrays(0)
+	var verts_e: PackedVector3Array = arr_e[Mesh.ARRAY_VERTEX]
+	var idx_e: PackedInt32Array = arr_e[Mesh.ARRAY_INDEX]
+	var pai: Array = []
+	for k in range(verts_e.size()):
+		pai.append(k)
+	for t in range(0, idx_e.size(), 3):
+		for par in [[idx_e[t], idx_e[t + 1]],
+				[idx_e[t + 1], idx_e[t + 2]]]:
+			var ra := _raiz(pai, int(par[0]))
+			var rb := _raiz(pai, int(par[1]))
+			if ra != rb:
+				pai[ra] = rb
+	var raizes := {}
+	var degenerados := 0
+	for t in range(0, idx_e.size(), 3):
+		raizes[_raiz(pai, idx_e[t])] = true
+		var cruz_e: Vector3 = (verts_e[idx_e[t + 1]]
+				- verts_e[idx_e[t]]).cross(
+				verts_e[idx_e[t + 2]] - verts_e[idx_e[t]])
+		if cruz_e.length() < 0.00000001:
+			degenerados += 1
+	print("EstruturaRochosa vertices=", verts_e.size(),
+			" triangulos=", idx_e.size() / 3,
+			" componentes=", raizes.size(),
+			" degenerados=", degenerados)
+	_ok(estrutura.mesh.get_surface_count() == 1,
+			"estrutura rochosa: 1 superficie = 1 draw call")
+	_ok(raizes.size() == 1,
+			"estrutura rochosa: 1 componente ligado (peca unica)")
+	_ok(idx_e.size() / 3 == 11234,
+			"triangulos completos: lofts + fachadas + boca")
+	_ok(degenerados == 0, "sem triangulos degenerados")
+
+	# Contorno da referencia medido nos vertices: pico
+	# atras da fachada, fachada mais baixa que o pico,
+	# fundo mais baixo e estreito; interior oco.
+	var topo_max := 0.0
+	var z_pico := 0.0
+	var topo_fachada := 0.0
+	var topo_fundo := 0.0
+	var largura_frente := 0.0
+	var largura_fundo := 0.0
+	var na_cavidade := 0
+	for v_e in verts_e:
+		if v_e.y > topo_max:
+			topo_max = v_e.y
+			z_pico = v_e.z
+		if v_e.z > 2.39:
+			topo_fachada = maxf(topo_fachada, v_e.y)
+			if v_e.y < 0.02:
+				largura_frente = maxf(largura_frente,
+						2.0 * absf(v_e.x))
+		if v_e.z < -2.39:
+			topo_fundo = maxf(topo_fundo, v_e.y)
+			if v_e.y < 0.02:
+				largura_fundo = maxf(largura_fundo,
+						2.0 * absf(v_e.x))
+		if absf(v_e.x) < 1.40 and v_e.y > 0.20 \
+				and v_e.y < 2.60 and absf(v_e.z) < 1.90:
+			na_cavidade += 1
+	print("Contorno pico=", topo_max, " z=", z_pico,
+			" fachada=", topo_fachada, " fundo=", topo_fundo,
+			" larguras=", largura_frente, "/", largura_fundo)
+	_ok(z_pico > -1.0 and z_pico < 1.0
+			and topo_fachada > 3.20 and topo_fachada < 3.40
+			and topo_fundo < 3.05,
+			"contorno: pico atras da fachada, fundo baixo")
+	_ok(absf(largura_frente - 4.60) < 0.03
+			and absf(largura_fundo - 3.90) < 0.03,
+			"contorno: frente larga 4,60, fundo estreito 3,90")
+	_ok(na_cavidade == 0, "interior oco (sem vertices na cavidade)")
+
+	# Medidas da folha medidas na malha da peca unica (a
+	# base de maquete e as pedras de borda passam do
+	# corpo, como na folha).
+	var corpo := _caixa(partes, "EstruturaRochosa")
 	print("Corpo AABB pos=", corpo.position,
 			" tam=", corpo.size)
 	_ok(absf(corpo.size.x - 4.60) < 0.03,
@@ -83,7 +175,7 @@ func _initialize() -> void:
 	_ok(absf(corpo.size.z - 4.80) < 0.06,
 			"profundidade da folha: 4,80 medidos no corpo")
 	_ok(absf(corpo.position.y + corpo.size.y - 3.80) < 0.03,
-			"altura da folha: 3,80 no topo da cobertura")
+			"altura da folha: 3,80 no pico do contorno")
 	_ok(corpo.position.y > -0.05 and corpo.position.y < 0.05,
 			"assentada no chao")
 	_ok(absf(Caverna.LARGURA - 4.60) < 0.001
@@ -126,9 +218,9 @@ func _initialize() -> void:
 	_ok(Caverna.VIGA_VAO > 2.59,
 			"Nino (2,59) entra de pe sob a viga (vao 2,72)")
 
-	# Corredor da entrada livre: nenhum vertice das
-	# paredes no centro da boca abaixo do vao da viga.
-	var paredes := partes["ParedesLateraisFundo"] as MeshInstance3D
+	# Corredor da entrada livre: nenhum vertice da
+	# peca no centro da boca abaixo do vao da viga.
+	var paredes := estrutura
 	var verts_p: PackedVector3Array = paredes.mesh \
 			.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	var corredor_livre := true
@@ -197,7 +289,7 @@ func _initialize() -> void:
 		if uv_p[k].distance_to(esperado) > 0.001:
 			continuo = false
 	_ok(continuo,
-			"UV das paredes continuo no plano local (sem bloco)")
+			"UV da peca continuo no plano local (sem bloco)")
 	# Sem tinta aleatoria por bloco: poucas cores base
 	# (rocha/fundo escuro), o tom varia no shader.
 	var cores_p: PackedColorArray = arr_p[Mesh.ARRAY_COLOR]
@@ -209,15 +301,13 @@ func _initialize() -> void:
 				vista_cor = true
 		if not vista_cor:
 			distintas.append(cor)
-	print("Cores distintas nas paredes=", distintas.size())
+	print("Cores distintas na peca=", distintas.size())
 	_ok(distintas.size() <= 4,
-			"paredes sem tinta por bloco (tom continuo)")
+			"peca sem tinta por bloco (tom continuo)")
 
-	# Paredes lisas de uma peca so (revisao do Marcelo):
-	# normais suaves variadas (sem facetas de bloco) nas
-	# paredes e na cobertura, e shader triplanar.
-	for nome_liso in ["ParedesLateraisFundo",
-			"CoberturaRochosa"]:
+	# Peca lisa de contorno: normais suaves variadas
+	# (sem facetas de bloco) e shader triplanar.
+	for nome_liso in ["EstruturaRochosa"]:
 		var arr_l := (partes[nome_liso] as MeshInstance3D) \
 				.mesh.surface_get_arrays(0)
 		var norm_l: PackedVector3Array = arr_l[Mesh.ARRAY_NORMAL]
@@ -239,11 +329,49 @@ func _initialize() -> void:
 				and normais_distintas.size() > 80,
 				nome_liso + " lisa: normais suaves variadas")
 	var codigo_shader: String = ((partes[
-			"ParedesLateraisFundo"] as MeshInstance3D)
+			"EstruturaRochosa"] as MeshInstance3D)
 			.material_override as ShaderMaterial) \
 			.shader.code
 	_ok(codigo_shader.contains("triplanar"),
-			"textura triplanar continua sobre a casca lisa")
+			"textura triplanar continua sobre a peca unica")
+	_ok(codigo_shader.contains("borda_teto")
+			and codigo_shader.contains("389627_9_1ya5"),
+			"musgo do shader na borda do teto (folha nova)")
+
+	# Destinos de textura da folha nova medidos no UV2:
+	# casca regiao 0 (teto/paredes) + 4 (interior), piso
+	# regiao/modo 1, arco madeira 3/5 com bases 0/2 e
+	# pedras de borda com regiao 2 presente.
+	var regioes_casca := {}
+	for uv2_c in (arr_p[Mesh.ARRAY_TEX_UV2]
+			as PackedVector2Array):
+		regioes_casca[int(uv2_c.x)] = true
+	_ok(regioes_casca.size() == 2 and regioes_casca.has(0)
+			and regioes_casca.has(4),
+			"destino casca: teto/paredes 0 + interior 4")
+	var arr_piso := (partes["PisoPedra"] as MeshInstance3D) \
+			.mesh.surface_get_arrays(0)
+	var piso_ok := true
+	for uv2_p in (arr_piso[Mesh.ARRAY_TEX_UV2]
+			as PackedVector2Array):
+		if int(uv2_p.x) != 1 or int(uv2_p.y) != 1:
+			piso_ok = false
+	_ok(piso_ok, "destino piso: pedra rustica clara (1/1)")
+	var regioes_arco := {}
+	for uv2_a in uvs_arco:
+		regioes_arco[int(uv2_a.x)] = true
+	_ok(regioes_arco.has(3) and regioes_arco.has(5)
+			and regioes_arco.has(0) and regioes_arco.has(2),
+			"destino arco: madeira 3/5 + bases rocha/musgo")
+	var arr_borda := (partes["PedrasMusgoBorda"]
+			as MeshInstance3D).mesh.surface_get_arrays(0)
+	var borda_musgo := false
+	for uv2_b in (arr_borda[Mesh.ARRAY_TEX_UV2]
+			as PackedVector2Array):
+		if int(uv2_b.x) == 2:
+			borda_musgo = true
+	_ok(borda_musgo,
+			"destino pedras de borda: rocha com musgo (2)")
 
 	# Tinta suave: a textura traz a cor (media perto do
 	# branco multiplicado pelo fator do material).
@@ -274,26 +402,35 @@ func _initialize() -> void:
 	_ok(caixa_nino.size.y > 2.45 and caixa_nino.size.y < 2.70,
 			"Nino de pe na escala de producao (2,50 medidos)")
 
-	# Desvanecimento proposto: vista interior poe cobertura
-	# e paredes translucidas e repõe ao sair.
+	# Desvanecimento proposto: vista interior poe a peca
+	# rochosa translucida e repõe ao sair.
 	lab.call("vista", "interior")
-	var mat_cob := (partes["CoberturaRochosa"] as MeshInstance3D) \
+	var mat_cob := (partes["EstruturaRochosa"] as MeshInstance3D) \
 			.material_override as ShaderMaterial
 	_ok(mat_cob.shader.resource_path
 			.ends_with("caverna_continua_fade.gdshader")
 			and float(mat_cob.get_shader_parameter("alfa")) < 0.3,
-			"cobertura desvanece na vista interior (proposta)")
+			"peca desvanece na vista interior (proposta)")
 	lab.call("vista", "iso")
-	mat_cob = (partes["CoberturaRochosa"] as MeshInstance3D) \
+	mat_cob = (partes["EstruturaRochosa"] as MeshInstance3D) \
 			.material_override as ShaderMaterial
 	_ok(mat_cob.shader.resource_path
 			.ends_with("caverna_continua.gdshader"),
-			"cobertura opaca fora da vista interior")
+			"peca opaca fora da vista interior")
+	# Silhueta do contorno: so a peca, sem textura.
+	lab.call("vista", "contorno")
+	var mat_sil := (partes["EstruturaRochosa"] as MeshInstance3D) \
+			.material_override as StandardMaterial3D
+	_ok(mat_sil != null and mat_sil.shading_mode
+			== BaseMaterial3D.SHADING_MODE_UNSHADED
+			and not (partes["ArcoEntrada"] as MeshInstance3D).visible,
+			"vista contorno: silhueta so da peca unica")
+	lab.call("vista", "iso")
 
 	# Partes individuais afastam e voltam a montar exacto.
 	Caverna.definir_partes_individuais(partes, 1.0)
-	_ok((partes["CoberturaRochosa"] as Node3D).position.y > 2.0,
-			"partes individuais levantam a cobertura")
+	_ok((partes["EstruturaRochosa"] as Node3D).position.y > 2.0,
+			"partes individuais levantam a peca unica")
 	Caverna.definir_partes_individuais(partes, 0.0)
 	var montada := true
 	for nome in partes:
@@ -302,7 +439,8 @@ func _initialize() -> void:
 	_ok(montada, "partes voltam a montar exacto")
 
 	for nome in ["iso", "frente", "lateral", "interior",
-			"partes", "escala", "noite", "arco", "parede"]:
+			"partes", "escala", "noite", "arco", "parede",
+			"contorno", "contorno_lateral"]:
 		await _cap(lab, nome)
 
 	print("ERROS=", _erros)
