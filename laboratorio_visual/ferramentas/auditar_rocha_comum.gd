@@ -3,9 +3,9 @@ extends SceneTree
 ## (folha de referência do Marcelo, 2026-12-13: intacta ->
 ## rachada -> muito rachada -> pilha de entulho).
 ## - pedra comum (+1 Pedra) e rocha da praia (+2 Pedra, maior)
-##   partilham o aglomerado de blocos cinzentos em degraus de
-##   scripts/rocha_comum.gd (1 draw call, variação
-##   determinística por posição, base castanha);
+##   partilham o monte piramidal texturizado em degraus de
+##   scripts/rocha_comum.gd (atlas da folha, 1 superficie/
+##   draw call, variacao deterministica, musgo/areia na base);
 ## - à mão (3 golpes): estágio 1 no 1.º, 2 no 2.º, entulho no
 ##   3.º; com picareta (2 golpes): estágio 2 logo no 1.º;
 ## - golpe final desmonta em entulho (desmontagem.gd): peças
@@ -184,7 +184,19 @@ func _run() -> void:
 	_ok(mi_pedra != null and mi_praia != null, "visual novo nos dois tipos")
 	_ok(mi_pedra.mesh.get_surface_count() == 1
 		and mi_praia.mesh.get_surface_count() == 1,
-		"malha fundida (1 draw call por rocha)")
+		"malha fundida atlas (1 superficie/draw call por rocha)")
+	var mat_rocha := mi_pedra.material_override as StandardMaterial3D
+	_ok(mat_rocha != null and mat_rocha.albedo_texture != null
+		and mat_rocha.albedo_texture.resource_path.ends_with("rocha_atlas.png"),
+		"textura atlas da folha aplicada")
+	var mat_minerio_ok := false
+	for filho in (nos[_ativos("rocha")[0]]["visual"] as Node3D).get_children():
+		var mi_m2 := filho as MeshInstance3D
+		if mi_m2 != null and mi_m2.mesh is BoxMesh:
+			var mm := (mi_m2.mesh as BoxMesh).material as StandardMaterial3D
+			if mm != null and mm.albedo_texture != null and mm.albedo_texture.resource_path.ends_with("rocha_estratos.png"):
+				mat_minerio_ok = true
+	_ok(mat_minerio_ok, "base do minerio com estratos da folha (cristais intactos)")
 	var aabb_p := mi_pedra.get_aabb()
 	var aabb_r := mi_praia.get_aabb()
 	print("AABB pedra=", aabb_p, " praia=", aabb_r)

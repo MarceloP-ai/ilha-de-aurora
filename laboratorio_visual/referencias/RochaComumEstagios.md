@@ -89,3 +89,29 @@ pedras estáticas, coleta/missões, interseções (pares
 restantes são os intencionais pré-existentes do
 livro/feixe). Capturas `ilha-de-aurora-rochas-rosto-*.png`.
 Validação no S24 pendente.
+
+## Nova rocha das folhas modelo+texturas (2026-12-13)
+
+Marcelo forneceu modelo e texturas separados: monte piramidal
+de blocos cinzentos em degraus, vista destruida com centro
+abatido, amostras face/rachada/musgo/estratos/areia/entulho e
+paleta cinzentos/musgo/areia. Extrator
+`tools/extrair_texturas_rocha.py` gera seis PNG tileaveis e
+`rocha_atlas.png` (3x2) em `materiais/texturas/`.
+`scripts/rocha_comum.gd` reconstrói pedra comum e rocha da
+praia como monte escalonado texturizado (topos face/rachada,
+laterais estratos, juntas baixas musgo, base areia, satelites
+e fragmentos entulho), fundido numa superficie com UV por
+regiao do atlas (1 draw call/rocha), 8 rumos deterministicos
+e malhas em cache por rumo/tamanho/estagio. Altura do rosto
+mantida (pedra ~2,21 m de altura AABB, praia ~2,35 m, pegada comprimida a 76% no plano para nao invadir vizinhos), estatica,
+colisores 2,10/2,30 e raio de coleta intactos. Estagio 1
+separa/rachaduras, estagio 2 abre o topo e abate, golpe
+final desmonta em pecas com textura de entulho que assentam
+e limpam. Rocha dura de minerio: cristais roxos, 5 golpes e
+colisor intactos; base e pecas adotam estratos da folha
+tingidos de cinzento-azulado para coesao. Golpes,
+rendimentos, durabilidade, indices e saves inalterados; duas pedras afastadas o minimo
+((16,-7,5)->(15,6,-7,1), (6,5,2)->(6,9,2)) para o monte
+mais largo nao invadir vizinhos. Capturas `ilha-de-aurora-rocha-nova-*.png`.
+Validacao no S24 pendente.

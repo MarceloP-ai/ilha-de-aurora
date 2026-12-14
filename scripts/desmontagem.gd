@@ -85,11 +85,14 @@ func limpar() -> void:
 # ---------- materiais e malhas partilhados ----------
 
 func _material(cor: Color, emissao: float = 0.0,
-		cor_vertice: bool = false) -> StandardMaterial3D:
-	var chave := "%s|%.2f|%s" % [cor.to_html(), emissao, cor_vertice]
+		cor_vertice: bool = false, textura: String = "") -> StandardMaterial3D:
+	var chave := "%s|%.2f|%s|%s" % [cor.to_html(), emissao, cor_vertice, textura]
 	if not _materiais.has(chave):
 		var m := StandardMaterial3D.new()
 		m.albedo_color = cor
+		if textura != "":
+			m.albedo_texture = load(textura)
+			m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		m.vertex_color_use_as_albedo = cor_vertice
 		m.roughness = 0.9
 		if emissao > 0.0:
@@ -151,7 +154,8 @@ func _lancar(malha: Mesh, cor: Color, pos: Vector3, rot: Vector3,
 		return
 	mi.mesh = malha
 	mi.material_override = _material(cor, float(opcoes.get("emissao", 0.0)),
-		bool(opcoes.get("cor_vertice", false)))
+		bool(opcoes.get("cor_vertice", false)),
+		String(opcoes.get("textura", "")))
 	mi.position = pos
 	mi.rotation = rot
 	mi.scale = Vector3.ONE
@@ -389,8 +393,8 @@ func quebrar_minerio(pos: Vector3, dir_queda: Vector3) -> int:
 	# Tons escurecidos vs rocha original (0,30/0,30/0,38): a
 	# face de cima dos blocos apanha a luz toda e lia cinzento
 	# claro nas capturas.
-	var tons := [Color(0.22, 0.22, 0.30), Color(0.27, 0.27, 0.35),
-		Color(0.19, 0.19, 0.25)]
+	var tons := [Color(0.42, 0.44, 0.58), Color(0.50, 0.52, 0.66),
+		Color(0.36, 0.38, 0.52)]
 	# 6 blocos: 2 camadas de 3, nascendo dentro do volume da
 	# rocha original ampliada (escala ESCALA_MINERIO).
 	for i in range(6):
@@ -409,6 +413,7 @@ func quebrar_minerio(pos: Vector3, dir_queda: Vector3) -> int:
 			Vector3(0, ang, 0), vel, giro, {
 				"grav": 15.0, "chao_y": chao + tam.y * 0.5,
 				"restit": 0.32, "vida": 1.9,
+				"textura": "res://materiais/texturas/rocha_estratos.png",
 			})
 	# Cristais: os mesmos 2 do nó, com emissão, saltam mais alto.
 	var cor_cristal := Color(0.72, 0.45, 0.85)
@@ -450,8 +455,8 @@ func quebrar_rocha_comum(pos: Vector3, grande: bool, dir_queda: Vector3) -> int:
 	if queda.length() < 0.01:
 		queda = Vector3(1, 0, 0)
 	queda = queda.normalized()
-	var tons := [Color(0.47, 0.48, 0.52), Color(0.39, 0.40, 0.44),
-		Color(0.58, 0.59, 0.62), Color(0.30, 0.31, 0.35)]
+	var tons := [Color(0.96, 0.96, 0.94), Color(0.86, 0.87, 0.85),
+		Color(1.0, 1.0, 0.98), Color(0.74, 0.76, 0.75)]
 	# 14 cubinhos: nascem dentro do volume da rocha (camadas),
 	# velocidade radial baixa para assentarem em pilha, não
 	# espalhados pela praia.
@@ -470,6 +475,7 @@ func quebrar_rocha_comum(pos: Vector3, grande: bool, dir_queda: Vector3) -> int:
 			tons[i % tons.size()], centro, Vector3(0, ang, 0), vel, giro, {
 				"grav": 15.0, "chao_y": chao + tam * 0.42,
 				"restit": 0.30, "vida": 2.2,
+				"textura": "res://materiais/texturas/rocha_entulho.png",
 			})
 	# 6 pedrinhas que saltam um pouco mais longe.
 	for i in range(6):
@@ -485,6 +491,7 @@ func quebrar_rocha_comum(pos: Vector3, grande: bool, dir_queda: Vector3) -> int:
 				_rng.randf_range(-6.0, 6.0)), {
 				"grav": 14.0, "chao_y": chao + tam * 0.4,
 				"restit": 0.38, "vida": 2.0,
+				"textura": "res://materiais/texturas/rocha_entulho.png",
 			})
 	return _pecas.size() - antes
 
@@ -507,7 +514,7 @@ func lascas(pos: Vector3, tipo: String, dir_queda: Vector3) -> int:
 		cor = Color(0.72, 0.45, 0.85)
 		altura_impacto = 1.10
 	elif tipo == "pedra" or tipo == "rocha_praia":
-		cor = Color(0.50, 0.51, 0.55)
+		cor = Color(0.92, 0.92, 0.90)
 		altura_impacto = 1.15 if tipo == "rocha_praia" else 1.05
 	for i in range(6):
 		var ang := _rng.randf() * TAU

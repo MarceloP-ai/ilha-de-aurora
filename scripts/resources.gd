@@ -78,13 +78,13 @@ const NODE_DEFS: Array = [
 	["folhas", Vector3(-12.5, 1, -18)], ["folhas", Vector3(-1.5, 1, -20)],
 	["folhas", Vector3(-1, 1, -13.5)], ["folhas", Vector3(-14.5, 1, -5.5)],
 	["folhas", Vector3(-20, 1, -19)], ["folhas", Vector3(-6.5, 1, -15)],
-	["pedra", Vector3(-7.5, 1, 9)], ["pedra", Vector3(16, 1, -7.5)],
+	["pedra", Vector3(-7.5, 1, 9)], ["pedra", Vector3(15.6, 1, -7.1)],
 	["pedra", Vector3(5, 1, 14)], ["pedra", Vector3(-12.5, 1, -6)],
 	["pedra", Vector3(-20, 1, -16)], ["pedra", Vector3(20, 1, 17)],
 	["pedra", Vector3(-2.5, 1, 19)], ["pedra", Vector3(25, 1, 2)],
 	["pedra", Vector3(4, 1, -3.5)], ["pedra", Vector3(27.5, 1, -12.5)],
 	["pedra", Vector3(4, 1, 2)], ["pedra", Vector3(14, 1, -2)],
-	["pedra", Vector3(-5, 1, 4)], ["pedra", Vector3(6.5, 1, 2)],
+	["pedra", Vector3(-5, 1, 4)], ["pedra", Vector3(6.9, 1, 2)],
 	["pedra", Vector3(28.5, 1, -7.5)], ["pedra", Vector3(-4.5, 1, 10)],
 	["sucata", Vector3(-17.5, 1, 2.5)], ["sucata", Vector3(-17.5, 1, 9)],
 	["sucata", Vector3(-25, 1, 0)], ["sucata", Vector3(-25, 1, 10)],
@@ -574,10 +574,11 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 			box_shape.size = Vector3(0.75, 0.45, 0.75)
 			shape.position = Vector3(0, 0.22, 0)
 		"pedra":
-			# Rocha comum (folha de referência 2026-12-13):
-			# aglomerado de blocos cinzentos em degraus com
-			# estágios de dano (intacta/rachada/muito rachada/
-			# entulho) — scripts/rocha_comum.gd, 1 draw call.
+			# Rocha comum (folhas modelo+texturas 2026-12-13):
+			# monte piramidal de blocos em degraus, texturizado
+			# (atlas face/rachada/musgo/estratos/areia/entulho),
+			# estágios de dano — scripts/rocha_comum.gd,
+			# 1 superfície/draw call.
 			rocha_mi = RochaComum.construir(visual, pos, false)
 			# Colisor acompanha a rocha à altura do rosto
 			# (2026-12-13): visual ~2,16 m de altura; colisor
@@ -601,7 +602,9 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 			# cristais ~2,17 m, largura ~2,0 m; a desmontagem
 			# usa a mesma escala (ESCALA_MINERIO).
 			var em := 2.65
-			var dark := _mat(Color(0.30, 0.30, 0.38))
+			# Base com estratos da folha da rocha, tingidos;
+			# cristais roxos e mecânica intactos.
+			var dark := RochaComum.material_minerio()
 			var crystal := _mat(Color(0.72, 0.45, 0.85), 0.5, 2.0)
 			_box(visual, Vector3(0, 0.30, 0) * em, Vector3(0.75, 0.60, 0.75) * em, dark, 0.3)
 			_box(visual, Vector3(-0.15, 0.68, 0.1) * em, Vector3(0.22, 0.28, 0.22) * em, crystal, 0.5)
@@ -638,9 +641,8 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 			box_shape.size = Vector3(0.55, copa_coq.y, 0.55)
 			shape.position = Vector3(copa_coq.x * 0.35, copa_coq.y * 0.5, copa_coq.z * 0.35)
 		"rocha_praia":
-			# Rocha da praia: a MESMA rocha comum da folha de
-			# referência, em versão maior (+2 Pedra); estágios
-			# de dano iguais aos da pedra comum.
+			# Rocha da praia: o MESMO monte texturizado da
+			# pedra comum, em versão maior (+2 Pedra).
 			rocha_mi = RochaComum.construir(visual, pos, true)
 			# Idem, versão praia à altura do rosto: visual
 			# ~2,30 m de altura; colisor 2,30 (1,15 + cápsula
