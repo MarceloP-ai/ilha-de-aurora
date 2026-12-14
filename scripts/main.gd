@@ -1388,7 +1388,8 @@ func _update_roof_fade(delta: float) -> void:
 		var wz: float = nino.position.z - node.position.z
 		var lx: float = wx * cos(rot) - wz * sin(rot)
 		var lz: float = wx * sin(rot) + wz * cos(rot)
-		var inside: bool = absf(lx) < 2.38 and lz > -1.95 and lz < 1.95
+		var half: Vector2 = entry.get("half", Vector2(2.38, 1.95))
+		var inside: bool = absf(lx) < half.x and absf(lz) < half.y
 		var target: float = 0.10 if inside else 1.0
 		for mat in (entry["mats"] as Array):
 			var m: StandardMaterial3D = mat

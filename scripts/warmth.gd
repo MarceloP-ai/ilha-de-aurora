@@ -39,9 +39,8 @@ const FAINT_DELAY := 10.0
 const FAINT_LIE_WAIT := 0.9
 const FAINT_FADE_OUT := 1.0
 const FAINT_FADE_IN := 1.2
-# Interior da Cabana (retângulo rodado): metade 1,9 x 1,65 —
-# dentro das paredes da cabana nova (±1,74 / ±1,44) e do
-# alpendre da porta.
+# Interior da Cabana (retangulo rodado): metade 1,9 x 1,65.
+# A Tenda traz o seu interior_half em get_shelter_infos().
 const SHELTER_HALF := Vector2(1.9, 1.65)
 
 var _nino: Node3D = null
@@ -141,7 +140,8 @@ func _inside_shelter(p: Vector3, s: Dictionary) -> bool:
 	var dz: float = p.z - c.y
 	var lx: float = dx * cos(rot) - dz * sin(rot)
 	var lz: float = dx * sin(rot) + dz * cos(rot)
-	return absf(lx) <= SHELTER_HALF.x and absf(lz) <= SHELTER_HALF.y
+	var half: Vector2 = s.get("interior_half", SHELTER_HALF)
+	return absf(lx) <= half.x and absf(lz) <= half.y
 
 
 func _inside_any_shelter(p: Vector3) -> bool:
@@ -316,6 +316,9 @@ func _faint_wake_spot() -> Vector3:
 			if _inside_any_shelter(bpos):
 				var info: Dictionary = _resources.get_nearest_bed_info(bpos)
 				if not info.is_empty():
+					# Corredor do abrigo (Cabana/Tenda) via placement.
+					if _placement != null and _placement.has_method("find_wake_spot"):
+						return _placement.find_wake_spot(bpos, float(info["rot"]))
 					var rot: float = float(info["rot"])
 					var side := Vector3(sin(rot), 0.0, cos(rot))
 					return Vector3(bpos.x, 1.0, bpos.z) + side * 1.0

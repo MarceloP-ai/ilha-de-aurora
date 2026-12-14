@@ -309,6 +309,15 @@ func spend(cost: Dictionary) -> bool:
 	return true
 
 
+func refund(cost: Dictionary) -> void:
+	# Reembolso ao remover uma construcao colocada
+	# (placement.gd calcula metade do custo).
+	for k in cost:
+		if _inventory.has(k):
+			_inventory[k] = int(_inventory[k]) + int(cost[k])
+	_update_counters()
+
+
 func get_bed_positions() -> Array:
 	return _bed_positions.duplicate()
 
@@ -1264,6 +1273,8 @@ func get_survival_book_entries() -> Array:
 			"Fogueira para posicionar na ilha. Aquece à noite."],
 		["abrigo", "Cabana", "cabana",
 			"Cabana simples para posicionar. Protege do frio."],
+		["tenda", "Tenda improvisada", "tenda",
+			"Tenda de lona para posicionar. Protege do frio e cabe a cama."],
 		["cama", "Cama de folhas", "cama",
 			"Cama de folhas para posicionar. Dormir passa a noite."],
 	]:

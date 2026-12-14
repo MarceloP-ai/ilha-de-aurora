@@ -202,3 +202,45 @@ medido −0,030 m, ou seja folga), 11 capturas
 topo/topo_tras) inspecionadas, headless da cena principal 0
 SCRIPT ERROR. Produção intacta; aplicação no jogo base pendente
 de aprovação.
+
+## Aplicada no jogo base (2026-12-14, "Coloque no jogo base")
+
+Construção posicionável do Livro de Sobrevivência, custo
+**4 Madeira + 6 Folhas + 2 Pedra** (mais barata em madeira que
+a Cabana 6+4; folhas para a lona, pedra para as âncoras — a
+praia sul continua a cobrir machado/fogueira/cama). Construtor
+de produção `scripts/tenda_improvisada.gd` (mesmas 5 partes
+fundidas e texturas do laboratório, malhas em cache partilhadas
+fantasma/sólida), integração em `scripts/placement.gd` pela
+tabela de abrigos (Cabana/Tenda partilham encaixe da cama,
+entrada livre, fade, calor e acordar):
+
+- Fantasma verde/vermelho com a mesma geometria, validação com
+  a pegada completa das espias/estacas (~4,90 × 5,40 m),
+  rotação 0/90/180/270°, custo cobrado só ao Confirmar.
+- Colisores nas águas, aba traseira em degraus, fiadas baixas e
+  pés das pernas; entrada triangular sem haste central livre.
+  Dois ajustes medidos com a cápsula real do Nino (escala 1,3,
+  r=0,325, cabeça a 1,89 m): os colisores das pernas da frente
+  são só os pés (o cruzamento visual fica sem colisor, senão a
+  cabeça batia e ele não entrava) e os colisores das águas vão
+  0,18 m para fora da lona (senão não havia corredor ao lado da
+  cama). A lona desvanece com o Nino dentro.
+- Cama ao comprido encostada à água oeste nas duas ordens: a
+  tenda recolhe a cama já posta; o fantasma da cama roda
+  sozinho para o encaixe ao entrar na pegada. Dormir dentro e
+  acordar no corredor central; calor de abrigo à noite.
+- Mover (com a cama dentro) e Remover com reembolso de metade
+  do custo (2 Madeira + 3 Folhas + 1 Pedra; a cama fica) —
+  pílulas contextuais para construções colocadas, que também
+  passam a poder ser movidas/removidas (Cabana/Fogueira
+  incluídas). Ícone no mesmo sistema desenhado em código.
+- Save/load pelo formato placed existente; saves antigos sem
+  tenda carregam intactos; missões inalteradas.
+
+Auditoria `auditar_tenda_producao.gd`: 62 verificações OK,
+ERROS=0 — Livro/custo/ícone, fantasma, rotação, cama nas duas
+ordens, rota real de entrada, fade, calor, dormir/acordar,
+save/load, mover com a cama, remover com reembolso, save
+antigo; capturas fantasma/exterior/interior/noite/Mochila
+inspecionadas. Validação no S24 pendente.

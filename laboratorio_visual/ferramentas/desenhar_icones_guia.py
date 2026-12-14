@@ -8,7 +8,7 @@ sombra, brilho). Saida em laboratorio_visual/ui/icones_guia/
 ui/icons/ pelo pai (upload web-UI).
 
 Icones: chapeu/camisa/escudo (lugares vazios do guia),
-cabana/cama (crafts reais sem icone), cerca/corda/mesa
+cabana/cama/tenda (crafts reais), cerca/corda/mesa
 (placeholders do guia, sistemas ainda nao existem).
 """
 import os
@@ -57,6 +57,21 @@ def ic_cabana(d):
     rr(d, 15, 21, 6, 9, PAINEL, rad=2.2)
 
 
+def ic_tenda(d):
+    # Tenda improvisada: lona verde em A, hastes cruzadas no
+    # topo, entrada escura sem haste no meio, pedras na bainha.
+    poly(d, [(18, 7), (31, 29), (5, 29)], FOLHA,
+         outline=shade(FOLHA, 0.55))
+    poly(d, [(18, 7), (31, 29), (18, 29)], shade(FOLHA, 0.82))
+    poly(d, [(18, 16), (23.5, 29), (12.5, 29)], PAINEL)
+    thick_line(d, (14.5, 4.5), (21.5, 11), MAD_ESC, 2.2)
+    thick_line(d, (21.5, 4.5), (14.5, 11), MAD_CLARA, 2.2)
+    thick_line(d, (7, 29), (3.5, 32), AREIA, 1.6)
+    thick_line(d, (29, 29), (32.5, 32), AREIA, 1.6)
+    ell(d, 5, 28.5, 5, 3.6, ROCHA, outline=shade(ROCHA, 0.6))
+    ell(d, 26, 28.5, 5, 3.6, ROCHA, outline=shade(ROCHA, 0.6))
+
+
 def ic_cama(d):
     # Cama de folhas: monte verde + travesseiro creme.
     rr(d, 4, 20, 28, 9, FOLHA, rad=4, outline=shade(FOLHA, 0.6))
@@ -101,6 +116,7 @@ ICONS_GUIA = {
     "icone_escudo": ic_escudo,
     "icone_cabana": ic_cabana,
     "icone_cama": ic_cama,
+    "icone_tenda": ic_tenda,
     "icone_cerca": ic_cerca,
     "icone_corda": ic_corda,
     "icone_mesa": ic_mesa,
