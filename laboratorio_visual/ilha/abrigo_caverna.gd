@@ -23,7 +23,13 @@ extends RefCounted
 ## para o atlas de texturas da caverna (caverna_atlas.png,
 ## 3x2: rocha/piso/musgo/madeira/rocha_escura/ponta,
 ## extraido das amostras por
-## tools/extrair_texturas_caverna.py), 5 draw calls.
+## tools/extrair_texturas_caverna.py), 5 draw calls. A
+## textura e CONTINUA em espaco local pelo eixo dominante
+## (shader caverna_continua.gdshader): corre pela parede
+## inteira atravessando as juntas dos blocos, com musgo e
+## variacao de tom por ruido continuo -- antes cada bloco
+## repetia a amostra na face e a parede lia desconexa,
+## pedra a pedra (observacao do Marcelo, 2026-12-14).
 ##
 ## Medidas da folha (chao local y=0, entrada +Z): largura
 ## 4,60, profundidade total 4,80, altura total 3,80,
@@ -105,7 +111,7 @@ static func construir(parent: Node) -> Dictionary:
 		# Material proprio por parte: a vista interior do
 		# laboratorio desvanece cobertura/paredes (proposta
 		# de producao) sem tocar nas outras partes.
-		mi.material_override = _material()
+		mi.material_override = material_opaco()
 		parent.add_child(mi)
 		partes[nome] = mi
 	return partes
@@ -118,13 +124,27 @@ static func definir_partes_individuais(partes: Dictionary,
 		mi.position = (PARTES_INDIVIDUAIS[nome] as Vector3) * t
 
 
-static func _material() -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = load(ATLAS)
-	m.vertex_color_use_as_albedo = true
-	m.texture_filter = BaseMaterial3D\
-			.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	m.roughness = 0.94
+const SHADER_CONTINUO := "res://laboratorio_visual/shaders/" \
+		+ "caverna_continua.gdshader"
+const SHADER_FADE := "res://laboratorio_visual/shaders/" \
+		+ "caverna_continua_fade.gdshader"
+
+
+static func material_opaco() -> ShaderMaterial:
+	# Opaco de proposito (sem ALPHA no shader): a malha
+	# fundida na fila transparente abria buracos de
+	# ordenacao entre blocos sobrepostos.
+	var m := ShaderMaterial.new()
+	m.shader = load(SHADER_CONTINUO)
+	m.set_shader_parameter("atlas", load(ATLAS))
+	return m
+
+
+static func material_desvanecido() -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load(SHADER_FADE)
+	m.set_shader_parameter("atlas", load(ATLAS))
+	m.set_shader_parameter("alfa", 0.16)
 	return m
 
 
@@ -133,12 +153,9 @@ static func _hash(n: int) -> float:
 	return s - floorf(s)
 
 
-static func _tinta_rocha(seed: int) -> Color:
-	var h := _hash(seed)
-	if h > 0.78:
-		return T_ROCHA_CLARA
-	if h < 0.22:
-		return T_ROCHA_SOMBRA
+static func _tinta_rocha(_seed: int) -> Color:
+	# Tom uniforme: a variacao vem do ruido continuo do
+	# shader, sem salto de bloco para bloco.
 	return T_ROCHA
 
 
@@ -163,7 +180,7 @@ static func _parte_arco(pecas: Array) -> void:
 		_pedra(pecas, Vector3(1.28 * lado, 0.20, 2.42),
 				Vector3(0.34, 0.24, 0.30), T_ROCHA, R_ROCHA)
 		_pedra(pecas, Vector3(1.52 * lado, 0.13, 2.62),
-				Vector3(0.24, 0.16, 0.22), T_MUSGO, R_MUSGO)
+				Vector3(0.24, 0.16, 0.22), T_ROCHA, R_MUSGO)
 		_pedra(pecas, Vector3(1.05 * lado, 0.11, 2.66),
 				Vector3(0.19, 0.13, 0.18), T_ROCHA_CLARA, R_ROCHA)
 	# Viga horizontal: topo a 2,90 (altura da entrada da
@@ -180,7 +197,7 @@ static func _parte_arco(pecas: Array) -> void:
 				BOCA_ARCO_Y + sin(ang) * 1.30, 2.30)
 		seed += 1
 		_caixa(pecas, centro, Vector3(0.32, 0.32, 0.38),
-				T_ROCHA_CLARA if k % 3 != 1 else T_MUSGO,
+				T_ROCHA,
 				R_MUSGO if k % 3 == 1 else R_ROCHA)
 	# Cavilhas nas juncoes poste/viga.
 	for lado in [-1.0, 1.0]:
@@ -291,7 +308,7 @@ static func _parte_cobertura(pecas: Array) -> void:
 				Vector3(0.72, 0.34, 0.34),
 				_tinta_rocha(seed), R_ROCHA)
 		_caixa(pecas, Vector3(2.05 * lado, 2.80, 2.22),
-				Vector3(0.46, 0.30, 0.30), T_MUSGO, R_MUSGO)
+				Vector3(0.46, 0.30, 0.30), T_ROCHA, R_MUSGO)
 
 
 # ---------- 04 Piso de pedra (interior vazio) ----------
@@ -307,7 +324,7 @@ static func _parte_piso(pecas: Array) -> void:
 			var zc := -1.725 + float(iz) * 0.75
 			_caixa(pecas, Vector3(xc, 0.0, zc),
 					Vector3(0.66, 0.12, 0.72),
-					T_PISO_CLARO if _hash(seed) > 0.7 else T_PISO,
+					T_PISO,
 					R_PISO)
 	# Soleira: laje larga a frente da boca.
 	_caixa(pecas, Vector3(0.0, -0.015, 2.54),
@@ -322,7 +339,7 @@ static func _parte_borda(pecas: Array) -> void:
 	# Base de maquete com relva, como na vista isometrica
 	# da folha (passa do corpo, como as espias da tenda).
 	_caixa(pecas, Vector3(0.0, -0.10, 0.1),
-			Vector3(5.15, 0.16, 5.45), T_RELVA, R_MUSGO)
+			Vector3(5.15, 0.16, 5.45), T_RELVA, R_MUSGO, 4)
 	var seed := 1300
 	# Pedras de borda a volta da base, mais densas a
 	# frente e nos cantos.
@@ -345,7 +362,7 @@ static func _parte_borda(pecas: Array) -> void:
 		var r := 0.16 + _hash(seed) * 0.20
 		_pedra(pecas, Vector3(p.x, r * 0.55 - 0.02, p.z),
 				Vector3(r, r * 0.72, r * 0.9),
-				T_MUSGO if _hash(seed + 4) > 0.45 else T_ROCHA,
+				T_ROCHA,
 				R_MUSGO if _hash(seed + 4) > 0.45 else R_ROCHA)
 	# Tufos de relva/musgo junto as paredes.
 	for k in range(14):
@@ -353,14 +370,16 @@ static func _parte_borda(pecas: Array) -> void:
 		var lado := -1.0 if k % 2 == 0 else 1.0
 		var z := -2.2 + _hash(seed) * 4.6
 		_pedra(pecas, Vector3(2.38 * lado, 0.05, z),
-				Vector3(0.22, 0.10, 0.30), T_RELVA, R_MUSGO)
+				Vector3(0.22, 0.10, 0.30), T_RELVA, R_MUSGO, 4)
 
 
 # ---------- primitivas fundidas com cor e UV ----------
-# Cada peca: [verts, normais, cores, indices, uvs, regioes].
+# Cada peca: [verts, normais, cores, indices, uvs,
+# regioes, modos]. Modo (UV2.y do shader continuo):
+# 0 pedra, 1 piso, 2 madeira, 3 ponta, 4 relva.
 
 static func _novo() -> Array:
-	return [[], [], [], [], [], []]
+	return [[], [], [], [], [], [], []]
 
 
 static func _fundir(pecas: Array) -> ArrayMesh:
@@ -369,22 +388,16 @@ static func _fundir(pecas: Array) -> ArrayMesh:
 	var c := PackedColorArray()
 	var idx := PackedInt32Array()
 	var uv := PackedVector2Array()
+	var uv2 := PackedVector2Array()
 	for peca in pecas:
 		var base := v.size()
 		v.append_array(peca[0])
 		n.append_array(peca[1])
 		for k in range(peca[0].size()):
 			c.append(_tinta(peca[2][k], int(peca[5][k])))
-		for k in range(peca[0].size()):
-			var regiao := int(peca[5][k])
-			var origem := Vector2(float(regiao % 3) / 3.0,
-					float(regiao / 3) / 2.0)
-			var tamanho := Vector2(1.0 / 3.0, 1.0 / 2.0)
-			var bruto: Vector2 = peca[4][k]
-			var dentro := Vector2(clampf(bruto.x, 0.0, 1.0),
-					clampf(bruto.y, 0.0, 1.0))
-			dentro = Vector2(0.045, 0.045) + dentro * 0.91
-			uv.append(origem + dentro * tamanho)
+			uv.append(peca[4][k])
+			uv2.append(Vector2(float(peca[5][k]),
+					float(peca[6][k])))
 		for i in peca[3]:
 			idx.append(base + int(i))
 	var arrays := []
@@ -393,6 +406,7 @@ static func _fundir(pecas: Array) -> ArrayMesh:
 	arrays[Mesh.ARRAY_NORMAL] = n
 	arrays[Mesh.ARRAY_COLOR] = c
 	arrays[Mesh.ARRAY_TEX_UV] = uv
+	arrays[Mesh.ARRAY_TEX_UV2] = uv2
 	arrays[Mesh.ARRAY_INDEX] = idx
 	var malha := ArrayMesh.new()
 	malha.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -409,28 +423,24 @@ static func _tinta(cor: Color, regiao: int) -> Color:
 			minf(cor.b, 1.1) * f)
 
 
-static func _uv_plano(ponto: Vector3, normal: Vector3,
-		desvio: Vector2) -> Vector2:
-	# UV planar pelo eixo dominante, escala legivel na
-	# camera do jogo; desvio por bloco quebra a simetria
-	# do espelho tileavel entre blocos vizinhos.
-	var escala := 0.30
+static func _uv_plano(ponto: Vector3, normal: Vector3) -> Vector2:
+	# Plano continuo pelo eixo dominante em coordenadas
+	# locais (sem desvio por bloco): o shader escala e
+	# faz o fract, a textura atravessa as juntas.
 	if absf(normal.y) >= absf(normal.x) \
 			and absf(normal.y) >= absf(normal.z):
-		return Vector2(ponto.x, ponto.z) * escala + desvio
+		return Vector2(ponto.x, ponto.z)
 	if absf(normal.x) >= absf(normal.z):
-		return Vector2(ponto.z, ponto.y) * escala + desvio
-	return Vector2(ponto.x, ponto.y) * escala + desvio
+		return Vector2(ponto.z, ponto.y)
+	return Vector2(ponto.x, ponto.y)
 
 
 static func _caixa(pecas: Array, centro: Vector3,
-		tamanho: Vector3, cor: Color, regiao: int) -> void:
+		tamanho: Vector3, cor: Color, regiao: int,
+		modo: int = -1) -> void:
 	var metade := tamanho / 2.0
-	var desvio := Vector2(
-			_hash(int(centro.x * 37.0 + centro.y * 91.0
-					+ centro.z * 53.0)) * 0.42,
-			_hash(int(centro.x * 71.0 - centro.z * 29.0
-					+ centro.y * 43.0)) * 0.42)
+	if modo < 0:
+		modo = 1 if regiao == R_PISO else 0
 	# Faces: [normal, eixo u, eixo v]
 	# u x v = normal em cada face (enrolamento CCW).
 	var faces := [
@@ -457,14 +467,13 @@ static func _caixa(pecas: Array, centro: Vector3,
 				centro + cn + cu - cv,
 				centro + cn + cu + cv,
 				centro + cn - cu + cv]
-		var locais := [Vector2(0, 0), Vector2(1, 0),
-				Vector2(1, 1), Vector2(0, 1)]
 		for j in range(4):
 			p[0].append(cantos[j])
 			p[1].append(normal)
 			p[2].append(cor)
-			p[4].append(desvio + locais[j] * 0.55)
+			p[4].append(_uv_plano(cantos[j], normal))
 			p[5].append(regiao)
+			p[6].append(modo)
 		p[3].append_array([base, base + 1, base + 2,
 				base, base + 2, base + 3])
 	pecas.append(p)
@@ -501,6 +510,7 @@ static func _viga(pecas: Array, a: Vector3, b: Vector3,
 			p[2].append(cor)
 			p[4].append(uvs[j])
 			p[5].append(R_MADEIRA)
+			p[6].append(2)
 		p[3].append_array([base, base + 2, base + 1,
 				base, base + 3, base + 2])
 	# Tampas com aneis de madeira cortada.
@@ -518,6 +528,7 @@ static func _viga(pecas: Array, a: Vector3, b: Vector3,
 			p[2].append(cor.lerp(Color(1.0, 0.92, 0.78), 0.4))
 			p[4].append(uv_tampa)
 			p[5].append(R_PONTA)
+			p[6].append(3)
 		if ip == 0:
 			p[3].append_array([base, base + 1, base + 2,
 					base, base + 2, base + 3])
@@ -528,7 +539,8 @@ static func _viga(pecas: Array, a: Vector3, b: Vector3,
 
 
 static func _pedra(pecas: Array, centro: Vector3,
-		raios: Vector3, cor: Color, regiao: int) -> void:
+		raios: Vector3, cor: Color, regiao: int,
+		modo: int = 0) -> void:
 	# Pedra low-poly achatada (lat/long), como as pedras
 	# de ancoragem da tenda.
 	var aneis := 5
@@ -540,13 +552,14 @@ static func _pedra(pecas: Array, centro: Vector3,
 			var th := TAU * float(k) / float(lados)
 			var dir := Vector3(sin(phi) * cos(th), cos(phi),
 					sin(phi) * sin(th))
-			p[0].append(centro + Vector3(dir.x * raios.x,
-					dir.y * raios.y, dir.z * raios.z))
+			var ponto := centro + Vector3(dir.x * raios.x,
+					dir.y * raios.y, dir.z * raios.z)
+			p[0].append(ponto)
 			p[1].append(dir)
 			p[2].append(cor)
-			p[4].append(Vector2(float(k) / float(lados) * 0.9,
-					float(r) / float(aneis) * 0.9))
+			p[4].append(_uv_plano(ponto, dir))
 			p[5].append(regiao)
+			p[6].append(modo)
 	for r in range(aneis):
 		for k in range(lados):
 			var k2 := (k + 1) % lados

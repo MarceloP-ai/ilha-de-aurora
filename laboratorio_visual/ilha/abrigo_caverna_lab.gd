@@ -157,6 +157,10 @@ func vista(nome: String) -> void:
 			_cam.size = 14.5
 			_apontar(Vector3(12.0, 11.0, 12.0),
 					Vector3(0.0, 1.4, 0.0))
+		"parede":
+			_cam.size = 4.4
+			_apontar(Vector3(15.0, 1.9, 0.6),
+					Vector3(2.3, 1.6, 0.6))
 		"arco":
 			_cam.size = 4.6
 			_apontar(Vector3(4.2, 3.4, 8.6),
@@ -177,13 +181,8 @@ func _desvanecer(ativo: bool) -> void:
 	# desvanecem com o Nino dentro, como a Cabana/templo.
 	for nome in ["CoberturaRochosa", "ParedesLateraisFundo"]:
 		var mi := partes[nome] as MeshInstance3D
-		var m := mi.material_override as StandardMaterial3D
-		if ativo:
-			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			m.albedo_color = Color(1, 1, 1, 0.16)
-		else:
-			m.transparency = BaseMaterial3D.TRANSPARENCY_DISABLED
-			m.albedo_color = Color.WHITE
+		mi.material_override = Caverna.material_desvanecido() \
+				if ativo else Caverna.material_opaco()
 
 
 func _noite(ativo: bool) -> void:

@@ -31,9 +31,22 @@ rocha/piso/musgo/madeira/rocha_escura/ponta), extraído das
 amostras seamless da folha por
 `tools/extrair_texturas_caverna.py` — recortes diretos, cor e
 contraste originais, tileáveis por mistura de bordas (o espelho
-2x2 criava caleidoscópio nas superfícies grandes). UV por face
-em sub-região do atlas, sem wrap dentro do triângulo (o wrap
-esticava a textura em manchas).
+2x2 criava caleidoscópio nas superfícies grandes).
+
+**Revisão 2026-12-14 (observação do Marcelo):** a primeira
+versão punha a amostra inteira em cada face de bloco, com
+desvio aleatório e tinta por bloco — cada pedra parecia
+texturizada individualmente e a parede lia desconexa. Agora a
+textura é **contínua em espaço local pelo eixo dominante**
+(shader `laboratorio_visual/shaders/caverna_continua.gdshader`,
+variante `_fade` para o desvanecimento): corre pela parede,
+cobertura e piso inteiros atravessando as juntas dos blocos,
+o musgo mistura por ruído contínuo (mais no topo e junto ao
+chão, sem quadrados por bloco) e a variação de tom também é
+contínua. As juntas que se veem são só as da geometria. O
+shader normal é opaco de propósito: ALPHA sempre ativo punha
+a malha fundida na fila transparente e abria buracos de
+ordenação entre blocos sobrepostos.
 
 ## Medidas (folha, medidas na malha)
 
@@ -59,13 +72,15 @@ esticava a textura em manchas).
 ## Auditoria
 
 Sonda `laboratorio_visual/ferramentas/auditar_abrigo_caverna.gd`
-(Xvfb 1280x720 opengl3): **44 verificações OK, ERROS=0** — 5
-partes fundidas com atlas e UV, medidas na malha, madeira do
+(Xvfb 1280x720 opengl3): **47 verificações OK, ERROS=0** — 5
+partes fundidas com shader contínuo, atlas e UV/UV2, UV das
+paredes contínuo no plano local sem desvio por bloco, sem
+tinta aleatória por bloco, medidas na malha, madeira do
 arco atrás da fachada e dentro do perfil da boca, corredor da
 entrada livre, cama/Nino, Nino de pé na escala de produção
 (2,50 m medidos no AABB), desvanecimento proposto, partes
 individuais afastam e voltam a montar exacto. Capturas
-iso/frente/lateral/interior/partes/escala/noite/arco em
+iso/frente/lateral/interior/partes/escala/noite/arco/parede em
 `~/workspace/godot/ilha-de-aurora-caverna-*.png`, inspecionadas
 (corrigidos no caminho: enrolamento invertido das caixas,
 UV com wrap a esticar a textura, segmentos a passar das

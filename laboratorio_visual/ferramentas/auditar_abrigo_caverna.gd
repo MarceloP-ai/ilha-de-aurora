@@ -100,14 +100,14 @@ func _initialize() -> void:
 	var verts: PackedVector3Array = arco.mesh \
 			.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	var uvs_arco: PackedVector2Array = arco.mesh \
-			.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
+			.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV2]
 	var madeira_atras := true
 	var madeira_dentro := true
 	var topo_viga := 0.0
 	for k in range(verts.size()):
 		var v := verts[k]
-		# Regiao madeira/ponta no atlas: linha de baixo.
-		if uvs_arco[k].y > 0.5:
+		# Regiao madeira/ponta no UV2.x (3/5).
+		if uvs_arco[k].x > 2.5:
 			if v.z > Caverna.Z_FRENTE_INT - 0.02:
 				madeira_atras = false
 			if absf(v.x) > 1.02 or v.y > 2.92:
@@ -146,16 +146,61 @@ func _initialize() -> void:
 	# Texturas: atlas ligado e UV em todas as partes.
 	for nome in partes:
 		var mi := partes[nome] as MeshInstance3D
-		var mat := mi.material_override as StandardMaterial3D
-		_ok(mat != null and mat.albedo_texture != null
-				and mat.albedo_texture.resource_path
+		var mat := mi.material_override as ShaderMaterial
+		var atlas: Texture2D = mat.get_shader_parameter("atlas") \
+				if mat != null else null
+		_ok(mat != null and mat.shader != null
+				and mat.shader.resource_path
+				.ends_with("caverna_continua.gdshader")
+				and atlas != null
+				and atlas.resource_path
 				.ends_with("caverna_atlas.png"),
-				"parte " + nome + " com atlas de texturas")
+				"parte " + nome + " com shader continuo + atlas")
 		var arrays := mi.mesh.surface_get_arrays(0)
 		var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+		var uv2s: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV2]
 		_ok(uvs.size() == (arrays[Mesh.ARRAY_VERTEX]
-				as PackedVector3Array).size() and uvs.size() > 0,
-				"parte " + nome + " com UV por vertice")
+				as PackedVector3Array).size() and uvs.size() > 0
+				and uv2s.size() == uvs.size(),
+				"parte " + nome + " com UV + UV2 por vertice")
+
+	# Textura continua (observacao do Marcelo): o UV das
+	# paredes e o plano local pelo eixo dominante, sem
+	# desvio nem repeticao por bloco -- vertices vizinhos
+	# de blocos diferentes partilham o mesmo plano.
+	var arr_p := paredes.mesh.surface_get_arrays(0)
+	var norm_p: PackedVector3Array = arr_p[Mesh.ARRAY_NORMAL]
+	var uv_p: PackedVector2Array = arr_p[Mesh.ARRAY_TEX_UV]
+	var continuo := true
+	for k in range(verts_p.size()):
+		var v := verts_p[k]
+		var nrm := norm_p[k]
+		var esperado: Vector2
+		if absf(nrm.y) >= absf(nrm.x) \
+				and absf(nrm.y) >= absf(nrm.z):
+			esperado = Vector2(v.x, v.z)
+		elif absf(nrm.x) >= absf(nrm.z):
+			esperado = Vector2(v.z, v.y)
+		else:
+			esperado = Vector2(v.x, v.y)
+		if uv_p[k].distance_to(esperado) > 0.001:
+			continuo = false
+	_ok(continuo,
+			"UV das paredes continuo no plano local (sem bloco)")
+	# Sem tinta aleatoria por bloco: poucas cores base
+	# (rocha/fundo escuro), o tom varia no shader.
+	var cores_p: PackedColorArray = arr_p[Mesh.ARRAY_COLOR]
+	var distintas: Array = []
+	for cor in cores_p:
+		var vista_cor := false
+		for outra in distintas:
+			if absf(cor.r - outra.r) + absf(cor.g - outra.g) + absf(cor.b - outra.b) < 0.001:
+				vista_cor = true
+		if not vista_cor:
+			distintas.append(cor)
+	print("Cores distintas nas paredes=", distintas.size())
+	_ok(distintas.size() <= 4,
+			"paredes sem tinta por bloco (tom continuo)")
 
 	# Tinta suave: a textura traz a cor (media perto do
 	# branco multiplicado pelo fator do material).
@@ -190,14 +235,16 @@ func _initialize() -> void:
 	# e paredes translucidas e repõe ao sair.
 	lab.call("vista", "interior")
 	var mat_cob := (partes["CoberturaRochosa"] as MeshInstance3D) \
-			.material_override as StandardMaterial3D
-	_ok(mat_cob.transparency \
-			== BaseMaterial3D.TRANSPARENCY_ALPHA
-			and mat_cob.albedo_color.a < 0.3,
+			.material_override as ShaderMaterial
+	_ok(mat_cob.shader.resource_path
+			.ends_with("caverna_continua_fade.gdshader")
+			and float(mat_cob.get_shader_parameter("alfa")) < 0.3,
 			"cobertura desvanece na vista interior (proposta)")
 	lab.call("vista", "iso")
-	_ok(mat_cob.transparency \
-			== BaseMaterial3D.TRANSPARENCY_DISABLED,
+	mat_cob = (partes["CoberturaRochosa"] as MeshInstance3D) \
+			.material_override as ShaderMaterial
+	_ok(mat_cob.shader.resource_path
+			.ends_with("caverna_continua.gdshader"),
 			"cobertura opaca fora da vista interior")
 
 	# Partes individuais afastam e voltam a montar exacto.
@@ -212,7 +259,7 @@ func _initialize() -> void:
 	_ok(montada, "partes voltam a montar exacto")
 
 	for nome in ["iso", "frente", "lateral", "interior",
-			"partes", "escala", "noite", "arco"]:
+			"partes", "escala", "noite", "arco", "parede"]:
 		await _cap(lab, nome)
 
 	print("ERROS=", _erros)
