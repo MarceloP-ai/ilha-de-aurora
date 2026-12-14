@@ -6,8 +6,8 @@ extends SceneTree
 ##   partilham o monte piramidal texturizado em degraus de
 ##   scripts/rocha_comum.gd (atlas da folha, 1 superficie/
 ##   draw call, variacao deterministica, musgo/areia na base);
-## - à mão (3 golpes): estágio 1 no 1.º, 2 no 2.º, entulho no
-##   3.º; com picareta (2 golpes): estágio 2 logo no 1.º;
+## - só com picareta (3 golpes): estágio 1 no 1.º, 2 no 2.º,
+##   entulho no 3.º; à mão recusa; pedrinhas dão pedra inicial;
 ## - golpe final desmonta em entulho (desmontagem.gd): peças
 ##   assentam ~2 s e limpam, colisor desligado, nada bloqueia;
 ## - lascas cinzentas e abanão nos golpes não finais;
@@ -172,11 +172,13 @@ func _run() -> void:
 	var praias := _ativos("rocha_praia")
 	_ok(pedras.size() == 16, "16 pedras comuns (%d)" % pedras.size())
 	_ok(praias.size() == 6, "6 rochas da praia (%d)" % praias.size())
-	_ok(int(rec.call("_hits_needed", "pedra", "")) == 3
-		and int(rec.call("_hits_needed", "pedra", "picareta")) == 2
-		and int(rec.call("_hits_needed", "rocha_praia", "")) == 3
-		and int(rec.call("_hits_needed", "rocha", "picareta")) == 5,
-		"golpes inalterados (mao 3 / picareta 2 / minerio 5)")
+	_ok(int(rec.call("_hits_needed", "pedra", "picareta")) == 3
+		and int(rec.call("_hits_needed", "rocha_praia", "picareta")) == 3
+		and int(rec.call("_hits_needed", "pedrinhas", "")) == 1
+		and int(rec.call("_hits_needed", "rocha", "picareta")) == 5
+		and String(rec.call("_required_tool", "pedra")) == "picareta"
+		and String(rec.call("_required_tool", "rocha_praia")) == "picareta",
+		"rochas so picareta 3 golpes; pedrinhas a mao 1")
 
 	# Geometria: malha fundida, AABB no chão e na pegada.
 	var mi_pedra: MeshInstance3D = nos[pedras[0]]["rocha_mi"]
@@ -241,25 +243,52 @@ func _run() -> void:
 	await _pos_captura(praias[0])
 	await _capturar(_caps[0], "captura intacta")
 
-	# Caminho à mão na pedra comum: 1 -> rachada, 2 -> muito
-	# rachada, 3 -> entulho +1 Pedra.
+	# A mao: recusa total nas rochas grandes, sem golpe.
 	var a: int = pedras[0]
 	var pedra0 := int(_inv()["pedra"])
-	_ok(await _tentar(a), "golpe 1 a mao na pedra")
+	_ok(not await _tentar(a), "pedra recusa a mao")
+	_ok(bool(nos[a]["active"]) and int(nos[a]["hits"]) == 0
+		and int(_inv()["pedra"]) == pedra0, "recusa sem golpe nem rendimento")
+	_ok(_toast().contains("picareta"), "aviso pede picareta")
+	# Pedrinhas soltas a mao: pedra inicial sem soft-lock.
+	var soltas := _ativos("pedrinhas")
+	_ok(soltas.size() == 12, "12 pedrinhas soltas (%d)" % soltas.size())
+	_ok(await _tentar(soltas[0]), "pedrinhas coletadas a mao")
+	_ok(not bool(nos[soltas[0]]["active"])
+		and int(_inv()["pedra"]) == pedra0 + 1, "pedrinhas +1 Pedra")
+	# Picareta pelo craft real (pedra das pedrinhas + debug
+	# so para nao alongar a sonda; economia completa na
+	# sonda de coleta/missoes).
+	rec.call("debug_set_inventory", {"madeira": 9, "pedra": 9})
+	_ok(bool(fer.call("craft_tool", "picareta")), "picareta criada")
+	_ok(bool(fer.call("equip", "picareta")), "picareta equipada")
+	var dur0 := int(fer.call("get_durability", "picareta"))
+	var pedra1 := int(_inv()["pedra"])
+	var t0 := Time.get_ticks_usec()
+	_ok(await _tentar(a), "golpe 1 de picareta na pedra")
+	print("TEMPO golpe1 ms=", (Time.get_ticks_usec() - t0) / 1000.0)
 	_ok(bool(nos[a]["active"])
 		and int(rec.call("get_estagio_rocha", nos[a])) == 1,
 		"golpe 1: estagio rachada")
 	_ok(_toast().contains("1/3"), "toast 1/3")
 	_ok(_pecas() >= 6, "lascas cinzentas (%d pecas)" % _pecas())
-	_ok(await _tentar(a), "golpe 2 a mao na pedra")
+	_ok((nos[a]["visual"] as Node3D).rotation.z < 0.04,
+		"abanao pequeno ao rachar (sem bug de inclinacao)")
+	t0 = Time.get_ticks_usec()
+	_ok(await _tentar(a), "golpe 2 de picareta na pedra")
+	print("TEMPO golpe2 ms=", (Time.get_ticks_usec() - t0) / 1000.0)
 	_ok(bool(nos[a]["active"])
 		and int(rec.call("get_estagio_rocha", nos[a])) == 2,
 		"golpe 2: estagio muito rachada")
 	await _pos_captura(a)
 	await _capturar(_caps[1], "captura rachada")
-	_ok(await _tentar(a), "golpe 3 a mao na pedra")
+	t0 = Time.get_ticks_usec()
+	_ok(await _tentar(a), "golpe 3 de picareta na pedra")
+	print("TEMPO golpe final ms=", (Time.get_ticks_usec() - t0) / 1000.0)
 	_ok(not bool(nos[a]["active"]), "pedra destruida no 3o golpe")
-	_ok(int(_inv()["pedra"]) == pedra0 + 1, "rendimento +1 Pedra")
+	_ok(int(_inv()["pedra"]) == pedra1 + 1, "rendimento +1 Pedra")
+	_ok(int(fer.call("get_durability", "picareta")) == dur0 - 18,
+		"durabilidade -18 (3 golpes x 6)")
 	await create_timer(0.6).timeout
 	_ok(_pecas() >= 14, "pilha de entulho visivel (%d pecas)" % _pecas())
 	await _pos_captura(a)
@@ -267,29 +296,7 @@ func _run() -> void:
 	_ok((nos[a]["shape"] as CollisionShape3D).disabled,
 		"colisor desligado no entulho")
 	_ok(await _esperar_limpeza(), "entulho limpa sozinho (pool a 0)")
-
-	# Caminho com picareta: 1.º golpe já muito rachada.
-	rec.call("debug_set_inventory", {"madeira": 9, "pedra": 9})
-	_ok(bool(fer.call("craft_tool", "picareta")), "picareta criada")
-	_ok(bool(fer.call("equip", "picareta")), "picareta equipada")
-	var b: int = pedras[1]
-	var dur0 := int(fer.call("get_durability", "picareta"))
-	var pedra1 := int(_inv()["pedra"])
-	_ok(await _tentar(b), "golpe 1 de picareta")
-	_ok(bool(nos[b]["active"])
-		and int(rec.call("get_estagio_rocha", nos[b])) == 2,
-		"picareta: muito rachada logo no 1o golpe")
-	_ok(await _tentar(b), "golpe 2 de picareta")
-	_ok(not bool(nos[b]["active"])
-		and int(_inv()["pedra"]) == pedra1 + 1,
-		"picareta destroi no 2o golpe, +1 Pedra")
-	_ok(int(fer.call("get_durability", "picareta")) == dur0 - 12,
-		"durabilidade -12 (2 golpes x 6)")
-	_ok(await _esperar_limpeza(), "entulho da picareta limpa")
-
-	# Rocha da praia à mão (desequipar): +2 Pedra, estágios.
-	fer.call("unequip")
-	_ok(String(rec.call("get_equipped_tool")) == "", "picareta desequipada")
+	# Rocha da praia com picareta: estagios +2 Pedra.
 	var r: int = praias[0]
 	var pedra2 := int(_inv()["pedra"])
 	_ok(await _tentar(r), "golpe 1 na rocha da praia")

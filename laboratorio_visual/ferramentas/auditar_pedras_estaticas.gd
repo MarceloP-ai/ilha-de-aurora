@@ -161,9 +161,14 @@ func _run() -> void:
 	await _capturar(minerios[0], _caps[1], "captura minerio estatico")
 	cam.size = 12.5
 
-	# Golpes mantêm-se: pedra à mão racha (estágio 1) com abanão.
+	# Rocha grande a mao recusa; com picareta racha.
 	var a: int = pedras[0]
-	_ok(await _tentar(a), "golpe na pedra")
+	_ok(not await _tentar(a) and int(nos[a]["hits"]) == 0,
+		"pedra recusa a mao")
+	rec.call("debug_set_inventory", {"madeira": 9, "pedra": 9})
+	_ok(bool(fer.call("craft_tool", "picareta")), "picareta criada p/ pedra")
+	_ok(bool(fer.call("equip", "picareta")), "picareta equipada p/ pedra")
+	_ok(await _tentar(a), "golpe de picareta na pedra")
 	_ok(int(rec.call("get_estagio_rocha", nos[a])) == 1,
 		"pedra rachada no golpe 1")
 	_ok((nos[a]["visual"] as Node3D).rotation.z > 0.0,
@@ -173,9 +178,6 @@ func _run() -> void:
 	_ok(not await _tentar(m) and int(nos[m]["hits"]) == 0,
 		"minerio recusa sem picareta")
 	# Com picareta: golpe regista, rendimento final intacto.
-	rec.call("debug_set_inventory", {"madeira": 9, "pedra": 9})
-	_ok(bool(fer.call("craft_tool", "picareta")), "picareta criada")
-	_ok(bool(fer.call("equip", "picareta")), "picareta equipada")
 	for g in range(5):
 		_ok(await _tentar(m), "golpe %d no minerio" % (g + 1))
 	var inv: Dictionary = rec.call("get_inventory")

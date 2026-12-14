@@ -1,10 +1,10 @@
 extends Node3D
 ## Coleta e crafting simples — Ilha de Aurora.
-## 94 nós de recursos espalhados pela ilha (18 Madeira, 18 Folhas,
+## 106 nós de recursos espalhados pela ilha (18 Madeira, 18 Folhas,
 ## 16 Pedra, 14 Sucata, 4 Rocha dura, 10 Areia, 4 Palmeiras,
-## 4 Coqueiros e 6 Rochas da praia), cada um com colisão e balanço subtil para se
+## 4 Coqueiros, 6 Rochas da praia e 12 Pedrinhas soltas), cada um com colisão e balanço subtil para se
 ## ver que é coletável — SEM nomes flutuantes por cima (imersão) e
-## SEM respawn: um nó coletado fica coletado a sessão toda (94 nós
+## SEM respawn: um nó coletado fica coletado a sessão toda (106 nós
 ## finitos por sessão; numa sessão nova voltam todos). Perto de um
 ## nó (1.6) aparece o botão "Coletar" (ou a tecla E); o nó some.
 ## Os contadores ficam no topo, por baixo do título. Os crafts
@@ -39,7 +39,7 @@ const FIRE_POS := Vector3(15.0, 1.0, 5.0)
 const WRECKAGE_POS := Vector3(-22.0, 1.0, 5.0)
 const FIRE_MAX_LEVEL := 3
 
-const TYPE_NAMES := {"madeira": "Madeira", "folhas": "Folhas", "pedra": "Pedra", "sucata": "Sucata", "minerio": "Minério", "rocha": "Rocha dura", "areia": "Monte de areia", "palmeira": "Palmeira", "coqueiro": "Coqueiro", "rocha_praia": "Rocha da praia"}
+const TYPE_NAMES := {"madeira": "Madeira", "folhas": "Folhas", "pedra": "Pedra", "sucata": "Sucata", "minerio": "Minério", "rocha": "Rocha dura", "areia": "Monte de areia", "palmeira": "Palmeira", "coqueiro": "Coqueiro", "rocha_praia": "Rocha da praia", "pedrinhas": "Pedrinhas"}
 const TYPE_COLORS := {
 	"madeira": Color(0.58, 0.40, 0.20),
 	"folhas": Color(0.38, 0.68, 0.30),
@@ -49,6 +49,7 @@ const TYPE_COLORS := {
 	"palmeira": Color(0.30, 0.62, 0.28),
 	"coqueiro": Color(0.25, 0.55, 0.25),
 	"rocha_praia": Color(0.55, 0.57, 0.62),
+	"pedrinhas": Color(0.62, 0.64, 0.68),
 }
 
 # [tipo, posição (x, z)] — todos em terra, fora de adereços e
@@ -112,7 +113,7 @@ const NODE_DEFS: Array = [
 	# Palmeira/coqueiro: +2 Madeira + 2 Folhas cada (só com
 	# machado, 3 golpes — resistência de 2026-12-13; os troncos e
 	# montes de folhas da praia dão o arranque à mão). Rocha da
-	# praia: +2 Pedra cada (3 golpes à mão, 2 com picareta).
+	# praia: +2 Pedra cada (só com picareta, 3 golpes).
 	# Praia passa a 18 Madeira, 16 Folhas
 	# e 15 Pedra — mais do dobro do necessário, sem atravessar a
 	# ilha. Posições em terra, fora da clareira do spawn, do
@@ -125,6 +126,16 @@ const NODE_DEFS: Array = [
 	["rocha_praia", Vector3(-19, 1, 20)], ["rocha_praia", Vector3(-6, 1, 23)],
 	["rocha_praia", Vector3(0, 1, 22)], ["rocha_praia", Vector3(8, 1, 17.5)],
 	["rocha_praia", Vector3(14, 1, 22.5)], ["rocha_praia", Vector3(21, 1, 20)],
+	# Pedrinhas soltas (2026-12-13): rochas grandes so com
+	# picareta; estas dao a Pedra inicial a mao (machado 2 +
+	# picareta 3 + fogueira 2 = 7; 8 na praia, 12 no total),
+	# sem soft-lock. No FIM da lista: indices antigos intactos.
+	["pedrinhas", Vector3(-18, 1, 14.5)], ["pedrinhas", Vector3(-11, 1, 15)],
+	["pedrinhas", Vector3(2, 1, 21)], ["pedrinhas", Vector3(7, 1, 13)],
+	["pedrinhas", Vector3(11, 1, 22)], ["pedrinhas", Vector3(16, 1, 19)],
+	["pedrinhas", Vector3(24, 1, 18)], ["pedrinhas", Vector3(-21, 1, 16)],
+	["pedrinhas", Vector3(-4, 1, 7)], ["pedrinhas", Vector3(8, 1, -1)],
+	["pedrinhas", Vector3(-10, 1, -3)], ["pedrinhas", Vector3(18, 1, 5)],
 ]
 
 const RECIPES: Array = [
@@ -168,7 +179,7 @@ var _dig_count := 0
 # GDScript): peças cinemáticas em pool no golpe final e lascas
 # nos golpes não finais, em vez de encolher e sumir.
 var _desmontagem: Node3D = null
-# Fila de pré-aquecimento dos estágios das árvores: um por
+# Fila de pré-aquecimento dos estágios das árvores/rochas: um por
 # quadro nos primeiros instantes, para o golpe nunca
 # reconstruir geometria (bug S24 2026-12-13, travamentos).
 var _preaquecer_fila: Array = []
@@ -190,7 +201,7 @@ func setup(nino: Node3D, canvas: CanvasLayer) -> void:
 	add_child(_desmontagem)
 	for def in NODE_DEFS:
 		_make_node(String(def[0]), def[1])
-		if String(def[0]) in ["palmeira", "coqueiro"]:
+		if String(def[0]) in ["palmeira", "coqueiro", "pedra", "rocha_praia"]:
 			_preaquecer_fila.append([String(def[0]), def[1]])
 	_build_torch()
 	_build_hud(canvas)
@@ -586,6 +597,16 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 			# do centro, dentro do raio de coleta de 1,6 m).
 			box_shape.size = Vector3(2.10, 2.10, 2.10)
 			shape.position = Vector3(0, 1.05, 0)
+		"pedrinhas":
+			# Pedrinhas soltas: pilha baixa texturizada, a mao,
+			# +1 Pedra num golpe. Estatica como as rochas.
+			var mat_p := RochaComum.material_pedrinhas()
+			_box(visual, Vector3(-0.16, 0.11, 0.08), Vector3(0.34, 0.22, 0.30), mat_p, 0.4)
+			_box(visual, Vector3(0.17, 0.09, -0.05), Vector3(0.28, 0.18, 0.26), mat_p, -0.5)
+			_box(visual, Vector3(0.02, 0.24, 0.02), Vector3(0.24, 0.16, 0.22), mat_p, 0.9)
+			_box(visual, Vector3(0.30, 0.05, 0.18), Vector3(0.14, 0.10, 0.13), mat_p, 0.2)
+			box_shape.size = Vector3(0.70, 0.40, 0.60)
+			shape.position = Vector3(0, 0.20, 0)
 		"sucata":
 			var metal := _mat(Color(0.78, 0.80, 0.83), 0.6)
 			var metal_dark := _mat(Color(0.55, 0.58, 0.62), 0.7)
@@ -987,11 +1008,12 @@ func _required_tool(rtype: String) -> String:
 	# PICARETA. Troncos caídos ("madeira") e montes de folhas
 	# ("folhas") NÃO são árvores: continuam à mão, senão o
 	# primeiro machado (2 Madeira + 2 Pedra) era impossível de
-	# criar e a cadeia da primeira noite quebrava. Pedra comum,
-	# sucata e rocha da praia também continuam à mão.
+	# criar e a cadeia da primeira noite quebrava. Rochas
+	# grandes (pedra/rocha da praia/minério) só com PICARETA
+	# (2026-12-13); as pedrinhas soltas dão a Pedra inicial.
 	if rtype == "palmeira" or rtype == "coqueiro":
 		return "machado"
-	if rtype == "rocha":
+	if rtype in ["rocha", "pedra", "rocha_praia"]:
 		return "picareta"
 	if rtype == "areia":
 		return "pa"
@@ -1011,7 +1033,10 @@ func _hits_needed(rtype: String, tool: String) -> int:
 		"folhas":
 			return 1
 		"pedra", "rocha_praia":
-			return 2 if tool == "picareta" else 3
+			# So picareta: 3 golpes, estagios 1 e 2 visiveis.
+			return 3
+		"pedrinhas":
+			return 1
 		"sucata":
 			return 2 if tool == "picareta" else 3
 		"rocha":
@@ -1051,7 +1076,9 @@ func collect_nearest() -> bool:
 			"machado":
 				_show_toast("Precisa de um machado para derrubar a árvore")
 			"picareta":
-				_show_toast("Precisa de uma picareta para o minério")
+				_show_toast("Precisa de uma picareta para o minério" \
+					if rtype == "rocha" else \
+					"Precisa de uma picareta para partir a rocha")
 			_:
 				_show_toast("Precisa de uma pá para escavar a areia")
 		return false
@@ -1072,18 +1099,21 @@ func collect_nearest() -> bool:
 	var needed: int = _hits_needed(rtype, tool)
 	# Abanão cresce com o dano acumulado: a árvore/rocha lê-se
 	# cada vez mais perto de cair.
-	visual.rotation.z = 0.08 + 0.10 * float(int(n["hits"])) / float(needed)
+	# Rochas quase nao inclinam: o abanao grande lia como bug
+	# ao rachar (S24); arvores mantem o abanao crescente.
+	visual.rotation.z = (0.015 + 0.02 * float(int(n["hits"])) / float(needed)) \
+		if rtype in ["pedra", "rocha_praia", "rocha"] else \
+		0.08 + 0.10 * float(int(n["hits"])) / float(needed)
 	if int(n["hits"]) < needed:
 		play_sound("hit")
 		# Lascas do impacto nos nós com resistência.
 		if _desmontagem != null and rtype in ["palmeira", "coqueiro", "rocha", "pedra", "rocha_praia"]:
 			_desmontagem.lascas(n["pos"], rtype,
 				(n["pos"] as Vector3) - _nino.position)
-		# Rocha comum racha a cada golpe: à mão (3 golpes)
-		# 1 = rachada, 2 = muito rachada; com picareta
-		# (2 golpes) o primeiro já a deixa muito rachada.
+		# Rocha comum racha a cada golpe de picareta:
+		# 1 = rachada, 2 = muito rachada, 3 = entulho.
 		if rtype in ["pedra", "rocha_praia"]:
-			_aplicar_estagio_rocha(n, 2 if needed <= 2 else int(n["hits"]))
+			_aplicar_estagio_rocha(n, int(n["hits"]))
 		# Coqueiro danifica-se a cada golpe (folha de estágios
 		# 2026-12-13): 1 = entalhe/folhas rasgadas/destroços,
 		# 2 = tronco partido e copa descaída; o 3.º derruba.
@@ -1125,6 +1155,9 @@ func collect_nearest() -> bool:
 		"rocha_praia":
 			_inventory["pedra"] = int(_inventory["pedra"]) + 2
 			_show_toast("+2 Pedra")
+		"pedrinhas":
+			_inventory["pedra"] = int(_inventory["pedra"]) + 1
+			_show_toast("+1 Pedra")
 		"rocha":
 			_inventory["pedra"] = int(_inventory["pedra"]) + 2
 			_inventory["minerio"] = int(_inventory["minerio"]) + 1
@@ -1416,7 +1449,7 @@ func _update_nodes(delta: float) -> void:
 			# pulsar. Os outros nós balançam para se lerem
 			# coletáveis. O abanão do golpe (rotation.z abaixo)
 			# é feedback de interação e mantém-se.
-			if String(n["type"]) in ["pedra", "rocha_praia", "rocha"]:
+			if String(n["type"]) in ["pedra", "rocha_praia", "rocha", "pedrinhas"]:
 				visual.position.y = 0.0
 				visual.scale = Vector3.ONE
 			else:
@@ -1441,9 +1474,14 @@ func _process(delta: float) -> void:
 		_aquecimento_atual = null
 	if not _preaquecer_fila.is_empty():
 		var item: Array = _preaquecer_fila.pop_front()
-		_aquecimento_atual = Palmeira.preaquecer(item[1]) \
-			if String(item[0]) == "palmeira" \
-			else Coqueiro.preaquecer(item[1])
+		match String(item[0]):
+			"palmeira":
+				_aquecimento_atual = Palmeira.preaquecer(item[1])
+			"coqueiro":
+				_aquecimento_atual = Coqueiro.preaquecer(item[1])
+			_:
+				_aquecimento_atual = RochaComum.preaquecer(item[1],
+					String(item[0]) == "rocha_praia")
 		add_child(_aquecimento_atual)
 	_update_nodes(delta)
 	# A tocha fica sempre vertical no mundo: compensa a rotação do

@@ -54,6 +54,7 @@ var _pecas: Array = []  # dicionários das peças em voo/repouso
 var _materiais := {}
 var _malhas := {}
 var _rng := RandomNumberGenerator.new()
+var _aquecimento: Node3D = null
 
 
 func _ready() -> void:
@@ -66,6 +67,42 @@ func _ready() -> void:
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 		_pool.append(mi)
+	_preaquecer_pecas()
+
+
+func _preaquecer_pecas() -> void:
+	# Materiais/texturas e malhas do entulho criados e
+	# desenhados um quadro no arranque (debaixo da ilha):
+	# o golpe final nao carrega PNG nem faz upload GPU
+	# (queda de FPS ao destruir rochas, S24 2026-12-13).
+	_aquecimento = Node3D.new()
+	_aquecimento.position = Vector3(0, -60, 0)
+	add_child(_aquecimento)
+	var tons := [Color(0.96, 0.96, 0.94), Color(0.42, 0.44, 0.58)]
+	for escala in [2.35, 2.50]:
+		for camada in range(3):
+			var tam: float = (0.30 - 0.05 * float(camada)) * escala
+			_dummy(_malha_caixa(Vector3(tam, tam * 0.85, tam)),
+				_material(tons[0], 0.0, false,
+					"res://materiais/texturas/rocha_entulho.png"))
+		var tam_p: float = 0.11 * escala
+		_dummy(_malha_caixa(Vector3(tam_p, tam_p * 0.8, tam_p)),
+			_material(tons[0], 0.0, false,
+				"res://materiais/texturas/rocha_entulho.png"))
+	_dummy(_malha_caixa(Vector3(0.09, 0.09, 0.09)),
+		_material(Color(0.92, 0.92, 0.90)))
+	_dummy(_malha_caixa(Vector3(0.46, 0.34, 0.46) * ESCALA_MINERIO),
+		_material(tons[1], 0.0, false,
+			"res://materiais/texturas/rocha_estratos.png"))
+
+
+func _dummy(malha: Mesh, mat: Material) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = malha
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.custom_aabb = AABB(Vector3(-5, -5, -5), Vector3(10, 10, 10))
+	_aquecimento.add_child(mi)
 
 
 func pecas_ativas() -> int:
@@ -176,6 +213,9 @@ func _lancar(malha: Mesh, cor: Color, pos: Vector3, rot: Vector3,
 
 
 func _process(delta: float) -> void:
+	if _aquecimento != null:
+		_aquecimento.queue_free()
+		_aquecimento = null
 	if _pecas.is_empty():
 		return
 	var restantes: Array = []
@@ -464,7 +504,7 @@ func quebrar_rocha_comum(pos: Vector3, grande: bool, dir_queda: Vector3) -> int:
 		var ang := _rng.randf() * TAU
 		var radial := Vector3(cos(ang), 0, sin(ang))
 		var camada := i / 5
-		var tam := (0.30 - 0.05 * float(camada)) * escala
+		var tam: float = (0.30 - 0.05 * float(camada)) * escala
 		var centro := pos + radial * 0.20 * escala \
 			+ Vector3(0, (0.22 + 0.26 * float(camada)) * escala, 0)
 		var vel := radial * _rng.randf_range(0.5, 1.1) * escala \

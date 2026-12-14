@@ -115,3 +115,27 @@ rendimentos, durabilidade, indices e saves inalterados; duas pedras afastadas o 
 ((16,-7,5)->(15,6,-7,1), (6,5,2)->(6,9,2)) para o monte
 mais largo nao invadir vizinhos. Capturas `ilha-de-aurora-rocha-nova-*.png`.
 Validacao no S24 pendente.
+
+## Correcoes S24 (2026-12-13, noite)
+
+Marcelo relatou queda de FPS ao destruir rochas, bug ao
+rachar, destruicao a mao indevida e pediu rever a textura
+(destruicao aprovada, mantida). Causas: malhas dos estagios
+1/2 so construidas no primeiro golpe de cada rumo/tamanho
+(VM ~1,8-5,3 ms a frio vs ~0,01 ms em cache) + textura de
+entulho carregada no golpe final; abanao rotation.z ate
+~0,15 rad e tiras de fratura pretas salientes liam como bug.
+Correcoes: fila de pre-aquecimento inclui pedra/rocha da
+praia (uma por quadro, desenhada debaixo da ilha);
+desmontagem pre-cria/desenha materiais e malhas do entulho
+no arranque; abanao da rocha <=~0,035 rad; tiras removidas,
+separacao/inclinacao dos estagios reduzidas a metade;
+textura revista (margem do atlas 0,045->0,085 contra
+sangramento, escala UV 0,42->0,34, musgo so nas juntas
+mais baixas). Rochas grandes so com picareta, 3 golpes
+(estagios 1/2/final, durabilidade -18); pedrinhas soltas
+novas (+1 Pedra a mao, 12 nos no fim da lista, 8 na praia)
+dao a pedra inicial (machado 2 + picareta 3 + fogueira 2)
+sem soft-lock e sem mudar indices/saves antigos.
+Capturas `ilha-de-aurora-rocha-corrigida-*.png`.
+Validacao no S24 pendente.

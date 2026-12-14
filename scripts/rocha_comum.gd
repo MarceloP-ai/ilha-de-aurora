@@ -14,8 +14,8 @@ extends RefCounted
 ##
 ## Estagios (resources.gd troca a malha a cada golpe):
 ##   0 intacta - 1 rachada - 2 muito rachada - final = entulho
-## A mao (3 golpes): 0 -> 1 -> 2 -> entulho.
-## Com picareta (2 golpes): 0 -> 2 -> entulho.
+## So com picareta (3 golpes, regra 2026-12-13): 0 -> 1 -> 2
+## -> entulho. Pedrinhas soltas dao a pedra inicial a mao.
 ##
 ## Texturas extraidas da folha (tools/extrair_texturas_rocha.py)
 ## num atlas 3x2 (face / rachada / musgo / estratos / areia /
@@ -48,6 +48,7 @@ const FRATURA := Color(0.16, 0.17, 0.17)
 
 static var _mat_cache: StandardMaterial3D = null
 static var _mat_minerio: StandardMaterial3D = null
+static var _mat_pedrinhas: StandardMaterial3D = null
 static var _malha_cache := {}
 
 
@@ -64,6 +65,34 @@ static func construir(parent: Node, pos: Vector3, grande: bool) -> MeshInstance3
 	mi.material_override = _material()
 	parent.add_child(mi)
 	return mi
+
+
+static func material_pedrinhas() -> StandardMaterial3D:
+	if _mat_pedrinhas == null:
+		_mat_pedrinhas = StandardMaterial3D.new()
+		_mat_pedrinhas.albedo_texture = load(
+			"res://materiais/texturas/rocha_entulho.png")
+		_mat_pedrinhas.roughness = 0.95
+		_mat_pedrinhas.texture_filter = \
+			BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	return _mat_pedrinhas
+
+
+static func preaquecer(pos: Vector3, grande: bool) -> Node3D:
+	# Constroi estagios 1/2 fora do golpe e devolve no de
+	# aquecimento desenhado um quadro debaixo da ilha: upload
+	# GPU da malha nova nao acontece no golpe (queda FPS S24).
+	var holder := Node3D.new()
+	holder.name = "AquecimentoRocha"
+	holder.position = Vector3(pos.x, -60.0, pos.z)
+	for estagio in [1, 2]:
+		var mi := MeshInstance3D.new()
+		mi.mesh = malha(pos, grande, estagio)
+		mi.material_override = _material()
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.custom_aabb = AABB(Vector3(-5, -5, -5), Vector3(10, 10, 10))
+		holder.add_child(mi)
+	return holder
 
 
 static func aplicar_estagio(mi: MeshInstance3D, pos: Vector3,
@@ -119,7 +148,8 @@ static func malha(pos: Vector3, grande: bool, estagio: int) -> ArrayMesh:
 	else:
 		_monte(pecas, h01, estagio)
 		_base(pecas, h01)
-		_fraturas(pecas, h01, estagio)
+		# Sem tiras de fratura salientes: liam como paus pretos
+		# a sair da rocha (bug S24); a textura rachada marca.
 	var rodadas: Array = []
 	var base_rot := Basis(Vector3.UP, rumo)
 	for peca in pecas:
@@ -170,9 +200,9 @@ static func _monte(pecas: Array, h01: float, estagio: int) -> void:
 		[Vector3(0.16, 0.76, 0.10), Vector3(0.28, 0.20, 0.28), TOM],
 		[Vector3(0.02, 0.86, -0.16), Vector3(0.26, 0.16, 0.24), TOM],
 	]
-	var separa: float = [0.0, 0.035, 0.085][estagio]
-	var desce: float = [0.0, 0.015, 0.05][estagio]
-	var inclina: float = [0.0, 0.04, 0.11][estagio]
+	var separa: float = [0.0, 0.018, 0.042][estagio]
+	var desce: float = [0.0, 0.008, 0.026][estagio]
+	var inclina: float = [0.0, 0.018, 0.045][estagio]
 	for i in range(blocos.size()):
 		var centro: Vector3 = blocos[i][0]
 		var tam: Vector3 = blocos[i][1]
@@ -187,8 +217,8 @@ static func _monte(pecas: Array, h01: float, estagio: int) -> void:
 		# Estagio 2: o topo parte-se ao meio (folha destruida
 		# a comecar) -- metades afastam-se e abatem.
 		if estagio == 2 and centro.y > 0.55:
-			centro.x += 0.055 if centro.x >= 0.0 else -0.055
-			centro.y -= 0.035
+			centro.x += 0.028 if centro.x >= 0.0 else -0.028
+			centro.y -= 0.018
 		var rot := Vector3(
 			sin(float(i) * 7.1) * inclina * altura_f,
 			yaw,
@@ -238,35 +268,6 @@ static func _base(pecas: Array, h01: float) -> void:
 			Vector3(cos(ang) * 0.50, 0.075, sin(ang) * 0.46),
 			Vector3(0.30, 0.15, 0.07), TOM,
 			Vector3(0, -ang + PI * 0.5, 0), REG_MUSGO)
-
-
-static func _fraturas(pecas: Array, h01: float, estagio: int) -> void:
-	# A textura rachada ja traz a rede fina; estas tiras
-	# escuras marcam as fraturas grandes dos golpes.
-	var n: int = [0, 6, 12][estagio]
-	var grossura: float = [0.0, 0.030, 0.044][estagio]
-	for i in range(n):
-		var t := sin(h01 * 57.3 + float(i) * 17.9) * 0.5 + 0.5
-		var u := sin(h01 * 31.7 + float(i) * 9.1) * 0.5 + 0.5
-		var comp := 0.22 + 0.28 * u
-		var ang := (t - 0.5) * 1.9
-		match i % 3:
-			0:
-				_caixa(pecas,
-					Vector3(-0.36 + 0.76 * t, 0.20 + 0.56 * u, 0.455),
-					Vector3(comp, grossura, 0.012), FRATURA,
-					Vector3(0, 0, ang), REG_RACHADA)
-			1:
-				_caixa(pecas,
-					Vector3(0.555, 0.18 + 0.50 * u, -0.30 + 0.60 * t),
-					Vector3(0.012, grossura, comp), FRATURA,
-					Vector3(ang, 0, 0), REG_RACHADA)
-			2:
-				_caixa(pecas,
-					Vector3(-0.30 + 0.56 * t, 0.76 - 0.16 * u,
-						-0.26 + 0.48 * u),
-					Vector3(comp, 0.012, grossura), FRATURA,
-					Vector3(0, ang, 0), REG_RACHADA)
 
 
 static func _entulho(pecas: Array, h01: float) -> void:
@@ -346,7 +347,7 @@ static func _fundir(pecas: Array, escala: float, estagio: int,
 				if an.y >= an.x and an.y >= an.z:
 					# Topos: face da folha; rachada apos golpes.
 					regiao = REG_FACE if estagio == 0 else REG_RACHADA
-				elif offset.y < 0.30 * escala and pi % 3 == 0:
+				elif offset.y < 0.22 * escala and pi % 4 == 0:
 					# Juntas baixas com musgo, como na folha.
 					regiao = REG_MUSGO
 				else:
@@ -359,9 +360,9 @@ static func _fundir(pecas: Array, escala: float, estagio: int,
 				uv_mundo = Vector2(vertice.z, vertice.y)
 			else:
 				uv_mundo = Vector2(vertice.x, vertice.y)
-			var f := (uv_mundo * 0.42 + Vector2(h01, h01 * 0.37))
+			var f := (uv_mundo * 0.34 + Vector2(h01, h01 * 0.37))
 			f = Vector2(fposmod(f.x, 1.0), fposmod(f.y, 1.0))
-			var margem := 0.045
+			var margem := 0.085
 			f = Vector2(margem, margem) + f * (1.0 - margem * 2.0)
 			var celula := Vector2(float(regiao % 3), float(regiao / 3))
 			uvs.append((celula + f) / Vector2(3.0, 2.0))

@@ -28,7 +28,7 @@ const TOOL_DEFS := {
 	"picareta": {
 		"name": "Picareta", "cost": {"madeira": 3, "pedra": 3},
 		"dur_cost": 6,
-		"desc": "Picareta — extrai o minério da rocha dura em 5 golpes (só com ela). Pedra comum: 2 golpes.",
+		"desc": "Picareta — parte rochas em 3 golpes e extrai o minério da rocha dura em 5 (só com ela).",
 	},
 	"facao": {
 		"name": "Facão", "cost": {"madeira": 2, "sucata": 1},

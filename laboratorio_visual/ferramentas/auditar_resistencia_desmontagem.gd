@@ -126,9 +126,10 @@ func _coletar_no(indice: int) -> bool:
 
 func _primeiro_ativo(tipos: Array) -> int:
 	var nos: Array = _rec().call("get_nodes")
-	for i in range(nos.size()):
-		if bool(nos[i]["active"]) and String(nos[i]["type"]) in tipos:
-			return i
+	for tipo in tipos:
+		for i in range(nos.size()):
+			if bool(nos[i]["active"]) and String(nos[i]["type"]) == tipo:
+				return i
 	return -1
 
 
@@ -146,7 +147,7 @@ func _garantir(madeira: int, pedra: int, folhas: int) -> void:
 			if i < 0 or not await _coletar_no(i):
 				return
 		elif int(inv["pedra"]) < pedra:
-			var i := _primeiro_ativo(["rocha_praia", "pedra"])
+			var i := _primeiro_ativo(["pedrinhas", "rocha_praia", "pedra"])
 			if i < 0 or not await _coletar_no(i):
 				return
 		else:
@@ -205,8 +206,11 @@ func _run() -> void:
 	# Arranque à mão e machado pelo craft real.
 	_ok(await _coletar_no(5), "tronco coletado a mao")
 	_ok(await _coletar_no(7), "segundo tronco coletado a mao")
-	_ok(await _coletar_no(38), "pedra comum coletada a mao")
-	_ok(await _coletar_no(88), "rocha da praia coletada a mao")
+	_ok(not await _tentar(38), "pedra comum recusa a mao (picareta)")
+	_ok(_toast().contains("picareta"), "aviso pede picareta p/ rocha")
+	_ok(await _coletar_no(94), "pedrinhas coletadas a mao")
+	_ok(await _coletar_no(95), "pedrinhas 2 coletadas a mao")
+	_ok(await _coletar_no(96), "pedrinhas 3 coletadas a mao")
 	_ok(bool(fer.call("craft_tool", "machado")), "machado criado")
 	_ok(bool(fer.call("equip", "machado")), "machado equipado")
 
