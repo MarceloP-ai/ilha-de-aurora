@@ -1,25 +1,29 @@
 #!/usr/bin/env python3
 """Extrai as texturas da tenda improvisada da folha de
-medidas/escala/texturas do Marcelo (389463_2_mbg8.png,
-1536x2048), metodo recomendado: partes individuais +
-medidas + figura de escala + amostras de textura separadas.
+amostras do Marcelo (389470_6_d67f.png, 2048x2048, quatro
+amostras grandes: vara de madeira, lona verde, corda e
+pedras redondas com musgo), aprovada por ele em
+2026-12-14 depois da analise da folha anterior (madeira e
+pedra liam como parede; agora sao vara rustica e pedra
+solta de ancoragem).
 
 Uso: python3 tools/extrair_texturas_tenda.py <folha.png>
 Saida: materiais/texturas/tenda_*.png (256x256, tileaveis)
 + tenda_atlas.png (3x2: madeira/lona/corda/pedra/terra/
 ponta) usado pelas 5 partes individuais da tenda no
 laboratorio. Madeira/lona/corda/pedra sao RECORTES DIRETOS
-das amostras seamless da folha (sem detalhe procedural por
-cima), tornados tileaveis (mistura de bordas na madeira/lona/
-corda, espelho 2x2 na pedra), com a COR E O CONTRASTE
-ORIGINAIS das amostras (revisao 2026-12-14: a versao
-anterior normalizava o brilho medio para 0,88, estourava
-os claros e, multiplicada pela cor saturada do vertice,
-lia como superficie lisa sem textura na camera do jogo;
-agora a textura traz a cor e o vertice so da uma tinta
-suave). A folha nao
-traz amostra de terra: o piso mantem textura procedural
-deterministica; a ponta e aneis sobre a madeira extraida.
+das amostras (sem detalhe procedural por cima): uma faixa
+de uma so vara (sem a junta entre varas, veio ao comprido
+no eixo V do cilindro), o miolo liso da lona (dobras do
+topo da amostra fora; a dobra real vem da geometria
+drapeada), uma so corda da amostra e as pedras redondas
+inteiras. Tileaveis por mistura de bordas (madeira/lona/
+corda) e espelho 2x2 (pedra), com a COR E O CONTRASTE
+ORIGINAIS das amostras (nada de normalizar brilho: isso
+estourava os claros e a textura lia lisa na camera do
+jogo). A folha nao traz amostra de terra: o piso mantem
+textura procedural deterministica; a ponta e aneis sobre
+a madeira extraida.
 """
 import hashlib
 import os
@@ -31,17 +35,23 @@ from PIL import Image, ImageFilter
 OUT = os.path.join(os.path.dirname(__file__), "..", "materiais", "texturas")
 
 # Recortes (x0, y0, x1, y1) das amostras na folha
-# 1536x2048 (amostras de 300x300 em y 1605..1905).
+# 2048x2048 (amostras ~872x872: madeira/lona em
+# y 102..975, corda/pedra em y 1073..1947).
 CROPS = {
-    # Centro da amostra de madeira (tabuas/veio, sem as
-    # amarras dos cantos); rodado 90 graus no main para o
-    # veio acompanhar o comprimento das varas (eixo V).
-    "tenda_madeira": (150, 1695, 282, 1805),
-    "tenda_lona": (442, 1613, 724, 1897),
-    # Faixa de uma corda vertical da amostra (a amostra
-    # inteira traz fundo de madeira e grade de cordas).
-    "tenda_corda": (838, 1700, 864, 1800),
-    "tenda_pedra": (1179, 1613, 1462, 1897),
+    # Faixa de UMA vara (juntas entre varas a x~314/530/
+    # 753): recorte entre as juntas, veio vertical = eixo
+    # V do cilindro, acompanha o comprimento da vara.
+    "tenda_madeira": (345, 260, 500, 710),
+    # Miolo liso da lona, abaixo das dobras desenhadas no
+    # topo da amostra e fora da mancha central.
+    "tenda_lona": (1400, 280, 1860, 740),
+    # Uma so corda da amostra (fronteiras escuras entre
+    # cordas a x~319/426): torcao grande e legivel, sem
+    # comprimir demais no eixo V.
+    "tenda_corda": (317, 1250, 427, 1700),
+    # Pedras redondas com musgo: quarto da amostra, para
+    # cada pedra ler grande na pedra de ancoragem.
+    "tenda_pedra": (1300, 1300, 1706, 1706),
 }
 ORDEM_ATLAS = ["tenda_madeira", "tenda_lona", "tenda_corda",
                "tenda_pedra", "tenda_terra", "tenda_ponta"]
@@ -57,6 +67,46 @@ def tileable(img, feather=42):
     t = np.clip(d / feather, 0, 1)[..., None]
     t = t * t * (3 - 2 * t)
     return Image.fromarray(np.clip(a * t + sh * (1 - t), 0, 255).astype(np.uint8))
+
+
+def tileable_vertical(img, feather=40):
+    """Emenda so no eixo V (comprimento da vara/corda):
+    mistura com a copia deslocada meia altura junto as
+    bordas horizontais, sem borrar o veio/torcao."""
+    a = np.asarray(img).astype(np.float32)
+    h = a.shape[0]
+    sh = np.roll(a, h // 2, 0)
+    yy = np.arange(h, dtype=np.float32)
+    d = np.minimum(yy, h - 1 - yy)
+    t = np.clip(d / feather, 0, 1)[:, None, None]
+    t = t * t * (3 - 2 * t)
+    return Image.fromarray(
+        np.clip(a * t + sh * (1 - t), 0, 255).astype(np.uint8))
+
+
+def tileable_horizontal(img, feather=28):
+    """Emenda no eixo U: mistura com a copia deslocada
+    meia largura junto as bordas verticais (a fase da
+    torcao nao fecha exata entre cordas vizinhas)."""
+    a = np.asarray(img).astype(np.float32)
+    w = a.shape[1]
+    sh = np.roll(a, w // 2, 1)
+    xx = np.arange(w, dtype=np.float32)
+    d = np.minimum(xx, w - 1 - xx)
+    t = np.clip(d / feather, 0, 1)[None, :, None]
+    t = t * t * (3 - 2 * t)
+    return Image.fromarray(
+        np.clip(a * t + sh * (1 - t), 0, 255).astype(np.uint8))
+
+
+def espelhar_horizontal(img):
+    """256 de largura por espelho da metade: emenda perfeita
+    no eixo U (volta do cilindro) sem borrar o veio."""
+    base = img.resize((128, 256), Image.LANCZOS)
+    out = Image.new("RGB", (256, 256))
+    out.paste(base, (0, 0))
+    out.paste(base.transpose(Image.FLIP_LEFT_RIGHT), (128, 0))
+    return out
 
 
 def espelhar_tileavel(img):
@@ -211,22 +261,27 @@ def main():
     tiles = {}
     for nome, caixa in CROPS.items():
         crop = im.crop(caixa)
-        if nome == "tenda_madeira":
-            crop = crop.transpose(Image.ROTATE_90)
         crop = crop.filter(ImageFilter.UnsharpMask(2, 60, 2))
-        # Madeira/lona/corda: mistura de bordas (o espelho
-        # fazia caleidoscopio nas dobras da lona e chevron
-        # na corda). Pedra: espelho 2x2, emenda perfeita.
-        if nome in ("tenda_madeira", "tenda_lona", "tenda_corda"):
-            crop = crop.resize((256, 256), Image.LANCZOS)
-            crop = detalhe(nome, crop)
-            crop = tileable(crop, 110)
+        # Recorte direto, sem detalhe procedural por cima:
+        # as amostras novas ja trazem veio/trama/torcao/
+        # fissura legiveis. Madeira: espelho horizontal
+        # (emenda na volta do cilindro) + mistura vertical.
+        # Corda: so mistura vertical (as bordas do recorte
+        # sao as linhas escuras entre cordas, a volta fecha
+        # escuro com escuro; espelho fazia chevron). Lona:
+        # mistura de bordas. Pedra: espelho 2x2.
+        if nome == "tenda_madeira":
+            crop = tileable_vertical(espelhar_horizontal(crop))
+        elif nome == "tenda_corda":
+            crop = tileable_horizontal(tileable_vertical(
+                crop.resize((256, 256), Image.LANCZOS)))
+        elif nome == "tenda_lona":
+            crop = tileable(
+                crop.resize((256, 256), Image.LANCZOS), 56)
         else:
-            crop = detalhe(nome, crop.resize((256, 256),
-                                             Image.LANCZOS))
             crop = espelhar_tileavel(crop)
-        params = {"tenda_lona": (1.16, 1.5),
-                  "tenda_pedra": (1.3, 0.75)}.get(nome, (1.28, 1.16))
+        params = {"tenda_lona": (1.14, 1.35),
+                  "tenda_pedra": (1.25, 0.85)}.get(nome, (1.22, 1.12))
         crop = contraste(crop, *params)
         tiles[nome] = crop
         print(nome, "emenda", round(emenda(crop), 3))

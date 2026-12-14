@@ -151,3 +151,30 @@ Medidas da folha e entrada sem haste central inalteradas.
 Auditoria: 42 verificações OK (inclui tinta média, pedras sobre
 as bainhas, ilhó encostado), 8 capturas com vista de perto nova,
 headless 0 SCRIPT ERROR. Produção intacta.
+
+## Novas texturas das amostras (2026-12-14, folha 389470_6_d67f.png)
+
+Depois da análise das amostras geradas (madeira e pedra da folha
+anterior liam como parede de tábuas/tijolos), o Marcelo gerou e
+aprovou a folha `389470_6_d67f.png` (2048x2048, quatro amostras
+grandes) e mandou aplicar. Recortes diretos, sem detalhe
+procedural por cima, cor/contraste originais:
+
+- **Madeira**: faixa de uma só vara entre as juntas (veio e nós
+  ao comprido, eixo V do cilindro), espelho horizontal para a
+  emenda na volta + mistura vertical.
+- **Lona**: miolo liso abaixo das dobras desenhadas no topo da
+  amostra (a dobra real vem da geometria drapeada), sem a grade
+  de costuras que lia como azulejo.
+- **Corda**: uma só corda da amostra, torção grande e legível,
+  bordas nas linhas escuras entre cordas.
+- **Pedra**: pedras redondas soltas com musgo (quarto da
+  amostra, espelho 2x2), pedra de ancoragem e não muro.
+- Terra procedural e ponta em anéis inalteradas (terra com o
+  mesmo MD5). Emendas medidas: madeira 2,4, lona 0,8, corda 5,9,
+  pedra 0,0 (em 255). Medidas 3,20 × 3,60 × 2,85, interior livre
+  2,74, entrada sem haste central e peças conectadas inalterados.
+  Auditoria: 42 verificações OK, ERROS=0, 8 capturas
+  (iso/frente/lateral/interior/partes/escala/noite/perto)
+  inspecionadas, headless da cena principal 0 SCRIPT ERROR.
+  Produção intacta; aplicação no jogo base pendente de aprovação.
