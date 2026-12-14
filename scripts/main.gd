@@ -114,6 +114,7 @@ var _placement: Node = null
 var _warmth: Node = null
 var _inventory: Node = null
 var _livro_templo: Node = null
+var _vagalumes: Node = null
 const BotaoCircularScene := preload("res://scenes/botao_circular.tscn")
 
 var _jump_btn: BotaoCircular = null
@@ -367,6 +368,13 @@ func _ready() -> void:
 		_livro_templo.name = "LivroTemplo"
 		add_child(_livro_templo)
 		_livro_templo.setup(nino, $CanvasLayer, _resources, self)
+	# Vagalumes (vagalumes.gd): so a noite, fade ao entardecer/
+	# amanhecer pelo night_factor, voo suave e piscar individual.
+	if not embed_mode:
+		_vagalumes = preload("res://scripts/vagalumes.gd").new()
+		_vagalumes.name = "Vagalumes"
+		add_child(_vagalumes)
+		_vagalumes.setup(_day_night, nino)
 	# Guardar / Carregar (save_game.gd): ConfigFile nativo, sem
 	# plugin de save — guarda inventário, nós, ferramentas,
 	# missões, hora, calor, construções e posição do Nino.
