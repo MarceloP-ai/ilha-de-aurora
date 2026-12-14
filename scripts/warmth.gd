@@ -176,7 +176,7 @@ func _heat_rate() -> float:
 	if _inside_any_shelter(p):
 		return REFILL_FIRE_PER_SEC
 	# Tocha na mão: luz própria (alcance 4,5), enche mais devagar.
-	if _resources.has_method("has_torch") and bool(_resources.has_torch()):
+	if _resources.has_method("is_torch_equipped") and bool(_resources.is_torch_equipped()):
 		return REFILL_TORCH_PER_SEC
 	return 0.0
 

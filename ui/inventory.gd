@@ -24,10 +24,13 @@ extends Node3D
 ## esvazia outra vez. A grelha é estável: cada item tem sempre o
 ## mesmo lugar. Ferramenta equipada sai do slot (está na mão).
 ## EQUIPAR: toque curto seleciona; arrastar da grade até à mão
-## equipa (verde se cabe, vermelho se não); DESEQUIPAR devolve
-## ao inventário por três vias: botão do detalhe, arrastar da
-## mão de volta à grade e tocar no lugar Mão Direita.
-## A tocha vai para a mão esquerda com ferramenta na direita.
+## equipa (verde se cabe, vermelho se não).
+## REGRA 2026-12-13: TODO item equipado tem DESEQUIPAR e volta
+## ao inventário — ferramenta E tocha — por três vias: botão do
+## detalhe, arrastar do lugar equipado de volta à grade e tocar
+## no lugar ocupado (Cabeça/Peito/Mãos; vazio não faz nada).
+## A tocha equipada vai para a mão esquerda com ferramenta na
+## direita; desequipada fica no slot e não aquece nem ilumina.
 ## Botão redondo "Mochila" (I) abre no Inventário/última aba;
 ## a tecla C abre direto no Livro. Não abre a posicionar nem a
 ## dormir; o jogador não se mexe com a Mochila aberta.
@@ -72,6 +75,8 @@ const TOOL_IDS: Array = ["machado", "picareta", "facao", "pa"]
 const FILTER_RECURSOS: Array = ["madeira", "folhas", "pedra", "sucata",
 	"minerio", "fogueira", "cama"]
 const FILTER_FERRAMENTAS: Array = ["machado", "picareta", "facao", "pa", "tocha"]
+const EQUIPABLE_IDS: Array = ["machado", "picareta", "facao", "pa", "tocha"]
+const EQUIP_SLOTS: Array = ["cabeca", "peito", "mao_esquerda", "mao_direita"]
 
 var _resources: Node = null
 var _placement: Node = null
@@ -358,6 +363,8 @@ func _slot_occupied(key: String) -> bool:
 		return false
 	if key in TOOL_IDS and _equipped_key() == key:
 		return false
+	if key == "tocha" and _torch_equipped():
+		return false
 	return true
 
 
@@ -365,18 +372,76 @@ func slot_ocupado(key: String) -> bool:
 	return _slot_occupied(key)
 
 
-## Desequipa a ferramenta da mão direita e devolve-a ao slot do
-## inventário (fica visível/ocupado outra vez).
-func desequipar() -> bool:
-	var eq := _equipped_key()
-	if eq == "" or _tools == null:
+func _torch_equipped() -> bool:
+	return _resources != null and _resources.has_method(
+		"is_torch_equipped") and bool(_resources.is_torch_equipped())
+
+
+## Registo genérico de equipados (futuro: Cabeça/Peito entram
+## aqui e herdam desequipar sem código novo na UI).
+func item_equipado(key: String) -> bool:
+	if key in TOOL_IDS:
+		return _equipped_key() == key
+	if key == "tocha":
+		return _torch_equipped()
+	return false
+
+
+func equipados() -> Dictionary:
+	var out := {}
+	for slot in EQUIP_SLOTS:
+		out[slot] = _slot_item_for(slot)
+	return out
+
+
+## Desequipa QUALQUER item equipado e devolve-o ao slot do
+## inventário (fica visível/ocupado outra vez). Não equipado:
+## sem ação.
+func desequipar_item(key: String) -> bool:
+	if not item_equipado(key):
 		return false
-	_tools.unequip()
-	_selected_key = eq
+	if key in TOOL_IDS:
+		_tools.unequip()
+	elif key == "tocha":
+		_resources.set_torch_equipped(false)
+	_selected_key = key
 	_set_feedback("%s desequipada — voltou ao inventário" % String(
-		_tools.get_tool_name(eq)))
+		ITEM_NAMES.get(key, key)))
 	_refresh(true)
 	return true
+
+
+func desequipar_slot(slot: String) -> bool:
+	var key := _slot_item_for(slot)
+	if key == "":
+		return false
+	return desequipar_item(key)
+
+
+func equipar_item(key: String) -> bool:
+	if key in TOOL_IDS:
+		if _tools == null or not _tools.has_tool(key):
+			return false
+		_tools.equip(key)
+	elif key == "tocha":
+		if _resources == null or not _resources.has_torch():
+			return false
+		_resources.set_torch_equipped(true)
+	else:
+		return false
+	_selected_key = key
+	_set_feedback("%s equipada!" % String(ITEM_NAMES.get(key, key)))
+	_refresh(true)
+	return true
+
+
+## Compatibilidade: desequipa o que estiver na mão direita
+## (ferramenta primeiro; senão a tocha).
+func desequipar() -> bool:
+	var eq := _equipped_key()
+	if eq != "":
+		return desequipar_item(eq)
+	return desequipar_item("tocha")
 
 
 func _craft_entries() -> Array:
@@ -400,6 +465,7 @@ func _state_signature() -> String:
 		for k in ["madeira", "folhas", "pedra", "sucata", "minerio"]:
 			parts.append(str(int(inv.get(k, 0))))
 		parts.append("tocha" if _resources.has_torch() else "-")
+		parts.append("tocha_eq" if _torch_equipped() else "-")
 		parts.append(str(_resources.get_fire_level()))
 		parts.append("cama" if _resources.bed_built() else "-")
 		parts.append(str(_resources.get_total_collected()))
@@ -450,21 +516,16 @@ func tentar_craft() -> bool:
 
 
 func equipar_selecionado() -> bool:
-	if _tools == null or _selected_key not in TOOL_IDS:
+	if _selected_key not in EQUIPABLE_IDS:
 		return false
-	if String(_tools.get_equipped()) == _selected_key:
-		return desequipar()
-	else:
-		if not _tools.has_tool(_selected_key):
-			_set_feedback("Ainda não tens %s — cria-o no livro." % String(
-				ITEM_NAMES[_selected_key]))
-			_refresh(true)
-			return false
-		_tools.equip(_selected_key)
-		_set_feedback("%s equipada!" % String(
-			_tools.get_tool_name(_selected_key)))
-	_refresh(true)
-	return true
+	if item_equipado(_selected_key):
+		return desequipar_item(_selected_key)
+	if _qty_of(_selected_key) <= 0:
+		_set_feedback("Ainda não tens %s — cria-o no livro." % String(
+			ITEM_NAMES[_selected_key]))
+		_refresh(true)
+		return false
+	return equipar_item(_selected_key)
 
 
 func _acao_detalhe() -> void:
@@ -658,7 +719,7 @@ func _refresh_crafts() -> void:
 
 func _refresh_equipment() -> void:
 	var eq := String(_tools.get_equipped()) if _tools != null else ""
-	var has_torch: bool = _resources != null and _resources.has_torch()
+	var has_torch: bool = _torch_equipped()
 	var key := eq + "|" + ("1" if has_torch else "0")
 	if key != _equip_icon_key:
 		_equip_icon_key = key
@@ -764,8 +825,8 @@ func _refresh_detalhe() -> void:
 		_det_ing.add_child(_linha_ingrediente(
 			_selected_key, _qty_of(_selected_key), 1))
 		var eq := String(_tools.get_equipped()) if _tools != null else ""
-		var equipavel: bool = _selected_key in TOOL_IDS and _tools != null \
-			and _tools.has_tool(_selected_key)
+		var equipavel: bool = _selected_key in EQUIPABLE_IDS \
+			and _qty_of(_selected_key) > 0
 		if eq == _selected_key:
 			_det_note.text = "Na mão direita · durabilidade %d · " \
 				% int(_tools.get_durability(_selected_key)) \
@@ -776,15 +837,17 @@ func _refresh_detalhe() -> void:
 		elif _selected_key == "fogueira":
 			_det_note.text = "Colocadas: %d · Fogueira forte Nv %d" % [
 				_qty_of("fogueira"), _resources.get_fire_level()]
-		elif _selected_key == "tocha" and _resources.has_torch():
-			_det_note.text = "Na mão %s." % (
+		elif _selected_key == "tocha" and _torch_equipped():
+			_det_note.text = "Na mão %s · DESEQUIPAR devolve ao inventário." % (
 				"esquerda" if eq != "" else "direita")
+		elif _selected_key == "tocha" and _resources.has_torch():
+			_det_note.text = "Guardada no inventário · EQUIPAR põe na mão."
 		else:
 			_det_note.text = "Tens %d." % _qty_of(_selected_key)
 		_det_note.add_theme_color_override("font_color", COL_MUTED)
 		_det_action.disabled = not equipavel
 		ThemedButtons.set_text(_det_action,
-			"DESEQUIPAR" if eq == _selected_key else "EQUIPAR")
+			"DESEQUIPAR" if item_equipado(_selected_key) else "EQUIPAR")
 
 
 func _build_viewport(parent: Control) -> void:
@@ -906,8 +969,7 @@ func _sync_viewport() -> void:
 	var has_torch := false
 	if _tools != null:
 		eq = String(_tools.get_equipped())
-	if _resources != null:
-		has_torch = _resources.has_torch()
+	has_torch = _torch_equipped()
 	var key := eq + "|" + ("1" if has_torch else "0")
 	if key == _vp_sync_key:
 		return
@@ -970,8 +1032,7 @@ func _slot_item_for(slot: String) -> String:
 	var has_torch := false
 	if _tools != null:
 		eq = String(_tools.get_equipped())
-	if _resources != null:
-		has_torch = _resources.has_torch()
+	has_torch = _torch_equipped()
 	match slot:
 		"mao_direita":
 			if eq != "":
@@ -1070,9 +1131,7 @@ func _finish_drag(pos: Vector2) -> void:
 		return
 	if from == "slot" and _aba == "inventario" and _grid != null \
 			and _grid.get_global_rect().has_point(pos):
-		if key in TOOL_IDS and _tools != null \
-				and String(_tools.get_equipped()) == key:
-			desequipar()
+		desequipar_item(key)
 		return
 
 
@@ -1096,17 +1155,13 @@ func _drop_on_slot(key: String, slot: String) -> void:
 			_refresh(true)
 		return
 	if key == "tocha":
-		var eq := ""
-		if _tools != null:
-			eq = String(_tools.get_equipped())
-		if slot == "mao_direita" and eq == "":
-			_set_feedback("A tocha já está na mão direita")
-		elif slot == "mao_esquerda" and eq != "":
-			_set_feedback("A tocha já está na mão esquerda")
-		elif slot == "mao_esquerda" and eq == "":
-			_set_feedback(
-				"Equipa primeiro uma ferramenta — a tocha fica na direita")
-		_refresh(true)
+		# Equipa na mão certa pela regra das mãos (direita sem
+		# ferramenta, esquerda com ferramenta), largue onde largar.
+		if _torch_equipped():
+			_set_feedback("A tocha já está equipada")
+			_refresh(true)
+		else:
+			equipar_item("tocha")
 
 
 func _pointer_pos(event: InputEvent) -> Vector2:
@@ -1187,16 +1242,13 @@ func _input(event: InputEvent) -> void:
 			_finish_drag(rpos)
 			return
 		if _press_key != "" and _press_from == "slot":
-			# Toque (sem arrastar) no lugar da mão: desequipa e
-			# devolve ao inventário; tocha só seleciona o detalhe.
+			# Toque (sem arrastar) em QUALQUER lugar ocupado:
+			# desequipa e devolve ao inventário.
 			var panel_s: PanelContainer = \
 				_equip_slot_panels.get(_press_slot)
 			if panel_s != null \
 					and panel_s.get_global_rect().has_point(rpos):
-				if _press_key in TOOL_IDS:
-					desequipar()
-				else:
-					_select_slot(_press_key)
+				desequipar_slot(_press_slot)
 			_press_key = ""
 			_press_from = ""
 			_press_slot = ""

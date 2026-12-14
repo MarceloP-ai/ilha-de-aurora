@@ -140,7 +140,7 @@ func equip(tid: String) -> bool:
 	if _nino != null and _nino.has_method("set_tool_equipped"):
 		_nino.set_tool_equipped(true)
 	# Tocha para a mão esquerda (se existir).
-	if _resources != null and _resources.has_torch():
+	if _resources != null and _resources.is_torch_equipped():
 		_resources.move_torch_to_left()
 		if _nino != null and _nino.has_method("set_torch_left"):
 			_nino.set_torch_left(true)
@@ -156,7 +156,7 @@ func unequip() -> void:
 	if _nino != null and _nino.has_method("set_tool_equipped"):
 		_nino.set_tool_equipped(false)
 	# Tocha volta à mão direita.
-	if _resources != null and _resources.has_torch():
+	if _resources != null and _resources.is_torch_equipped():
 		_resources.move_torch_to_right()
 		if _nino != null and _nino.has_method("set_torch_left"):
 			_nino.set_torch_left(false)

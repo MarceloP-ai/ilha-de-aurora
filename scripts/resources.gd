@@ -154,6 +154,7 @@ var _nino: Node3D = null
 var _main: Node = null
 var _time := 0.0
 var _has_torch := false
+var _torch_equipped := false
 var _fire_level := 0
 var _bed_built := false
 var _torch: Node3D = null
@@ -234,8 +235,8 @@ func refresh_tool_ui() -> void:
 
 
 func move_torch_to_left() -> void:
-	# Ferramenta na direita: a tocha passa para a mão esquerda.
-	if _torch == null or _nino == null:
+	# Ferramenta na direita: a tocha EQUIPADA passa para a esquerda.
+	if not _torch_equipped or _torch == null or _nino == null:
 		return
 	var arm: Node3D = _nino.get_node("BracoEsquerdo")
 	if _torch.get_parent() == arm:
@@ -246,8 +247,8 @@ func move_torch_to_left() -> void:
 
 
 func move_torch_to_right() -> void:
-	# Sem ferramenta: a tocha volta à mão direita.
-	if _torch == null or _nino == null:
+	# Sem ferramenta: a tocha EQUIPADA volta à mão direita.
+	if not _torch_equipped or _torch == null or _nino == null:
 		return
 	var arm: Node3D = _nino.get_node("BracoDireito")
 	if _torch.get_parent() == arm:
@@ -410,6 +411,7 @@ func get_save_data() -> Dictionary:
 		"fire_level": _fire_level,
 		"fire_pos": [float(_fire_pos.x), float(_fire_pos.z)],
 		"has_torch": _has_torch,
+		"torch_equipped": _torch_equipped,
 		"collected": collected,
 		"hits": hits,
 		"beds": beds,
@@ -434,10 +436,10 @@ func apply_save_data(d: Dictionary) -> void:
 		# abre o crafting nem aquece — só fogueiras reais contam.
 		_fire_pos = Vector3(float(fp[0]), 1.0, float(fp[1]))
 	_has_torch = bool(d.get("has_torch", false))
-	if _torch != null:
-		_torch.visible = _has_torch
-	if _nino != null and _nino.has_method("set_torch_equipped"):
-		_nino.set_torch_equipped(_has_torch)
+	# Save antigo não tinha torch_equipped: tocha criada estava
+	# sempre na mão, por isso o padrão é equipada se existir.
+	_torch_equipped = _has_torch and bool(d.get("torch_equipped", true))
+	_sync_torch_equipped()
 	# Nós: repor os coletados como coletados e os golpes parciais.
 	for i in _nodes.size():
 		var n: Dictionary = _nodes[i]
@@ -501,7 +503,44 @@ func get_fire_level() -> int:
 
 
 func has_torch() -> bool:
+	# Posse (criada), equipada ou guardada no inventário.
 	return _has_torch
+
+
+func is_torch_equipped() -> bool:
+	return _has_torch and _torch_equipped
+
+
+func set_torch_equipped(v: bool) -> bool:
+	# Regra 2026-12-13: todo item equipado desequipa e volta ao
+	# inventário — a tocha incluída. Sem tocha criada, sem ação.
+	if not _has_torch:
+		return false
+	if _torch_equipped == v:
+		return true
+	_torch_equipped = v
+	_sync_torch_equipped()
+	_update_tool_hud()
+	return true
+
+
+func _sync_torch_equipped() -> void:
+	# Visual/mão/calor seguem só o estado equipado; a posse fica.
+	if _torch != null:
+		_torch.visible = is_torch_equipped()
+	if _nino != null and _nino.has_method("set_torch_equipped"):
+		_nino.set_torch_equipped(is_torch_equipped())
+	var tool_eq := get_equipped_tool() != ""
+	if is_torch_equipped() and tool_eq:
+		move_torch_to_left()
+		if _nino != null and _nino.has_method("set_torch_left"):
+			_nino.set_torch_left(true)
+	elif is_torch_equipped():
+		move_torch_to_right()
+		if _nino != null and _nino.has_method("set_torch_left"):
+			_nino.set_torch_left(false)
+	elif _nino != null and _nino.has_method("set_torch_left"):
+		_nino.set_torch_left(false)
 
 
 func bed_built() -> bool:
@@ -521,10 +560,9 @@ func debug_set_torch(v: bool) -> void:
 	# Só para testes: tirar/pôr a tocha (a tocha aquece sempre
 	# que existe, por isso o teste do desmaio precisa de a tirar).
 	_has_torch = v
-	if _torch != null:
-		_torch.visible = v
-	if _nino != null and _nino.has_method("set_torch_equipped"):
-		_nino.set_torch_equipped(v)
+	_torch_equipped = v
+	_sync_torch_equipped()
+	_update_tool_hud()
 
 
 func debug_advance(delta: float) -> void:
@@ -892,14 +930,14 @@ func _update_tool_hud() -> void:
 	# está na mão direita) ou a mão (sem nada nas mãos).
 	var icon_kind := eq
 	if icon_kind == "":
-		icon_kind = "tocha" if _has_torch else "coletar"
+		icon_kind = "tocha" if is_torch_equipped() else "coletar"
 	if _tool_icon_wrap != null and icon_kind != _tool_icon_kind:
 		_tool_icon_kind = icon_kind
 		for child in _tool_icon_wrap.get_children():
 			child.queue_free()
 		ThemedButtons._draw_icon(_tool_icon_wrap, icon_kind, Vector2(0, 0), 24.0)
 	if eq == "":
-		_tool_name_label.text = "Tocha" if _has_torch else "Mãos"
+		_tool_name_label.text = "Tocha" if is_torch_equipped() else "Mãos"
 		_tool_bar.set_values(0.0, 100.0, false)
 		_tool_bar.alert = false
 		_tool_dur_prev = -1
@@ -1371,9 +1409,9 @@ func try_craft(rid: String) -> bool:
 	match rid:
 		"tocha":
 			_has_torch = true
-			_torch.visible = true
-			if _nino != null and _nino.has_method("set_torch_equipped"):
-				_nino.set_torch_equipped(true)
+			_torch_equipped = true
+			_sync_torch_equipped()
+			_update_tool_hud()
 			_show_toast("Tocha criada! Luz contigo à noite")
 		"fogueira":
 			_fire_level += 1
