@@ -74,3 +74,39 @@ aplicação no jogo base pendentes de aprovação.
   laboratório (idle/andar por código nos pivôs),
   sem esqueleto, colisão, IA ou comportamento.
 - Validação visual/FPS no S24 pendente.
+
+## Auditoria de modelagem (2026-12-14, a pedido do Marcelo)
+
+Verificação completa da geometria/topologia/proporções/simetria/pivôs/poses
+antes de qualquer comportamento. Erros encontrados e corrigidos no
+laboratório:
+
+| Gravidade | Erro | Causa | Correção |
+|---|---|---|---|
+| Alta | Garras invertidas (ponta para dentro da pata, base larga para a frente; liam blocos escuros soltos) | Rotação X do cone a -102° | +102°, cone de 12 lados, 0,15 m, ponta para a frente/baixo |
+| Alta | Orelhas enterradas atrás da testa (+5 cm), interior sem ler de frente; 48 triângulos degenerados e 24 arestas não-manifold | Bevel igual a metade da espessura das placas finas | Bevel limitado a 42% da menor dimensão; orelhas salientes até 1,75 m, interior bege virado para a frente |
+| Alta | Volumes fechados apenas sobrepostos (faces internas e costuras de caixas empilhadas no tronco/cabeça/focinho/pernas) | Peças só juntadas (join), sem união | Boolean union por material antes do join; restam só componentes intencionais (detalhes embutidos) |
+| Média/alta | Cabeça alta fundida no tronco, sem pescoço; topo da cabeça e corcova à mesma altura | Cabeça a 1,75 m como a corcova | Cabeça mais baixa (topo ~1,58 m sem orelhas), pescoço inclinado, corcova arredondada a 1,75 m |
+| Média | Olhos cubos salientes metálicos, sobrancelhas enterradas/salientes, focinho curto e achatado, nariz/boca fendas no mesmo plano | Detalhes em caixas com ruído e amostra escura com brilho | Olhos pequenos rente à face, sem sobrancelhas (a folha não tem), focinho/mandíbula mais longos, nariz saliente, boca recuada, escuro escurecido no shader |
+| Média | Corcova placa escura rectangular; 3 elipsóides de musgo como adesivos no dorso | Destino errado das amostras escura/musgo | Corcova na pelagem marrom; musgo fora do corpo (é detalhe do ambiente da caverna) |
+| Média | Barriga caixa saliente sob o tronco / babador no pescoço, invisível no bípede | Posição/eixos errados para as duas posturas | Elipsóide oval na parte inferior do tronco: discreta no quadrúpede, oval no peito/barriga do bípede |
+| Média | Pernas caixas empilhadas; 4 garras à frente e 3 atrás; patas compridas | Volumes sobrepostos e contagem inconsistente | Volumes unidos, patas mais curtas, 4 garras em cada pata |
+| Média | Assimetria esquerda/direita e detalhes deformados | Ruído radial amostrado sem espelho e aplicado a olhos/garras | Ruído com \|x\| (simétrico), só na pelagem marrom, amplitude menor |
+| Média | Caixas "insufladas" e costuras falsas de sombreamento | Smooth em todos os polígonos | Auto-smooth 0,65 rad: faces voxel planas, bevels suaves |
+| Média | Andar afundava/flutuava, idle levantava/afundava as 4 patas, bípede olhava para baixo com patas em prateleira | Balanço 0,50 rad, escala Y no tronco, compensações curtas | Balanço 0,34 rad + elevação do tronco, idle só X/Z, cabeça bípede compensada 68°, patas dianteiras a 42° |
+| Baixa | Comprimento 2,44 m (folha 2,40 m); cauda mal lia | Cauda recuada | Cauda avançada: 2,40 m exatos, cauda curta legível de trás/lado |
+
+Métricas depois: quadrúpede 1,382 × 1,751 × 2,400 m; bípede 2,83 m de
+altura e 1,49 m de largura total; 4.464 triângulos, 17 superfícies, GLB de
+544.032 bytes. Topologia medida no GLB e guardada na sonda: 0 triângulos
+degenerados, 0 faces viradas, 0 bordas abertas, 0 arestas não-manifold,
+componentes só intencionais por parte (Torso 2, Cabeça 5, Focinho 4,
+pernas 5, Cauda 1), pares de pernas simétricos ao centímetro, destinos
+UV2 guardados. Contacto ao chão medido nos vértices reais (o AABB rodado
+inventa penetração): andar entre -4 mm e +7 mm, idle a 0 mm.
+
+Limites restantes: sem esqueleto (poses rodam pivôs das partes; pulsos,
+mandíbula, orelhas e coluna não articulam), detalhes (olhos, interior das
+orelhas, nariz/boca, garras) continuam componentes fechados embutidos por
+desenho, e a leitura final no S24 continua pendente. Comportamento e
+aplicação no jogo base pendentes de aprovação.

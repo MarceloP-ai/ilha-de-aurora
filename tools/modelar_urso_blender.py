@@ -8,11 +8,11 @@ destinos de textura:
 
   quadrupede 1,75 m de altura, 2,40 m de comprimento;
   bipede 2,85 m; ombros 1,55 m; Nino ~2,59 m.
-  Cabeca/torso/patas: pelagem marrom (dorso/corocova
-  em pelagem escura derivada). Focinho e interior
-  (barriga): bege/marrom claro. Garras, nariz e
-  olhos: escuro (pedra/cinza). Detalhe de musgo da
-  folha: manchas discretas no dorso.
+  Cabeca/torso/patas: pelagem marrom. Focinho e
+  interior (barriga): bege/marrom claro. Garras,
+  nariz e olhos: escuro (pedra/cinza). A amostra de
+  musgo/floresta da folha e detalhe de ambiente, nao
+  manchas verdes sobre o urso.
 
 Partes individuais com pivo proprio, para pose e
 animacao futura sem esqueleto nesta etapa:
@@ -123,7 +123,10 @@ def caixa(tamanho, pos, mat_nome, bevel=0.08, rot=None):
     aplicar(obj)
     if bevel > 0:
         mod = obj.modifiers.new("Bevel", "BEVEL")
-        mod.width = bevel
+        # Bevel igual a metade da menor dimensao
+        # colapsa faces (48 triangulos degenerados nas
+        # orelhas internas da primeira versao).
+        mod.width = min(bevel, min(tamanho) * 0.42)
         mod.segments = 2
         bpy.context.view_layer.objects.active = obj
         bpy.ops.object.modifier_apply(modifier=mod.name)
@@ -143,19 +146,73 @@ def esfera(raio, pos, mat_nome, escala=(1, 1, 1)):
 
 def garra(pos):
     # Cone curto a apontar para a frente (-Y) e para
-    # baixo, como as garras da folha.
+    # baixo, como as garras da folha. O eixo +Z do
+    # cone (ponta) roda +102 graus em X para -Y; com
+    # -102 a ponta ficava enterrada na pata e a base
+    # larga lia como peca solta a frente dela.
     bpy.ops.mesh.primitive_cone_add(
-        radius1=0.035, radius2=0.004, depth=0.17,
+        vertices=12, radius1=0.032, radius2=0.004,
+        depth=0.15, end_fill_type="TRIFAN",
         location=pos,
-        rotation=(math.radians(-102), 0, 0))
+        rotation=(math.radians(102), 0, 0))
     obj = bpy.context.active_object
     aplicar(obj)
     obj.data.materials.append(material("EscuroGarras"))
     return obj
 
 
-def parte(nome, pecas, pivo, ruido_amp=0.010):
-    """Junta as pecas numa parte com origem no pivo."""
+def _caixa_mundo(obj):
+    pontos = [obj.matrix_world @ Vector(c)
+              for c in obj.bound_box]
+    return ([min(p[i] for p in pontos) for i in range(3)],
+            [max(p[i] for p in pontos) for i in range(3)])
+
+
+def _sobrepoe(a, b):
+    amin, amax = _caixa_mundo(a)
+    bmin, bmax = _caixa_mundo(b)
+    return all(min(amax[i], bmax[i])
+               - max(amin[i], bmin[i]) > 0.015
+               for i in range(3))
+
+
+def _unir_mesmo_material(pecas):
+    """Boolean union das pecas sobrepostas do mesmo
+    material. Juntar (join) apenas empilhava volumes
+    fechados a intersectar-se, com faces internas e
+    costuras visiveis nas pernas/torso/cabeca."""
+    grupos = {}
+    for p in pecas:
+        nome = p.data.materials[0].name
+        grupos.setdefault(nome, []).append(p)
+    resultado = []
+    for grupo in grupos.values():
+        base = grupo[0]
+        restantes = grupo[1:]
+        progresso = True
+        while restantes and progresso:
+            progresso = False
+            for outra in list(restantes):
+                if not _sobrepoe(base, outra):
+                    continue
+                mod = base.modifiers.new("Uniao", "BOOLEAN")
+                mod.operation = "UNION"
+                mod.solver = "EXACT"
+                mod.object = outra
+                bpy.context.view_layer.objects.active = base
+                bpy.ops.object.modifier_apply(
+                    modifier=mod.name)
+                bpy.data.objects.remove(outra, do_unlink=True)
+                restantes.remove(outra)
+                progresso = True
+        resultado.append(base)
+        resultado.extend(restantes)
+    return resultado
+
+
+def parte(nome, pecas, pivo, ruido_amp=0.006):
+    """Une os volumes e junta numa parte com pivo."""
+    pecas = _unir_mesmo_material(pecas)
     bpy.ops.object.select_all(action="DESELECT")
     for p in pecas:
         p.select_set(True)
@@ -163,33 +220,66 @@ def parte(nome, pecas, pivo, ruido_amp=0.010):
     bpy.ops.object.join()
     obj = bpy.context.active_object
     obj.name = nome
-    # Contorno organico leve: ruido radial pequeno,
-    # sem desfazer o leitura voxel das caixas.
+    # Contorno organico leve e simetrico: amostrar o
+    # ruido em |x| evita cabeca/patas tortas entre os
+    # lados. A sola fica plana sem achatar vertices
+    # acima dela.
     if ruido_amp > 0:
         pontos = [v.co for v in obj.data.vertices]
         centro = Vector((
             sum(p.x for p in pontos) / len(pontos),
             sum(p.y for p in pontos) / len(pontos),
             sum(p.z for p in pontos) / len(pontos)))
+        # Detalhes pequenos (olhos, nariz, garras,
+        # interior das orelhas) nao recebem ruido: ele
+        # deslocava pontas de garra e criava triangulos
+        # minusculos/degenerados.
+        com_ruido = set()
+        for pol in obj.data.polygons:
+            slot = obj.data.materials[pol.material_index]
+            if slot and slot.name == "PelagemMarrom":
+                com_ruido.update(pol.vertices)
         for v in obj.data.vertices:
+            if v.index not in com_ruido:
+                continue
+            original_z = v.co.z
             d = v.co - centro
             if d.length > 0.001:
+                amostra = Vector((abs(v.co.x), v.co.y,
+                                  v.co.z))
                 n = noise.noise(
-                    v.co * 2.6 + Vector((3.7, 1.3, 5.1)))
+                    amostra * 2.6 + Vector((3.7, 1.3, 5.1)))
                 v.co += d.normalized() * n * ruido_amp
-            if v.co.z < 0.0:
+            if original_z < 0.02:
                 v.co.z = 0.0
         obj.data.update()
-    for p in obj.data.polygons:
-        p.use_smooth = True
-    # Origem no pivo da parte (posicao do objeto =
-    # pivo, geometria relativa a ele).
+    # Limpeza topologica apos uniao/ruido: soldar
+    # duplicados quase coincidentes, apagar faces
+    # degeneradas e orientar normais para fora.
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.remove_doubles(threshold=0.0001)
+    bpy.ops.mesh.dissolve_degenerate(threshold=0.0001)
+    bpy.ops.mesh.normals_make_consistent(inside=False)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    obj.select_set(False)
+    # Faces planas voxel legiveis e bevel suave; smooth
+    # em tudo inflava as caixas e criava sombras falsas.
+    bpy.context.view_layer.objects.active = obj
+    obj.select_set(True)
+    try:
+        bpy.ops.object.shade_auto_smooth(angle=0.65)
+    except Exception:
+        for p in obj.data.polygons:
+            p.use_smooth = True
+    obj.select_set(False)
     obj.data.transform(
         Matrix.Translation(Vector(pivo) * -1.0))
     obj.location = pivo
     obj.data.update()
     return obj
-
 
 def uv_inteligente(obj):
     bpy.context.view_layer.objects.active = obj
@@ -222,127 +312,119 @@ def destino(obj):
 
 def torso():
     pecas = [
-        caixa((1.18, 1.52, 1.00), (0, 0.08, 1.14),
+        # Pescoco inclinado: sem ele a cabeca lia
+        # fundida num bloco unico com o torso.
+        caixa((0.78, 0.56, 0.72), (0, -0.70, 1.16),
+              "PelagemMarrom", bevel=0.15,
+              rot=(-0.22, 0, 0)),
+        caixa((1.12, 0.80, 0.92), (0, -0.38, 1.08),
               "PelagemMarrom", bevel=0.16),
-        # Corocova dos ombros: topo a 1,75 m (folha).
-        caixa((0.98, 0.84, 0.58), (0, -0.34, 1.46),
-              "PelagemEscura", bevel=0.16),
-        caixa((1.02, 0.58, 0.88), (0, -0.52, 1.00),
-              "PelagemMarrom", bevel=0.15),
-        caixa((1.08, 0.66, 0.96), (0, 0.60, 1.20),
+        caixa((1.08, 0.94, 0.96), (0, 0.18, 1.12),
               "PelagemMarrom", bevel=0.17),
-        # Barriga bege (interior da folha): le-se na
-        # postura bipede, discreta em quadrupede.
-        caixa((0.62, 0.95, 0.36), (0, -0.16, 0.76),
-              "BegeFocinho", bevel=0.16),
-        # Detalhe de musgo da folha, discreto no dorso.
-        esfera(0.16, (0.28, -0.30, 1.68),
-               "MusgoDetalhe", escala=(1.2, 1.4, 0.35)),
-        esfera(0.13, (-0.34, 0.18, 1.62),
-               "MusgoDetalhe", escala=(1.1, 1.3, 0.35)),
-        esfera(0.11, (0.18, 0.55, 1.64),
-               "MusgoDetalhe", escala=(1.0, 1.2, 0.35)),
+        caixa((1.04, 0.64, 0.92), (0, 0.62, 1.14),
+              "PelagemMarrom", bevel=0.17),
+        # Corcova arredondada na mesma pelagem, topo a
+        # 1,75 m; a caixa escura anterior lia como uma
+        # placa pousada sobre o dorso.
+        esfera(0.36, (0, -0.34, 1.50),
+               "PelagemMarrom", escala=(1.35, 1.55, 0.70)),
+        # Barriga bege oval embutida no peito: le-se na
+        # postura bipede sem virar caixa sob o torso.
+        esfera(0.34, (0, -0.18, 0.72),
+               "BegeFocinho", escala=(0.95, 1.35, 0.35)),
     ]
-    return parte("Torso", pecas, (0, 0.45, 0.98))
-
+    return parte("Torso", pecas, (0, 0.42, 0.98))
 
 def cabeca():
     pecas = [
-        caixa((0.84, 0.66, 0.74), (0, -0.82, 1.32),
+        caixa((0.82, 0.64, 0.68), (0, -0.86, 1.24),
               "PelagemMarrom", bevel=0.16),
-        caixa((0.62, 0.26, 0.26), (0, -1.02, 1.56),
-              "PelagemMarrom", bevel=0.09),
+        caixa((0.68, 0.34, 0.34), (0, -1.00, 1.42),
+              "PelagemMarrom", bevel=0.10),
     ]
     for lado in (-1, 1):
         pecas.append(caixa(
-            (0.38, 0.38, 0.46),
-            (lado * 0.33, -0.98, 1.18),
+            (0.36, 0.40, 0.44),
+            (lado * 0.32, -0.98, 1.12),
             "PelagemMarrom", bevel=0.13))
+        # Orelhas acima da cabeca e com a face interna
+        # virada para a frente; antes ficavam embutidas
+        # atras da testa, so 5 cm acima dela.
         pecas.append(caixa(
-            (0.30, 0.20, 0.28),
-            (lado * 0.30, -0.68, 1.60),
-            "PelagemMarrom", bevel=0.09))
+            (0.30, 0.18, 0.34),
+            (lado * 0.31, -0.70, 1.58),
+            "PelagemMarrom", bevel=0.08))
         pecas.append(caixa(
-            (0.16, 0.06, 0.16),
-            (lado * 0.30, -0.77, 1.60),
-            "BegeFocinho", bevel=0.03))
+            (0.16, 0.035, 0.18),
+            (lado * 0.31, -0.805, 1.58),
+            "BegeFocinho", bevel=0.015))
+        # Olhos quase rente a face, nao cubos salientes.
         pecas.append(caixa(
-            (0.11, 0.07, 0.13),
-            (lado * 0.22, -1.16, 1.46),
-            "EscuroGarras", bevel=0.02))
-        pecas.append(caixa(
-            (0.03, 0.02, 0.035),
-            (lado * 0.20, -1.20, 1.50),
-            "BegeClaro", bevel=0.005))
-        pecas.append(caixa(
-            (0.20, 0.06, 0.07),
-            (lado * 0.23, -1.12, 1.60),
-            "PelagemEscura", bevel=0.02,
-            rot=(0, 0, -lado * 0.25)))
-    return parte("Cabeca", pecas, (0, -0.58, 1.32),
-                 ruido_amp=0.007)
-
+            (0.09, 0.035, 0.11),
+            (lado * 0.22, -1.165, 1.36),
+            "EscuroGarras", bevel=0.015))
+    return parte("Cabeca", pecas, (0, -0.60, 1.24),
+                 ruido_amp=0.006)
 
 def focinho():
     pecas = [
-        caixa((0.46, 0.38, 0.38), (0, -1.12, 1.18),
+        caixa((0.48, 0.42, 0.40), (0, -1.14, 1.10),
               "BegeFocinho", bevel=0.11),
-        caixa((0.36, 0.30, 0.14), (0, -1.16, 1.34),
+        caixa((0.36, 0.34, 0.18), (0, -1.18, 1.25),
               "BegeClaro", bevel=0.06),
-        caixa((0.22, 0.10, 0.15), (0, -1.26, 1.30),
-              "EscuroGarras", bevel=0.04),
-        caixa((0.18, 0.04, 0.05), (0, -1.295, 1.08),
-              "EscuroGarras", bevel=0.015),
-        caixa((0.30, 0.26, 0.16), (0, -1.18, 1.02),
+        caixa((0.34, 0.34, 0.18), (0, -1.16, 0.94),
               "BegeFocinho", bevel=0.06),
+        # Nariz saliente e boca recuada sob ele; antes
+        # os dois eram fendas planas na mesma face.
+        caixa((0.24, 0.12, 0.16), (0, -1.36, 1.20),
+              "EscuroGarras", bevel=0.04),
+        caixa((0.16, 0.035, 0.045), (0, -1.345, 1.02),
+              "EscuroGarras", bevel=0.015),
     ]
-    return parte("Focinho", pecas, (0, -1.12, 1.22),
-                 ruido_amp=0.004)
-
+    return parte("Focinho", pecas, (0, -1.10, 1.12),
+                 ruido_amp=0.002)
 
 def perna_dianteira(lado):
-    x = lado * 0.46
+    x = lado * 0.44
     pecas = [
-        caixa((0.38, 0.44, 0.74), (x, -0.46, 0.66),
+        caixa((0.36, 0.42, 0.68), (x, -0.44, 0.68),
               "PelagemMarrom", bevel=0.12),
-        caixa((0.34, 0.38, 0.56), (x, -0.48, 0.26),
+        caixa((0.32, 0.36, 0.52), (x, -0.46, 0.27),
               "PelagemMarrom", bevel=0.10),
-        caixa((0.36, 0.54, 0.18), (x, -0.56, 0.09),
+        caixa((0.34, 0.48, 0.17), (x, -0.54, 0.085),
               "PelagemMarrom", bevel=0.07),
     ]
     for dx in (-0.12, -0.04, 0.04, 0.12):
-        pecas.append(garra((x + dx, -0.86, 0.07)))
+        pecas.append(garra((x + dx, -0.82, 0.065)))
     nome = "PernaDianteira" + ("Esq" if lado < 0
                                else "Dir")
-    return parte(nome, pecas, (x, -0.46, 0.96))
-
+    return parte(nome, pecas, (x, -0.44, 0.98))
 
 def perna_traseira(lado):
-    x = lado * 0.46
+    x = lado * 0.45
     pecas = [
-        caixa((0.46, 0.64, 0.80), (lado * 0.48, 0.50, 0.70),
+        caixa((0.44, 0.62, 0.78), (lado * 0.47, 0.50, 0.72),
               "PelagemMarrom", bevel=0.15,
-              rot=(0.12, 0, 0)),
-        caixa((0.36, 0.40, 0.58), (x, 0.60, 0.28),
+              rot=(0.10, 0, 0)),
+        caixa((0.34, 0.38, 0.54), (x, 0.58, 0.28),
               "PelagemMarrom", bevel=0.10),
-        caixa((0.38, 0.64, 0.18), (x, 0.44, 0.09),
+        caixa((0.36, 0.58, 0.17), (x, 0.42, 0.085),
               "PelagemMarrom", bevel=0.07),
     ]
-    for dx in (-0.11, 0.0, 0.11):
-        pecas.append(garra((x + dx, 0.09, 0.07)))
+    # Quatro garras tambem atras, como nas dianteiras.
+    for dx in (-0.12, -0.04, 0.04, 0.12):
+        pecas.append(garra((x + dx, 0.09, 0.065)))
     nome = "PernaTraseira" + ("Esq" if lado < 0
                               else "Dir")
-    return parte(nome, pecas, (x, 0.52, 0.98))
-
+    return parte(nome, pecas, (x, 0.50, 0.98))
 
 def cauda():
     pecas = [
-        caixa((0.32, 0.30, 0.34), (0, 0.96, 1.30),
-              "PelagemMarrom", bevel=0.12,
-              rot=(-0.45, 0, 0)),
+        caixa((0.30, 0.26, 0.32), (0, 0.84, 1.28),
+              "PelagemMarrom", bevel=0.11,
+              rot=(-0.35, 0, 0)),
     ]
-    return parte("Cauda", pecas, (0, 0.84, 1.36))
-
+    return parte("Cauda", pecas, (0, 0.74, 1.30))
 
 def metricas(obj):
     tris = sum(len(p.vertices) - 2

@@ -104,7 +104,9 @@ void fragment() {
 	} else if (regiao > 4.5) {
 		tom = vec3(0.88, 0.82, 0.74); // bege claro
 	} else if (regiao > 1.5 && regiao < 2.5) {
-		tom = vec3(1.0); // garras/nariz/olhos
+		// A amostra escura traz brilhos de garra; sem
+		// escurecer, olhos e garras liam metalicos.
+		tom = vec3(0.52, 0.54, 0.58);
 	}
 	ALBEDO = tex * tom;
 	ROUGHNESS = 0.95;

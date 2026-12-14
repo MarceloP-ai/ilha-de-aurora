@@ -209,6 +209,24 @@ func aabb_urso(urso: Node3D) -> AABB:
 	return caixa
 
 
+func altura_minima_urso(urso: Node3D) -> float:
+	# Vertices reais: o AABB rodado usa cantos vazios
+	# da caixa e inventa penetracao no chao.
+	var malhas: Array = []
+	_recolher_malhas(urso, malhas)
+	var minima := INF
+	for mi in malhas:
+		var m := mi as MeshInstance3D
+		for sup in range(m.mesh.get_surface_count()):
+			var verts: PackedVector3Array = \
+					m.mesh.surface_get_arrays(sup)[
+					Mesh.ARRAY_VERTEX]
+			for v in verts:
+				minima = minf(minima,
+						(m.global_transform * v).y)
+	return minima
+
+
 func _assentar(urso: Node3D) -> void:
 	# Poe a parte mais baixa da pose em y=0.
 	urso.position.y -= aabb_urso(urso).position.y
@@ -235,15 +253,15 @@ func pose_bipede(urso: Node3D, mapa: Dictionary,
 	var pos_dir := traseira_dir.global_position
 	var torso := mapa["Torso"] as Node3D
 	torso.rotation.x = deg_to_rad(-74.0)
-	torso.position.y += 0.14
+	torso.position.y += 0.20
 	(mapa["Cabeca"] as Node3D).rotation.x = \
-			deg_to_rad(58.0)
+			deg_to_rad(68.0)
 	(mapa["Focinho"] as Node3D).rotation.x = \
 			deg_to_rad(6.0)
 	for nome in ["PernaDianteiraEsq", "PernaDianteiraDir"]:
 		var braco := mapa[nome] as Node3D
-		braco.rotation.x = deg_to_rad(62.0)
-		braco.position.x = signf(braco.position.x) * 0.58
+		braco.rotation.x = deg_to_rad(42.0)
+		braco.position.x = signf(braco.position.x) * 0.56
 		braco.rotation.z = \
 				-signf(braco.position.x) * deg_to_rad(6.0)
 	(mapa["Cauda"] as Node3D).rotation.x = \
@@ -266,7 +284,10 @@ func pose_idle(mapa: Dictionary, repouso: Dictionary,
 	_repor(mapa, repouso)
 	var ciclo := sin(t * TAU * 0.25)
 	var torso := mapa["Torso"] as Node3D
-	torso.scale = Vector3.ONE * (1.0 + ciclo * 0.015)
+	# Respirar so em largura/profundidade: escalar Y
+	# da raiz afundava ou levantava as quatro patas.
+	torso.scale = Vector3(1.0 + ciclo * 0.015, 1.0,
+			1.0 + ciclo * 0.015)
 	(mapa["Cabeca"] as Node3D).rotation.x = \
 			ciclo * 0.05
 	(mapa["Cauda"] as Node3D).rotation.z = \
@@ -280,7 +301,7 @@ func pose_andar(mapa: Dictionary, repouso: Dictionary,
 	# esq), balanco do torso e da cabeca.
 	_repor(mapa, repouso)
 	var fase := t * TAU * 0.9
-	var balanco := sin(fase) * 0.5
+	var balanco := sin(fase) * 0.34
 	(mapa["PernaDianteiraEsq"] as Node3D).rotation.x = \
 			balanco
 	(mapa["PernaTraseiraDir"] as Node3D).rotation.x = \
@@ -290,7 +311,7 @@ func pose_andar(mapa: Dictionary, repouso: Dictionary,
 	(mapa["PernaTraseiraEsq"] as Node3D).rotation.x = \
 			-balanco
 	var torso := mapa["Torso"] as Node3D
-	torso.position.y += absf(sin(fase)) * 0.04
+	torso.position.y += absf(sin(fase)) * 0.080
 	torso.rotation.z = sin(fase) * 0.04
 	(mapa["Cabeca"] as Node3D).rotation.x = \
 			sin(fase * 2.0) * 0.06
@@ -445,6 +466,14 @@ func vista(nome: String) -> void:
 			_cam.size = 4.8
 			_apontar(Vector3(7.0, 4.5, 6.0),
 					Vector3(0.0, 0.85, 0.0))
+		"cabeca":
+			_cam.size = 2.2
+			_apontar(Vector3(3.2, 2.5, 4.2),
+					Vector3(0.0, 1.22, 0.95))
+		"pernas":
+			_cam.size = 3.0
+			_apontar(Vector3(4.2, 2.2, 4.8),
+					Vector3(0.0, 0.45, 0.0))
 
 
 func _apontar(de: Vector3, para: Vector3) -> void:
