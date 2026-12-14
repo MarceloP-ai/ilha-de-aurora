@@ -3,7 +3,7 @@
 Teste do metodo recomendado para estruturas organicas
 (2026-12-14): modelar fora do Godot e importar em GLB,
 em vez de montar a casca vertice a vertice em GDScript.
-A folha do Marcelo (389627_9_1ya5.png) manda nas medidas
+A folha do Marcelo (389671_11_vlhd.png) manda nas medidas
 e nos destinos de textura:
 
   largura 4,60 m, profundidade 4,80 m, altura 3,80 m,

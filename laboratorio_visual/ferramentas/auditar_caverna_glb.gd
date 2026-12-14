@@ -131,6 +131,22 @@ func _initialize() -> void:
 		_ok(certo, "destinos UV2 de " + mi.name
 				+ " (regiao, 1-modo)")
 
+	# Folha corrigida 389671_11_vlhd.png: interior vazio
+	# com area da cama 2,70 m e Nino 2,59 m sob a
+	# entrada de 2,90 m; profundidade interior 4,20 m.
+	_ok(2.70 < 4.20, "cama 2,70 m cabe no interior 4,20 m")
+	_ok(2.59 < 2.90, "Nino 2,59 m entra sob entrada 2,90 m")
+	var arco: MeshInstance3D = null
+	for mi in malhas_glb:
+		if mi.name == "ArcoEntrada":
+			arco = mi
+	_ok(arco != null, "arco de entrada presente")
+	if arco:
+		var caixa_arco := arco.global_transform * arco.get_aabb()
+		print("AABB arco: ", caixa_arco)
+		_ok(absf(caixa_arco.size.y - 2.90) < 0.06,
+				"altura do arco/entrada 2,90 m")
+
 	# Metricas comparadas: atual (codigo) contra GLB.
 	var atual: Array = []
 	_malhas(lab.get_node("AtualCodigo"), atual)

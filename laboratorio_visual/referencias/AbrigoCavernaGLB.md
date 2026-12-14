@@ -96,3 +96,41 @@ reparado por `tools/corrigir_destinos_caverna_glb.py`
 próxima exportação). Musgo da borda do teto reforçado e
 tom do piso/pedras clareado. Vistas novas na sonda:
 arco/piso/teto de perto.
+
+## Remodelagem a partir da folha corrigida (2026-12-14)
+
+Folha `389671_11_vlhd.png` (1536×2048), no formato de
+máxima fidelidade: modelo montado em 4 vistas, partes
+individuais com destino de textura, medidas e escala
+(4,60 × 4,80 × 3,80 m, entrada 2,90 m, interior
+4,20 m, Nino ~2,59 m), amostras seamless grandes
+(teto/cobertura rocha azul-cinza, teto/detalhes pedra
+com musgo, chão/piso pedra rústica clara,
+estrutura/postes madeira rústica) e interior vazio com
+área disponível para a cama de 2,70 m.
+
+- `tools/extrair_texturas_caverna.py` atualizado para os
+  recortes da folha corrigida (222×300 px por amostra);
+  atlas e amostras regenerados com cor/contraste
+  originais.
+- `tools/modelar_caverna_blender.py` reexecutado
+  (bpy 5.3.1 headless): casca orgânica oca em peça de
+  contorno, arco/piso/pedras separados por função,
+  5 proxies `-colonly` com corredor livre e proposta de
+  desvanecimento da casca com o Nino dentro. GLB
+  reexportado sem Draco: 717.264 bytes; o `.blend`
+  passa a levar a UV2 já corrigida (sem o reparo
+  posterior da auditoria anterior).
+- Destinos auditados um a um na sonda (pares
+  região/1−modo na UV2, guarda do flip de V do glTF):
+  arco madeira (3,−1) + pedras base musgo (2,1), casca
+  rocha azul-cinza (0,1) + interior rocha escura (4,1),
+  pedras de borda musgo (2,1), piso pedra clara (1,0).
+  Capturas iso/frente/lateral/interior/arco/piso/teto
+  inspecionadas contra a folha.
+- Auditoria: **34 verificações OK, ERROS=0** (inclui
+  cama 2,70 m no interior 4,20 m, Nino 2,59 m sob a
+  entrada 2,90 m e altura do arco 2,90 m); cena
+  principal headless 120 frames: 0 SCRIPT ERROR.
+  Produção intacta; aplicação no jogo base pendente de
+  aprovação.

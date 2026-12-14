@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Extrai as texturas do abrigo em caverna da folha nova
-do Marcelo (389627_9_1ya5.png, 864x1152), com o mapa de
+do Marcelo (389671_11_vlhd.png, 1536x2048), com o mapa de
 destinos escrito na folha: teto/cobertura e paredes/fundo/
 interior em rocha azul-cinza, borda do teto e pedras de
 borda em rocha com musgo, chao/piso em pedra rustica clara
@@ -28,15 +28,17 @@ from PIL import Image, ImageFilter
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "materiais", "texturas")
 
-# Amostras na folha 864x1152: quatro quadrados de
-# 168x168 em y 905..1073 (medidos por varredura de
-# pixeis fora do fundo claro), na ordem escrita na folha:
-# teto, teto/borda, chao/piso, estrutura/postes.
+# Amostras na folha corrigida 1536x2048: quatro
+# retangulos de 222x300 em y 1608..1908 (medidos por
+# varredura de pixeis fora do fundo claro), na ordem
+# escrita na folha: teto/cobertura (rocha azul-cinza),
+# teto/detalhes (pedra com musgo), chao/piso (pedra
+# rustica clara), estrutura/postes (madeira rustica).
 CROPS = {
-    "caverna_teto_rocha": (37, 905, 205, 1073),
-    "caverna_teto_borda_musgo": (244, 905, 412, 1073),
-    "caverna_piso": (452, 905, 620, 1073),
-    "caverna_madeira": (658, 905, 826, 1073),
+    "caverna_teto_rocha": (64, 1608, 286, 1908),
+    "caverna_teto_borda_musgo": (296, 1608, 518, 1908),
+    "caverna_piso": (528, 1608, 750, 1908),
+    "caverna_madeira": (761, 1608, 983, 1908),
 }
 # Atlas por destino do shader: 0 teto/paredes, 1 piso,
 # 2 borda do teto/pedras de borda, 3 madeira, 4 sombra,
