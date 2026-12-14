@@ -12,7 +12,8 @@ extends SceneTree
 ##     sem terra vizinha; bases da ilha/setor.
 ## Excluem-se: GridMap (chão), Nino e o seu corpo, HUD/Control, Label3D,
 ## luzes, nuvens/estrelas, e as malhas FUNDIDAS (RuinasNovasFusao,
-## TemploTex_*/TemploTrepadeira*, Bloco, PortaoLaje, Ponte/Tabuas) — as
+## TemploTex_*/TemploTrepadeira*, Bloco, PortaoLaje, Ponte/Tabuas,
+## PlanoAgua/SaiaAgua — plano de agua sobre a maquete) — as
 ## caixas que as compõem foram verificadas por análise analítica
 ## (ver nota Intersecoes.md); aqui só se verifica a AABB global delas.
 ## Uso: godot --path . --headless -s res://laboratorio_visual/ferramentas/auditar_intersecoes.gd
@@ -42,7 +43,8 @@ func _coletar(no: Node, caminho: String) -> void:
 		if mi.mesh != null:
 			var a := _aabb_transformado(mi.mesh.get_aabb(), mi.global_transform)
 			if mi.name in ["RuinasNovasFusao", "TemploFrente", "TemploEste",
-					"TemploTelhado", "Bloco", "PortaoLaje", "Tabuas"] \
+					"TemploTelhado", "Bloco", "PortaoLaje", "Tabuas",
+					"PlanoAgua", "SaiaAgua"] \
 					or mi.name.begins_with("Monolito_") \
 					or mi.name.begins_with("TemploTex_") \
 					or mi.name.begins_with("TemploTrepadeira"):

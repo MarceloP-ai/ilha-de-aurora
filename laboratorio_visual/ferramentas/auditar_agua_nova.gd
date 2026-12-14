@@ -1,7 +1,8 @@
 extends SceneTree
-## Auditoria da agua nova (folhas do Marcelo, duas imagens,
-## 2026-12-13): superficie/profunda/causticas/bolhas por UV do
-## mundo, espuma em faixa por shader, alfa/colisao/ciclo intactos.
+## Auditoria da agua (2026-12-13): plano unico B enriquecido
+## (agua_plano.gd) + espuma em faixa por shader nas celulas da
+## margem; celulas de agua invisiveis, colisao/ciclo intactos.
+## Sonda detalhada: auditar_agua_plano.gd.
 ## Uso (Xvfb opengl3 1280x720): godot --path . --resolution
 ## 1280x720 --rendering-driver opengl3 -s
 ## res://laboratorio_visual/ferramentas/auditar_agua_nova.gd
@@ -47,16 +48,17 @@ func _run() -> void:
 	var cam := main.get_node("Camera3D") as Camera3D
 	var nino := main.get_node("Nino") as Node3D
 
-	var lib: MeshLibrary = load("res://mesh_library.res")
+	var lib: MeshLibrary = (main.get_node("GridMap") as GridMap).mesh_library
 	_ok(lib.get_item_count() == 6, "MeshLibrary 6 itens")
-	var mat_agua := lib.get_item_mesh(2).surface_get_material(0) as ShaderMaterial
-	_ok(mat_agua != null, "agua ShaderMaterial")
-	for par in ["albedo_texture", "deep_texture", "caustics_texture",
-			"bubbles_texture", "normal_texture"]:
+	_ok(lib.get_item_mesh(2).get_surface_count() == 0,
+		"celulas de agua invisiveis (plano unico)")
+	var agua: Node = main.get_node_or_null("AguaPlano")
+	_ok(agua != null, "no AguaPlano")
+	var mat_agua := agua.call("get_material") as ShaderMaterial
+	_ok(mat_agua != null, "agua plano ShaderMaterial")
+	for par in ["crest_texture", "caustics_texture", "normal_texture"]:
 		var tex: Texture2D = mat_agua.get_shader_parameter(par)
 		_ok(tex != null, "agua parametro " + par)
-	_ok(absf(float(mat_agua.get_shader_parameter("alpha")) - 0.78) < 0.001,
-		"agua alfa 0.78 intacto")
 	var mat_esp := lib.get_item_mesh(3).surface_get_material(0) as ShaderMaterial
 	_ok(mat_esp != null, "espuma ShaderMaterial")
 	var tex_esp: Texture2D = mat_esp.get_shader_parameter("foam_texture")
@@ -75,7 +77,7 @@ func _run() -> void:
 
 	# Praia de dia (agua + margem + espuma).
 	dia.call("set_time_of_day", 10.0)
-	mat_agua.set_shader_parameter("night_factor", 0.0)
+	agua.call("set_fatores", 0.0, 0.0)
 	mat_esp.set_shader_parameter("night_factor", 0.0)
 	cam.size = 14.0
 	cam.position = Vector3(-2, 0, 27) + Vector3(11, 15.5, 11)
@@ -88,20 +90,19 @@ func _run() -> void:
 	await _capturar(_caps[1], "margem perto")
 	# Entardecer.
 	dia.call("set_time_of_day", 18.0)
-	mat_agua.set_shader_parameter("sunset_factor", 1.0)
+	agua.call("set_fatores", 0.0, 1.0)
 	cam.size = 14.0
 	cam.position = Vector3(-2, 0, 27) + Vector3(11, 15.5, 11)
 	cam.look_at(Vector3(-2, 0, 27), Vector3.UP)
 	await _capturar(_caps[2], "entardecer")
 	# Noite.
 	dia.call("set_time_of_day", 23.0)
-	mat_agua.set_shader_parameter("sunset_factor", 0.0)
-	mat_agua.set_shader_parameter("night_factor", 1.0)
+	agua.call("set_fatores", 1.0, 0.0)
 	mat_esp.set_shader_parameter("night_factor", 1.0)
 	await _capturar(_caps[3], "noite")
 	# Panorama dia.
 	dia.call("set_time_of_day", 10.0)
-	mat_agua.set_shader_parameter("night_factor", 0.0)
+	agua.call("set_fatores", 0.0, 0.0)
 	mat_esp.set_shader_parameter("night_factor", 0.0)
 	cam.size = 76.0
 	cam.position = Vector3(-6, 0, -6) + Vector3(42, 59.4, 42)

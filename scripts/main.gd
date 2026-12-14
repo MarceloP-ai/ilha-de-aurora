@@ -18,8 +18,10 @@ extends Node3D
 ## O GridMap centra cada item na célula (origem em célula + 0.5): a
 ## caixa 1x1 do chão ocupa y 0..1 e a parede da água fica nas bordas
 ## das células (ex.: a face sul da água em z=12.0 para a célula z=12).
-## A água tem shader próprio (water.gdshader) e se anima sozinha —
-## aqui só se anima a espuma (deslocamento UV) e as nuvens/arbustos.
+## A água é um plano único com shader próprio (agua_plano.gd +
+## agua_plano.gdshader, opção B enriquecida): as células de água
+## do GridMap ficam invisíveis (colisão/limites nelas), as de
+## espuma mantêm-se na margem. Aqui só nuvens/arbustos se animam.
 ## NOTA: a cena salva (main.tscn) já teve a ilha embutida uma vez com
 ## os adereços SEM filhos (o pack não salvou os filhos sem owner).
 ## Por isso o _ready reconstrói os adereços quando o Pedra1 salvo
@@ -60,7 +62,7 @@ const PROP_MM_NAMES: Array[String] = ["Pedra_MM_0", "Pedra_MM_1", "Tronco_MM", "
 const CAMERA_OFFSET := Vector3(10.0, 14.14, 10.0)
 
 var _foam_mat: ShaderMaterial
-var _water_mat: ShaderMaterial = null
+var _agua_plano: Node = null
 var _dust_mat: StandardMaterial3D = null
 var _time := 0.0
 # Nuvens e arbustos em arrays tipados paralelos (nó + valor): o
@@ -368,6 +370,15 @@ func _ready() -> void:
 		_livro_templo.name = "LivroTemplo"
 		add_child(_livro_templo)
 		_livro_templo.setup(nino, $CanvasLayer, _resources, self)
+	# Agua B enriquecida (agua_plano.gd): plano unico por
+	# profundidade com refracao/normais/glitter/Gerstner leve;
+	# esconde o visual das celulas de agua (colisao fica) e le
+	# o ciclo dia/noite sozinho.
+	if not embed_mode:
+		_agua_plano = preload("res://scripts/agua_plano.gd").new()
+		_agua_plano.name = "AguaPlano"
+		add_child(_agua_plano)
+		_agua_plano.setup(_day_night, grid_map)
 	# Vagalumes (vagalumes.gd): so a noite, fade ao entardecer/
 	# amanhecer pelo night_factor, voo suave e piscar individual.
 	if not embed_mode:
@@ -420,10 +431,8 @@ func _ready() -> void:
 	# (A água tem ShaderMaterial e se anima sozinha no shader.)
 	var foam_mesh = grid_map.mesh_library.get_item_mesh(ITEM_FOAM)
 	_foam_mat = foam_mesh.surface_get_material(0) as ShaderMaterial
-	# Material da água (ShaderMaterial): o main anima os fatores
-	# noite/pôr do sol do shader a cada quadro (ver _process).
-	var water_mesh = grid_map.mesh_library.get_item_mesh(ITEM_WATER)
-	_water_mat = water_mesh.surface_get_material(0) as ShaderMaterial
+	# Agua: plano unico (agua_plano.gd) le o ciclo sozinho; o
+	# material antigo das celulas ja nao se anima aqui.
 	# Poeira flutuante: o material dela é unshaded e não escurece
 	# sozinho — à noite as bolinhas ficavam brancas na areia, como
 	# neve. O main baixa o alfa com o fator noite (ver _process).
@@ -2024,9 +2033,6 @@ func _process(delta: float) -> void:
 				_foam_mat.set_shader_parameter("night_factor", nf)
 			if _dust_mat != null:
 				_dust_mat.albedo_color = Color(1.0, 0.95, 0.75, lerpf(0.55, 0.12, nf))
-			if _water_mat != null:
-				_water_mat.set_shader_parameter("night_factor", nf)
-				_water_mat.set_shader_parameter("sunset_factor", sunset)
 	# Nuvens à deriva, voltando do outro lado quando saem do quadro.
 	for i in _cloud_nodes.size():
 		var cloud: Node3D = _cloud_nodes[i]
