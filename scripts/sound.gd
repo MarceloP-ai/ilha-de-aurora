@@ -29,6 +29,7 @@ func _ready() -> void:
 		"sleep": _make_tone([330.0, 262.0, 220.0], 0.45, 0.28),
 		"faint": _make_tone([400.0, 300.0, 180.0], 0.55, 0.32),
 		"break": _make_noise(0.20, 0.34),
+		"empurrar": _make_tone([95.0, 75.0], 0.45, 0.20),
 	}
 	for i in 6:
 		var p := AudioStreamPlayer.new()

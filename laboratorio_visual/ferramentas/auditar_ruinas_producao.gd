@@ -211,9 +211,19 @@ func _run() -> void:
 	_ok(await _andar_para(Vector3(44.3, 1.0, 3.9)), "rota ate sudoeste do bloco")
 	_ok(await _andar_para(Vector3(44.3, 1.0, 2.5)), "rota ate oeste do bloco")
 	_ok(bool(_lab.call("empurrar_bloco")), "empurrao 1 do bloco")
-	await create_timer(0.8).timeout
+	_ok(bool(_nino().call("is_pushing")), "animacao de empurrar ativa")
+	# Esperar pelo estado (a VM atrasa quadros): o empurrao
+	# animado dura ~0,95 s de jogo e deixa o Nino no contato.
+	var espera_empurrao := 0
+	while bool(_nino().call("is_pushing")) and espera_empurrao < 900:
+		await physics_frame
+		espera_empurrao += 1
 	_ok(await _andar_para(Vector3(45.4, 1.0, 2.5)), "reposicionar para empurrao 2")
 	_ok(bool(_lab.call("empurrar_bloco")), "empurrao 2 do bloco")
+	espera_empurrao = 0
+	while bool(_nino().call("is_pushing")) and espera_empurrao < 900:
+		await physics_frame
+		espera_empurrao += 1
 	await create_timer(1.8).timeout
 	print("BLOCO pos=", _estado()["bloco"], " nino=", _nino().position)
 	_ok(bool(_estado()["portao_aberto"]), "placa premida: portao abriu")

@@ -27,6 +27,11 @@ extends CharacterBody3D
 ## - COLOCAR: ao Confirmar uma construção, ajoelha-se e estende
 ##   os braços para a frente (~0,8 s); a construção sólida surge
 ##   no momento em que as mãos chegam ao chão.
+## - EMPURRAR (bloco do puzzle, 2026-12-14): pose em código nos
+##   pivôs existentes — entra no lado de contato, mãos no bloco,
+##   tronco inclinado, pernas firmes a dar passos curtos e
+##   tremor leve de esforço enquanto desliza sincronizado com o
+##   bloco (~0,95 s: aproximação, empurrão e soltar).
 ## - DEITAR/DORMIR: ao Dormir, deita-se na cama (olhos fechados)
 ##   e só depois vem o fade; ao amanhecer levanta-se devagar.
 ## - AGACHAR: botão "Agachar" (segurar) ou tecla Q/Ctrl — o corpo
@@ -173,6 +178,17 @@ var _book_block := false
 var _book_yaw := 0.0
 var _book_arms := false
 var _book_amount := 0.0
+# Empurrar o bloco do puzzle (livro_templo.gd): API pública
+# begin_push/is_pushing/get_push_amount/cancel_push. O livro
+# sincroniza os tweens de posição (Nino + bloco) com esta
+# linha do tempo; a pose (braços/trono/pernas) é daqui.
+var _push_block := false
+var _push_yaw := 0.0
+var _push_t := 0.0
+var _push_amount := 0.0
+const PUSH_DUR := 0.95
+const PUSH_APPROACH := 0.18
+const PUSH_SLIDE_END := 0.73
 
 
 func set_shivering(v: bool) -> void:
@@ -212,7 +228,7 @@ func begin_book_pickup(yaw: float) -> bool:
 	# Começa a coleta do livro: parado, virado para o altar,
 	# braços levantados. Devolve false se estiver deitado/a
 	# acordar/a dormir/a subir para a cama/a colocar.
-	if _intro_lying or _sleeping or _waking or _going_to_bed or _place_t > 0.0:
+	if _intro_lying or _sleeping or _waking or _going_to_bed or _place_t > 0.0 or _push_block:
 		return false
 	_book_block = true
 	_book_yaw = yaw
@@ -244,11 +260,41 @@ func get_book_amount() -> float:
 	return _book_amount
 
 
+func begin_push(yaw: float) -> bool:
+	# Começa o empurrão do bloco: bloqueia o controlo, vira
+	# para o bloco e entra na pose de esforço. Devolve false
+	# se estiver ocupado (deitado/livro/colocar/outro empurrão)
+	# — o livro cancela o empurrão sem mover o bloco.
+	if _intro_lying or _sleeping or _waking or _going_to_bed or _place_t > 0.0 or _book_block or _push_block:
+		return false
+	_push_block = true
+	_push_yaw = yaw
+	_push_t = 0.0
+	_crouch_held = false
+	_jump_requested = false
+	velocity = Vector3.ZERO
+	move_direction = Vector3.ZERO
+	return true
+
+
+func cancel_push() -> void:
+	_push_block = false
+	_push_t = 0.0
+
+
+func is_pushing() -> bool:
+	return _push_block
+
+
+func get_push_amount() -> float:
+	return _push_amount
+
+
 func play_swing(kind: String) -> void:
 	# Golpe com a ferramenta (~0,55 s): machado/picareta (por cima),
 	# facão (golpe lateral) ou pá (cavar). Não bloqueia o movimento,
 	# mas bloqueia outra coleta até acabar (ver is_swinging).
-	if _intro_lying or _sleeping or _waking or _place_t > 0.0 or _book_block:
+	if _intro_lying or _sleeping or _waking or _place_t > 0.0 or _book_block or _push_block:
 		return
 	_swing_kind = kind
 	_swing_t = SWING_DUR
@@ -260,7 +306,7 @@ func is_swinging() -> bool:
 
 func is_busy() -> bool:
 	# Ocupado: não pode andar, coletar nem criar.
-	return _intro_lying or _waking or _sleeping or _going_to_bed or _place_t > 0.0 or _book_block
+	return _intro_lying or _waking or _sleeping or _going_to_bed or _place_t > 0.0 or _book_block or _push_block
 
 
 func is_lying() -> bool:
@@ -290,7 +336,7 @@ func climb_into_bed(bed_pos: Vector3, bed_rot: float) -> bool:
 	# 0,52 locais a mais, que era o descolamento.) A colisão desliga-se durante
 	# a subida e o sono (o corpo está sobre a cama, não no chão) e
 	# volta a ligar-se quando o acordar termina, ao lado da cama.
-	if _intro_lying or _waking or _sleeping or _going_to_bed or _place_t > 0.0 or _book_block:
+	if _intro_lying or _waking or _sleeping or _going_to_bed or _place_t > 0.0 or _book_block or _push_block:
 		return false
 	var bed_x := Vector3(cos(bed_rot), 0.0, -sin(bed_rot))
 	_bed_from = position
@@ -333,14 +379,14 @@ func wake_up_to(target: Vector3) -> void:
 
 func play_pickup() -> void:
 	# Pegar item (~0,6 s). Pode tocar a andar — não bloqueia.
-	if _intro_lying or _sleeping or _waking or _book_block:
+	if _intro_lying or _sleeping or _waking or _book_block or _push_block:
 		return
 	_pickup_t = PICKUP_DUR
 
 
 func play_place() -> void:
 	# Colocar construção (~0,8 s). Bloqueia o movimento enquanto dura.
-	if _intro_lying or _sleeping or _waking or _book_block:
+	if _intro_lying or _sleeping or _waking or _book_block or _push_block:
 		return
 	_place_t = PLACE_DUR
 
@@ -352,7 +398,7 @@ func set_crouch(v: bool) -> void:
 func try_jump() -> void:
 	# O salto em si acontece no próximo move() (física): só se
 	# marca o pedido aqui — o botão/tecla não está no _physics_process.
-	if _intro_lying or _waking or _sleeping or _crouch_held or _place_t > 0.0 or _book_block:
+	if _intro_lying or _waking or _sleeping or _crouch_held or _place_t > 0.0 or _book_block or _push_block:
 		return
 	_jump_requested = true
 
@@ -676,6 +722,12 @@ func move(input_direction: Vector2, delta: float) -> void:
 	if _book_block:
 		direction = Vector3.ZERO
 		rotation.y = lerp_angle(rotation.y, _book_yaw, minf(delta * 8.0, 1.0))
+	# Empurrar o bloco: sem controlo, virado para o bloco; a
+	# posição é conduzida pelo tween sincronizado do livro
+	# (aproximação ao contato + deslize de 1 m com o bloco).
+	if _push_block:
+		direction = Vector3.ZERO
+		rotation.y = lerp_angle(rotation.y, _push_yaw, minf(delta * 12.0, 1.0))
 	move_direction = direction
 	var speed := CROUCH_SPEED if (_crouch_held and _lie_amount < 0.05 and _place_t <= 0.0) else SPEED
 	velocity.x = direction.x * speed
@@ -729,6 +781,24 @@ func _animate(delta: float) -> void:
 		_squash_t = maxf(_squash_t - delta, 0.0)
 	if _swing_t > 0.0:
 		_swing_t = maxf(_swing_t - delta, 0.0)
+	if _push_block:
+		_push_t += delta
+		if _push_t >= PUSH_DUR:
+			_push_block = false
+			_push_t = 0.0
+	# Quantidade da pose de empurrar: sobe na aproximação,
+	# segura durante o deslize e desce ao soltar (smoothstep
+	# nas pontas, sem estalo).
+	var push_target := 0.0
+	if _push_block:
+		if _push_t < PUSH_APPROACH:
+			push_target = _push_t / PUSH_APPROACH
+		elif _push_t < PUSH_SLIDE_END:
+			push_target = 1.0
+		else:
+			push_target = 1.0 - (_push_t - PUSH_SLIDE_END) / (PUSH_DUR - PUSH_SLIDE_END)
+	push_target = clampf(push_target, 0.0, 1.0)
+	_push_amount = push_target * push_target * (3.0 - 2.0 * push_target)
 	# Quantidade de "deitado" (0 = de pé, 1 = deitado): na intro e
 	# a dormir é 1; a acordar desce de 1 para 0 em WAKE_DUR.
 	var lie_target := 0.0
@@ -755,7 +825,7 @@ func _animate(delta: float) -> void:
 	# Ao assumir, usa playback.start() no estado desejado — nunca
 	# travel() a partir da pose parada obsoleta — e só assume com
 	# a pose do código perto da pose da árvore (sem salto).
-	var arvore_pode := _usar_arvore and _playback != null and lie < 0.05 and not _intro_lying and not _waking and not _sleeping and not _going_to_bed and _pickup_t <= 0.0 and _place_t <= 0.0 and _swing_t <= 0.0 and not _book_block and _book_amount <= 0.01 and not _crouch_held and not _shivering and _squash_t <= 0.0
+	var arvore_pode := _usar_arvore and _playback != null and lie < 0.05 and not _intro_lying and not _waking and not _sleeping and not _going_to_bed and _pickup_t <= 0.0 and _place_t <= 0.0 and _swing_t <= 0.0 and not _book_block and _book_amount <= 0.01 and not _push_block and _push_amount <= 0.01 and not _crouch_held and not _shivering and _squash_t <= 0.0
 	if arvore_pode:
 		var desejado := _estado_arvore_desejado(moving)
 		if not _arvore_ativa:
@@ -905,6 +975,27 @@ func _animate(delta: float) -> void:
 	# Squash ao aterrar: achata-se um instante e volta.
 	if _squash_t > 0.0:
 		body_scale = Vector3(1.08, 0.85, 1.08)
+	# EMPURRAR O BLOCO: mãos na face do bloco (braços a -0,78
+	# rad, ligeiramente para dentro), tronco inclinado 0,40
+	# rad sobre o quadril, quadril baixo e pernas firmes —
+	# uma à frente, outra atrás — a dar passos curtos durante
+	# o deslize, com tremor leve de esforço no tronco/braços.
+	# A geometria fecha: ombro + tronco + braço põem as mãos
+	# ~0,78 m à frente do centro e a ~0,75 m do chão (face do
+	# bloco de 0,92 m), sem o corpo atravessar o bloco.
+	if _push_amount > 0.001:
+		var deslize := 0.0
+		if _push_block and _push_t >= PUSH_APPROACH and _push_t < PUSH_SLIDE_END:
+			deslize = (_push_t - PUSH_APPROACH) / (PUSH_SLIDE_END - PUSH_APPROACH)
+		var passo := sin(deslize * PI * 2.0) if deslize > 0.0 else 0.0
+		var esforco := sin(_push_t * 34.0) * 0.018 if deslize > 0.0 else 0.0
+		leg_l = lerpf(leg_l, -0.48 + passo * 0.26, _push_amount)
+		leg_r = lerpf(leg_r, 0.42 - passo * 0.26, _push_amount)
+		arm_l = lerpf(arm_l, -0.78 + esforco, _push_amount)
+		arm_r = lerpf(arm_r, -0.78 - esforco, _push_amount)
+		body_rot = lerpf(body_rot, 0.40 + esforco * 1.6, _push_amount)
+		body_y = lerpf(body_y, -0.07 + absf(passo) * 0.015, _push_amount)
+		body_twist = lerpf(body_twist, 0.0, _push_amount)
 	# LIVRO DA LUZ: os dois braços levantados a -1,18 rad com
 	# abertura lateral, interpolados por _book_amount. A
 	# tocha/ferramenta acompanham os pivôs e a compensação de
@@ -950,8 +1041,8 @@ func _animate(delta: float) -> void:
 		body_group.scale = body_scale
 	arm_left.rotation.x = lerpf(arm_left.rotation.x, arm_l, t)
 	arm_right.rotation.x = lerpf(arm_right.rotation.x, arm_r, t)
-	arm_left.rotation.z = lerpf(arm_left.rotation.z, 0.16 * _book_amount, t)
-	arm_right.rotation.z = lerpf(arm_right.rotation.z, -0.16 * _book_amount, t)
+	arm_left.rotation.z = lerpf(arm_left.rotation.z, 0.16 * _book_amount + 0.12 * _push_amount, t)
+	arm_right.rotation.z = lerpf(arm_right.rotation.z, -0.16 * _book_amount - 0.12 * _push_amount, t)
 	body_group.rotation.y = lerpf(body_group.rotation.y, body_twist, t)
 	# PIVÔS SEGUEM O TRONCO: braços, cabeça e pernas são
 	# filhos diretos do Nino, NÃO do CorpoGrupo; cada pivô é o
@@ -959,7 +1050,7 @@ func _animate(delta: float) -> void:
 	# REAL do tronco (já com lerp / escrita pela árvore).
 	_seguir_tronco()
 	# Cabeça: rotação de deitado (olhar ao redor só de pé, abaixo).
-	head_group.rotation.x = lerpf(0.0, -LIE_ROT, lie_pose)
+	head_group.rotation.x = lerpf(0.18 * _push_amount, -LIE_ROT, lie_pose)
 	# Olhar ao redor parado (só depois de 2 s parado e de pé).
 	var head_target := 0.0
 	if not moving and _idle_time > 2.0 and lie < 0.05:

@@ -21,6 +21,9 @@ extends Node3D
 ##   girar os espelhos Lua -> Estrela -> Sol (45°/toque; o
 ##   feixe pára no espelho desalinhado, sem apagar nada),
 ##   empurrar o bloco por toque em passos de 1 m sobre a placa
+##   (com animação de empurrar desde 2026-12-14: o Nino entra
+##   no lado de contato, mãos no bloco, tronco inclinado e
+##   pernas em esforço, deslizando sincronizado com o bloco)
 ##   para o portão do terraço norte descer e FICAR aberto, e
 ##   o feixe final acerta o cristal e dissolve a barreira.
 ## - O Livro da Luz fica GUARDADO DENTRO do templo, sobre o
@@ -1322,7 +1325,7 @@ func _atualizar_prompt() -> void:
 	_alvo_tipo = ""
 	_alvo_indice = -1
 	_alvo_dist = 999.0
-	if _estado == Estado.COLETA or _sequencia_ativa:
+	if _estado == Estado.COLETA or _sequencia_ativa or _a_empurrar:
 		_prompt.visible = false
 		return
 	# Arbitragem com o Coletar: recurso mais perto fica com o toque.
@@ -1421,7 +1424,15 @@ func definir_passos(novos: Array) -> void:
 
 func empurrar_bloco() -> bool:
 	# Toque em passos de 1 m no cardinal dominante, para longe
-	# do Nino (padrão aprovado; sem RigidBody3D).
+	# do Nino (padrão aprovado; sem RigidBody3D), COM animação
+	# de empurrar (pedido do Marcelo, 2026-12-14): o Nino entra
+	# no lado de contato (centro a 1,24 m do centro do bloco —
+	# as mãos da pose chegam à face sem o corpo atravessar),
+	# vira-se para o bloco, mãos na face, tronco inclinado e
+	# pernas firmes, e desliza 1 m sincronizado com o bloco
+	# antes de soltar. Linha do tempo igual à do nino.gd
+	# (0,18 aproximação + 0,55 deslize + 0,22 soltar). Destino
+	# fora da área ou Nino ocupado cancela sem mover nada.
 	if _a_empurrar:
 		return false
 	var delta := _bloco_pos - _nino.position
@@ -1437,12 +1448,34 @@ func empurrar_bloco() -> bool:
 	if destino.x < 43.5 or destino.x > 51.5 or destino.z < -0.4 or destino.z > 2.6:
 		_toast("O bloco não vai mais para aí.")
 		return false
+	var yaw := atan2(dir.x, dir.z)
+	if not bool(_nino.call("begin_push", yaw)):
+		return false
 	_a_empurrar = true
+	_prompt.visible = false
+	var contato_inicio := _bloco_pos - dir * 1.24
+	contato_inicio.y = _nino.position.y
+	var contato_fim := destino - dir * 1.24
+	contato_fim.y = _nino.position.y
 	_bloco_pos = destino
-	_main.call("play_sound", "click")
 	var tw := create_tween()
-	tw.tween_property(_bloco, "position", destino, 0.45) \
+	# Aproximação: passo curto até ao contato, já a virar-se.
+	tw.set_parallel(true)
+	tw.tween_property(_nino, "position", contato_inicio, 0.18) \
 		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tw.tween_property(_nino, "rotation:y", yaw, 0.18)
+	tw.chain().tween_callback(func() -> void:
+		_main.call("play_sound", "empurrar")
+		_main.call("vibrate", 35))
+	# Deslize sincronizado: bloco e Nino avançam o mesmo 1 m,
+	# com o mesmo easing — as mãos ficam coladas à face.
+	tw.set_parallel(true)
+	tw.tween_property(_bloco, "position", destino, 0.55) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_property(_nino, "position", contato_fim, 0.55) \
+		.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	# Soltar: a pose desce (nino.gd) e só depois a placa conta.
+	tw.chain().tween_interval(0.22)
 	tw.tween_callback(func() -> void:
 		_a_empurrar = false
 		_verificar_placa())
@@ -1687,6 +1720,7 @@ func estado() -> Dictionary:
 		"livro_pos": LIVRO_POS, "noite": _noite,
 		"luz_armazenada": _noite,
 		"raios_visiveis": _raios_sol.filter(func(r): return r.visible).size(),
+		"a_empurrar": _a_empurrar,
 		"monolito": {"pos": MONOLITO_POS, "altura": 6.15,
 			"plataforma": 6.4},
 	}
