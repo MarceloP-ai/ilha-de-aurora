@@ -1,0 +1,75 @@
+# Abrigo em caverna GLB — teste Blender → Godot (2026-12-14)
+
+Teste do método recomendado para estruturas orgânicas,
+aprovado pelo Marcelo ("Sim"): modelar fora do Godot e
+importar em GLB, em vez de montar a casca vértice a
+vértice em GDScript. Laboratório apenas; produção
+intacta e adoção do método pendente de aprovação.
+
+## Pipeline
+
+1. `tools/modelar_caverna_blender.py` (bpy 5.3.1
+   headless): cubo com creases na base/cantos,
+   subdivisão suavizada, deslocamento com ruído
+   (contorno orgânico), cavidade interior e boca em
+   arco cortadas com Boolean, decimação facetada
+   low-poly. Arco de madeira, piso e pedras de borda
+   separados por função. Medidas da folha
+   `389627_9_1ya5.png` normalizadas na malha:
+   4,60 × 4,80 × 3,80 m, entrada 2,90 m, interior
+   4,20 m. Destinos de textura na UV2
+   (x = região do atlas, y = modo, mesmos códigos do
+   shader contínuo). Colisão simplificada proposta:
+   5 caixas `-colonly` (paredes, fundo, teto, fachada
+   sobre a entrada), corredor livre.
+2. Exportação GLB glTF 2.0 sem Draco, texturas das
+   amostras embutidas (o Godot extrai-as ao lado do
+   GLB na importação), `.blend` editável ao lado com
+   importador `keep` (não exige Blender na máquina).
+3. `tools/renderizar_caverna_blender.py`: renders
+   iso/frente/lateral em Cycles CPU para conferência.
+4. No Godot, `AbrigoCavernaGLB.tscn` põe a peça única
+   atual (código) ao lado da versão GLB e aplica a
+   textura das amostras por cima em projeção
+   triplanar contínua (`caverna_glb_continua.gdshader`,
+   variante `_fade` para o Nino dentro), com o destino
+   lido da UV2. A vista `glb_puro` mostra os materiais
+   embutidos sem o shader do laboratório.
+
+## Comparação medida (sonda `auditar_caverna_glb.gd`)
+
+| | Atual (código) | GLB (Blender) |
+|---|---|---|
+| Triângulos (total) | 16.376 | 3.512 |
+| Superfícies/draw calls | 4 | 5 |
+| Casca | 11.234 tri, lisa | 1.600 tri, facetada |
+| Arquivo | código GDScript | GLB 745.420 bytes |
+
+Auditoria: **24 verificações OK, ERROS=0** (Xvfb
+1280×720 opengl3) — importação, medidas, UV2 com
+destinos exterior/interior, métricas, 5 proxies com
+corredor livre, capturas comparativo/glb_iso/frente/
+lateral/interior/parede/glb_puro/colisao. Cena
+principal headless 120 frames: 0 SCRIPT ERROR.
+Capturas em `~/workspace/godot/ilha-de-aurora-caverna-glb-*.png`,
+inspecionadas.
+
+## Veredito honesto
+
+- O pipeline funciona de ponta a ponta e a forma lê
+  mais rochosa/orgânica, com ~4,7× menos triângulos.
+  Para estruturas orgânicas/escultóricas, modelar no
+  Blender e importar GLB é o caminho; código continua
+  melhor para estruturas retas/montáveis.
+- Limites deste teste: o modelo foi gerado por script
+  (não esculpido à mão), o tom lê mais claro/azulado
+  que a peça em código, a entrada lê pior em sombra e
+  o GLB pesa 745 KB quase só de texturas embutidas
+  duplicadas das amostras. Ajustes de tom/escala e
+  validação no S24 ficam para a adoção do método.
+- Defeitos apanhados e corrigidos no caminho: casca
+  deslocada por localização não aplicada (boolean
+  cortava a região errada), slot de material vazio do
+  Boolean (casca branca), UV2 ativa roubando a textura
+  e destino em cor de vértice tingindo as pedras de
+  vermelho no material embutido (passou para UV2).
