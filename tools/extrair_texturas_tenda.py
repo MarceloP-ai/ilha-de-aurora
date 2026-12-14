@@ -11,8 +11,13 @@ ponta) usado pelas 5 partes individuais da tenda no
 laboratorio. Madeira/lona/corda/pedra sao RECORTES DIRETOS
 das amostras seamless da folha (sem detalhe procedural por
 cima), tornados tileaveis (mistura de bordas na madeira/lona/
-corda, espelho 2x2 na pedra) e normalizados
-em brilho (a cor final vem da cor de vertice). A folha nao
+corda, espelho 2x2 na pedra), com a COR E O CONTRASTE
+ORIGINAIS das amostras (revisao 2026-12-14: a versao
+anterior normalizava o brilho medio para 0,88, estourava
+os claros e, multiplicada pela cor saturada do vertice,
+lia como superficie lisa sem textura na camera do jogo;
+agora a textura traz a cor e o vertice so da uma tinta
+suave). A folha nao
 traz amostra de terra: o piso mantem textura procedural
 deterministica; a ponta e aneis sobre a madeira extraida.
 """
@@ -85,6 +90,20 @@ def normalizar(img, alvo=0.88):
     return Image.fromarray((a * 255).astype(np.uint8))
 
 
+def contraste(img, forca=1.28, saturacao=1.16):
+    """Contraste/saturacao suaves SEM estourar: estica em
+    torno da media e comprime os extremos (soft clip),
+    para o detalhe ler a distancia da camera do jogo."""
+    a = np.asarray(img).astype(np.float32) / 255.0
+    media = a.mean(axis=(0, 1), keepdims=True)
+    a = media + (a - media) * forca
+    cinza = a.mean(axis=2, keepdims=True)
+    a = cinza + (a - cinza) * saturacao
+    a = np.clip(a, 0, 1)
+    a = a * a * (3 - 2 * a) * 0.18 + a * 0.82
+    return Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8))
+
+
 def sintetizar(nome, crop):
     """Base sem formas: paleta amostrada dos pixeis do material
     no recorte da folha + manchas de ruido em varias escalas."""
@@ -143,16 +162,9 @@ def detalhe(nome, img):
             d = np.sqrt((xx - cx) ** 2 + ((yy - cy) * 2.2) ** 2)
             a -= (26 * np.exp(-d / 7.0))[..., None]
     elif nome == "tenda_lona":
-        # Trama fina + costuras com pesponto.
+        # Trama fina (sem costuras em grade: liam xadrez).
         trama = 7 * np.sin(xx * 3.1) + 7 * np.sin(yy * 3.1)
         a += trama[..., None] + ruido * 0.6
-        for pos in (64, 128, 192):
-            a[:, max(0, pos - 2):pos + 2] *= 0.86
-            a[max(0, pos - 2):pos + 2, :] *= 0.90
-            for k in range(0, w, 16):
-                a[k:k + 7, max(0, pos - 5):pos - 3] *= 1.18
-                a[k:k + 7, pos + 3:pos + 5] *= 1.18
-    elif nome == "tenda_corda":
         # Torcao diagonal dos fios.
         torcao = 30 * np.sin((xx + yy) * 0.42)
         a += torcao[..., None] + ruido
@@ -183,7 +195,7 @@ def ponta_madeira(base):
     yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
     d = np.sqrt((xx - w / 2) ** 2 + (yy - h / 2) ** 2)
     aneis = 22 * np.sin(d * 0.55) + 10 * np.sin(d * 1.6)
-    a = a * 1.12 + aneis[..., None]
+    a = a * 0.96 + aneis[..., None]
     return Image.fromarray(np.clip(a, 0, 255).astype(np.uint8))
 
 
@@ -206,11 +218,16 @@ def main():
         # fazia caleidoscopio nas dobras da lona e chevron
         # na corda). Pedra: espelho 2x2, emenda perfeita.
         if nome in ("tenda_madeira", "tenda_lona", "tenda_corda"):
-            crop = tileable(crop.resize((256, 256),
-                                        Image.LANCZOS), 64)
+            crop = crop.resize((256, 256), Image.LANCZOS)
+            crop = detalhe(nome, crop)
+            crop = tileable(crop, 110)
         else:
+            crop = detalhe(nome, crop.resize((256, 256),
+                                             Image.LANCZOS))
             crop = espelhar_tileavel(crop)
-        crop = normalizar(crop)
+        params = {"tenda_lona": (1.16, 1.5),
+                  "tenda_pedra": (1.3, 0.75)}.get(nome, (1.28, 1.16))
+        crop = contraste(crop, *params)
         tiles[nome] = crop
         print(nome, "emenda", round(emenda(crop), 3))
         save(crop, nome)
@@ -220,7 +237,7 @@ def main():
     terra = sintetizar("tenda_terra", terra)
     terra = detalhe("tenda_terra", terra)
     terra = espelhar_tileavel(terra)
-    terra = normalizar(terra)
+    terra = contraste(terra, 1.18, 1.08)
     tiles["tenda_terra"] = terra
     print("tenda_terra emenda", round(emenda(terra), 3))
     save(terra, "tenda_terra")

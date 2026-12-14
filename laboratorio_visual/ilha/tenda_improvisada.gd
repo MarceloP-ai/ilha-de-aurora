@@ -33,6 +33,20 @@ extends RefCounted
 ## do A ao vertice e uma travessa alta curta, deixando o
 ## triangulo da entrada livre para o Nino entrar pelo centro.
 ##
+## Revisao 2026-12-14 (observacao do Marcelo: previa sem
+## textura e pecas desconexas): a textura era normalizada
+## ate estourar e multiplicada pela cor saturada do
+## vertice (lia lisa), e varios nos/cordas flutuavam fora
+## da lona/pernas (amarracao do topo entre as pernas
+## cruzadas, espias a terminar no ar, corda solta da
+## estaca). Agora a textura traz a cor/contraste das
+## amostras, o vertice so da tinta suave (_tinta), a
+## escala UV e maior e cada ligacao encosta: amarracoes
+## nos cruzamentos reais, ilhos na superficie da lona,
+## cordas atadas ao topo das estacas, cordas de bainha/
+## cumeeira/bordas a coser as partes e pedras sobre a
+## bainha. Medidas e entrada sem haste inalteradas.
+##
 ## Ajuste 2026-12-14 a folha de medidas/escala/texturas dele
 ## (389463_2_mbg8.png), metodo recomendado (partes
 ## individuais + medidas + figura de escala + amostras de
@@ -163,7 +177,7 @@ static func _parte_estrutura(pecas: Array) -> void:
 			# interior livre de 2,74 entre as pernas (folha).
 			# Topo cruzado a 2,80 + raio = altura total 2,85.
 			_vara(pecas, Vector3(1.45 * lado, -0.05, zf),
-					Vector3(-0.28 * lado, 2.80, zf), 0.075,
+					Vector3(-0.16 * lado, 2.80, zf), 0.075,
 					MADEIRA if lado < 0.0 else MADEIRA_CLARA)
 			# Pe enterrado / estaca curta ao lado da perna.
 			_vara(pecas, Vector3(1.56 * lado, -0.05, zf + 0.28),
@@ -176,13 +190,15 @@ static func _parte_estrutura(pecas: Array) -> void:
 			# curta -- o triangulo da entrada fica livre.
 			for lado in [-1.0, 1.0]:
 				_vara(pecas, Vector3(0.50 * lado, 1.55, zf),
-						Vector3(0.0, 2.70, zf), 0.05,
+						Vector3(0.0, 2.58, zf), 0.05,
 						MADEIRA_CLARA)
 				_amarracao(pecas, Vector3(0.50 * lado, 1.55, zf),
 						0.10)
-			_vara(pecas, Vector3(-0.30, 2.42, zf),
-					Vector3(0.30, 2.42, zf), 0.05, MADEIRA)
-			_amarracao(pecas, Vector3(0.0, 2.70, zf), 0.11)
+			# Travessa alta curta ENTRE as escoras (a
+			# y=2,42 as escoras estao a +-0,08 do centro).
+			_vara(pecas, Vector3(-0.12, 2.42, zf),
+					Vector3(0.12, 2.42, zf), 0.05, MADEIRA)
+			_amarracao(pecas, Vector3(0.0, 2.58, zf), 0.12)
 		else:
 			# Travessa horizontal do A de tras (entre as
 			# pernas, sem furar a lona).
@@ -191,8 +207,14 @@ static func _parte_estrutura(pecas: Array) -> void:
 			for lado in [-1.0, 1.0]:
 				_amarracao(pecas, Vector3(0.42 * lado, 1.72, zf),
 						0.10)
-		# Amarracao do cruzamento do topo.
-		_amarracao(pecas, Vector3(0.0, 2.72, zf), 0.13)
+		# Amarracao do cruzamento REAL das pernas (x=0 a
+		# y~2,52) a envolver tambem a cumeeira (y=2,76):
+		# esfera alongada entre os dois pontos de contacto.
+		_esfera(pecas, Vector3(0.0, 2.64, zf),
+				Vector3(0.15, 0.21, 0.15), CORDA)
+		for dy in [-0.10, 0.0, 0.10]:
+			_anel(pecas, Vector3(0.0, 2.64 + dy, zf), 0.145,
+					0.024, CORDA_ESCURA)
 	# Cumeeira ao comprido: comprimento exato da folha,
 	# 3,60 de ponta a ponta, assente no cruzamento dos A.
 	_vara(pecas, Vector3(0.0, 2.76, -COMPRIMENTO / 2.0),
@@ -202,6 +224,8 @@ static func _parte_estrutura(pecas: Array) -> void:
 		_vara(pecas, Vector3(1.16 * lado, 0.58, Z_TRAS),
 				Vector3(1.16 * lado, 0.58, Z_FRENTE), 0.045,
 				MADEIRA_ESCURA)
+		for zf in [Z_FRENTE, Z_TRAS]:
+			_amarracao(pecas, Vector3(1.13 * lado, 0.58, zf), 0.10)
 
 
 static func _amarracao(pecas: Array, centro: Vector3, raio: float) -> void:
@@ -238,12 +262,14 @@ static func _parte_lona(pecas: Array) -> void:
 			var cede := sin(PI * clampf((z - Z_TRAS) /
 					(Z_FRENTE - Z_TRAS), 0.0, 1.0))
 			y -= 0.06 * cede * (1.0 - ts * 0.55)
-			x += lado * 0.07 * sin(PI * ts) * cede
+			x += lado * 0.10 * sin(PI * ts) * cede
 			# Dobras verticais suaves.
-			var dobra := 0.016 * sin(z * 8.5 + ts * 4.0) \
+			var dobra := 0.034 * sin(z * 8.5 + ts * 4.0) \
 					* sin(PI * ts)
 			x += lado * dobra
 			y += 0.35 * dobra
+			# Bainha ondulada (o pano nao e uma placa).
+			y += 0.035 * pow(ts, 3.0) * (0.5 + 0.5 * sin(z * 7.0))
 			linha.append(Vector3(x, y, z))
 		grade.append(linha)
 	for j in range(nv - 1):
@@ -251,15 +277,14 @@ static func _parte_lona(pecas: Array) -> void:
 		for i in range(nu - 1):
 			var tu := float(i) / float(nu - 1)
 			var ts := absf(tu - 0.5) * 2.0
-			var cor := LONA.lerp(LONA_CLARA,
-					0.45 * (1.0 - ts) + 0.18 * sin(tv * 19.0))
+			var cor := LONA.lerp(LONA_CLARA, 0.45 * (1.0 - ts))
 			if ts > 0.93:
 				cor = LONA_ESCURA # bainha
-			# Costuras ao comprido e transversais.
-			if absf(fposmod(tv * 4.0, 1.0)) < 0.022:
-				cor = LONA_COSTURA
-			_quad(pecas, grade[j][i], grade[j][i + 1],
-					grade[j + 1][i + 1], grade[j + 1][i], cor)
+			# Costuras vem da textura da amostra (a banda
+			# por cor de vertice lia como listra rigida).
+			# Normais suaves da grelha: sem isto cada quad
+			# facetava e a lona lia como grade rigida.
+			_quad_suave(pecas, grade, j, i, cor)
 	# Aba traseira: fecha o triangulo de tras, a ceder para
 	# dentro, mais escura (sombra).
 	var topo := Vector3(0.0, CUMEEIRA_Y - 0.04, z0 + 0.03)
@@ -274,29 +299,47 @@ static func _parte_lona(pecas: Array) -> void:
 # ---------- 03 Cordas e amarras ----------
 
 static func _parte_cordas(pecas: Array) -> void:
-	# Espias laterais: da bainha da lona a estacas afastadas.
+	# Cordas de ligacao que cosem as partes: cumeeira sobre
+	# a lona (liga as duas amarracoes do topo), bainhas ao
+	# chao (sob as pedras) e bordas inclinadas da frente/
+	# tras (da cumeeira aos cantos da bainha).
+	_vara(pecas, Vector3(0.0, 2.82, -COMPRIMENTO / 2.0),
+			Vector3(0.0, 2.82, COMPRIMENTO / 2.0), 0.028, CORDA)
+	for lado in [-1.0, 1.0]:
+		_vara(pecas, Vector3(1.58 * lado, 0.07, -COMPRIMENTO / 2.0),
+				Vector3(1.58 * lado, 0.07, COMPRIMENTO / 2.0),
+				0.026, CORDA)
+		for zf in [COMPRIMENTO / 2.0, -COMPRIMENTO / 2.0]:
+			_vara(pecas, Vector3(0.0, 2.80, zf),
+					Vector3(1.58 * lado, 0.06, zf), 0.026, CORDA)
+	# Espias laterais: ilho NA superficie da lona (a y=0,66
+	# a agua esta a x~1,30 com a barriga) a estacas.
 	for lado in [-1.0, 1.0]:
 		for z in [-1.30, -0.30, 0.70]:
-			var topo := Vector3(1.48 * lado, 0.62, z)
+			var topo := Vector3(1.30 * lado, 0.66, z)
 			var pe := Vector3(2.38 * lado, 0.04, z + 0.35 * signf(z + 0.01))
 			_espia(pecas, topo, pe)
-		# Espias dos cantos da frente/tras a partir do A.
-		_espia(pecas, Vector3(0.85 * lado, 1.85, Z_FRENTE),
+		# Espias dos cantos: ilho na borda da lona.
+		_espia(pecas, Vector3(0.80 * lado, 1.52, 1.72),
 				Vector3(2.00 * lado, 0.04, 2.60))
-		_espia(pecas, Vector3(0.85 * lado, 1.85, Z_TRAS),
+		_espia(pecas, Vector3(0.80 * lado, 1.52, -1.72),
 				Vector3(2.00 * lado, 0.04, -2.60))
 
 
 static func _espia(pecas: Array, topo: Vector3, pe: Vector3) -> void:
-	_vara(pecas, topo, pe, 0.021, CORDA)
-	_esfera(pecas, topo, Vector3.ONE * 0.055, CORDA_ESCURA)
-	# Estaca inclinada contra a tracao + no.
+	# Ilho/reforco achatado encostado a lona + no.
+	_esfera(pecas, topo, Vector3(0.045, 0.075, 0.075), CORDA_ESCURA)
+	_esfera(pecas, topo, Vector3.ONE * 0.042, CORDA)
+	# Estaca inclinada contra a tracao; a corda ata ao
+	# TOPO da estaca (antes terminava no chao ao lado).
 	var dir := (pe - topo).normalized()
-	var base := pe - dir * 0.02 + Vector3(0.0, -0.16, 0.0)
-	var ponta := pe + Vector3(dir.x * -0.10, 0.30, dir.z * -0.10)
-	_vara(pecas, base, ponta, 0.04, MADEIRA_ESCURA)
-	_esfera(pecas, pe + Vector3(0.0, 0.07, 0.0),
-			Vector3.ONE * 0.06, CORDA)
+	var ponta := pe + Vector3(dir.x * -0.09, 0.32, dir.z * -0.09)
+	var base := pe + Vector3(dir.x * 0.05, -0.18, dir.z * 0.05)
+	_vara(pecas, base, ponta, 0.042, MADEIRA_ESCURA)
+	var atada := ponta + Vector3(0.0, -0.07, 0.0)
+	_vara(pecas, topo, atada, 0.021, CORDA)
+	_esfera(pecas, atada, Vector3.ONE * 0.058, CORDA)
+	_anel(pecas, atada, 0.055, 0.02, CORDA_ESCURA)
 
 
 # ---------- 04 Pedras de ancoragem ----------
@@ -305,16 +348,19 @@ static func _parte_pedras(pecas: Array) -> void:
 	# Pedras a prender a bainha dos dois lados e nos cantos.
 	var semente := 0
 	for lado in [-1.0, 1.0]:
-		for z in [-1.55, -0.95, -0.35, 0.25, 0.85, 1.40]:
+		for z in [-1.58, -1.05, -0.52, 0.0, 0.52, 1.05, 1.55]:
 			semente += 1
-			var r := 0.16 + 0.07 * absf(sin(float(semente) * 2.7))
-			var pos := Vector3((MEIA_LARGURA + 0.10) * lado,
-					r * 0.66, z + 0.10 * sin(float(semente) * 5.1))
-			_esfera(pecas, pos, Vector3(r * 1.3, r * 0.92, r * 1.05),
+			var r := 0.165 + 0.05 * absf(sin(float(semente) * 2.7))
+			# Centro sobre a bainha (x=1,60) e sobre a corda
+			# de bainha: a pedra PRENDE o pano, nao flutua
+			# ao lado dele.
+			var pos := Vector3((MEIA_LARGURA - 0.02) * lado,
+					r * 0.80, z + 0.06 * sin(float(semente) * 5.1))
+			_esfera(pecas, pos, Vector3(r * 1.25, r * 0.88, r * 1.15),
 					PEDRA.lerp(PEDRA_ESCURA,
 							0.5 + 0.5 * sin(float(semente) * 3.9)))
 			if semente % 3 == 0: # pedra pequena encostada
-				_esfera(pecas, pos + Vector3(0.22 * lado, -0.04, 0.18),
+				_esfera(pecas, pos + Vector3(0.24 * lado, -0.07, 0.20),
 						Vector3.ONE * r * 0.55, PEDRA_ESCURA)
 	for canto in [Vector3(-1.25, 0.10, 1.85), Vector3(1.30, 0.10, 1.80),
 			Vector3(-1.35, 0.10, -1.88), Vector3(1.20, 0.10, -1.90)]:
@@ -326,18 +372,10 @@ static func _parte_pedras(pecas: Array) -> void:
 static func _parte_piso(pecas: Array) -> void:
 	# Laje de terra batida arredondada, topo a y=0,05.
 	_cilindro(pecas, Vector3(0.0, 0.0, 0.0), Vector3(0.0, 0.05, 0.0),
-			1.0, TERRA, 28, Vector3(MEIA_LARGURA, 1.0,
-					COMPRIMENTO / 2.0))
-	# Manchas e pedrinhas deterministicas.
-	for k in range(26):
-		var a := float(k) * 2.39996
-		var rr := 0.25 + 0.68 * absf(sin(float(k) * 7.3))
-		var pos := Vector3(cos(a) * rr * 1.35, 0.055,
-				sin(a) * rr * 1.55)
-		_cilindro(pecas, pos, pos + Vector3(0.0, 0.012, 0.0),
-				0.07 + 0.08 * absf(cos(float(k) * 3.1)),
-				TERRA_ESCURA if k % 3 else TERRA.lerp(Color.WHITE, 0.12),
-				9)
+			1.0, TERRA, 28, Vector3(MEIA_LARGURA - 0.22, 1.0,
+					COMPRIMENTO / 2.0 - 0.25))
+	# Sem manchas: a textura de terra ja traz graos; os
+	# discos liam como bolachas sobre o piso.
 
 
 # ---------- primitivas fundidas com cor e UV ----------
@@ -380,7 +418,11 @@ static func _fundir(pecas: Array) -> ArrayMesh:
 		var base := v.size()
 		v.append_array(peca[0])
 		n.append_array(peca[1])
-		c.append_array(peca[2])
+		for k in range(peca[0].size()):
+			var regiao_c := int(peca[5][k])
+			if regiao_c < 0:
+				regiao_c = _regiao_da_cor(peca[2][k])
+			c.append(_tinta(peca[2][k], regiao_c))
 		for k in range(peca[0].size()):
 			var regiao := int(peca[5][k])
 			if regiao < 0:
@@ -408,9 +450,30 @@ static func _fundir(pecas: Array) -> ArrayMesh:
 	return malha
 
 
+static func _tinta(cor: Color, regiao: int) -> Color:
+	# A textura traz a cor das amostras; o vertice so da
+	# variacao suave em torno do branco. Antes a cor
+	# saturada do vertice multiplicava a textura e lia
+	# como superficie lisa sem textura.
+	var bases := [MADEIRA, LONA, CORDA, PEDRA, TERRA,
+			Color(0.85, 0.70, 0.48)]
+	var base: Color = bases[clampi(regiao, 0, 5)]
+	var razao := Color(
+			clampf(cor.r / maxf(base.r, 0.05), 0.55, 1.12),
+			clampf(cor.g / maxf(base.g, 0.05), 0.55, 1.12),
+			clampf(cor.b / maxf(base.b, 0.05), 0.55, 1.12))
+	# Fator por material: compensa sol+ambiente/AgX do
+	# laboratorio (senao lava para pastel) sem escurecer
+	# a lona, cuja agua virada ao sol ja le escura.
+	var fatores := [0.80, 0.90, 0.78, 0.68, 0.78, 0.80]
+	return Color.WHITE.lerp(razao, 0.55) \
+			* fatores[clampi(regiao, 0, 5)]
+
+
 static func _uv_plano(ponto: Vector3, normal: Vector3) -> Vector2:
 	# UV planar pelo eixo dominante (lona, aba traseira).
-	var escala := 0.55
+	# Escala maior: trama/costuras leem na camera do jogo.
+	var escala := 0.5
 	if absf(normal.y) >= absf(normal.x) \
 			and absf(normal.y) >= absf(normal.z):
 		return Vector2(ponto.x, ponto.z) * escala
@@ -441,6 +504,35 @@ static func _quad(pecas: Array, a: Vector3, b: Vector3, c: Vector3,
 	_tri(pecas, a, c, d, cor)
 
 
+static func _normal_grade(grade: Array, j: int, i: int) -> Vector3:
+	var nj := grade.size()
+	var ni: int = (grade[0] as Array).size()
+	var j0 := maxi(j - 1, 0)
+	var j1 := mini(j + 1, nj - 1)
+	var i0 := maxi(i - 1, 0)
+	var i1 := mini(i + 1, ni - 1)
+	var du: Vector3 = grade[j][i1] - grade[j][i0]
+	var dv: Vector3 = grade[j1][i] - grade[j0][i]
+	var n := du.cross(dv).normalized()
+	return n if n != Vector3.ZERO else Vector3.UP
+
+
+static func _quad_suave(pecas: Array, grade: Array, j: int,
+		i: int, cor: Color) -> void:
+	var cantos := [[j, i], [j, i + 1], [j + 1, i + 1], [j + 1, i]]
+	var p := _novo()
+	for canto in cantos:
+		var ponto: Vector3 = grade[canto[0]][canto[1]]
+		var normal := _normal_grade(grade, canto[0], canto[1])
+		p[0].append(ponto)
+		p[1].append(normal)
+		p[2].append(cor)
+		p[4].append(_uv_plano(ponto, normal))
+		p[5].append(-1)
+	p[3] = [0, 1, 2, 0, 2, 3]
+	pecas.append(p)
+
+
 static func _vara(pecas: Array, a: Vector3, b: Vector3, raio: float,
 		cor: Color) -> void:
 	_cilindro(pecas, a, b, raio, cor, 8)
@@ -469,7 +561,7 @@ static func _cilindro(pecas: Array, a: Vector3, b: Vector3, raio: float,
 		# U a volta, V ao comprido (veio/torcao acompanham).
 		p[4].append(Vector2(float(k) / float(lados), 0.0))
 		p[4].append(Vector2(float(k) / float(lados),
-				comprimento * 0.65))
+				comprimento * 1.35))
 		p[5].append(-1)
 		p[5].append(-1)
 	for k in range(lados):
@@ -478,7 +570,8 @@ static func _cilindro(pecas: Array, a: Vector3, b: Vector3, raio: float,
 				k2 * 2, k2 * 2 + 1, k * 2 + 1])
 	# Tampas (pontas dos postes leem como corte de madeira,
 	# com a regiao dos aneis do atlas).
-	var regiao_tampa := 5 if _regiao_da_cor(cor) == 0 else -1
+	var regiao_tampa := 5 if _regiao_da_cor(cor) == 0 \
+			else _regiao_da_cor(cor)
 	var centro_a: int = p[0].size()
 	p[0].append(a)
 	p[1].append(-eixo)
@@ -545,8 +638,8 @@ static func _esfera(pecas: Array, centro: Vector3, raios: Vector3,
 					dir.y * raios.y, dir.z * raios.z))
 			p[1].append(dir)
 			p[2].append(cor)
-			p[4].append(Vector2(float(k) / float(lados),
-					float(r) / float(aneis)))
+			p[4].append(Vector2(float(k) / float(lados) * 2.0,
+					float(r) / float(aneis) * 2.0))
 			p[5].append(-1)
 	for r in range(aneis):
 		for k in range(lados):

@@ -170,8 +170,32 @@ func _initialize() -> void:
 			montada = false
 	_ok(montada, "partes voltam a montar exacto")
 
+	# Revisao textura/conexao: tinta do vertice perto do
+	# branco (a textura traz a cor) e pedras sobre a bainha.
+	var cores_lona: PackedColorArray = lona.mesh \
+			.surface_get_arrays(0)[Mesh.ARRAY_COLOR]
+	var soma := 0.0
+	for cor in cores_lona:
+		soma += (cor.r + cor.g + cor.b) / 3.0
+	_ok(soma / cores_lona.size() > 0.60 and soma / cores_lona.size() < 0.98,
+			"tinta suave: textura visivel (media %.2f)"
+			% (soma / cores_lona.size()))
+	var pedras := partes["PedrasAncoragem"] as MeshInstance3D
+	var caixa_pedras := pedras.global_transform * pedras.get_aabb()
+	_ok(caixa_pedras.position.x < -1.55
+			and caixa_pedras.position.x + caixa_pedras.size.x > 1.55,
+			"pedras sobre as duas bainhas da lona")
+	var cordas := partes["CordasAmarras"] as MeshInstance3D
+	var verts_cordas: PackedVector3Array = cordas.mesh \
+			.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+	var ilho_ok := false
+	for v in verts_cordas:
+		if v.distance_to(Vector3(1.30, 0.66, -0.30)) < 0.12:
+			ilho_ok = true
+	_ok(ilho_ok, "ilho da espia encostado a superficie da lona")
+
 	for nome in ["iso", "frente", "lateral", "interior",
-			"partes", "escala", "noite"]:
+			"partes", "escala", "noite", "perto"]:
 		await _cap(lab, nome)
 
 	print("ERROS=", _erros)

@@ -29,15 +29,15 @@ func _ready() -> void:
 	_ambiente.background_color = Color(0.62, 0.78, 0.88)
 	_ambiente.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 	_ambiente.ambient_light_color = Color(0.75, 0.82, 0.90)
-	_ambiente.ambient_light_energy = 0.55
+	_ambiente.ambient_light_energy = 0.78
 	_ambiente.tonemap_mode = Environment.TONE_MAPPER_AGX
 	var we := WorldEnvironment.new()
 	we.environment = _ambiente
 	add_child(we)
 
 	_sol = DirectionalLight3D.new()
-	_sol.rotation_degrees = Vector3(-52.0, -38.0, 0.0)
-	_sol.light_energy = 1.25
+	_sol.rotation_degrees = Vector3(-52.0, 42.0, 0.0)
+	_sol.light_energy = 1.05
 	_sol.shadow_enabled = true
 	add_child(_sol)
 
@@ -146,6 +146,9 @@ func vista(nome: String) -> void:
 		"partes":
 			_cam.size = 12.8
 			_apontar(Vector3(11.0, 10.0, 11.0), Vector3(0.0, 1.6, 0.0))
+		"perto":
+			_cam.size = 4.0
+			_apontar(Vector3(5.2, 3.6, 6.4), Vector3(0.7, 0.85, 0.5))
 		"escala":
 			_cam.size = 7.6
 			_apontar(Vector3(6.0, 5.0, 11.0), Vector3(0.0, 1.0, 0.4))
@@ -160,14 +163,14 @@ func _noite(ativo: bool) -> void:
 	if ativo:
 		_ambiente.background_color = Color(0.05, 0.08, 0.16)
 		_ambiente.ambient_light_color = Color(0.30, 0.38, 0.58)
-		_ambiente.ambient_light_energy = 0.55
+		_ambiente.ambient_light_energy = 0.78
 		_sol.light_energy = 0.38
 		_sol.light_color = Color(0.65, 0.75, 1.0)
 	else:
 		_ambiente.background_color = Color(0.62, 0.78, 0.88)
 		_ambiente.ambient_light_color = Color(0.75, 0.82, 0.90)
-		_ambiente.ambient_light_energy = 0.55
-		_sol.light_energy = 1.25
+		_ambiente.ambient_light_energy = 0.78
+		_sol.light_energy = 1.05
 		_sol.light_color = Color.WHITE
 
 

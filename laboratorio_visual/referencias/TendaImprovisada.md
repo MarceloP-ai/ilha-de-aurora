@@ -126,3 +126,28 @@ torção da corda, pedras de ancoragem).
   aprovada, produção precisa ainda de: custo/receita, fantasma de
   posicionamento (mesma geometria por parte), colisores, calor de
   abrigo e save.
+
+## Revisão textura/conexão (2026-12-14, observação do Marcelo)
+
+Ele perguntou porque a prévia parecia sem textura e com as peças
+desconexas. Causas reais, confirmadas nas capturas: (1) o extrator
+normalizava o brilho médio das amostras para 0,88 (estourava os
+claros) e o material multiplicava essa textura lavada pela cor
+saturada do vértice — lia como superfície lisa; (2) amarrações e
+cordas flutuavam: nó do topo entre as pernas cruzadas (cruzamento
+real a y≈2,34, nó a 2,72), ilhós das espias ~0,15 m fora da lona,
+corda a terminar no chão ao lado da estaca, pedras ao lado da
+bainha em vez de sobre ela, lona facetada por quad.
+
+Correções: textura com cor/contraste originais das amostras
+(contraste suave sem estourar, detalhe de veio/trama/torção/
+fissuras), vértice só com tinta suave por material (`_tinta`),
+normais suaves na lona e mais drapeado; pernas cruzam a y≈2,52
+com amarração alongada a envolver cruzamento e cumeeira, ilhós
+encostados à superfície da lona, cordas atadas ao topo das
+estacas, cordas de cumeeira/bainha/bordas a coser as partes,
+pedras sobre a bainha e sobre a corda de bainha, piso recolhido.
+Medidas da folha e entrada sem haste central inalteradas.
+Auditoria: 42 verificações OK (inclui tinta média, pedras sobre
+as bainhas, ilhó encostado), 8 capturas com vista de perto nova,
+headless 0 SCRIPT ERROR. Produção intacta.
