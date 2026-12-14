@@ -5,8 +5,11 @@ extends SceneTree
 ## escala + amostras seamless). Verifica as 5 partes
 ## texturizadas (atlas das amostras + UV), as medidas da
 ## folha (largura 4,60, profundidade 4,80, altura 3,80,
-## entrada 2,90, interior 4,20), arco de madeira por
-## dentro da boca sem a atravessar, corredor da entrada
+## entrada 2,90, interior 4,20), paredes/cobertura
+## LISAS de uma peca so com normais suaves e textura
+## triplanar continua por cima (revisao do Marcelo),
+## arco de madeira por dentro da boca sem a atravessar,
+## corredor da entrada
 ## livre, cama/Nino a caber, desvanecimento proposto da
 ## cobertura/fachada, vista das partes individuais e
 ## captura iso/frente/lateral/interior/partes/escala/
@@ -130,9 +133,17 @@ func _initialize() -> void:
 			.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
 	var corredor_livre := true
 	for v in verts_p:
-		if absf(v.x) < 0.72 and v.z > 1.85 \
-				and v.y < Caverna.VIGA_VAO:
-			corredor_livre = false
+		# Dentro do perfil da boca (abaixo da curva do
+		# arco) nao pode haver vertice da casca lisa.
+		if absf(v.x) < Caverna.BOCA_MEIA - 0.02 and v.z > 1.85:
+			var arco_y: float = Caverna.BOCA_ARCO_Y \
+					+ sqrt(maxf(0.0, Caverna.BOCA_MEIA
+					* Caverna.BOCA_MEIA - v.x * v.x))
+			if v.y < arco_y - 0.04:
+				if corredor_livre:
+					print("Vertice no corredor: ", v,
+							" arco_y=", arco_y)
+				corredor_livre = false
 	_ok(corredor_livre, "corredor central da entrada livre")
 
 	# Escala: cama 2,7x1,0 dentro e Nino de pe no interior.
@@ -201,6 +212,38 @@ func _initialize() -> void:
 	print("Cores distintas nas paredes=", distintas.size())
 	_ok(distintas.size() <= 4,
 			"paredes sem tinta por bloco (tom continuo)")
+
+	# Paredes lisas de uma peca so (revisao do Marcelo):
+	# normais suaves variadas (sem facetas de bloco) nas
+	# paredes e na cobertura, e shader triplanar.
+	for nome_liso in ["ParedesLateraisFundo",
+			"CoberturaRochosa"]:
+		var arr_l := (partes[nome_liso] as MeshInstance3D) \
+				.mesh.surface_get_arrays(0)
+		var norm_l: PackedVector3Array = arr_l[Mesh.ARRAY_NORMAL]
+		var nao_eixo := 0
+		var normais_distintas := {}
+		for nrm_l in norm_l:
+			if maxf(absf(nrm_l.x), maxf(absf(nrm_l.y),
+					absf(nrm_l.z))) < 0.98:
+				nao_eixo += 1
+			normais_distintas[Vector3i(
+					roundi(nrm_l.x * 20.0),
+					roundi(nrm_l.y * 20.0),
+					roundi(nrm_l.z * 20.0))] = true
+		print(nome_liso, " vertices=", norm_l.size(),
+				" normais nao-eixo=", nao_eixo,
+				" distintas=", normais_distintas.size())
+		_ok(norm_l.size() > 1500
+				and float(nao_eixo) / norm_l.size() > 0.15
+				and normais_distintas.size() > 80,
+				nome_liso + " lisa: normais suaves variadas")
+	var codigo_shader: String = ((partes[
+			"ParedesLateraisFundo"] as MeshInstance3D)
+			.material_override as ShaderMaterial) \
+			.shader.code
+	_ok(codigo_shader.contains("triplanar"),
+			"textura triplanar continua sobre a casca lisa")
 
 	# Tinta suave: a textura traz a cor (media perto do
 	# branco multiplicado pelo fator do material).

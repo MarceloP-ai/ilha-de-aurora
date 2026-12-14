@@ -11,10 +11,11 @@ extends RefCounted
 ##   01 ArcoEntrada -- estrutura de madeira (postes, viga,
 ##      escoras diagonais) POR DENTRO da boca curva, sem a
 ##      atravessar, e pedras nas bases dos postes;
-##   02 ParedesLateraisFundo -- paredes laterais e fundo em
-##      blocos de rocha escalonados + fachada frontal em
-##      volta da boca em arco;
-##   03 CoberturaRochosa -- cobertura em degraus com musgo;
+##   02 ParedesLateraisFundo -- UMA casca lisa e continua
+##      (paredes laterais, fundo e fachada em volta da
+##      boca em arco), sem blocos nem fiadas;
+##   03 CoberturaRochosa -- UMA casca lisa abaulada com
+##      musgo, sem degraus voxel;
 ##   04 PisoPedra -- piso de pedra rustico, interior VAZIO;
 ##   05 PedrasMusgoBorda -- pedras e musgo de borda sobre a
 ##      base de maquete.
@@ -24,12 +25,13 @@ extends RefCounted
 ## 3x2: rocha/piso/musgo/madeira/rocha_escura/ponta,
 ## extraido das amostras por
 ## tools/extrair_texturas_caverna.py), 5 draw calls. A
-## textura e CONTINUA em espaco local pelo eixo dominante
-## (shader caverna_continua.gdshader): corre pela parede
-## inteira atravessando as juntas dos blocos, com musgo e
-## variacao de tom por ruido continuo -- antes cada bloco
-## repetia a amostra na face e a parede lia desconexa,
-## pedra a pedra (observacao do Marcelo, 2026-12-14).
+## textura e CONTINUA e triplanar em espaco local
+## (shader caverna_continua.gdshader): aplicada por cima
+## da casca lisa inteira, com musgo e variacao de tom por
+## ruido continuo. Revisao do Marcelo (2026-12-14): as
+## paredes devem ser lisas, uma peca so, e por cima
+## aplica-se a textura -- a versao em blocos, mesmo com a
+## textura continua, lia pedra a pedra e desconexa.
 ##
 ## Medidas da folha (chao local y=0, entrada +Z): largura
 ## 4,60, profundidade total 4,80, altura total 3,80,
@@ -72,7 +74,7 @@ const PARTES_INDIVIDUAIS := {
 
 # Tintas de vertice (multiplicadores suaves: a textura
 # traz a cor das amostras, como na revisao da tenda).
-const T_ROCHA := Color(0.96, 0.98, 1.02)
+const T_ROCHA := Color(1.08, 1.10, 1.12)
 const T_ROCHA_CLARA := Color(1.06, 1.07, 1.08)
 const T_ROCHA_SOMBRA := Color(0.82, 0.86, 0.94)
 const T_PISO := Color(0.98, 0.97, 0.95)
@@ -133,7 +135,7 @@ const SHADER_FADE := "res://laboratorio_visual/shaders/" \
 static func material_opaco() -> ShaderMaterial:
 	# Opaco de proposito (sem ALPHA no shader): a malha
 	# fundida na fila transparente abria buracos de
-	# ordenacao entre blocos sobrepostos.
+	# ordenacao entre superficies sobrepostas.
 	var m := ShaderMaterial.new()
 	m.shader = load(SHADER_CONTINUO)
 	m.set_shader_parameter("atlas", load(ATLAS))
@@ -188,17 +190,6 @@ static func _parte_arco(pecas: Array) -> void:
 	_viga(pecas, Vector3(-0.98, VIGA_VAO + 0.09, z),
 			Vector3(0.98, VIGA_VAO + 0.09, z), 0.18,
 			T_MADEIRA_ESCURA)
-	var seed := 50
-	# Faixa do arco: blocos pequenos a seguir a curva da
-	# boca, por fora do perfil (nao invadem a abertura).
-	for k in range(9):
-		var ang := deg_to_rad(12.0 + float(k) * 19.5)
-		var centro := Vector3(cos(ang) * 1.30,
-				BOCA_ARCO_Y + sin(ang) * 1.30, 2.30)
-		seed += 1
-		_caixa(pecas, centro, Vector3(0.32, 0.32, 0.38),
-				T_ROCHA,
-				R_MUSGO if k % 3 == 1 else R_ROCHA)
 	# Cavilhas nas juncoes poste/viga.
 	for lado in [-1.0, 1.0]:
 		_viga(pecas, Vector3(0.84 * lado, VIGA_VAO + 0.09,
@@ -207,130 +198,330 @@ static func _parte_arco(pecas: Array) -> void:
 					z + 0.10), 0.07, T_MADEIRA_CLARA)
 
 
-# ---------- 02 Paredes laterais, fundo e fachada ----------
+
+# ---------- 02 Paredes lisas: laterais, fundo, fachada ----------
+# UMA casca continua (uma so malha): superficies lisas
+# com ondulacao organica suave e normais suaves, sem
+# blocos, fiadas nem juntas de geometria. A textura das
+# amostras vai por cima, triplanar e continua (shader).
+
+static func _ondula(a: float, b: float) -> float:
+	return sin(a * 2.3 + b * 1.7) * 0.028 \
+			+ sin(a * 4.1 - b * 2.2) * 0.018
+
+
+static func _parede_lateral_externa(lado: float, z: float,
+		y: float) -> Vector3:
+	var t := clampf(y / 2.98, 0.0, 1.0)
+	var x := MEIA_LARGURA - 0.64 * pow(t, 1.55)
+	x += 0.035 * sin(PI * t) * sin(z * 1.35 + 0.4)
+	x -= 0.12 * smoothstep(2.05, 2.40, absf(z)) \
+			* (0.35 + 0.65 * t)
+	x += _ondula(z, y) * 1.4
+	var topo := 2.82 + 0.18 * exp(-pow((z - 0.60) / 1.75, 2.0))
+	var yy := t * topo + 0.03 * sin(z * 1.9 + lado) * pow(t, 8.0)
+	var zz := z * (1.0 - 0.16 * pow(t, 1.5))
+	return Vector3(lado * minf(x, MEIA_LARGURA), yy, zz)
+
+
+static func _parede_lateral_interna(lado: float, z: float,
+		y: float) -> Vector3:
+	var x := X_INT + 0.022 * sin(z * 1.8 + y * 1.2)
+	return Vector3(lado * x, y, z)
+
+
+static func _fundo_externo(x: float, y: float) -> Vector3:
+	var t := clampf(y / 2.98, 0.0, 1.0)
+	var z := -MEIA_PROF + 0.42 * pow(t, 1.3)
+	z += 0.08 * smoothstep(1.80, 2.20, absf(x))
+	z += _ondula(x, y) * 1.1
+	return Vector3(x * (1.0 - 0.18 * t), y,
+			maxf(z, -MEIA_PROF))
+
 
 static func _parte_paredes(pecas: Array) -> void:
-	var seed := 100
-	# Paredes laterais em fiadas escalonadas: a face
-	# externa recua a cada fiada (perfil de caverna).
+	# Laterais: casca externa abaulada que afunila para
+	# cima + face interna lisa + remate superior.
 	for lado in [-1.0, 1.0]:
-		for fiada in range(6):
-			var y := 0.25 + float(fiada) * 0.5
-			var externo := MEIA_LARGURA - float(fiada) * 0.055
-			var desvio := 0.4 if fiada % 2 == 1 else 0.0
-			var z := -MEIA_PROF - desvio
-			while z < MEIA_PROF:
-				var z0 := maxf(z, -MEIA_PROF)
-				var comp := minf(z + 0.8, MEIA_PROF) - z0
-				var zc := z0 + comp / 2.0
-				var esp := 0.56 + _hash(seed) * 0.12
-				var ext := externo - _hash(seed + 7) * 0.07
-				seed += 1
-				_caixa(pecas,
-						Vector3(lado * (ext - esp / 2.0), y, zc),
-						Vector3(esp, 0.54, comp),
-						_tinta_rocha(seed),
-						R_MUSGO if fiada == 0
-								and _hash(seed + 3) > 0.72
-								else R_ROCHA)
-				z += comp
-	# Fundo: blocos entre as paredes laterais.
-	for fiada in range(6):
-		var y := 0.25 + float(fiada) * 0.5
-		var externo := -MEIA_PROF + float(fiada) * 0.04
-		var desvio := 0.42 if fiada % 2 == 1 else 0.0
-		var x := -X_INT - desvio
-		while x < X_INT:
-			var x0 := maxf(x, -X_INT)
-			var comp := minf(x + 0.85, X_INT) - x0
-			var xc := x0 + comp / 2.0
-			seed += 1
-			_caixa(pecas,
-					Vector3(xc, y, externo + 0.15),
-					Vector3(comp, 0.54, 0.30),
-					_tinta_rocha(seed).lerp(
-							Color(0.78, 0.82, 0.92), 0.45),
-					R_ROCHA_ESCURA)
-			x += comp
-	# Fachada frontal em volta da boca em arco: grelha de
-	# blocos, saltando o perfil da abertura.
-	for fiada in range(6):
-		var y := 0.2375 + float(fiada) * 0.475
-		for col in range(10):
-			var x := -2.07 + float(col) * 0.46
-			if absf(x) < 1.30:
-				var arco: float = BOCA_ARCO_Y + sqrt(maxf(0.0,
-						BOCA_MEIA * BOCA_MEIA - x * x))
-				if y < arco + 0.18:
-					continue
-			seed += 1
-			_caixa(pecas, Vector3(x, y, 2.25),
-					Vector3(0.46, 0.52, 0.30),
-					_tinta_rocha(seed),
-					R_MUSGO if fiada == 0
-							and _hash(seed + 5) > 0.65
-							else R_ROCHA)
+		var externa: Array = []
+		for iy in range(19):
+			var linha: Array = []
+			var y := 2.98 * float(iy) / 18.0
+			for iz in range(33):
+				var z := -MEIA_PROF + PROFUNDIDADE \
+						* float(iz) / 32.0
+				linha.append(_parede_lateral_externa(
+						lado, z, y))
+			externa.append(linha)
+		_superficie(pecas, externa, T_ROCHA, R_ROCHA,
+				lado > 0.0)
+		var interna: Array = []
+		for iy in range(17):
+			var linha_i: Array = []
+			var y_i := TETO_Y * float(iy) / 16.0
+			for iz in range(29):
+				var z_i := -Z_FRENTE_INT + 2.0 * Z_FRENTE_INT \
+						* float(iz) / 28.0
+				linha_i.append(_parede_lateral_interna(
+						lado, z_i, y_i))
+			interna.append(linha_i)
+		_superficie(pecas, interna,
+				T_ROCHA.lerp(Color(0.78, 0.82, 0.92), 0.45),
+				R_ROCHA_ESCURA, lado < 0.0)
+		var remate: Array = [[], []]
+		for iz in range(33):
+			var z_r := -MEIA_PROF + PROFUNDIDADE \
+					* float(iz) / 32.0
+			remate[0].append(_parede_lateral_externa(
+					lado, z_r, 2.98))
+			remate[1].append(Vector3(lado * X_INT, TETO_Y,
+					clampf(z_r, -Z_FRENTE_INT,
+							Z_FRENTE_INT)))
+		_superficie(pecas, remate, T_ROCHA, R_ROCHA,
+				lado > 0.0)
+	# Fundo: casca externa lisa + face interna + remate.
+	var fundo: Array = []
+	for iy in range(19):
+		var linha_f: Array = []
+		var y_f := 2.98 * float(iy) / 18.0
+		for ix in range(31):
+			var x_f := -2.20 + 4.40 * float(ix) / 30.0
+			linha_f.append(_fundo_externo(x_f, y_f))
+		fundo.append(linha_f)
+	_superficie(pecas, fundo, T_ROCHA, R_ROCHA, true)
+	var fundo_int: Array = []
+	for iy in range(17):
+		var linha_fi: Array = []
+		var y_fi := TETO_Y * float(iy) / 16.0
+		for ix in range(25):
+			var x_fi := -X_INT + 2.0 * X_INT \
+					* float(ix) / 24.0
+			linha_fi.append(Vector3(x_fi, y_fi,
+					Z_FUNDO_INT + 0.022
+					* sin(x_fi * 1.9 + y_fi * 1.1)))
+		fundo_int.append(linha_fi)
+	_superficie(pecas, fundo_int,
+			T_ROCHA.lerp(Color(0.78, 0.82, 0.92), 0.45),
+			R_ROCHA_ESCURA, false)
+	var remate_fundo: Array = [[], []]
+	for ix in range(31):
+		var x_rf := -2.20 + 4.40 * float(ix) / 30.0
+		remate_fundo[0].append(_fundo_externo(x_rf, 2.98))
+		remate_fundo[1].append(Vector3(
+				clampf(x_rf, -X_INT, X_INT), TETO_Y,
+				Z_FUNDO_INT))
+	_superficie(pecas, remate_fundo, T_ROCHA, R_ROCHA, true)
+	# Fachada lisa em volta da boca: paineis laterais +
+	# anel em arco continuo (frente e verso) + remates da
+	# abertura. Sem blocos: a curva da boca e geometria.
+	for lado in [-1.0, 1.0]:
+		var painel: Array = []
+		for iy in range(15):
+			var linha_p: Array = []
+			var y_p := BOCA_ARCO_Y * float(iy) / 14.0
+			for ix in range(13):
+				var u := float(ix) / 12.0
+				var x_p: float = lado * (BOCA_MEIA + 1.25 * u) \
+						if lado > 0.0 else \
+						-MEIA_LARGURA + 1.25 * u
+				x_p *= 1.0 - 0.07 * pow(y_p / BOCA_ARCO_Y, 2.0) \
+						* smoothstep(BOCA_MEIA, MEIA_LARGURA,
+								absf(x_p))
+				var z_p := MEIA_PROF \
+						- 0.05 * pow(y_p / BOCA_ARCO_Y, 2.0) \
+						- 0.05 * smoothstep(1.85,
+								MEIA_LARGURA, absf(x_p)) \
+						+ _ondula(x_p, y_p) * 0.6
+				linha_p.append(Vector3(x_p, y_p,
+						minf(z_p, MEIA_PROF)))
+			painel.append(linha_p)
+		_superficie(pecas, painel, T_ROCHA, R_ROCHA, false)
+		var painel_int: Array = []
+		for iy in range(13):
+			var linha_pi: Array = []
+			var y_pi := BOCA_ARCO_Y * float(iy) / 12.0
+			for ix in range(9):
+				var u_i := float(ix) / 8.0
+				var x_pi: float = lado * (BOCA_MEIA + 0.65 * u_i) \
+						if lado > 0.0 else \
+						-X_INT + 0.65 * u_i
+				linha_pi.append(Vector3(x_pi, y_pi,
+						Z_FRENTE_INT + 0.015
+						* sin(x_pi * 2.4 + y_pi * 1.6)))
+			painel_int.append(linha_pi)
+		_superficie(pecas, painel_int,
+				T_ROCHA.lerp(Color(0.78, 0.82, 0.92), 0.45),
+				R_ROCHA_ESCURA, true)
+		# Ombreira da boca (remate vertical da abertura).
+		var ombreira: Array = []
+		for iy in range(13):
+			var y_o := BOCA_ARCO_Y * float(iy) / 12.0
+			ombreira.append([
+				Vector3(lado * BOCA_MEIA, y_o, MEIA_PROF - 0.02),
+				Vector3(lado * BOCA_MEIA, y_o, Z_FRENTE_INT)])
+		_superficie(pecas, ombreira, T_ROCHA_CLARA, R_ROCHA,
+				lado > 0.0)
+	# Fachada superior: UMA superficie lisa da curva da
+	# boca ao contorno superior (frente e verso), sem
+	# faixa de arco separada.
+	var fachada: Array = []
+	var fachada_int: Array = []
+	var remate_arco: Array = [[], []]
+	for it in range(13):
+		var t := float(it) / 12.0
+		var linha_a: Array = []
+		var linha_ai: Array = []
+		for ix in range(37):
+			var x := -MEIA_LARGURA + LARGURA \
+					* float(ix) / 36.0
+			var baixo := BOCA_ARCO_Y
+			if absf(x) < BOCA_MEIA:
+				baixo += sqrt(BOCA_MEIA * BOCA_MEIA - x * x)
+			var topo := 3.28 - 0.35 * pow(x / MEIA_LARGURA, 2.0)
+			var y := lerpf(baixo, topo, t)
+			var z := MEIA_PROF - 0.16 * t \
+					- 0.05 * smoothstep(1.85, MEIA_LARGURA,
+							absf(x)) \
+					+ _ondula(x, y) * 0.7
+			linha_a.append(Vector3(
+					x * (1.0 - 0.10 * t
+					* smoothstep(BOCA_MEIA, MEIA_LARGURA,
+							absf(x))),
+					y, minf(z, MEIA_PROF)))
+			var x_i := clampf(x, -X_INT, X_INT)
+			var baixo_i := BOCA_ARCO_Y
+			if absf(x_i) < BOCA_MEIA:
+				baixo_i += sqrt(BOCA_MEIA * BOCA_MEIA
+						- x_i * x_i)
+			var topo_i := TETO_Y - 0.15 \
+					* pow(x_i / X_INT, 2.0)
+			linha_ai.append(Vector3(x_i,
+					lerpf(baixo_i, topo_i, t), Z_FRENTE_INT))
+		fachada.append(linha_a)
+		fachada_int.append(linha_ai)
+	for ia in range(33):
+		var ang := PI - PI * float(ia) / 32.0
+		var dentro := Vector3(cos(ang) * BOCA_MEIA,
+				BOCA_ARCO_Y + sin(ang) * BOCA_MEIA, 0.0)
+		remate_arco[0].append(Vector3(dentro.x, dentro.y,
+				MEIA_PROF - 0.02))
+		remate_arco[1].append(Vector3(dentro.x, dentro.y,
+				Z_FRENTE_INT))
+	_superficie(pecas, fachada, T_ROCHA, R_ROCHA, false)
+	_superficie(pecas, fachada_int,
+			T_ROCHA.lerp(Color(0.78, 0.82, 0.92), 0.45),
+			R_ROCHA_ESCURA, true)
+	_superficie(pecas, remate_arco, T_ROCHA_CLARA, R_ROCHA,
+			true)
 
 
+# ---------- 03 Cobertura lisa abaulada ----------
+# UMA casca lisa (uma so malha): cupula suave com
+# ondulacao organica, beirais e teto interior liso.
+# Sem colunas nem degraus voxel; a textura vai por cima.
 
-# ---------- 03 Cobertura rochosa ----------
+static func _cobertura_topo(x: float, z: float) -> float:
+	# Cupula eliptica lisa: monte de caverna, nao laje.
+	var r2 := pow(x / 2.08, 2.0) + pow((z - 0.20) / 2.28, 2.0)
+	var y := 2.70 + 1.10 * pow(maxf(0.0, 1.0 - r2), 1.15)
+	y += 0.030 * sin(x * 2.6 + z * 1.8) \
+			* sin(PI * (x / LARGURA + 0.5)) \
+			* sin(PI * (z / PROFUNDIDADE + 0.5))
+	return minf(y, ALTURA)
+
+
+static func _cobertura_ponto(x: float, z: float) -> Vector3:
+	# Grelha quadrada mapeada para pegada eliptica: o
+	# contorno da cupula e curvo, sem cantos de laje.
+	var u := x / 2.08
+	var v := z / 2.28
+	var mx := u * sqrt(maxf(0.0, 1.0 - v * v / 2.0)) * 2.08
+	var mz := v * sqrt(maxf(0.0, 1.0 - u * u / 2.0)) * 2.28
+	return Vector3(mx, _cobertura_topo(mx, mz), mz)
+
 
 static func _parte_cobertura(pecas: Array) -> void:
-	# Monte rochoso escalonado (voxel): colunas de blocos
-	# cuja altura segue o perfil da folha -- topo a 3,80
-	# sobre a boca, descendo para os lados e para o fundo.
-	# A face inferior fica a 2,90 (teto interior).
-	var seed := 500
-	for ix in range(10):
-		for iz in range(10):
-			var xc := -2.07 + float(ix) * 0.46
-			var zc := -2.16 + float(iz) * 0.48
-			var topo := ALTURA \
-					- 0.88 * pow(xc / MEIA_LARGURA, 2.0) \
-					- 0.50 * pow((zc - 0.8) / 3.2, 2.0)
-			var y := 2.90
-			while y < topo - 0.04:
-				seed += 1
-				var h := minf(0.24, topo - y)
-				var topo_bloco := y + h >= topo - 0.05
-				_caixa(pecas, Vector3(xc, y + h / 2.0, zc),
-						Vector3(0.46, h + (0.0 if topo_bloco else 0.02), 0.48),
-						_tinta_rocha(seed),
-						R_MUSGO if topo_bloco
-								and _hash(seed + 9) > 0.78
-								else R_ROCHA)
-				y += 0.225
-	# Blocos pendentes da pala frontal, aos lados da boca
-	# (nunca sobre o centro da entrada).
+	var topo: Array = []
+	for iz in range(33):
+		var linha: Array = []
+		var z := -2.28 + 4.56 * float(iz) / 32.0
+		for ix in range(37):
+			var x := -2.08 + 4.16 \
+					* float(ix) / 36.0
+			linha.append(_cobertura_ponto(x, z))
+		topo.append(linha)
+	_superficie(pecas, topo, T_ROCHA, R_ROCHA, true)
+	# Teto interior liso (face inferior da casca).
+	var teto: Array = []
+	for iz in range(25):
+		var linha_t: Array = []
+		var z_t := -2.20 + 4.40 * float(iz) / 24.0
+		for ix in range(25):
+			var x_t := -1.85 + 3.70 * float(ix) / 24.0
+			var u_t := x_t / 1.85
+			var v_t := z_t / 2.20
+			var mx_t := u_t * sqrt(maxf(0.0,
+					1.0 - v_t * v_t / 2.0)) * 1.85
+			var mz_t := v_t * sqrt(maxf(0.0,
+					1.0 - u_t * u_t / 2.0)) * 2.20
+			var r2_t := pow(mx_t / 1.85, 2.0) \
+					+ pow(mz_t / 2.20, 2.0)
+			var y_t := TETO_Y + 0.12 * (1.0 - r2_t) \
+					- 0.25 * r2_t
+			linha_t.append(Vector3(mx_t, y_t, mz_t))
+		teto.append(linha_t)
+	_superficie(pecas, teto,
+			T_ROCHA.lerp(Color(0.78, 0.82, 0.92), 0.45),
+			R_ROCHA_ESCURA, false)
+	# Beirais: remates lisos do contorno da cupula ao
+	# beiral e do beiral as paredes (fecha a casca).
 	for lado in [-1.0, 1.0]:
-		seed += 1
-		_caixa(pecas, Vector3(1.72 * lado, 2.92, 2.22),
-				Vector3(0.72, 0.34, 0.34),
-				_tinta_rocha(seed), R_ROCHA)
-		_caixa(pecas, Vector3(2.05 * lado, 2.80, 2.22),
-				Vector3(0.46, 0.30, 0.30), T_ROCHA, R_MUSGO)
+		var beiral: Array = [[], []]
+		for iz in range(33):
+			var z_b := -2.28 + 4.56 \
+					* float(iz) / 32.0
+			var topo_b := _cobertura_ponto(lado * 2.08, z_b)
+			beiral[0].append(topo_b)
+			beiral[1].append(Vector3(topo_b.x,
+					2.72, topo_b.z))
+		_superficie(pecas, beiral, T_ROCHA, R_ROCHA,
+				lado < 0.0)
+	for frente in [true, false]:
+		var z_f := 2.28 if frente else -2.28
+		var y_beiral := 3.06 if frente else 2.96
+		var beiral_f: Array = [[], []]
+		for ix in range(37):
+			var x_f := -2.08 + 4.16 \
+					* float(ix) / 36.0
+			var topo_f := _cobertura_ponto(x_f, z_f)
+			beiral_f[0].append(topo_f)
+			var y_bf := minf(y_beiral, topo_f.y - 0.08)
+			beiral_f[1].append(Vector3(topo_f.x, y_bf,
+					topo_f.z - 0.02 * signf(z_f)))
+		_superficie(pecas, beiral_f, T_ROCHA, R_ROCHA,
+				frente)
 
 
-# ---------- 04 Piso de pedra (interior vazio) ----------
+
+# ---------- 04 Piso liso de pedra (interior vazio) ----------
 
 static func _parte_piso(pecas: Array) -> void:
-	# Lajes do interior (profundidade interior 4,20, da
-	# fachada ao fundo) mais a soleira da entrada.
-	var seed := 900
-	for ix in range(6):
-		for iz in range(6):
-			seed += 1
-			var xc := -1.725 + float(ix) * 0.69
-			var zc := -1.725 + float(iz) * 0.75
-			_caixa(pecas, Vector3(xc, 0.0, zc),
-					Vector3(0.66, 0.12, 0.72),
-					T_PISO,
-					R_PISO)
-	# Soleira: laje larga a frente da boca.
-	_caixa(pecas, Vector3(0.0, -0.015, 2.54),
-			Vector3(2.60, 0.09, 0.56), T_PISO, R_PISO)
-	_caixa(pecas, Vector3(0.0, -0.05, 2.86),
-			Vector3(2.10, 0.07, 0.34), T_PISO_CLARO, R_PISO)
+	# Uma so laje lisa (interior + soleira), sem lajes
+	# separadas: a textura do piso corre continua por
+	# cima, com ondulacao minima de desgaste.
+	_caixa(pecas, Vector3(0.0, 0.0, 0.31),
+			Vector3(4.10, 0.12, 5.02), T_PISO, R_PISO)
+	var topo: Array = []
+	for iz in range(29):
+		var linha: Array = []
+		var z := -2.20 + 5.02 * float(iz) / 28.0
+		for ix in range(25):
+			var x := -2.05 + 4.10 * float(ix) / 24.0
+			var y := 0.065 + 0.010 * sin(x * 2.1 + z * 1.6) \
+					+ 0.007 * sin(x * 4.3 - z * 2.7)
+			linha.append(Vector3(x, y, z))
+		topo.append(linha)
+	_superficie(pecas, topo, T_PISO, R_PISO, true)
 
 
 # ---------- 05 Pedras e musgo de borda ----------
@@ -433,6 +624,51 @@ static func _uv_plano(ponto: Vector3, normal: Vector3) -> Vector2:
 	if absf(normal.x) >= absf(normal.z):
 		return Vector2(ponto.z, ponto.y)
 	return Vector2(ponto.x, ponto.y)
+
+
+
+static func _superficie(pecas: Array, grelha: Array,
+		cor: Color, regiao: int, inverter: bool,
+		modo: int = -1) -> void:
+	# Superficie lisa de uma grelha de pontos (linhas x
+	# colunas) com vertices partilhados e normais suaves
+	# por diferencas centrais: uma peca so, sem facetas
+	# de bloco. A textura continua do shader vai por cima.
+	if modo < 0:
+		modo = 1 if regiao == R_PISO else 0
+	var linhas := grelha.size()
+	var colunas := (grelha[0] as Array).size()
+	var p := _novo()
+	for i in range(linhas):
+		for j in range(colunas):
+			var ponto: Vector3 = grelha[i][j]
+			var du: Vector3 = grelha[i][mini(j + 1,
+					colunas - 1)] - grelha[i][maxi(j - 1, 0)]
+			var dv: Vector3 = grelha[mini(i + 1,
+					linhas - 1)][j] - grelha[maxi(i - 1, 0)][j]
+			var normal := du.cross(dv)
+			if normal.length() < 0.000001:
+				normal = Vector3.UP
+			normal = normal.normalized()
+			if inverter:
+				normal = -normal
+			p[0].append(ponto)
+			p[1].append(normal)
+			p[2].append(cor)
+			p[4].append(_uv_plano(ponto, normal))
+			p[5].append(regiao)
+			p[6].append(modo)
+	for i in range(linhas - 1):
+		for j in range(colunas - 1):
+			var a := i * colunas + j
+			var b := a + 1
+			var c2 := a + colunas
+			var d := c2 + 1
+			if inverter:
+				p[3].append_array([a, d, b, a, c2, d])
+			else:
+				p[3].append_array([a, b, d, a, d, c2])
+	pecas.append(p)
 
 
 static func _caixa(pecas: Array, centro: Vector3,
