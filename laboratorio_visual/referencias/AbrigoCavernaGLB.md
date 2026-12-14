@@ -73,3 +73,26 @@ inspecionadas.
   Boolean (casca branca), UV2 ativa roubando a textura
   e destino em cor de vértice tingindo as pedras de
   vermelho no material embutido (passou para UV2).
+
+## Auditoria de texturas (2026-12-14)
+
+O Marcelo viu a madeira do arco sem textura. Causa: o
+exportador glTF inverte o V de todas as UVs, por isso o
+modo gravado na UV2 chegava ao shader como `1 - modo` e
+**todos** os destinos caíam no ramo errado — madeira com
+textura de musgo, casca com textura do piso, piso com
+rocha do teto, pedras de borda com textura do piso e
+interior sem rocha escura. Os materiais embutidos no GLB
+(vista `glb_puro`) estavam certos; o defeito era só da
+leitura da UV2 no shader do laboratório. Correção:
+`modo = 1.0 - UV2.y` nos dois shaders GLB, com os pares
+(região, 1-modo) de cada malha guardados na sonda contra
+regressão. Segundo defeito: a deteção de interior falhava
+o anel interno da fachada (~21% da área interior sem a
+região 4); deteção corrigida no script de modelagem e GLB
+reparado por `tools/corrigir_destinos_caverna_glb.py`
+(casca desindexada, 44 triângulos marcados; GLB passa a
+938.012 bytes, o `.blend` mantém a UV2 antiga até à
+próxima exportação). Musgo da borda do teto reforçado e
+tom do piso/pedras clareado. Vistas novas na sonda:
+arco/piso/teto de perto.

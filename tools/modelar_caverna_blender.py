@@ -257,7 +257,11 @@ def destino(obj, regiao, modo, interior=None,
             por_material=None):
     """UV2 com o destino de textura da folha.
 
-    x = regiao do atlas, y = modo. Se `interior` for uma
+    x = regiao do atlas, y = modo. Atencao: o
+    exportador glTF inverte o V, por isso no GLB fica
+    y = 1 - modo e o shader decodifica (modo = 1 - UV2.y);
+    sem isso cada destino caia no ramo errado do shader
+    (auditoria de texturas de 2026-12-14). Se `interior` for uma
     funcao(face)->bool, essas faces levam a regiao 4
     (parede interna, rocha escura sem musgo).
     `por_material` mapeia slot -> (regiao, modo).
@@ -415,14 +419,19 @@ def main():
         dado.uv = (dado.uv.x * 3.0, dado.uv.y * 3.0)
 
     def eh_interior(pol):
-        c = pol.center
-        # Face virada para a cavidade: normal a apontar
-        # para o eixo central, dentro da caixa interior.
-        para_eixo = Vector((-c.x, 0.0, 1.5 - c.z))
-        return (abs(c.x) < INTERIOR_LARG / 2.0 + 0.05
-                and abs(c.y) < INTERIOR_PROF / 2.0 + 0.35
-                and c.z < INTERIOR_TETO + 0.05
-                and pol.normal.dot(para_eixo) > 0.15)
+        # Face da cavidade: avancar do centro ao longo da
+        # normal entra no perfil em arco da cavidade
+        # (auditoria 2026-12-14: o teste antigo, normal a
+        # apontar para o eixo, falhava o anel interno da
+        # fachada e parte do fundo -- so ~79% da area
+        # interior levava a rocha escura).
+        q = pol.center + pol.normal * 0.18
+        meia = INTERIOR_LARG / 2.0
+        if abs(q.x) >= meia or abs(q.y) >= INTERIOR_PROF / 2.0:
+            return False
+        teto = (INTERIOR_TETO - meia) + math.sqrt(
+            max(0.0, meia * meia - q.x * q.x))
+        return 0.03 < q.z < teto - 0.02
     destino(casca, 0.0, 0.0, interior=eh_interior)
 
     arco = arco_entrada(mat_madeira, mat_musgo)

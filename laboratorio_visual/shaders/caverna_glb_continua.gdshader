@@ -3,8 +3,13 @@ shader_type spatial;
 // triplanar continua da peca unica em codigo
 // (caverna_continua.gdshader), mas o destino de cada
 // face viaja na UV2 do GLB (TEXCOORD_1):
-// UV2.x = regiao do atlas, UV2.y = modo,
+// UV2.x = regiao do atlas, UV2.y = 1 - modo,
 // gravados no Blender por tools/modelar_caverna_blender.py.
+// O exportador glTF inverte o V de todas as UVs, por isso
+// o modo chega invertido e e decodificado no fragmento;
+// sem isto cada destino caia no ramo errado (madeira com
+// textura de musgo, casca com textura do piso, piso com
+// rocha do teto) -- auditoria de 2026-12-14.
 // A madeira (modo 2) tambem vai triplanar: a UV do GLB
 // e de ilhas (smart project), nao serve para o veio.
 render_mode diffuse_lambert, specular_schlick_ggx;
@@ -70,7 +75,7 @@ vec3 triplanar(float regiao, float escala, vec3 pesos) {
 
 void fragment() {
 	float regiao = dados.x;
-	float modo = dados.y;
+	float modo = 1.0 - dados.y; // desfaz o flip do glTF
 	vec3 pesos = pow(abs(normal_local), vec3(4.0));
 	pesos /= max(pesos.x + pesos.y + pesos.z, 0.0001);
 	vec3 tex;
@@ -90,14 +95,14 @@ void fragment() {
 				* smoothstep(0.18, 0.45, normal_local.y)
 				* (1.0 - smoothstep(0.82, 0.98,
 						normal_local.y));
-		float topo = clamp(normal_local.y, 0.0, 1.0) * 0.35;
+		float topo = clamp(normal_local.y, 0.0, 1.0) * 0.55;
 		float junto_chao = smoothstep(1.0, 0.15, pos_local.y);
 		float forca = max(max(borda_teto, topo),
 				junto_chao * 0.45);
 		if (regiao > 1.5) {
 			forca = 0.0;
 		}
-		float musgo = smoothstep(0.40, 0.62, n) * forca;
+		float musgo = smoothstep(0.34, 0.58, n) * forca;
 		tex = mix(tex, triplanar(2.0, 0.30, pesos),
 				musgo * 0.95);
 		tex *= 0.95 + ruido(pos_local.xz * 0.8
@@ -117,8 +122,12 @@ void fragment() {
 	}
 	// Tom azul-cinza da familia do jogo: sem isto as
 	// facetas do GLB leem brancas ao sol do laboratorio.
-	ALBEDO = tex * cor_vertice.rgb * (modo < 1.5
-			? vec3(0.50, 0.57, 0.70)
-			: vec3(0.94, 0.92, 0.90));
+	vec3 tom = vec3(0.94, 0.92, 0.90);
+	if (modo < 0.5 && (regiao < 1.5 || regiao > 3.5)) {
+		tom = vec3(0.50, 0.57, 0.70); // casca e interior
+	} else if (modo < 1.5) {
+		tom = vec3(0.74, 0.78, 0.86); // piso e musgo
+	}
+	ALBEDO = tex * cor_vertice.rgb * tom;
 	ROUGHNESS = 0.94;
 }

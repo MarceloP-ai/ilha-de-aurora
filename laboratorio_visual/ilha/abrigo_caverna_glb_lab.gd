@@ -117,7 +117,7 @@ func vista(nome: String) -> void:
 	_rotulos.visible = not so_glb
 	_cama.visible = nome == "interior"
 	_proxies.visible = nome == "colisao"
-	_aplicar_shader(nome == "interior")
+	_aplicar_shader(nome in ["interior", "piso"])
 	if nome == "glb_puro":
 		for mi in malhas_glb:
 			mi.material_override = null
@@ -146,6 +146,22 @@ func vista(nome: String) -> void:
 			_cam.size = 4.4
 			_apontar(Vector3(X_GLB + 15.0, 1.9, 0.6),
 					Vector3(X_GLB + 2.3, 1.6, 0.6))
+		"arco":
+			# Arco de madeira de perto (auditoria de
+			# texturas 2026-12-14: a madeira lia musgo).
+			_cam.size = 4.6
+			_apontar(Vector3(X_GLB + 2.2, 3.4, 12.0),
+					Vector3(X_GLB, 1.45, 2.0))
+		"piso":
+			# Piso de pedra clara com a casca desvanecida.
+			_cam.size = 6.4
+			_apontar(Vector3(X_GLB + 4.5, 11.0, 8.5),
+					Vector3(X_GLB, 0.0, -0.2))
+		"teto":
+			# Cobertura e borda com musgo de cima.
+			_cam.size = 6.8
+			_apontar(Vector3(X_GLB + 7.0, 12.0, 7.0),
+					Vector3(X_GLB, 2.2, 0.0))
 
 
 func _apontar(de: Vector3, para: Vector3) -> void:

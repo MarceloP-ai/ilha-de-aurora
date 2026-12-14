@@ -101,6 +101,36 @@ func _initialize() -> void:
 	_ok(regioes.has(0) and regioes.has(4),
 			"destinos exterior (0) e interior (4) gravados")
 
+	# Auditoria de texturas 2026-12-14: o exportador glTF
+	# inverte o V, por isso UV2.y = 1 - modo e o shader
+	# decodifica modo = 1 - UV2.y. Sem a decodificacao a
+	# madeira (modo 2) caia no ramo da pedra com musgo, a
+	# casca (modo 0) no ramo do piso e o piso (modo 1) no
+	# ramo da rocha do teto. Guardar os pares exactos
+	# (regiao, 1 - modo) de cada malha contra regressao.
+	var esperado := {
+		"ArcoEntrada": ["3,-1", "2,1"],
+		"EstruturaRochosa": ["0,1", "4,1"],
+		"PedrasMusgoBorda": ["2,1"],
+		"PisoPedra": ["1,0"],
+	}
+	for mi in malhas_glb:
+		var pares := {}
+		for s in range(mi.mesh.get_surface_count()):
+			var arr_s: Array = mi.mesh.surface_get_arrays(s)
+			var uv2_s: PackedVector2Array = \
+					arr_s[Mesh.ARRAY_TEX_UV2]
+			for c in uv2_s:
+				pares[str(roundi(c.x)) + ","
+						+ str(roundi(c.y))] = true
+		var lista: Array = esperado.get(mi.name, [])
+		var certo := pares.size() == lista.size()
+		for chave in lista:
+			certo = certo and pares.has(chave)
+		print("destinos ", mi.name, ": ", pares.keys())
+		_ok(certo, "destinos UV2 de " + mi.name
+				+ " (regiao, 1-modo)")
+
 	# Metricas comparadas: atual (codigo) contra GLB.
 	var atual: Array = []
 	_malhas(lab.get_node("AtualCodigo"), atual)
@@ -150,7 +180,7 @@ func _initialize() -> void:
 
 	for nome in ["comparativo", "glb_iso", "frente",
 			"lateral", "interior", "parede", "glb_puro",
-			"colisao"]:
+			"colisao", "arco", "piso", "teto"]:
 		await _cap(lab, nome)
 
 	print("ERROS=", _erros)
