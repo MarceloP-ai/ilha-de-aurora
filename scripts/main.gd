@@ -1327,7 +1327,7 @@ func _build_shelter() -> void:
 	# (sul) aberta para uma área livre — a fogueira foi afastada
 	# para (6, 2) para a entrada não ficar bloqueada, e a área em
 	# frente (x 1.5..4.5, z -1..4) fica reservada para um futuro
-	# crafting. Pegada ~3,3x2 (interior livre 2,96 de largura), ~2,9 de altura acima do chão.
+	# crafting. Pegada ~3,7x2,6 (interior livre 3,16 de largura), ~2,9 de altura acima do chão.
 	# O telhado e a viga da frente não têm colisão: ficam acima da
 	# cabeça do Nino (topo ~3.2) e o Nino não pula — a entrada fica livre.
 	var wood_dark := _prop_material(Color(0.42, 0.28, 0.14, 1))
@@ -1348,24 +1348,21 @@ func _build_shelter() -> void:
 	leaf_dark.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	_shelter_roofs.append({"node": body, "mats": [leaf, leaf_dark]})
 	# Postes (chão y=1.0; centro y=2.3, altura 2.6).
-	# AUDITORIA cama/abrigo: a cama (1,9 x 0,8, a (3,-2,55)) NÃO
-	# cabia — a beira norte (-2,95) entrava 0,11 na parede dos
-	# fundos (face interior a -2,84) e as margens laterais eram
-	# só 0,38. Agora o abrigo é mais largo (postes a ±1,50, paredes
-	# laterais a ±1,57, face interior a ±1,48; entrada livre 2,72)
-	# e a cama mudou para (3,-2,30) e ficou mais estreita (0,72):
-	# margens 0,53 de cada lado e 0,18 à parede dos fundos.
-	for px in [-1.50, 1.50]:
-		for pz in [-0.85, 0.85]:
+	# Cama ampliada (2,7 x 1,0, tamanho do Nino): a Cabana alargou
+	# com ela (postes a ±1,60, paredes laterais a ±1,67, face
+	# interior a ±1,58; fundos a z=-1,18) para a cama caber
+	# encostada aos fundos com corredor de 0,80 à frente.
+	for px in [-1.60, 1.60]:
+		for pz in [-1.18, 0.85]:
 			_box_part(body, Vector3(px, 2.3, pz), Vector3(0.28, 2.6, 0.28), wood_dark, true)
 	# Parede dos fundos (norte) e paredes laterais.
-	_box_part(body, Vector3(0, 1.9, -0.93), Vector3(3.2, 1.8, 0.18), wood_light, true)
-	_box_part(body, Vector3(-1.57, 1.9, 0), Vector3(0.18, 1.8, 1.9), wood_light, true)
-	_box_part(body, Vector3(1.57, 1.9, 0), Vector3(0.18, 1.8, 1.9), wood_light, true)
+	_box_part(body, Vector3(0, 1.9, -1.18), Vector3(3.4, 1.8, 0.18), wood_light, true)
+	_box_part(body, Vector3(-1.67, 1.9, -0.165), Vector3(0.18, 1.8, 2.03), wood_light, true)
+	_box_part(body, Vector3(1.67, 1.9, -0.165), Vector3(0.18, 1.8, 2.03), wood_light, true)
 	# Viga da frente, telhado inclinado de folhas e cumeeira.
-	_box_part(body, Vector3(0, 3.45, 0.95), Vector3(3.3, 0.22, 0.25), wood_dark, false)
-	_box_part(body, Vector3(0, 3.7, 0), Vector3(4.2, 0.18, 2.9), leaf, false, Vector3(0.25, 0, 0))
-	_box_part(body, Vector3(0, 3.95, -0.55), Vector3(4.2, 0.16, 0.22), leaf_dark, false)
+	_box_part(body, Vector3(0, 3.45, 0.95), Vector3(3.5, 0.22, 0.25), wood_dark, false)
+	_box_part(body, Vector3(0, 3.7, -0.15), Vector3(4.4, 0.18, 3.2), leaf, false, Vector3(0.25, 0, 0))
+	_box_part(body, Vector3(0, 3.95, -0.70), Vector3(4.4, 0.16, 0.22), leaf_dark, false)
 
 func _update_roof_fade(delta: float) -> void:
 	# Telhado que desvanece: a câmara isométrica vê o abrigo de
@@ -1410,7 +1407,7 @@ func _update_roof_fade(delta: float) -> void:
 		var wz: float = nino.position.z - node.position.z
 		var lx: float = wx * cos(rot) - wz * sin(rot)
 		var lz: float = wx * sin(rot) + wz * cos(rot)
-		var inside: bool = absf(lx) < 2.1 and absf(lz) < 1.45
+		var inside: bool = absf(lx) < 2.2 and lz > -1.75 and lz < 1.45
 		var target: float = 0.10 if inside else 1.0
 		for mat in (entry["mats"] as Array):
 			var m: StandardMaterial3D = mat

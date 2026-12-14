@@ -1,11 +1,10 @@
 extends SceneTree
 ## Auditoria cama dentro da Cabana (2026-12-13, bug do S24:
 ## "a cama ainda não cabe no abrigo" — fantasma da Cabana vermelho
-## sobre a cama). A cama (1,9 x 0,72) cabe no interior livre da
-## Cabana (2,96 x 1,55) encostada aos fundos; o que impedia era a
-## validação por pegadas sobrepostas + a grelha inteira. Agora:
-## cama com alvo na pegada da Cabana encaixa aos fundos (local
-## z=-0,46, corredor de 0,80 à frente) e Cabana sobre uma cama já
+## sobre a cama). Cama ampliada para 2,7 x 1,0 (tamanho do Nino)
+## e Cabana alargada com ela: interior livre 3,16 x 1,80, cama
+## encostada aos fundos (local z=-0,59, corredor de 0,80 à frente)
+## e Cabana sobre uma cama já
 ## colocada recolhe-a para dentro ao Confirmar.
 ##
 ## Uso (Xvfb, opengl3, 1280x720):
@@ -126,7 +125,7 @@ func _initialize() -> void:
 	_ok(await _posicionar("abrigo", cell, 2.5), "fantasma da Cabana VERDE sobre a cama (bug do S24)")
 	await _capturar("fantasma")
 	await _confirmar()
-	var esperado := Vector3(float(cell.x), 1.0, float(cell.y) - 0.46)
+	var esperado := Vector3(float(cell.x), 1.0, float(cell.y) - 0.59)
 	_ok(_cama_pos().distance_to(esperado) < 0.01, "cama recolhida para os fundos da Cabana " + str(_cama_pos()))
 	_ok(int(_place().call("get_placed_count", "abrigo")) == 1, "Cabana construída")
 
@@ -174,16 +173,16 @@ func _initialize() -> void:
 	await _esperar(6)
 	_ok(bool(_place().call("get_ghost_valid")), "fantasma da cama VERDE dentro da Cabana")
 	var ghost_pos: Vector2 = _place().get("_ghost_pos")
-	_ok(ghost_pos.distance_to(Vector2(float(cell.x), float(cell.y) - 0.46)) < 0.01, "fantasma encaixado aos fundos " + str(ghost_pos))
+	_ok(ghost_pos.distance_to(Vector2(float(cell.x), float(cell.y) - 0.59)) < 0.01, "fantasma encaixado aos fundos " + str(ghost_pos))
 	await _confirmar()
-	_ok(_cama_pos().distance_to(Vector3(float(cell.x), 1.0, float(cell.y) - 0.46)) < 0.01, "cama nasceu dentro da Cabana")
+	_ok(_cama_pos().distance_to(Vector3(float(cell.x), 1.0, float(cell.y) - 0.59)) < 0.01, "cama nasceu dentro da Cabana")
 
 	# Save/load das construções: Cabana reconstruída, cama intacta.
 	var dados: Dictionary = _place().call("get_save_data")
 	_place().call("apply_save_data", dados)
 	await _esperar(20)
 	_ok(int(_place().call("get_placed_count", "abrigo")) == 1, "save/load repõe a Cabana")
-	_ok(_cama_pos().distance_to(Vector3(float(cell.x), 1.0, float(cell.y) - 0.46)) < 0.01, "save/load mantém a cama dentro")
+	_ok(_cama_pos().distance_to(Vector3(float(cell.x), 1.0, float(cell.y) - 0.59)) < 0.01, "save/load mantém a cama dentro")
 
 	print("ERROS=", _erros)
 	quit(1 if _erros > 0 else 0)

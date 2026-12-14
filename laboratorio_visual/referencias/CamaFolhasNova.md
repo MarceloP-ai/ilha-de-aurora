@@ -37,3 +37,26 @@ Cabana nas duas ordens, entrar no corredor, can_sleep, dormir
 à altura de descanso, acordar no corredor, save/load repõe a
 cama com o visual novo. Missões 0→5 revalidadas pela sonda de
 coleta. Headless 0 SCRIPT ERROR. Validação no S24 pendente.
+
+
+## Ampliação para o tamanho do Nino (2026-12-13, noite)
+
+O Marcelo reparou: "a cama é menor que o personagem" — 1,9 m de
+comprimento para um Nino de ~2,5 m, cabeça e pés a passar das
+pontas. Correção:
+
+- Cama: **2,7 × 1,0 m** (estrutura, esteira, folha-cobertor com
+  13 pares de folíolos e travesseiro proporcionais; topo da
+  esteira continua a 0,22, colisão 2,7 × 0,30 × 1,0, fantasma com
+  a mesma geometria, custo e uma só cama inalterados).
+- Dormir: origem a +0,58 do centro — cabeça sobre o travesseiro
+  (x=-0,90), pés dentro da ponta; acordar ao lado a 1,15 m
+  (cabeça/pés a 1,95 m), corredor da Cabana a 0,95 m da cama.
+- Cabana alargada um pouco para acompanhar: interior livre
+  **3,16 × 1,80 m** (antes 2,96 × 1,55), pegada de validação
+  3,7 × 2,6 m; cama encostada aos fundos em local z=-0,59 com o
+  mesmo corredor de 0,80 m à frente, nas duas ordens (cama
+  primeiro/Cabana por cima e Cabana primeiro/cama dentro).
+  Zona de entrada, calor dentro da Cabana e fade do telhado
+  acompanharam as novas medidas. Saves antigos carregam igual
+  (posições não mudam).

@@ -278,13 +278,13 @@ func is_going_to_bed() -> bool:
 func climb_into_bed(bed_pos: Vector3, bed_rot: float) -> bool:
 	# Subir para a cama ANTES de deitar: deslize suave (0,7 s) até
 	# ao lugar de dormir, alinhado com a cama — cabeça no travesseiro.
-	# A cama tem 1,9 de comprimento ao longo do seu eixo X local e
-	# o travesseiro está no extremo -X (local x=-0,6). O corpo
+	# A cama tem 2,7 de comprimento ao longo do seu eixo X local e
+	# o travesseiro está no extremo -X (local x=-0,90). O corpo
 	# deitado estende-se ~1,83 (cabeça, já com a escala 1,3) a
 	# partir do quadril, ao longo do -Z local do Nino; com
 	# yaw = rot + 90°, o -Z local aponta para o -X da cama, por
-	# isso a origem fica a +0,52 do centro (cabeça sobre o
-	# travesseiro, pés a passar a ponta da cama) e a y=SLEEP_Y,
+	# isso a origem fica a +0,58 do centro (cabeça sobre o
+	# travesseiro, pés dentro da ponta da cama) e a y=SLEEP_Y,
 	# com o tronco a descansar sobre a cama. (Antes do pivô no
 	# quadril a origem ficava a +1,20: o corpo deitado esticava
 	# 0,52 locais a mais, que era o descolamento.) A colisão desliga-se durante
@@ -294,7 +294,7 @@ func climb_into_bed(bed_pos: Vector3, bed_rot: float) -> bool:
 		return false
 	var bed_x := Vector3(cos(bed_rot), 0.0, -sin(bed_rot))
 	_bed_from = position
-	_bed_to = Vector3(bed_pos.x, SLEEP_Y, bed_pos.z) + bed_x * 0.52
+	_bed_to = Vector3(bed_pos.x, SLEEP_Y, bed_pos.z) + bed_x * 0.58
 	_bed_yaw_from = rotation.y
 	_bed_yaw_to = bed_rot + PI * 0.5
 	_bed_t = 0.0

@@ -696,11 +696,11 @@ func add_bed_at(pos: Vector3, rot_y: float = 0.0) -> Node3D:
 	# Visual novo da folha de referência (2026-12-13): estrutura
 	# de varas amarradas + esteira + folha-cobertor + travesseiro
 	# enrolado, fundido numa malha (scripts/cama_folhas.gd). A
-	# pegada, o topo da esteira (0,22) e a colisão não mudam.
+	# pegada 2,7 x 1,0 (tamanho do Nino), topo da esteira a 0,22.
 	CamaFolhas.construir(body)
 	var shape := CollisionShape3D.new()
 	var box_shape := BoxShape3D.new()
-	box_shape.size = Vector3(1.9, 0.30, 0.72)
+	box_shape.size = Vector3(2.7, 0.30, 1.0)
 	shape.shape = box_shape
 	shape.position = Vector3(0, 0.15, 0)
 	body.add_child(shape)

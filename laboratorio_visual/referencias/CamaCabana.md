@@ -61,3 +61,14 @@ primeiro, fantasma da cama verde encaixado aos fundos);
 save/load repõe a Cabana e mantém a cama. Headless 120 quadros
 0 SCRIPT ERROR; interseções mantêm os 20 pares conhecidos do
 setor; missões 0→5 pela sonda de coleta com ferramentas.
+
+
+## Atualização — cama ampliada (2026-12-13, noite)
+
+A cama passou a **2,7 × 1,0 m** (tamanho do Nino, ~2,5 m) e a
+Cabana alargou com ela: pegada de validação 3,7 × 2,6 m
+(half 1,85 × 1,3), interior livre **3,16 × 1,80 m**, cama
+encostada aos fundos em local z=-0,59 com corredor de 0,80 m à
+frente. O mecanismo das duas ordens é o mesmo descrito acima;
+cama rodada a 90° dentro da Cabana continua inválida
+(2,7 > 1,80 de fundo).

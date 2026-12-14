@@ -2,7 +2,8 @@ extends SceneTree
 ## Auditoria da nova cama de folhas (2026-12-13, folha de
 ## referência do Marcelo: estrutura de varas amarradas, esteira
 ## creme, folha-cobertor de palmeira, travesseiro enrolado).
-## Verifica: pegada 1,9 x 0,72 e topo da esteira a 0,22 (AABB),
+## Verifica: pegada 2,7 x 1,0 (tamanho do Nino, ~2,5 m) e topo
+## da esteira a 0,22 (AABB), Nino deitado dentro da pegada,
 ## malha fundida (1 superfície = 1 draw call), fantasma verde e
 ## vermelho com a mesma geometria, cama/Cabana nas duas ordens,
 ## dormir/acordar dentro da Cabana, save/load da cama.
@@ -75,14 +76,27 @@ func _nova_cena() -> void:
 
 
 func _celula_livre() -> Vector2i:
+	# Célula válida e aberta (longe de nós de recursos), para as
+	# capturas lerem a cama/Cabana sem palmeiras nem rochas à frente.
 	_nino().position = Vector3(0, 1, 0)
 	_nino().velocity = Vector3.ZERO
-	for z in range(12, 22):
-		for x in range(-10, 11):
+	var melhor := Vector2i.ZERO
+	var melhor_folga := -1.0
+	for z in range(10, 24):
+		for x in range(-14, 15):
 			var cell := Vector2i(x, z)
-			if bool(_place().call("_validate", cell, "abrigo", 0)):
-				return cell
-	return Vector2i.ZERO
+			if not bool(_place().call("_validate", cell, "abrigo", 0)):
+				continue
+			var folga := 99.0
+			for n in _rec().call("get_nodes"):
+				if bool(n["active"]):
+					var np: Vector3 = n["pos"]
+					folga = minf(folga, Vector2(float(x), float(z)).distance_to(Vector2(np.x, np.z)))
+			if folga > melhor_folga:
+				melhor_folga = folga
+				melhor = cell
+	print("CELULA ", melhor, " folga ", melhor_folga)
+	return melhor
 
 
 func _posicionar(kind: String, cell: Vector2i, dist: float) -> bool:
@@ -147,14 +161,15 @@ func _initialize() -> void:
 	if visual != null:
 		var aabb := visual.get_aabb()
 		print("AABB_CAMA ", aabb)
-		_ok(aabb.size.x <= 1.92 and aabb.size.z <= 0.74,
-			"pegada dentro de 1,9 x 0,72 " + str(aabb.size))
-		_ok(aabb.position.y >= -0.01 and aabb.size.y <= 0.48,
+		_ok(aabb.size.x >= 2.55 and aabb.size.x <= 2.72
+			and aabb.size.z >= 0.95 and aabb.size.z <= 1.02,
+			"pegada 2,7 x 1,0 (maior que o Nino) " + str(aabb.size))
+		_ok(aabb.position.y >= -0.01 and aabb.size.y <= 0.55,
 			"altura contida (postes) " + str(aabb.size.y))
 		_ok(visual.mesh.get_surface_count() == 1,
 			"malha fundida: 1 superfície (1 draw call)")
 	# Nino ao lado da cama para a captura de dia.
-	_nino().position = Vector3(float(cell.x) + 2.3, 1.0, float(cell.y) + 1.9)
+	_nino().position = Vector3(float(cell.x) - 2.2, 1.0, float(cell.y) + 1.8)
 	_nino().velocity = Vector3.ZERO
 	_nino().rotation.y = -2.2
 	await _esperar(10)
@@ -165,7 +180,7 @@ func _initialize() -> void:
 	_ok(await _posicionar("abrigo", cell, 2.5),
 		"fantasma da Cabana VERDE sobre a cama nova")
 	await _confirmar()
-	var esperado := Vector3(float(cell.x), 1.0, float(cell.y) - 0.46)
+	var esperado := Vector3(float(cell.x), 1.0, float(cell.y) - 0.59)
 	_ok(_cama_pos().distance_to(esperado) < 0.01,
 		"cama recolhida para os fundos da Cabana " + str(_cama_pos()))
 
@@ -198,10 +213,35 @@ func _initialize() -> void:
 	await _esperar(80)
 	_ok(bool(_nino().call("is_sleeping")) or bool(missoes.call("is_sleeping")),
 		"Nino a dormir na cama nova dentro da Cabana")
+	var espera_deitar := 0
+	while float(_nino().get("_lie_amount")) < 0.98 and espera_deitar < 300:
+		await physics_frame
+		espera_deitar += 1
 	var pos_dormir := _nino().position
 	print("NINO_DORMIR ", pos_dormir, " cama ", _cama_pos())
 	_ok(absf(pos_dormir.y - 1.23) < 0.05,
 		"corpo à altura de descanso sobre a esteira (SLEEP_Y)")
+	var caixa_nino := AABB()
+	var primeiro := true
+	for no in _nino().find_children("*", "MeshInstance3D", true, false):
+		var mi := no as MeshInstance3D
+		if mi.visible and mi.mesh != null and mi.name != "SombraContato":
+			var caixa: AABB = mi.global_transform * mi.get_aabb()
+			caixa_nino = caixa if primeiro else caixa_nino.merge(caixa)
+			primeiro = false
+	for no in _nino().find_children("*", "MultiMeshInstance3D", true, false):
+		var mmi := no as MultiMeshInstance3D
+		if mmi.visible:
+			var caixa_mm: AABB = mmi.global_transform * mmi.get_aabb()
+			caixa_nino = caixa_mm if primeiro else caixa_nino.merge(caixa_mm)
+			primeiro = false
+	print("AABB_NINO_DEITADO ", caixa_nino, " cama ", _cama_pos())
+	# Comprimento: cabeça e pés dentro dos 2,7 m da cama. (A
+	# largura do AABB inclui os braços ao lado do corpo, que
+	# podem passar da esteira — não é o critério do tamanho.)
+	_ok(caixa_nino.position.x >= _cama_pos().x - 1.40
+		and caixa_nino.end.x <= _cama_pos().x + 1.40,
+		"Nino deitado cabe no comprimento da cama (cabeça e pés dentro)")
 	await _capturar("dormir")
 
 	# ---------- Ordem B: Cabana primeiro, cama dentro ----------
@@ -219,7 +259,7 @@ func _initialize() -> void:
 		"fantasma da cama nova VERDE dentro da Cabana")
 	await _confirmar()
 	_ok(_cama_pos().distance_to(
-		Vector3(float(cell.x), 1.0, float(cell.y) - 0.46)) < 0.01,
+		Vector3(float(cell.x), 1.0, float(cell.y) - 0.59)) < 0.01,
 		"cama nova nasceu dentro da Cabana")
 	_ok(_visual_cama() != null, "visual novo dentro da Cabana")
 
@@ -228,7 +268,7 @@ func _initialize() -> void:
 	_rec().call("apply_save_data", dados_rec)
 	await _esperar(20)
 	_ok(_cama_pos().distance_to(
-		Vector3(float(cell.x), 1.0, float(cell.y) - 0.46)) < 0.01,
+		Vector3(float(cell.x), 1.0, float(cell.y) - 0.59)) < 0.01,
 		"save/load mantém a cama")
 	_ok(_visual_cama() != null, "save/load repõe o visual novo")
 

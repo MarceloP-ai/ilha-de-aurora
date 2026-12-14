@@ -13,10 +13,12 @@ extends RefCounted
 ## vermelho translúcido. Tudo fundido numa só malha com cor por
 ## vértice (1 draw call), como as palmeiras de resources.gd.
 ##
-## Pegada e alturas inalteradas: 1,9 x 0,72 m, topo da esteira a
-## 0,22 (o SLEEP_Y do nino.gd continua a descansar sobre ela),
-## cabeceira/travesseiro no -X local, como antes. Colisão,
-## custo, encaixe na Cabana e Dormir não mudam — só o visual.
+## Pegada ampliada para o tamanho do Nino (2026-12-13, ele
+## reparou que a cama era menor que o personagem): 2,7 x 1,0 m
+## para um Nino de ~2,5 m deitado, topo da esteira a 0,22 (o
+## SLEEP_Y do nino.gd continua a descansar sobre ela) e
+## cabeceira/travesseiro no -X local. A Cabana alargou um pouco
+## para a cama continuar a caber com corredor à frente.
 ##
 ## Paleta amostrada das amostras da folha de referência.
 
@@ -73,31 +75,31 @@ static func _estrutura(pecas: Array) -> void:
 	# 4 postes quadrados nos cantos (cabeceira -X mais alta, como
 	# na folha), varas laterais e de topo/fundo em cilindro, e
 	# travessas diagonais por baixo a ligar os postes.
-	for px in [-0.86, 0.86]:
-		var altura := 0.46 if px < 0.0 else 0.38
-		for pz in [-0.29, 0.29]:
+	for px in [-1.22, 1.22]:
+		var altura := 0.52 if px < 0.0 else 0.43
+		for pz in [-0.40, 0.40]:
 			_caixa(pecas, Vector3(px, altura * 0.5, pz),
-				Vector3(0.11, altura, 0.11), MADEIRA)
+				Vector3(0.13, altura, 0.13), MADEIRA)
 			# Amarração de corda: faixa à volta do poste + X na
 			# face exterior, à altura da vara lateral.
 			_caixa(pecas, Vector3(px, 0.17, pz),
-				Vector3(0.115, 0.07, 0.115), CORDA)
+				Vector3(0.135, 0.08, 0.135), CORDA)
 			for s in [-1.0, 1.0]:
-				_caixa(pecas, Vector3(px, 0.17, pz + signf(pz) * 0.062),
-					Vector3(0.15, 0.028, 0.02), CORDA,
+				_caixa(pecas, Vector3(px, 0.17, pz + signf(pz) * 0.072),
+					Vector3(0.18, 0.032, 0.02), CORDA,
 					Vector3(0, 0, s * 0.7))
 	# Varas laterais (ao longo do X) e varas de cabeceira/pés.
-	for pz in [-0.29, 0.29]:
-		_vara(pecas, Vector3(0, 0.17, pz), 1.80, 0.045,
+	for pz in [-0.40, 0.40]:
+		_vara(pecas, Vector3(0, 0.17, pz), 2.56, 0.05,
 			Vector3(0, 0, PI * 0.5), MADEIRA_ESCURA)
-	for px in [-0.86, 0.86]:
-		_vara(pecas, Vector3(px, 0.17, 0), 0.60, 0.045,
+	for px in [-1.22, 1.22]:
+		_vara(pecas, Vector3(px, 0.17, 0), 0.82, 0.05,
 			Vector3(PI * 0.5, 0, 0), MADEIRA_ESCURA)
 	# Travessas diagonais por baixo, dos postes para o centro.
-	for px in [-0.86, 0.86]:
-		for pz in [-0.29, 0.29]:
-			_caixa(pecas, Vector3(px * 0.72, 0.11, pz),
-				Vector3(0.50, 0.05, 0.05), MADEIRA_ESCURA,
+	for px in [-1.22, 1.22]:
+		for pz in [-0.40, 0.40]:
+			_caixa(pecas, Vector3(px * 0.72, 0.145, pz),
+				Vector3(0.70, 0.055, 0.055), MADEIRA_ESCURA,
 				Vector3(0, 0, -signf(px) * 0.32))
 
 
@@ -105,49 +107,49 @@ static func _esteira(pecas: Array) -> void:
 	# Esteira creme tecida sobre a estrutura: topo a 0,22, a
 	# mesma altura de descanso da cama antiga. Faixas alternadas
 	# leem como o tecido entrançado da folha.
-	_caixa(pecas, Vector3(0, 0.19, 0), Vector3(1.68, 0.06, 0.56), ESTEIRA)
-	for i in range(7):
-		var x := -0.72 + float(i) * 0.24
+	_caixa(pecas, Vector3(0, 0.19, 0), Vector3(2.42, 0.06, 0.80), ESTEIRA)
+	for i in range(10):
+		var x := -1.08 + float(i) * 0.24
 		_caixa(pecas, Vector3(x, 0.222, 0),
-			Vector3(0.10, 0.006, 0.56), ESTEIRA_ESCURA)
+			Vector3(0.11, 0.006, 0.80), ESTEIRA_ESCURA)
 
 
 static func _cobertor_folha(pecas: Array) -> void:
 	# Folha de palmeira grande como cobertor: talo central ao
 	# longo da cama e pares de folíolos inclinados a cair para
 	# os lados (sem sair da pegada de 0,72 de largura).
-	_vara(pecas, Vector3(0.22, 0.245, 0), 1.30, 0.024,
+	_vara(pecas, Vector3(0.32, 0.245, 0), 1.86, 0.028,
 		Vector3(0, 0, PI * 0.5), TALO)
-	for i in range(9):
-		var t := float(i) / 8.0
-		var x := -0.34 + t * 1.12
+	for i in range(13):
+		var t := float(i) / 12.0
+		var x := -0.48 + t * 1.60
 		# Folíolos maiores no meio da folha, menores nas pontas.
-		var comp := 0.30 + 0.10 * sin(t * PI)
+		var comp := 0.42 + 0.12 * sin(t * PI)
 		for lado in [-1.0, 1.0]:
 			var cor := FOLHA_CLARA if (i % 2 == 0) else FOLHA
 			_caixa(pecas,
 				Vector3(x + 0.05, 0.24, lado * comp * 0.36),
-				Vector3(0.11, 0.03, comp), cor,
+				Vector3(0.13, 0.03, comp), cor,
 				Vector3(lado * 0.38, -lado * 0.55, 0))
 			# Ponta a cair na lateral da cama.
 			_caixa(pecas,
-				Vector3(x + 0.13, 0.185, lado * 0.335),
-				Vector3(0.07, 0.16, 0.018), FOLHA_ESCURA,
+				Vector3(x + 0.15, 0.185, lado * 0.475),
+				Vector3(0.08, 0.16, 0.018), FOLHA_ESCURA,
 				Vector3(0, -lado * 0.55, 0))
 
 
 static func _travesseiro(pecas: Array) -> void:
 	# Folha enrolada na cabeceira (-X): rolo ao longo da largura,
 	# tampas em espiral nas pontas e faixa de amarração.
-	_vara(pecas, Vector3(-0.63, 0.29, 0), 0.48, 0.12,
+	_vara(pecas, Vector3(-0.90, 0.30, 0), 0.68, 0.14,
 		Vector3(PI * 0.5, 0, 0), FOLHA)
-	for pz in [-0.245, 0.245]:
-		_vara(pecas, Vector3(-0.63, 0.29, pz), 0.02, 0.075,
+	for pz in [-0.345, 0.345]:
+		_vara(pecas, Vector3(-0.90, 0.30, pz), 0.02, 0.09,
 			Vector3(PI * 0.5, 0, 0), FOLHA_ESCURA)
-		_vara(pecas, Vector3(-0.63, 0.29, pz + signf(pz) * 0.012),
-			0.012, 0.04, Vector3(PI * 0.5, 0, 0), FOLHA_CLARA)
-	_caixa(pecas, Vector3(-0.63, 0.29, 0),
-		Vector3(0.23, 0.23, 0.05), TALO)
+		_vara(pecas, Vector3(-0.90, 0.30, pz + signf(pz) * 0.012),
+			0.012, 0.05, Vector3(PI * 0.5, 0, 0), FOLHA_CLARA)
+	_caixa(pecas, Vector3(-0.90, 0.30, 0),
+		Vector3(0.27, 0.27, 0.06), TALO)
 
 
 static func _caixa(pecas: Array, pos: Vector3, size: Vector3,
