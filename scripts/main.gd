@@ -1798,65 +1798,31 @@ func _make_fire_particles(amount: int, lifetime: float, vel_min: float, vel_max:
 	return p
 
 func _build_campfire() -> void:
-	# Fogueira a leste-sul do abrigo, em (6, 2) — NÃO em frente à
-	# entrada do abrigo (era (3, 0), a só 2 células da frente, e o
-	# anel de 1.35 bloqueava a entrada). Agora a frente do abrigo
-	# (x 1.5..4.5, z -1..4) fica livre: passagem de 2.4 de largura
-	# na porta e área livre na frente para um futuro crafting.
-	# (6, 2) não está no caminho de areia em cruz (|x|<=1 ou |z|<=1),
-	# não encosta em nenhum adereço (Arbusto2 em (4, 1) fica a 2.2)
-	# e a luz (alcance 5.5) ainda alcança o abrigo (distância 5.0).
-	# Colisão: sem a caixa única de 1.35 — só as 6 pedras do anel
-	# (0.32 cada, com vãos de 0.23 entre elas, menores que o Nino)
-	# e uma caixa central pequena (0.7) nos troncos/chamas: o Nino
-	# chega perto do fogo, mas não atravessa as chamas nem as pedras.
-	# Só esta luz omni existe na cena (o Mobile permite até 8).
-	var stone := _prop_material(Color(0.45, 0.47, 0.52, 1))
-	var wood := _prop_material(Color(0.45, 0.30, 0.16, 1), 0.9)
+	# Fogueira original (dormente desde a 6B) com o visual novo
+	# das folhas do Marcelo (2026-12-14), o mesmo construtor da
+	# fogueira colocavel (scripts/fogueira.gd): anel de pedras,
+	# troncos cruzados, brasas, chama pixel, faiscas/fumaca.
+	# Colisao: caixa central + anel; luz omni sem sombra.
 	var body := _new_static_body("Fogueira", Vector3(6, 0, 2))
-	# Anel de 6 pedras (cada pedra tem a sua própria colisão).
-	for i in 6:
-		var a := TAU * float(i) / 6.0
-		_box_part(body, Vector3(cos(a) * 0.55, 1.14, sin(a) * 0.55), Vector3(0.32, 0.28, 0.32), stone, true)
-	# Caixa central pequena nos troncos/chamas (não atravessar o fogo).
-	# Só colisão, sem malha: um bloco visível aqui taparia as chamas.
+	var chamas: Array = preload("res://scripts/fogueira.gd").construir(body)
+	for i in chamas.size():
+		_fire_flames.append({"node": chamas[i], "phase": float(i) * 1.7})
 	var core_shape := CollisionShape3D.new()
 	var core_box := BoxShape3D.new()
-	core_box.size = Vector3(0.7, 0.4, 0.7)
+	core_box.size = Vector3(0.85, 0.55, 0.85)
 	core_shape.shape = core_box
-	core_shape.position = Vector3(0, 1.25, 0)
+	core_shape.position = Vector3(0, 1.28, 0)
 	body.add_child(core_shape)
 	core_shape.owner = self
-	# 3 troncos cruzados.
-	for k in 3:
-		var log := MeshInstance3D.new()
-		var log_box := BoxMesh.new()
-		log_box.material = wood
-		log_box.size = Vector3(1.15, 0.18, 0.18)
-		log.mesh = log_box
-		log.position = Vector3(0, 1.3, 0)
-		log.rotation.y = TAU * float(k) / 3.0
-		body.add_child(log)
-		log.owner = self
-	# Chamas: 3 caixas emissivas (laranja, amarela, pálida) —
-	# emissão subida na Onda 1 (1.8/1.9/1.5 -> 2.2/2.3/1.8) para
-	# acompanhar o glow mais forte (0.65/0.18); antes, com o glow
-	# + AgX, a chama a 2.5/3.0 estourava para um cubo branco
-	# ao meio-dia (visível na captura 11:21 do Marcelo). Agora
-	# lê-se laranja/amarela, como chama, de dia e à noite.
-	var flame_defs: Array = [
-		[Vector3(0, 1.58, 0), Vector3(0.42, 0.62, 0.42), Color(1, 0.38, 0.06, 1), 2.2],
-		[Vector3(0, 1.74, 0), Vector3(0.28, 0.50, 0.28), Color(1, 0.70, 0.18, 1), 2.3],
-		[Vector3(0, 1.88, 0), Vector3(0.13, 0.34, 0.13), Color(1, 0.80, 0.30, 1), 1.8],
-	]
-	for i in flame_defs.size():
-		var fpos: Vector3 = flame_defs[i][0]
-		var fsize: Vector3 = flame_defs[i][1]
-		var fcol: Color = flame_defs[i][2]
-		var fenergy: float = flame_defs[i][3]
-		var flame := _box_part(body, fpos, fsize, _flame_material(fcol, fenergy), false)
-		_fire_flames.append({"node": flame, "phase": float(i) * 1.7})
-	# Luz quente da fogueira (sem sombra — só o sol projeta sombra).
+	for i in 8:
+		var a := TAU * float(i) / 8.0
+		var shape := CollisionShape3D.new()
+		var box_shape := BoxShape3D.new()
+		box_shape.size = Vector3(0.42, 0.36, 0.42)
+		shape.shape = box_shape
+		shape.position = Vector3(cos(a) * 0.70, 1.18, sin(a) * 0.70)
+		body.add_child(shape)
+		shape.owner = self
 	var light := OmniLight3D.new()
 	light.name = "LuzFogueira"
 	light.position = Vector3(0, 2.1, 0)
@@ -1867,17 +1833,6 @@ func _build_campfire() -> void:
 	body.add_child(light)
 	light.owner = self
 	_fire_light = light
-	# Brasas subindo e fumaça lenta.
-	var embers := _make_fire_particles(12, 1.4, 0.8, 1.4, Color(1, 0.55, 0.15, 1), 3.0, 0.5, 1.0, 1.0)
-	embers.name = "Brasas"
-	embers.position = Vector3(0, 1.7, 0)
-	body.add_child(embers)
-	embers.owner = self
-	var smoke := _make_fire_particles(8, 3.0, 0.3, 0.6, Color(0.6, 0.6, 0.62, 1), 0.0, 2.0, 3.5, 0.35)
-	smoke.name = "Fumaca"
-	smoke.position = Vector3(0, 2.2, 0)
-	body.add_child(smoke)
-	smoke.owner = self
 
 func _build_wreckage() -> void:
 	# Destroços do avião na costa oeste, em (-9, 2): fuselagem

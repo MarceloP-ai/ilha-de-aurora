@@ -18,6 +18,7 @@ const ThemedButtons := preload("res://ui/themed_buttons.gd")
 const IlhaGohud := preload("res://ui/ilha_gohud.gd")
 const BotaoCircularScene := preload("res://scenes/botao_circular.tscn")
 const CamaFolhas := preload("res://scripts/cama_folhas.gd")
+const Fogueira := preload("res://scripts/fogueira.gd")
 
 const MAX_EXTRA_FIRES := 2
 # Distância do fantasma ao Nino, por tipo: o abrigo é largo
@@ -464,42 +465,30 @@ func _build_shelter_parts(parent: Node, ghost: bool) -> void:
 
 
 func _build_campfire_parts(parent: Node, ghost: bool) -> Array:
-	# Devolve as chamas (para o tremeluzir da fogueira sólida).
-	var stone := _ghost_mat if ghost else _mat(Color(0.45, 0.47, 0.52))
-	var wood := _ghost_mat if ghost else _mat(Color(0.45, 0.30, 0.16), 0.9)
-	var flames: Array = []
-	for i in 6:
-		var a := TAU * float(i) / 6.0
-		if ghost:
-			_ghost_box(parent, Vector3(cos(a) * 0.55, 1.14, sin(a) * 0.55), Vector3(0.32, 0.28, 0.32))
-		else:
-			_box_solid(parent, Vector3(cos(a) * 0.55, 1.14, sin(a) * 0.55), Vector3(0.32, 0.28, 0.32), stone, true)
+	# Nova fogueira das folhas do Marcelo (2026-12-14): anel de
+	# pedras, troncos cruzados, brasas, chama pixel e faiscas/
+	# fumaca (scripts/fogueira.gd). Fantasma e solida usam a
+	# mesma geometria; o fantasma so troca o material e nao
+	# leva particulas. Devolve as chamas (tremeluzir).
+	var chamas := Fogueira.construir(parent, _ghost_mat if ghost else null)
 	if not ghost:
+		# Colisao: caixa central nos troncos/chamas + anel de
+		# pedras (o Nino chega perto, nao atravessa o fogo).
 		var core_shape := CollisionShape3D.new()
 		var core_box := BoxShape3D.new()
-		core_box.size = Vector3(0.7, 0.4, 0.7)
+		core_box.size = Vector3(0.85, 0.55, 0.85)
 		core_shape.shape = core_box
-		core_shape.position = Vector3(0, 1.25, 0)
+		core_shape.position = Vector3(0, 1.28, 0)
 		parent.add_child(core_shape)
-	for k in 3:
-		var log_mesh := _ghost_box(parent, Vector3(0, 1.3, 0), Vector3(1.15, 0.18, 0.18), Vector3(0, TAU * float(k) / 3.0, 0)) if ghost else _box(parent, Vector3(0, 1.3, 0), Vector3(1.15, 0.18, 0.18), wood, Vector3(0, TAU * float(k) / 3.0, 0))
-		flames.append(log_mesh)
-	var flame_defs: Array = [
-		[Vector3(0, 1.58, 0), Vector3(0.42, 0.62, 0.42), Color(1, 0.38, 0.06, 1), 1.8],
-		[Vector3(0, 1.74, 0), Vector3(0.28, 0.50, 0.28), Color(1, 0.70, 0.18, 1), 1.9],
-		[Vector3(0, 1.88, 0), Vector3(0.13, 0.34, 0.13), Color(1, 0.80, 0.30, 1), 1.5],
-	]
-	for i in flame_defs.size():
-		var fpos: Vector3 = flame_defs[i][0]
-		var fsize: Vector3 = flame_defs[i][1]
-		var fcol: Color = flame_defs[i][2]
-		var fenergy: float = flame_defs[i][3]
-		if ghost:
-			_ghost_box(parent, fpos, fsize)
-		else:
-			var flame := _box(parent, fpos, fsize, _flame_material(fcol, fenergy))
-			flames.append(flame)
-	return flames
+		for i in 8:
+			var a := TAU * float(i) / 8.0
+			var shape := CollisionShape3D.new()
+			var box_shape := BoxShape3D.new()
+			box_shape.size = Vector3(0.42, 0.36, 0.42)
+			shape.shape = box_shape
+			shape.position = Vector3(cos(a) * 0.70, 1.18, sin(a) * 0.70)
+			parent.add_child(shape)
+	return chamas
 
 
 func _build_bed_parts(parent: Node, ghost: bool) -> void:
@@ -573,8 +562,7 @@ func _build_solid(kind: String, cell: Vector2i, rot_deg: int = 0, pos_override :
 		_extra_fires += 1
 		for i in flames.size():
 			var f: MeshInstance3D = flames[i]
-			if f.mesh != null and (f.mesh as BoxMesh).material != null and ((f.mesh as BoxMesh).material as StandardMaterial3D).emission_enabled:
-				_placed_flames.append({"node": f, "phase": float(i) * 1.7, "scale": f.scale})
+			_placed_flames.append({"node": f, "phase": float(i) * 1.7, "scale": f.scale})
 		_placed.append({"kind": kind, "body": body, "light": light, "cell": cell, "rot": rot_deg})
 		return body
 	_placed.append({"kind": kind, "body": body, "cell": cell, "rot": rot_deg})
@@ -1232,9 +1220,16 @@ func _process(delta: float) -> void:
 		var light: OmniLight3D = p["light"]
 		if light != null:
 			# Mesmo tremeluzir suave da fogueira original (grupo 3).
-			light.light_energy = lerpf(0.9, 2.4, nf) + sin(_time * 11.0) * 0.12 + sin(_time * 23.0) * 0.08 + sin(_time * 5.3) * 0.06
-			light.omni_range = lerpf(5.5, 9.5, nf)
+			var nivel := 0
+			if _resources != null and _resources.has_method("get_fire_level"):
+				nivel = int(_resources.get_fire_level())
+			light.light_energy = lerpf(0.9, 2.4, nf) + 0.6 * float(nivel) + sin(_time * 11.0) * 0.12 + sin(_time * 23.0) * 0.08 + sin(_time * 5.3) * 0.06
+			light.omni_range = lerpf(5.5, 9.5, nf) + 1.0 * float(nivel)
+	var nivel_chama := 0
+	if _resources != null and _resources.has_method("get_fire_level"):
+		nivel_chama = int(_resources.get_fire_level())
+	var escala_nivel := 1.0 + 0.16 * float(nivel_chama)
 	for f in _placed_flames:
 		var flame: MeshInstance3D = f["node"]
-		var s: float = 1.0 + sin(_time * 9.0 + float(f["phase"])) * 0.12 + sin(_time * 17.0 + float(f["phase"]) * 2.0) * 0.06
-		flame.scale = Vector3(s, 1.0 + (s - 1.0) * 1.6, s)
+		var s: float = (1.0 + sin(_time * 9.0 + float(f["phase"])) * 0.10 + sin(_time * 17.0 + float(f["phase"]) * 2.0) * 0.05) * escala_nivel
+		flame.scale = Vector3(s, (1.0 + (s / escala_nivel - 1.0) * 1.6) * escala_nivel, s)
