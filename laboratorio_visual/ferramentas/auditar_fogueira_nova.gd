@@ -96,6 +96,10 @@ func _run() -> void:
 			if String(filho.name).begins_with("Chama"): chamas += 1
 			if filho is CollisionShape3D: colisoes += 1
 		_ok(chamas == 4, "4 planos de chama pixel")
+		var shader_chama := (load("res://shaders/fogueira_chama.gdshader") as Shader).code
+		_ok(shader_chama.contains("depth_prepass_alpha")
+			and not shader_chama.contains("depth_draw_alpha_prepass"),
+			"shader da chama compila (sem placas cinzentas)")
 		_ok(colisoes == 9, "colisao centro + anel (9)")
 		_ok(corpo.get_node_or_null("Faiscas") != null, "faiscas")
 		_ok(corpo.get_node_or_null("Fumaca") != null, "fumaca")

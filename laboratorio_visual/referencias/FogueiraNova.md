@@ -48,3 +48,15 @@ inspecionadas (chama pixel legível, faíscas a subir; FPS das
 capturas é da VM llvmpipe, não do S24).
 
 Validação no S24 pendente.
+
+## Correção do elemento cinza (2026-12-14)
+
+O Marcelo notou um elemento cinza no meio da fogueira. Causa:
+o shader da chama usava o render mode inválido
+`depth_draw_alpha_prepass`; a compilação falhava
+(`SHADER ERROR: Invalid render mode`) e os 4 planos cruzados
+caíam no material cinzento padrão — o laranja visível era só
+das partículas de faísca. Correção: `depth_prepass_alpha`
+(modo válido do Godot 4) + `discard` fora da silhueta da
+chama. A sonda passou a verificar o modo válido para não
+regredir. Sem binários novos.

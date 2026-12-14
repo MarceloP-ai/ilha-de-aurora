@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, blend_mix, depth_draw_alpha_prepass, cull_disabled;
+render_mode unshaded, blend_mix, depth_prepass_alpha, cull_disabled;
 
 // Chama pixel da folha do Marcelo (2026-12-14): a textura da
 // amostra rola para cima dentro de uma silhueta de chama em
@@ -31,7 +31,11 @@ void fragment() {
 	vec3 cor = texture(textura_chama, uv_tex).rgb;
 	// Nucleo quente em baixo, pontas laranja/vermelho.
 	cor = mix(cor, vec3(1.0, 0.92, 0.55), (1.0 - altura) * 0.45);
+	if (dentro * ponta < 0.5) {
+		discard;
+	}
 	ALBEDO = cor * energia;
-	ALPHA = dentro * ponta * 0.96;
+	ALPHA = 0.96;
+	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	EMISSION = cor * energia;
 }
