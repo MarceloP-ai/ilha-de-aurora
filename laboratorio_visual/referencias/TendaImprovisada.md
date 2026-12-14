@@ -8,6 +8,36 @@ individualmente, para facilitar a montagem do modelo). Cada parte
 foi construída **separadamente**, como grupo próprio, e só depois
 montada. Produção intacta; aplicação pendente de aprovação.
 
+## Ajuste 2026-12-14 à folha de medidas/escala/texturas
+
+O Marcelo aplicou o método recomendado (partes individuais +
+medidas + figura de escala + amostras de textura separadas) e
+mandou a folha `389463_2_mbg8.png`. O modelo do laboratório foi
+ajustado a ela, mantendo a entrada sem haste central:
+
+- **Medidas exatas**: largura 3,20 m (bainha da lona no chão),
+  comprimento 3,60 m (lona e cumeeira), altura total 2,85 m
+  (topo das pernas cruzadas; 2,84 medidos no AABB da estrutura),
+  interior livre 2,74 m — entre as faces internas das pernas do
+  A no chão e sob a cumeeira com barriga no meio (2,80 − 0,06).
+  Lona medida na malha: AABB 3,20 × 3,60 m.
+- **Texturas das amostras**: madeira/lona/corda/pedra são
+  recortes diretos das amostras seamless da folha (centro da
+  madeira sem as amarras, faixa de uma corda, lona e pedra
+  inteiras), tornados tileáveis (mistura de bordas na
+  madeira/lona/corda, espelho 2×2 na pedra; emenda média
+  8,3/5,2/9,8/0,0 em 255) e normalizados em brilho — substituem
+  as procedurais anteriores. A folha não traz amostra de terra:
+  o piso mantém a procedural; a ponta é anéis sobre a madeira
+  extraída. Extrator: `tools/extrair_texturas_tenda.py <folha>`.
+- **Figura de escala**: a vista de escala põe o Nino de pé em
+  frente à entrada, na escala 1,3 de produção (2,50 m medidos
+  no AABB; a folha indica ~2,59 m) e a cama dentro. Corrigida
+  no caminho a pose congelada deitado (sem física, a intro
+  ficava congelada: repor rotações e posições dos pivôs).
+- Vistas frente/lateral ganharam **cotas** com as medidas da
+  folha (3,20/2,74/2,85 e 3,60/2,85).
+
 ## Revisão 2026-12-14 (observações do Marcelo)
 
 1. **Texturas**: a primeira versão era só cor por vértice. Agora
@@ -50,30 +80,35 @@ das partes individuais é só afastar os grupos
 (`definir_partes_individuais`), o que também abre caminho a montar
 a tenda peça a peça em animação numa futura produção.
 
-## Dimensões propostas
+## Dimensões (folha de medidas)
 
-- Corpo: 3,4 m de comprimento × 2,9 m de largura da lona no chão.
-- Cumeeira a 2,88 m, com barriga até ~2,71 m no meio; topo dos
-  postes cruzados a ~3,22 m.
-- Pegada total com espias/estacas: ~4,7 × 5,2 m (AABB medida).
+- Corpo: 3,60 m de comprimento × 3,20 m de largura da lona no
+  chão; altura total 2,85 m; interior livre 2,74 m.
+- Pegada total com espias/estacas/pedras: 4,87 × 5,31 m
+  (AABB medida) — passam do corpo, como na folha.
 - Cama de folhas (2,7 × 1,0 m) cabe ao comprido dentro, com
-  ~0,7 m de folga nas pontas e corredor lateral à altura da cama.
-- Nino (~2,59 m com cabelo) fica de pé no centro sob a cumeeira
-  e entra pelo centro da frente, sem haste a bloquear.
+  0,45 m de folga em cada ponta e corredor lateral.
+- Nino (2,50 m medidos na escala de produção; folha ~2,59 m)
+  fica de pé sob o interior livre de 2,74 m e entra pelo centro
+  da frente, sem haste a bloquear.
 
 ## Auditoria
 
 Sonda `laboratorio_visual/ferramentas/auditar_tenda_improvisada.gd`
-(Xvfb 1280×720, opengl3): **ERROS=0** — 5 partes fundidas numa
-superfície cada, atlas de texturas ligado e UV por vértice em
-todas as partes, corredor central da entrada livre de vértices da
-estrutura abaixo de 2,30 m (sem haste central), AABB montada
-4,67 × 3,37 × 5,21 m assentada no chão, folgas da cama/Nino,
-partes individuais afastam e voltam a montar exato, 7 capturas
-(iso/frente/lateral/interior/partes/escala/noite). Headless da
-cena principal: 0 SCRIPT ERROR. Capturas inspecionadas: entrada
-triangular livre com as escoras a convergir no vértice, costuras
-da lona suavizadas depois da primeira captura (grade forte).
+(Xvfb 1280×720, opengl3): **38 verificações OK, ERROS=0** — 5
+partes fundidas numa superfície cada, atlas das amostras ligado
+e UV por vértice em todas as partes, medidas da folha medidas
+na malha (lona 3,20 × 3,60; altura 2,84 no AABB da estrutura;
+interior livre 2,74 entre pernas e sob a cumeeira), corredor
+central da entrada livre de vértices da estrutura abaixo de
+2,30 m (sem haste central), Nino de pé a 2,50 m na vista de
+escala, partes individuais afastam e voltam a montar exato, 7
+capturas (iso/frente com cotas/lateral com cotas/interior/
+partes/escala/noite). Headless da cena principal (120 quadros):
+0 SCRIPT ERROR. Capturas inspecionadas: cotas legíveis, Nino de
+pé em frente à entrada, cama dentro, texturas das amostras a
+lerem nas partes (veio da madeira nas varas, dobras da lona,
+torção da corda, pedras de ancoragem).
 
 ## Veredito: método por partes vs método das folhas
 

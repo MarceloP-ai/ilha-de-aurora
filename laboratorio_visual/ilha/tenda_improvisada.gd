@@ -33,16 +33,26 @@ extends RefCounted
 ## do A ao vertice e uma travessa alta curta, deixando o
 ## triangulo da entrada livre para o Nino entrar pelo centro.
 ##
-## Dimensoes propostas (chao local y=0; em producao somar o
-## y=1,0 do terreno): corpo 3,4 (comprimento, eixo Z) x 2,9
-## (largura da lona no chao), cumeeira a 2,88 com barriga ate
-## ~2,72 no meio, pegada total com espias/estacas ~5,0 x 4,6.
-## A cama de folhas (2,7 x 1,0) cabe ao comprido dentro com
-## ~0,7 de folga nas pontas e corredor lateral; o Nino
-## (~2,59 com cabelo) fica de pe no centro sob a cumeeira.
-## Frente (+Z) aberta em triangulo SEM haste central: a
-## entrada faz-se pelo centro. Sem colisores/custo/save:
-## e so laboratorio.
+## Ajuste 2026-12-14 a folha de medidas/escala/texturas dele
+## (389463_2_mbg8.png), metodo recomendado (partes
+## individuais + medidas + figura de escala + amostras de
+## textura separadas): medidas EXATAS da folha e texturas
+## recortadas das amostras seamless (madeira/lona/corda/
+## pedra), substituindo as procedurais anteriores.
+##
+## Medidas da folha (chao local y=0; em producao somar o
+## y=1,0 do terreno): largura 3,20 (bainha da lona no chao),
+## comprimento 3,60 (lona/cumeeira, eixo Z), altura total
+## 2,85 (topo das pernas cruzadas), interior livre 2,74 --
+## entre as faces internas das pernas do A no chao E sob a
+## cumeeira com barriga no meio (2,80 - 0,06). A cama de
+## folhas (2,7 x 1,0) cabe ao comprido dentro com 0,45 de
+## folga em cada ponta e corredor lateral; o Nino (~2,59
+## com cabelo, figura de escala da folha) fica de pe no
+## centro e entra pelo centro da frente (+Z), sem haste
+## central. Espias/estacas/pedras passam das medidas do
+## corpo, como na folha. Sem colisores/custo/save: e so
+## laboratorio.
 
 const LONA := Color(0.43, 0.63, 0.29)
 const LONA_CLARA := Color(0.58, 0.75, 0.41)
@@ -58,11 +68,15 @@ const PEDRA_ESCURA := Color(0.46, 0.46, 0.45)
 const TERRA := Color(0.69, 0.54, 0.37)
 const TERRA_ESCURA := Color(0.63, 0.49, 0.33)
 
-const COMPRIMENTO := 3.4
-const MEIA_LARGURA := 1.45
-const CUMEEIRA_Y := 2.88
-const Z_FRENTE := 1.55
-const Z_TRAS := -1.55
+# Medidas exatas da folha 389463_2_mbg8.png.
+const LARGURA := 3.20
+const COMPRIMENTO := 3.60
+const ALTURA := 2.85
+const INTERIOR_LIVRE := 2.74
+const MEIA_LARGURA := LARGURA / 2.0
+const CUMEEIRA_Y := 2.80 # topo da lona nos A; barriga -0,06
+const Z_FRENTE := 1.58
+const Z_TRAS := -1.58
 
 # Deslocamento de cada parte na vista das partes
 # individuais (t=1).
@@ -145,12 +159,15 @@ static func _parte_estrutura(pecas: Array) -> void:
 	# cumeeira, como na referencia.
 	for zf in [Z_FRENTE, Z_TRAS]:
 		for lado in [-1.0, 1.0]:
-			_vara(pecas, Vector3(1.35 * lado, -0.05, zf),
-					Vector3(-0.30 * lado, 3.22, zf), 0.075,
+			# Pe da perna com a face interna a 1,37 do centro:
+			# interior livre de 2,74 entre as pernas (folha).
+			# Topo cruzado a 2,80 + raio = altura total 2,85.
+			_vara(pecas, Vector3(1.45 * lado, -0.05, zf),
+					Vector3(-0.28 * lado, 2.80, zf), 0.075,
 					MADEIRA if lado < 0.0 else MADEIRA_CLARA)
 			# Pe enterrado / estaca curta ao lado da perna.
-			_vara(pecas, Vector3(1.52 * lado, -0.05, zf + 0.28),
-					Vector3(1.46 * lado, 0.42, zf + 0.24), 0.045,
+			_vara(pecas, Vector3(1.56 * lado, -0.05, zf + 0.28),
+					Vector3(1.50 * lado, 0.42, zf + 0.24), 0.045,
 					MADEIRA_ESCURA)
 		if zf > 0.0:
 			# Frente SEM haste central (pedido do Marcelo):
@@ -158,30 +175,32 @@ static func _parte_estrutura(pecas: Array) -> void:
 			# das pernas do A ao vertice e uma travessa alta
 			# curta -- o triangulo da entrada fica livre.
 			for lado in [-1.0, 1.0]:
-				_vara(pecas, Vector3(0.52 * lado, 1.58, zf),
-						Vector3(0.0, 2.78, zf), 0.05,
+				_vara(pecas, Vector3(0.50 * lado, 1.55, zf),
+						Vector3(0.0, 2.70, zf), 0.05,
 						MADEIRA_CLARA)
-				_amarracao(pecas, Vector3(0.52 * lado, 1.58, zf),
+				_amarracao(pecas, Vector3(0.50 * lado, 1.55, zf),
 						0.10)
-			_vara(pecas, Vector3(-0.42, 2.38, zf),
-					Vector3(0.42, 2.38, zf), 0.05, MADEIRA)
-			_amarracao(pecas, Vector3(0.0, 2.78, zf), 0.11)
+			_vara(pecas, Vector3(-0.30, 2.42, zf),
+					Vector3(0.30, 2.42, zf), 0.05, MADEIRA)
+			_amarracao(pecas, Vector3(0.0, 2.70, zf), 0.11)
 		else:
-			# Travessa horizontal do A de tras.
-			_vara(pecas, Vector3(-0.98, 1.72, zf),
-					Vector3(0.98, 1.72, zf), 0.055, MADEIRA)
+			# Travessa horizontal do A de tras (entre as
+			# pernas, sem furar a lona).
+			_vara(pecas, Vector3(-0.52, 1.72, zf),
+					Vector3(0.52, 1.72, zf), 0.055, MADEIRA)
 			for lado in [-1.0, 1.0]:
-				_amarracao(pecas, Vector3(0.72 * lado, 1.72, zf),
+				_amarracao(pecas, Vector3(0.42 * lado, 1.72, zf),
 						0.10)
 		# Amarracao do cruzamento do topo.
-		_amarracao(pecas, Vector3(0.0, 2.92, zf), 0.13)
-	# Cumeeira ao comprido, a sobrar nas duas pontas.
-	_vara(pecas, Vector3(0.0, CUMEEIRA_Y, -2.02),
-			Vector3(0.0, CUMEEIRA_Y, 1.98), 0.07, MADEIRA)
+		_amarracao(pecas, Vector3(0.0, 2.72, zf), 0.13)
+	# Cumeeira ao comprido: comprimento exato da folha,
+	# 3,60 de ponta a ponta, assente no cruzamento dos A.
+	_vara(pecas, Vector3(0.0, 2.76, -COMPRIMENTO / 2.0),
+			Vector3(0.0, 2.76, COMPRIMENTO / 2.0), 0.06, MADEIRA)
 	# Varas laterais baixas a ligar os dois A.
 	for lado in [-1.0, 1.0]:
-		_vara(pecas, Vector3(1.24 * lado, 0.58, Z_TRAS),
-				Vector3(1.24 * lado, 0.58, Z_FRENTE), 0.045,
+		_vara(pecas, Vector3(1.16 * lado, 0.58, Z_TRAS),
+				Vector3(1.16 * lado, 0.58, Z_FRENTE), 0.045,
 				MADEIRA_ESCURA)
 
 
@@ -201,8 +220,8 @@ static func _parte_lona(pecas: Array) -> void:
 	# Barriga entre os A, dobras suaves e costuras por cor.
 	var nu := 25
 	var nv := 21
-	var z0 := -1.82
-	var z1 := 1.28
+	var z0 := -COMPRIMENTO / 2.0
+	var z1 := COMPRIMENTO / 2.0
 	var grade: Array = []
 	for j in range(nv):
 		var tv := float(j) / float(nv - 1)
@@ -213,12 +232,12 @@ static func _parte_lona(pecas: Array) -> void:
 			var lado := -1.0 if tu < 0.5 else 1.0
 			var ts := absf(tu - 0.5) * 2.0 # 0 topo, 1 bainha
 			var x := lado * MEIA_LARGURA * ts
-			var y := lerpf(CUMEEIRA_Y, 0.03, pow(ts, 0.92))
+			var y := lerpf(CUMEEIRA_Y, 0.0, pow(ts, 0.92))
 			# Barriga: o pano cede entre os dois A e a meio
 			# de cada agua.
 			var cede := sin(PI * clampf((z - Z_TRAS) /
 					(Z_FRENTE - Z_TRAS), 0.0, 1.0))
-			y -= 0.17 * cede * (1.0 - ts * 0.55)
+			y -= 0.06 * cede * (1.0 - ts * 0.55)
 			x += lado * 0.07 * sin(PI * ts) * cede
 			# Dobras verticais suaves.
 			var dobra := 0.016 * sin(z * 8.5 + ts * 4.0) \
@@ -244,8 +263,8 @@ static func _parte_lona(pecas: Array) -> void:
 	# Aba traseira: fecha o triangulo de tras, a ceder para
 	# dentro, mais escura (sombra).
 	var topo := Vector3(0.0, CUMEEIRA_Y - 0.04, z0 + 0.03)
-	var esq := Vector3(-MEIA_LARGURA + 0.05, 0.03, z0 + 0.03)
-	var dir := Vector3(MEIA_LARGURA - 0.05, 0.03, z0 + 0.03)
+	var esq := Vector3(-MEIA_LARGURA + 0.05, 0.0, z0 + 0.03)
+	var dir := Vector3(MEIA_LARGURA - 0.05, 0.0, z0 + 0.03)
 	var meio := Vector3(0.0, 1.05, z0 + 0.38)
 	_tri(pecas, esq, meio, topo, LONA_ESCURA)
 	_tri(pecas, meio, dir, topo, LONA_ESCURA.lerp(LONA, 0.35))
@@ -257,15 +276,15 @@ static func _parte_lona(pecas: Array) -> void:
 static func _parte_cordas(pecas: Array) -> void:
 	# Espias laterais: da bainha da lona a estacas afastadas.
 	for lado in [-1.0, 1.0]:
-		for z in [-1.25, -0.25, 0.75]:
-			var topo := Vector3(1.38 * lado, 0.62, z)
-			var pe := Vector3(2.28 * lado, 0.04, z + 0.35 * signf(z + 0.01))
+		for z in [-1.30, -0.30, 0.70]:
+			var topo := Vector3(1.48 * lado, 0.62, z)
+			var pe := Vector3(2.38 * lado, 0.04, z + 0.35 * signf(z + 0.01))
 			_espia(pecas, topo, pe)
 		# Espias dos cantos da frente/tras a partir do A.
-		_espia(pecas, Vector3(0.92 * lado, 1.85, Z_FRENTE),
-				Vector3(1.95 * lado, 0.04, 2.55))
-		_espia(pecas, Vector3(0.92 * lado, 1.85, Z_TRAS),
-				Vector3(1.95 * lado, 0.04, -2.55))
+		_espia(pecas, Vector3(0.85 * lado, 1.85, Z_FRENTE),
+				Vector3(2.00 * lado, 0.04, 2.60))
+		_espia(pecas, Vector3(0.85 * lado, 1.85, Z_TRAS),
+				Vector3(2.00 * lado, 0.04, -2.60))
 
 
 static func _espia(pecas: Array, topo: Vector3, pe: Vector3) -> void:
@@ -286,7 +305,7 @@ static func _parte_pedras(pecas: Array) -> void:
 	# Pedras a prender a bainha dos dois lados e nos cantos.
 	var semente := 0
 	for lado in [-1.0, 1.0]:
-		for z in [-1.65, -1.05, -0.45, 0.15, 0.75, 1.20]:
+		for z in [-1.55, -0.95, -0.35, 0.25, 0.85, 1.40]:
 			semente += 1
 			var r := 0.16 + 0.07 * absf(sin(float(semente) * 2.7))
 			var pos := Vector3((MEIA_LARGURA + 0.10) * lado,
@@ -297,8 +316,8 @@ static func _parte_pedras(pecas: Array) -> void:
 			if semente % 3 == 0: # pedra pequena encostada
 				_esfera(pecas, pos + Vector3(0.22 * lado, -0.04, 0.18),
 						Vector3.ONE * r * 0.55, PEDRA_ESCURA)
-	for canto in [Vector3(-1.15, 0.10, 1.78), Vector3(1.20, 0.10, 1.72),
-			Vector3(-1.25, 0.10, -1.95), Vector3(1.10, 0.10, -1.98)]:
+	for canto in [Vector3(-1.25, 0.10, 1.85), Vector3(1.30, 0.10, 1.80),
+			Vector3(-1.35, 0.10, -1.88), Vector3(1.20, 0.10, -1.90)]:
 		_esfera(pecas, canto, Vector3(0.24, 0.15, 0.20), PEDRA)
 
 
@@ -307,13 +326,14 @@ static func _parte_pedras(pecas: Array) -> void:
 static func _parte_piso(pecas: Array) -> void:
 	# Laje de terra batida arredondada, topo a y=0,05.
 	_cilindro(pecas, Vector3(0.0, 0.0, 0.0), Vector3(0.0, 0.05, 0.0),
-			1.0, TERRA, 28, Vector3(1.85, 1.0, 2.15))
+			1.0, TERRA, 28, Vector3(MEIA_LARGURA, 1.0,
+					COMPRIMENTO / 2.0))
 	# Manchas e pedrinhas deterministicas.
 	for k in range(26):
 		var a := float(k) * 2.39996
 		var rr := 0.25 + 0.68 * absf(sin(float(k) * 7.3))
-		var pos := Vector3(cos(a) * rr * 1.55, 0.055,
-				sin(a) * rr * 1.85)
+		var pos := Vector3(cos(a) * rr * 1.35, 0.055,
+				sin(a) * rr * 1.55)
 		_cilindro(pecas, pos, pos + Vector3(0.0, 0.012, 0.0),
 				0.07 + 0.08 * absf(cos(float(k) * 3.1)),
 				TERRA_ESCURA if k % 3 else TERRA.lerp(Color.WHITE, 0.12),
@@ -390,7 +410,7 @@ static func _fundir(pecas: Array) -> ArrayMesh:
 
 static func _uv_plano(ponto: Vector3, normal: Vector3) -> Vector2:
 	# UV planar pelo eixo dominante (lona, aba traseira).
-	var escala := 0.24
+	var escala := 0.55
 	if absf(normal.y) >= absf(normal.x) \
 			and absf(normal.y) >= absf(normal.z):
 		return Vector2(ponto.x, ponto.z) * escala
@@ -449,7 +469,7 @@ static func _cilindro(pecas: Array, a: Vector3, b: Vector3, raio: float,
 		# U a volta, V ao comprido (veio/torcao acompanham).
 		p[4].append(Vector2(float(k) / float(lados), 0.0))
 		p[4].append(Vector2(float(k) / float(lados),
-				comprimento * 0.45))
+				comprimento * 0.65))
 		p[5].append(-1)
 		p[5].append(-1)
 	for k in range(lados):

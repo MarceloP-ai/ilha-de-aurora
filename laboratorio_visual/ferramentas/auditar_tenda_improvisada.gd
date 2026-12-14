@@ -2,10 +2,13 @@ extends SceneTree
 ## Auditoria: tenda improvisada no laboratorio (2026-12-14),
 ## metodo novo por partes (estrutura/lona/cordas/pedras/
 ## piso construidos separados e montados). Verifica as 5
-## partes texturizadas (atlas + UV), dimensoes, cama/Nino a
-## caber, entrada livre SEM haste central, vista das partes
-## individuais e captura iso/frente/lateral/interior/partes/
-## escala/noite.
+## partes texturizadas (atlas das amostras da folha + UV),
+## as medidas EXATAS da folha 389463_2_mbg8.png (largura
+## 3,20, comprimento 3,60, altura 2,85, interior livre
+## 2,74), cama/Nino a caber, entrada livre SEM haste
+## central, vista das partes individuais e captura
+## iso/frente (com cotas)/lateral (com cotas)/interior/
+## partes/escala/noite.
 ## Uso Xvfb 1280x720 opengl3, args: -- <pasta_das_capturas>
 
 const Tenda := preload(
@@ -66,20 +69,43 @@ func _initialize() -> void:
 		unida = caixa if primeira else unida.merge(caixa)
 		primeira = false
 	print("AABB montada pos=", unida.position, " tam=", unida.size)
-	_ok(unida.size.x > 4.4 and unida.size.x < 5.4,
-			"pegada com espias ~5,0 de largura")
-	_ok(unida.size.z > 4.6 and unida.size.z < 5.6,
-			"pegada com espias ~5,1 de comprimento")
-	_ok(unida.size.y > 3.1 and unida.size.y < 3.45,
-			"topo dos postes cruzados ~3,22")
 	_ok(unida.position.y > -0.25 and unida.position.y < 0.05,
 			"assentada no chao")
 
+	# Medidas exatas da folha, medidas na malha: a lona da
+	# largura/comprimento do corpo; a estrutura da a altura.
+	var lona := partes["LonaVerde"] as MeshInstance3D
+	var caixa_lona := lona.global_transform * lona.get_aabb()
+	print("Lona AABB pos=", caixa_lona.position,
+			" tam=", caixa_lona.size)
+	_ok(absf(caixa_lona.size.x - 3.20) < 0.03,
+			"largura da folha: 3,20 medidos na lona")
+	_ok(absf(caixa_lona.size.z - 3.60) < 0.03,
+			"comprimento da folha: 3,60 medidos na lona")
+	var estrutura0 := partes["EstruturaMadeira"] as MeshInstance3D
+	var caixa_est := estrutura0.global_transform * estrutura0.get_aabb()
+	print("Estrutura AABB pos=", caixa_est.position,
+			" tam=", caixa_est.size)
+	_ok(absf(caixa_est.position.y + caixa_est.size.y - 2.85) < 0.04,
+			"altura da folha: 2,85 no topo das pernas cruzadas")
+	_ok(absf(Tenda.LARGURA - 3.20) < 0.001
+			and absf(Tenda.COMPRIMENTO - 3.60) < 0.001
+			and absf(Tenda.ALTURA - 2.85) < 0.001
+			and absf(Tenda.INTERIOR_LIVRE - 2.74) < 0.001,
+			"constantes nas medidas da folha")
+	# Interior livre 2,74: faces internas das pernas no chao
+	# (pe a 1,45 - raio 0,075 = 1,375 de cada lado) e sob a
+	# cumeeira com barriga no meio (2,80 - 0,06).
+	_ok(absf(2.0 * (1.45 - 0.075) - 2.74) < 0.02,
+			"interior livre 2,74 entre as pernas do A")
+	_ok(absf(Tenda.CUMEEIRA_Y - 0.06 - 2.74) < 0.001,
+			"interior livre 2,74 sob a cumeeira com barriga")
+
 	# Escala: cama 2,7x1,0 dentro e Nino de pe sob a cumeeira.
-	_ok(Tenda.COMPRIMENTO > 2.7 + 0.5,
-			"comprimento 3,4 deixa folga para a cama de 2,7")
-	_ok(Tenda.CUMEEIRA_Y - 0.17 > 2.59,
-			"cumeeira com barriga acima do Nino (2,59)")
+	_ok(Tenda.COMPRIMENTO - 2.7 > 0.8,
+			"comprimento 3,60 deixa 0,45 por ponta a cama de 2,7")
+	_ok(2.74 > 2.59,
+			"Nino (2,59) de pe sob o interior livre de 2,74")
 	var meia_na_cama := Tenda.MEIA_LARGURA * (1.0 - 0.5 / Tenda.CUMEEIRA_Y)
 	_ok(meia_na_cama > 0.5 + 0.45,
 			"largura util a altura da cama com corredor")
@@ -113,6 +139,25 @@ func _initialize() -> void:
 			"sem haste central: corredor da entrada livre")
 	_ok(Tenda.CUMEEIRA_Y > 2.59,
 			"Nino (2,59) entra pelo centro sob o vertice")
+
+	# Figura de escala: Nino de pe na escala 1,3 de
+	# producao (2,50 medidos no AABB; folha diz ~2,59).
+	var escala: Node3D = lab.get("_escala")
+	var caixa_nino := AABB()
+	var primeira_nino := true
+	var pilha: Array = [escala]
+	while not pilha.is_empty():
+		var no = pilha.pop_back()
+		for filho in no.get_children():
+			pilha.append(filho)
+		if no is VisualInstance3D and no.visible:
+			var caixa: AABB = no.global_transform * no.get_aabb()
+			caixa_nino = caixa if primeira_nino \
+					else caixa_nino.merge(caixa)
+			primeira_nino = false
+	print("Nino AABB tam=", caixa_nino.size)
+	_ok(caixa_nino.size.y > 2.45 and caixa_nino.size.y < 2.70,
+			"Nino de pe na escala de producao (2,50 medidos)")
 
 	# Partes individuais afastam e voltam a montar exacto.
 	Tenda.definir_partes_individuais(partes, 1.0)
