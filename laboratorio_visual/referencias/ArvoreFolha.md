@@ -60,3 +60,21 @@ jogo base pendente de aprovação.
 - Sem amostras seamless na folha, as texturas são da
   paleta medida, não recortes diretos.
 - Validação visual/FPS no S24 pendente.
+
+## Produção (2026-12-14)
+
+Aplicada ao jogo base a pedido do Marcelo, junto com a
+mesa (a caverna já era produção, sem duplicar):
+`modelos/arvore.glb` + construtor
+`scripts/arvore_colocavel.gd`; posicionável pelo Livro
+de Sobrevivência por 4 Madeira + 6 Folhas (cobrado só
+ao Confirmar), fantasma com a mesma geometria,
+validação/rotação/mover/remover (metade de reembolso:
+2 Madeira + 3 Folhas)/save. A base octogonal de
+maquete da folha fica, assente rente ao terreno
+(fundo no topo do chão). Vento na copa e nas
+lanternas; luz âmbar das lanternas forte à noite e
+ténue de dia. Ícone novo `icone_arvore.png` no mesmo
+sistema desenhado em código. Sonda
+`auditar_mesa_arvore_producao.gd`. Validação no S24
+pendente.

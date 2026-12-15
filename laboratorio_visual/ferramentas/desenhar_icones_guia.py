@@ -130,6 +130,36 @@ def ic_mesa(d):
     rr(d, 18.5, 4, 7, 4.5, ROCHA, rad=1.4, outline=shade(ROCHA, 0.6))
 
 
+def ic_arvore(d):
+    # Arvore colocavel: copa voxel escalonada com flores,
+    # tronco grosso com raizes, lanterna pendurada e base
+    # octogonal de maquete (folha 390390_13_h8fq.png).
+    rr(d, 5, 28.5, 26, 3.5, MAD_ESC, rad=1.4,
+       outline=shade(MAD_ESC, 0.6))
+    rr(d, 6.5, 26.8, 23, 2.4, GRAMA, rad=1.0,
+       outline=shade(GRAMA, 0.6))
+    poly(d, [(15, 28), (16, 19), (20, 19), (21, 28)],
+         MAD_CLARA, outline=shade(MAD_CLARA, 0.55))
+    thick_line(d, (16, 27.5), (11.5, 28.5), MAD_ESC, 2.2)
+    thick_line(d, (20, 27.5), (24.5, 28.5), MAD_ESC, 2.2)
+    thick_line(d, (16.5, 20.5), (11, 17.5), MAD_ESC, 2.0)
+    thick_line(d, (19.5, 20.5), (24.5, 17.5), MAD_ESC, 2.0)
+    ell(d, 4, 12, 13, 11, FOLHA, outline=shade(FOLHA, 0.55))
+    ell(d, 19, 12, 13, 11, FOLHA, outline=shade(FOLHA, 0.55))
+    ell(d, 10, 4, 16, 13, GRAMA, outline=shade(GRAMA, 0.55))
+    ell(d, 11.5, 13.5, 13, 10, GRAMA_ESCURA,
+        outline=shade(GRAMA_ESCURA, 0.6))
+    ell(d, 13, 6, 4, 3.4, mix(GRAMA, CREME, 0.35))
+    for x, y in [(9, 10), (25, 9), (20, 15.5)]:
+        ell(d, x, y, 2.4, 2.4, CREME)
+        ell(d, x + 0.7, y + 0.7, 1.0, 1.0, DOURADO)
+    # Lanterna ambar pendurada no galho esquerdo.
+    thick_line(d, (11, 17.5), (11, 20), PAINEL, 1.2)
+    rr(d, 9.2, 20, 3.6, 4.2, DOURADO, rad=0.8,
+       outline=shade(DOURADO, 0.55))
+    rr(d, 8.8, 19.2, 4.4, 1.2, PAINEL, rad=0.5)
+
+
 ICONS_GUIA = {
     "icone_chapeu": ic_chapeu,
     "icone_camisa": ic_camisa,
@@ -141,6 +171,7 @@ ICONS_GUIA = {
     "icone_cerca": ic_cerca,
     "icone_corda": ic_corda,
     "icone_mesa": ic_mesa,
+    "icone_arvore": ic_arvore,
 }
 
 

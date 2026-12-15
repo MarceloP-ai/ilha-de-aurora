@@ -5,7 +5,7 @@ extends SceneTree
 ##   para Dormir/Cancelar; open_crafting é no-op;
 ## - missões 0->5 com a tocha criada pelo Livro;
 ## - craft com desconto certo, falta recusa sem descontar,
-##   placeholders Cerca/Mesa/Corda e Fogueira forte (MESA)
+##   placeholders Cerca/Corda e Fogueira forte (MESA, sem mesa colocada)
 ##   recusam sem descontar;
 ## - equipar/desequipar pelo detalhe e por arrastar;
 ## - reparar ferramenta gasta pelo Livro;
@@ -154,7 +154,21 @@ func _colocar_do_livro(id: String, spots: Array, yaw: float) -> bool:
 	var inventario: Node = _main.get_node("Inventario")
 	var pos: Node = _main.get_node("Posicionamento")
 	var nino := _nino()
-	for spot in spots:
+	# Os spots historicos podem cair sobre nos novos da
+	# praia (pedrinhas/palmeiras): acrescentar celulas
+	# livres procuradas na validacao real como reserva.
+	var candidatos: Array = spots.duplicate()
+	var dist := 2.8 if id == "abrigo" else 2.0
+	nino.position = Vector3(-14, 1, -14)
+	nino.velocity = Vector3.ZERO
+	for z in range(6, 21):
+		for x in range(-10, 21):
+			if candidatos.size() >= spots.size() + 4:
+				break
+			if bool(pos.call("_validate", Vector2i(x, z), id, 0)):
+				candidatos.append(Vector3(float(x), 1.0,
+						float(z) + dist))
+	for spot in candidatos:
 		await _esperar_livre()
 		nino.position = spot
 		nino.velocity = Vector3.ZERO
@@ -255,7 +269,7 @@ func _run() -> void:
 		"passo destroços completo")
 	_ok(await _coletar_no(0), "coletou madeira (nó 0)")
 	_ok(await _coletar_no(18), "coletou folhas (nó 18)")
-	_ok(await _coletar_no(36), "coletou pedra (nó 36)")
+	_ok(await _coletar_no(94), "coletou pedrinhas (nó 94; pedra grande exige picareta)")
 	await _esperar_fisica(20)
 	_ok(int(rec.call("get_total_collected")) >= 3, "3 recursos coletados")
 	_ok(int(mis.call("get_step_index")) == 2,
@@ -297,7 +311,7 @@ func _run() -> void:
 	await _capturar("livro_falta")
 
 	# ---- Placeholders e MESA recusam sem descontar ----
-	for ph in ["cerca", "mesa", "corda"]:
+	for ph in ["cerca", "corda"]:
 		inventario.call("selecionar_craft", ph)
 		await _esperar(3)
 		antes = _inv()

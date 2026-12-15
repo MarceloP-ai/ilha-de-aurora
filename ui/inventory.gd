@@ -14,8 +14,10 @@ extends Node3D
 ## Mochila, fantasma, recursos só ao Confirmar). A lista, os
 ## custos e os estados vêm de resources.gd
 ## (get_survival_book_entries/state) — nada duplicado aqui.
-## Fogueira forte travada com selo MESA; Cerca/Corda/Mesa de
-## Trabalho são placeholders "Em breve" e nunca criam nada.
+## Fogueira forte e o craft avancado da Mesa de Trabalho
+## (selo MESA enquanto travada; destrava com mesa colocada
+## e o Nino perto); Cerca/Corda são placeholders "Em breve"
+## e nunca criam nada.
 ## "Cabana" é só o rótulo de ecrã do id interno "abrigo".
 ##
 ## SLOTS DO INVENTÁRIO (regra do Marcelo, 2026-12-13): começam
@@ -475,7 +477,8 @@ func _state_signature() -> String:
 			parts.append(str(int(_tools.get_durability(tid))) \
 				if _tools.has_tool(tid) else "-")
 	if _placement != null:
-		for kind in ["fogueira", "abrigo", "cama"]:
+		for kind in ["fogueira", "abrigo", "tenda", "caverna",
+				"mesa", "arvore", "cama"]:
 			parts.append(str(_placement.get_placed_count(kind)))
 	return "|".join(parts)
 
@@ -497,6 +500,10 @@ func tentar_craft() -> bool:
 			ok = _tools != null and _tools.craft_tool(id)
 		"recipe":
 			ok = _resources.try_craft(id)
+		"mesa":
+			# Fogueira forte (craft avancado): resources.gd
+			# valida mesa perto + fogueira colocada + custo.
+			ok = _resources.try_craft("fogueira")
 		"repair":
 			ok = _tools != null and _tools.repair(String(entry.get("tool", "")))
 			if ok:
@@ -688,11 +695,16 @@ func _refresh_crafts() -> void:
 	if _craft_grid == null:
 		return
 	var entries := _craft_entries()
+	# A assinatura inclui o selo: a Fogueira forte perde o
+	# selo MESA ao destravar (mesa perto) e a celula refaz-se.
 	var ids: Array = []
+	var ids_puros: Array = []
 	for entry in entries:
-		ids.append(String(entry.get("id", "")))
-	if _sel_craft not in ids and not ids.is_empty():
-		_sel_craft = String(ids[0])
+		ids.append(String(entry.get("id", "")) + "|"
+				+ String(entry.get("selo", "")))
+		ids_puros.append(String(entry.get("id", "")))
+	if _sel_craft not in ids_puros and not ids_puros.is_empty():
+		_sel_craft = String(ids_puros[0])
 	if ids != _craft_ids:
 		_craft_ids = ids
 		for c in _craft_grid.get_children():
@@ -805,7 +817,7 @@ func _refresh_detalhe() -> void:
 			verbo = "POSICIONAR"
 		elif String(sel.get("kind", "")) == "repair":
 			verbo = "REPARAR"
-		elif String(sel.get("kind", "")) in ["mesa", "breve"]:
+		elif String(sel.get("kind", "")) == "breve":
 			verbo = "EM BREVE"
 		ThemedButtons.set_text(_det_action, verbo)
 	elif _qty_of(_selected_key) <= 0:
@@ -1558,7 +1570,7 @@ func _build_grade_livro() -> Control:
 	_craft_grid.add_theme_constant_override("v_separation", 10)
 	scroll.add_child(_craft_grid)
 	page.add_child(_label(
-		"Requer mesa de trabalho para itens avançados.", 15, COL_MUTED))
+		"Itens avançados destravam perto da Mesa de Trabalho.", 15, COL_MUTED))
 	return page
 
 

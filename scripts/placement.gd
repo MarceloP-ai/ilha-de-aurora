@@ -22,6 +22,8 @@ const Fogueira := preload("res://scripts/fogueira.gd")
 const Cabana := preload("res://scripts/cabana.gd")
 const Tenda := preload("res://scripts/tenda_improvisada.gd")
 const Caverna := preload("res://scripts/abrigo_caverna.gd")
+const Mesa := preload("res://scripts/mesa_trabalho.gd")
+const Arvore := preload("res://scripts/arvore_colocavel.gd")
 
 const MAX_EXTRA_FIRES := 2
 # Distância do fantasma ao Nino, por tipo: a cabana nova é
@@ -36,6 +38,15 @@ const GHOST_DIST_TENT := 3.3
 # Caverna GLB: pegada com pedras de borda ~5,35 x 5,35
 # (casca 4,60 x 4,80) -- fantasma a 3,4 celulas.
 const GHOST_DIST_CAVE := 3.4
+# Mesa de Trabalho: pegada 2,60 x 1,60 (tampo 2,40 x 1,30
+# + morsa a frente e bolsa lateral) -- fantasma a 2,6.
+const GHOST_DIST_MESA := 2.6
+# Arvore: base octogonal 4,80 x 4,80 -- fantasma a 3,4,
+# como a caverna (a copa larga fica por cima do Nino).
+const GHOST_DIST_ARVORE := 3.4
+# Raio (centro da mesa) para a gaveta abrir e para os
+# crafts avancados destravarem (resources.gd pergunta).
+const MESA_RAIO_USO := 3.5
 const MOVE_RADIUS := 3.0
 # Cama DENTRO da Cabana: a cama mede 2,7 x 1,0 (o Nino tem
 # ~2,5 m). A cabana nova da folha do Marcelo (2026-12-14) tem
@@ -70,6 +81,12 @@ const BUILD_DEFS := {
 	# do arco e folhas do musgo. Pegada inclui as pedras
 	# de borda (sem base de relva de maquete).
 	"caverna": {"name": "Abrigo em caverna", "cost": {"pedra": 8, "madeira": 4, "folhas": 2}, "half": Vector2(2.70, 2.70)},
+	# Mesa de Trabalho GLB (2026-12-14): destrava os crafts
+	# avancados (Fogueira forte) com o Nino perto dela.
+	"mesa": {"name": "Mesa de Trabalho", "cost": {"madeira": 6, "pedra": 2, "sucata": 1}, "half": Vector2(1.30, 0.80)},
+	# Arvore colocavel GLB (2026-12-14): decoracao com
+	# lanternas; pegada = base octogonal da folha.
+	"arvore": {"name": "Árvore", "cost": {"madeira": 4, "folhas": 6}, "half": Vector2(2.40, 2.40)},
 }
 
 static func _shelter_spec(kind: String) -> Dictionary:
@@ -125,7 +142,9 @@ static func _body_y(kind: String) -> float:
 	# rente ao terreno; cabana/fogueira ja trazem o y nas
 	# pecas.
 	match kind:
-		"cama", "tenda":
+		"cama", "tenda", "mesa", "arvore":
+			# Mesa assenta no chao local y=0; a base
+			# octogonal da arvore fica rente ao terreno.
 			return 1.0
 		"caverna":
 			return 0.94
@@ -194,6 +213,26 @@ func get_fire_positions() -> Array:
 			if body != null:
 				out.append(body.position)
 	return out
+
+
+func get_placed_positions(kind: String) -> Array:
+	var out: Array = []
+	for p in _placed:
+		if String(p["kind"]) == kind:
+			var body: Node3D = p["body"]
+			if body != null:
+				out.append(body.position)
+	return out
+
+
+func has_mesa_near(pos: Vector3, radius: float = MESA_RAIO_USO) -> bool:
+	# Craft avancado (Fogueira forte) so com uma Mesa de
+	# Trabalho colocada e o Nino perto dela.
+	for mp in get_placed_positions("mesa"):
+		var mpos: Vector3 = mp
+		if Vector2(pos.x - mpos.x, pos.z - mpos.z).length() <= radius:
+			return true
+	return false
 
 
 func get_shelter_infos() -> Array:
@@ -563,6 +602,22 @@ func _build_cave_parts(parent: Node, ghost: bool) -> void:
 			"half": _shelter_spec("caverna")["fade_half"]})
 
 
+func _build_mesa_parts(parent: Node, ghost: bool) -> Dictionary:
+	# Mesa de Trabalho GLB aprovada (2026-12-14): mesma
+	# geometria no fantasma e na solida
+	# (scripts/mesa_trabalho.gd); devolve os pivos
+	# (gaveta/manivela/bolsa) para animar em _process.
+	return Mesa.construir(parent, _ghost_mat if ghost else null)
+
+
+func _build_arvore_parts(parent: Node, ghost: bool) -> Dictionary:
+	# Arvore GLB aprovada (2026-12-14): mesma geometria
+	# no fantasma e na solida (scripts/
+	# arvore_colocavel.gd); devolve copa/lanternas/luzes
+	# para o vento e a noite em _process.
+	return Arvore.construir(parent, _ghost_mat if ghost else null)
+
+
 func _build_campfire_parts(parent: Node, ghost: bool) -> Array:
 	# Nova fogueira das folhas do Marcelo (2026-12-14): anel de
 	# pedras, troncos cruzados, brasas, chama pixel e faiscas/
@@ -616,6 +671,10 @@ func _build_ghost(kind: String) -> Node3D:
 			_build_tent_parts(g, true)
 		"caverna":
 			_build_cave_parts(g, true)
+		"mesa":
+			_build_mesa_parts(g, true)
+		"arvore":
+			_build_arvore_parts(g, true)
 		"fogueira":
 			_build_campfire_parts(g, true)
 		"cama":
@@ -660,6 +719,13 @@ func _build_solid(kind: String, cell: Vector2i, rot_deg: int = 0, pos_override :
 	elif kind == "caverna":
 		_build_cave_parts(body, false)
 		_shelters.append({"pos": pos, "node": body, "rot": rot_deg, "kind": kind})
+	elif kind == "mesa" or kind == "arvore":
+		var refs := _build_mesa_parts(body, false) \
+				if kind == "mesa" else _build_arvore_parts(body, false)
+		_placed.append({"kind": kind, "body": body, "cell": cell,
+			"rot": rot_deg, "refs": refs,
+			"phase": float(n) * 1.37})
+		return body
 	elif kind == "fogueira":
 		var flames := _build_campfire_parts(body, false)
 		var light := OmniLight3D.new()
@@ -1354,6 +1420,10 @@ func _update_ghost() -> void:
 		dist = GHOST_DIST_TENT
 	elif _kind == "caverna":
 		dist = GHOST_DIST_CAVE
+	elif _kind == "mesa":
+		dist = GHOST_DIST_MESA
+	elif _kind == "arvore":
+		dist = GHOST_DIST_ARVORE
 	var target := _nino.position + fwd * dist
 	var cell := Vector2i(int(round(target.x)), int(round(target.z)))
 	_ghost_cell = cell
@@ -1436,7 +1506,12 @@ func _process(delta: float) -> void:
 			var cam: Camera3D = _main.get_node_or_null("Camera3D") as Camera3D
 			if cam != null:
 				var node3: Node3D = entry["node"]
-				var sp := cam.unproject_position(node3.position + Vector3(0, 3.4, 0))
+				var altura_pilula := 3.4
+				if String(entry["kind"]) == "arvore":
+					altura_pilula = 7.3
+				elif String(entry["kind"]) == "mesa":
+					altura_pilula = 2.9
+				var sp := cam.unproject_position(node3.position + Vector3(0, altura_pilula, 0))
 				# Clamp dentro da área segura, com o tamanho REAL
 				# do viewport: o clamp antigo usava 1024x600 fixos
 				# (1280x720) e no ecrã largo do telemóvel (~1600
@@ -1450,6 +1525,61 @@ func _process(delta: float) -> void:
 	var nf := 0.0
 	if _day_night != null:
 		nf = _day_night.get_night_factor()
+	# Mesa de Trabalho: gaveta abre com o Nino perto
+	# (uso), manivela gira enquanto abre/fecha e a bolsa
+	# oscila de leve sempre. Arvore: vento na copa e nas
+	# lanternas; luz ambar forte a noite, tenue de dia.
+	for p in _placed:
+		var pkind := String(p["kind"])
+		if pkind != "mesa" and pkind != "arvore":
+			continue
+		var pbody: Node3D = p["body"]
+		var refs: Dictionary = p.get("refs", {})
+		var fase := float(p.get("phase", 0.0))
+		if pbody == null or refs.is_empty() or not pbody.visible:
+			continue
+		if pkind == "mesa":
+			var perto := _nino != null and Vector2(
+					_nino.position.x - pbody.position.x,
+					_nino.position.z - pbody.position.z).length() \
+					<= MESA_RAIO_USO
+			var alvo := 1.0 if perto else 0.0
+			var abertura := move_toward(
+					float(refs.get("abertura", 0.0)), alvo,
+					delta * 1.4)
+			refs["abertura"] = abertura
+			var gaveta: Node3D = refs.get("gaveta")
+			if gaveta != null:
+				gaveta.position.z = float(refs.get("gaveta_z", 0.0)) \
+						+ abertura * 0.55
+			var manivela: Node3D = refs.get("manivela")
+			if manivela != null and absf(alvo - abertura) > 0.001:
+				manivela.rotation.z += delta * 5.0
+			var bolsa: Node3D = refs.get("bolsa")
+			if bolsa != null:
+				bolsa.rotation.x = sin(_time * 1.7 + fase) * 0.06
+				bolsa.rotation.z = sin(_time * 1.3 + fase) * 0.04
+		else:
+			var copa: Node3D = refs.get("copa")
+			if copa != null:
+				copa.rotation.z = sin(_time * 0.9 + fase) * 0.013
+				copa.rotation.x = sin(_time * 0.7 + fase) * 0.009
+			var lesq: Node3D = refs.get("lanterna_esq")
+			if lesq != null:
+				lesq.rotation.z = sin(_time * 1.6 + fase) * 0.10
+				lesq.rotation.x = sin(_time * 1.25 + fase) * 0.05
+			var ldir: Node3D = refs.get("lanterna_dir")
+			if ldir != null:
+				ldir.rotation.z = sin(_time * 1.6 + fase + 2.1) * 0.12
+				ldir.rotation.x = sin(_time * 1.35 + fase) * 0.06
+			var luz_esq: OmniLight3D = refs.get("luz_esq")
+			if luz_esq != null:
+				luz_esq.light_energy = lerpf(0.35, 2.6, nf) \
+						+ sin(_time * 7.0 + fase) * 0.08 * nf
+			var luz_dir: OmniLight3D = refs.get("luz_dir")
+			if luz_dir != null:
+				luz_dir.light_energy = lerpf(0.35, 2.2, nf) \
+						+ sin(_time * 6.3 + fase) * 0.08 * nf
 	for p in _placed:
 		if String(p["kind"]) != "fogueira":
 			continue

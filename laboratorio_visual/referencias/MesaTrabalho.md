@@ -59,3 +59,20 @@ pendente.
 - A bolsa lê um pouco mais rígida/caixa que o tecido mole
   da folha; a mandíbula móvel da morsa não desliza com a
   manivela nesta etapa.
+
+## Produção (2026-12-14)
+
+Aplicada ao jogo base a pedido do Marcelo, junto com a
+árvore (a caverna já era produção, sem duplicar):
+`modelos/mesa_trabalho.glb` + construtor
+`scripts/mesa_trabalho.gd`; posicionável pelo Livro de
+Sobrevivência por 6 Madeira + 2 Pedra + 1 Sucata
+(cobrado só ao Confirmar), fantasma com a mesma
+geometria, validação/rotação/mover/remover (metade de
+reembolso: 3 Madeira + 1 Pedra)/save. Gaveta abre e
+manivela gira com o Nino perto (raio 3,5 m do centro);
+perto dela destrava o craft avançado Fogueira forte
+(selo Mesa enquanto travada; requer também uma
+fogueira colocada). Sonda
+`auditar_mesa_arvore_producao.gd`. Validação no S24
+pendente.

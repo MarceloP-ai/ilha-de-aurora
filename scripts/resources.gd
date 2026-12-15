@@ -13,8 +13,8 @@ extends Node3D
 ## de get_survival_book_entries()/get_survival_book_state() aqui,
 ## com custos lidos dos donos (tools.gd, placement.gd e RECIPES).
 ## O antigo botão/caderno "Criar" e a regra de proximidade foram
-## aposentados; a Fogueira forte fica travada até existir mesa de
-## trabalho. A tocha vai para a mão direita do Nino, que a segura
+## aposentados; a Fogueira forte (craft avancado) destrava
+## com uma Mesa de Trabalho colocada e o Nino perto dela. A tocha vai para a mão direita do Nino, que a segura
 ## levantada (ver nino.gd). Sem combate, sem Puff. As missões
 ## vivem em missions.gd e usam estes ganchos: get_total_collected()
 ## (coletas acumuladas da sessão), has_torch(), bed_built() e
@@ -1245,9 +1245,11 @@ func collect_nearest() -> bool:
 # RECIPES acima: tocha/fogueira forte) — nunca duplicados na UI.
 # "abrigo" mostra-se "Cabana" (guia do Marcelo) só como rótulo:
 # o id interno continua "abrigo" para saves/missões não mudarem.
-# Cerca/Corda/Mesa de Trabalho são placeholders "Em breve" do
-# guia (sistemas não existem) e a Fogueira forte fica travada
-# com selo MESA até a mesa de trabalho existir.
+# Cerca/Corda são placeholders "Em breve" do guia (sistemas
+# não existem). Mesa de Trabalho e Arvore sao construcoes
+# posicionaveis reais (2026-12-14); a Fogueira forte e o
+# craft avancado da mesa: selo MESA e travada ate haver uma
+# mesa colocada com o Nino perto dela.
 func get_recipe(rid: String) -> Dictionary:
 	return _recipe(rid).duplicate(true)
 
@@ -1277,6 +1279,10 @@ func get_survival_book_entries() -> Array:
 			"Tenda de lona para posicionar. Protege do frio e cabe a cama."],
 		["caverna", "Abrigo em caverna", "caverna",
 			"Caverna de pedra para posicionar. Protege do frio e cabe a cama."],
+		["mesa", "Mesa de Trabalho", "mesa",
+			"Mesa para posicionar. Perto dela destravam os crafts avançados."],
+		["arvore", "Árvore", "arvore",
+			"Árvore com lanternas para posicionar. As lanternas acendem à noite."],
 		["cama", "Cama de folhas", "cama",
 			"Cama de folhas para posicionar. Dormir passa a noite."],
 	]:
@@ -1289,8 +1295,6 @@ func get_survival_book_entries() -> Array:
 		})
 	for breve in [
 		["cerca", "Cerca", "Cerca de madeira para cercar a base. (Em breve)", ""],
-		["mesa", "Mesa de Trabalho",
-			"Mesa de trabalho: destrava crafts avançados. (Em breve)", "Mesa"],
 		["corda", "Corda",
 			"Corda feita de folhas, para amarrar construções. (Em breve)", ""],
 	]:
@@ -1302,13 +1306,17 @@ func get_survival_book_entries() -> Array:
 			entrada["selo"] = String(breve[3])
 		out.append(entrada)
 	var forte := _recipe("fogueira")
-	out.append({
+	var entrada_forte := {
 		"id": "fogueira_forte", "kind": "mesa", "icon": "fogueira",
 		"name": String(forte.get("name", "Fogueira forte")),
-		"desc": "Evolução da fogueira: chamas e luz maiores, até Nv 3.",
+		"desc": "Craft avançado da Mesa de Trabalho: evolução da fogueira, chamas e luz maiores, até Nv 3.",
 		"cost": (forte.get("cost", {}) as Dictionary).duplicate(),
-		"selo": "Mesa",
-	})
+	}
+	# Selo MESA so enquanto estiver travada (sem mesa perto);
+	# destravada, o selo some da celula.
+	if not _mesa_perto():
+		entrada_forte["selo"] = "Mesa"
+	out.append(entrada_forte)
 	if _tools != null:
 		for tid in ["machado", "picareta", "facao", "pa"]:
 			if _tools.has_tool(tid) and int(_tools.get_durability(tid)) < 100:
@@ -1333,6 +1341,18 @@ func get_craft_cost(entry: Dictionary) -> Dictionary:
 	return (entry.get("cost", {}) as Dictionary).duplicate()
 
 
+func _mesa_perto() -> bool:
+	return _placement != null and _nino != null \
+			and _placement.has_method("has_mesa_near") \
+			and bool(_placement.has_mesa_near(_nino.position))
+
+
+func _tem_fogueira_colocada() -> bool:
+	return _placement != null \
+			and _placement.has_method("get_fire_positions") \
+			and not (_placement.get_fire_positions() as Array).is_empty()
+
+
 func get_survival_book_state(entry: Dictionary) -> Dictionary:
 	# Estado de uma entrada do Livro: ok / falta / tens / mesa /
 	# breve, com a nota mostrada no detalhe. A UI só desenha isto.
@@ -1342,8 +1362,20 @@ func get_survival_book_state(entry: Dictionary) -> Dictionary:
 		return {"estado": "breve",
 			"nota": "Em breve — ainda não existe no jogo."}
 	if kind == "mesa":
-		return {"estado": "mesa",
-			"nota": "Requer mesa de trabalho para itens avançados."}
+		# Fogueira forte: craft avancado da Mesa de Trabalho.
+		if _fire_level >= FIRE_MAX_LEVEL:
+			return {"estado": "tens",
+				"nota": "Já está no nível máximo (Nv 3)."}
+		if not _mesa_perto():
+			return {"estado": "mesa",
+				"nota": "Requer uma Mesa de Trabalho colocada, com o Nino perto dela."}
+		if not _tem_fogueira_colocada():
+			return {"estado": "mesa",
+				"nota": "Coloca uma Fogueira primeiro — a forte evolui a que já tens."}
+		if not can_afford(get_craft_cost(entry)):
+			return {"estado": "falta", "nota": "Faltam materiais."}
+		return {"estado": "ok",
+			"nota": "Mesa por perto: craft avançado destravado!"}
 	if kind == "tool" and _tools != null and _tools.has_tool(id):
 		return {"estado": "tens",
 			"nota": "Já tens · durabilidade %d" % int(_tools.get_durability(id))}
@@ -1395,10 +1427,11 @@ func _can_craft(rid: String) -> bool:
 	if rid == "fogueira" and _fire_level >= FIRE_MAX_LEVEL:
 		return false
 	if rid == "fogueira":
-		# Fogueira forte é craft AVANÇADO: fica travada (selo
-		# MESA no Livro) até existir mesa de trabalho — nem com
-		# fogueira real acesa se cria por agora.
-		return false
+		# Fogueira forte é craft AVANÇADO da Mesa de
+		# Trabalho: so com mesa colocada, Nino perto dela e
+		# uma fogueira colocada para evoluir.
+		if not _mesa_perto() or not _tem_fogueira_colocada():
+			return false
 	for k in (recipe["cost"] as Dictionary):
 		if int(_inventory[k]) < int((recipe["cost"] as Dictionary)[k]):
 			return false

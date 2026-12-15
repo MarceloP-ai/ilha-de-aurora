@@ -3,7 +3,7 @@ extends SceneTree
 ## Sobrevivência" AJUSTADO PELO GUIA do Marcelo (2026-12-12):
 ## moldura com cantos dourados + placa, Fechar vermelho, Nino no
 ## pedestal, abas marrom/verde, grade com nomes, detalhe fixo à
-## direita com ✓, placeholders Cerca/Mesa/Corda "Em breve",
+## direita com ✓, placeholders Cerca/Corda "Em breve" (mesa virou producao),
 ## Fogueira forte travada com selo Mesa, craft real com desconto.
 ##
 ## Uso (Xvfb, opengl3, 1280x720):
@@ -88,8 +88,8 @@ func _init() -> void:
 		"nada descontado na recusa")
 	await _capturar("livro_falta")
 
-	# ---- Placeholders do guia: cerca/mesa/corda não criam ----
-	for ph in ["cerca", "mesa", "corda"]:
+	# ---- Placeholders do guia: cerca/corda não criam ----
+	for ph in ["cerca", "corda"]:
 		cena.call("selecionar_craft", ph)
 		await _esperar(3)
 		_verificar(not bool((cena.call("estado") as Dictionary)["craft_ativo"]),
@@ -101,7 +101,7 @@ func _init() -> void:
 	cena.call("selecionar_craft", "fogueira_forte")
 	await _esperar(5)
 	_verificar(not bool((cena.call("estado") as Dictionary)["craft_ativo"]),
-		"Fogueira forte travada (mesa de trabalho futura)")
+		"Fogueira forte travada (sem mesa colocada perto)")
 	await _capturar("mesa_travada")
 
 	# ---- Craft com tudo: machado desconta de verdade ----
