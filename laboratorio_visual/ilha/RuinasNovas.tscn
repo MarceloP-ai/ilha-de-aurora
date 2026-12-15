@@ -1,9 +1,0 @@
-[gd_scene load_steps=3 format=3]
-
-[ext_resource type="Script" path="res://laboratorio_visual/ilha/ruinas_novas.gd" id="1_rn"]
-[ext_resource type="PackedScene" path="res://scenes/main.tscn" id="2_ilha"]
-
-[node name="RuinasNovas" type="Node3D"]
-script = ExtResource("1_rn")
-
-[node name="Ilha" parent="." instance=ExtResource("2_ilha")]

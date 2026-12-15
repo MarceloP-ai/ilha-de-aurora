@@ -1,9 +1,0 @@
-[gd_scene load_steps=3 format=3]
-
-[ext_resource type="Script" path="res://laboratorio_visual/ilha/skybox_lab.gd" id="1_lab"]
-[ext_resource type="PackedScene" path="res://scenes/main.tscn" id="2_main"]
-
-[node name="SkyBoxLab" type="Node3D"]
-script = ExtResource("1_lab")
-
-[node name="Ilha" parent="." instance=ExtResource("2_main")]
