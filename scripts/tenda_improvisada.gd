@@ -54,6 +54,7 @@ const PARTES_INDIVIDUAIS := {
 
 static var _mat_cache: StandardMaterial3D = null
 static var _mat_lona_cache: StandardMaterial3D = null
+static var _mat_piso_cache: StandardMaterial3D = null
 static var _malhas_cache: Dictionary = {}
 
 
@@ -80,6 +81,14 @@ static func construir(parent: Node,
 			m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			mi.material_override = m
 			fade_mats.append(m)
+		elif nome == "PisoTerra":
+			# Laje rente ao terreno: não projeta sombra (a
+			# auto-sombra/acne no mapa de sombras lia como um
+			# disco cinzento a piscar debaixo da entrada) e o
+			# material não recebe sombras pelo mesmo motivo.
+			mi.cast_shadow = \
+				GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.material_override = _material_piso()
 		else:
 			mi.material_override = _material()
 		parent.add_child(mi)
@@ -169,6 +178,18 @@ static func _material() -> StandardMaterial3D:
 				.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		_mat_cache.roughness = 0.92
 	return _mat_cache
+
+
+static func _material_piso() -> StandardMaterial3D:
+	# Mesmo atlas/tinta das outras partes, sem receber a
+	# sombra da lona: a laje fina a y=0,05 apanhava acne de
+	# sombra (listras a piscar/rodar com a câmara) e lia
+	# como um disco cinzento estranho sob a tenda.
+	if _mat_piso_cache == null:
+		_mat_piso_cache = _material().duplicate() \
+			as StandardMaterial3D
+		_mat_piso_cache.disable_receive_shadows = true
+	return _mat_piso_cache
 
 
 static func _material_lona() -> StandardMaterial3D:
@@ -403,10 +424,12 @@ static func _parte_pedras(pecas: Array) -> void:
 # ---------- 05 Piso de terra (interior vazio) ----------
 
 static func _parte_piso(pecas: Array) -> void:
-	# Laje de terra batida arredondada, topo a y=0,05.
+	# Laje de terra batida arredondada, topo a y=0,05. UV da
+	# tampa planar (x/z): o UV radial das pontas dos postes
+	# fazia a textura girar em leque sobre o piso.
 	_cilindro(pecas, Vector3(0.0, 0.0, 0.0), Vector3(0.0, 0.05, 0.0),
 			1.0, TERRA, 28, Vector3(MEIA_LARGURA - 0.22, 1.0,
-					COMPRIMENTO / 2.0 - 0.25))
+					COMPRIMENTO / 2.0 - 0.25), true)
 	# Sem manchas: a textura de terra ja traz graos; os
 	# discos liam como bolachas sobre o piso.
 
@@ -499,8 +522,14 @@ static func _tinta(cor: Color, regiao: int) -> Color:
 	# laboratorio (senao lava para pastel) sem escurecer
 	# a lona, cuja agua virada ao sol ja le escura.
 	var fatores := [0.80, 0.90, 0.78, 0.68, 0.78, 0.80]
-	return Color.WHITE.lerp(razao, 0.55) \
+	var tinta: Color = Color.WHITE.lerp(razao, 0.55) \
 			* fatores[clampi(regiao, 0, 5)]
+	# O fator é só de cor: multiplicar a Color inteira também
+	# baixava o alfa do vértice (lona a 0,898), e a lona —
+	# material transparente para o fade — nunca ficava opaca,
+	# deixando o piso/cama fantasmarem através dela a piscar.
+	tinta.a = 1.0
+	return tinta
 
 
 static func _uv_plano(ponto: Vector3, normal: Vector3) -> Vector2:
@@ -572,7 +601,8 @@ static func _vara(pecas: Array, a: Vector3, b: Vector3, raio: float,
 
 
 static func _cilindro(pecas: Array, a: Vector3, b: Vector3, raio: float,
-		cor: Color, lados: int, escala := Vector3.ONE) -> void:
+		cor: Color, lados: int, escala := Vector3.ONE,
+		tampa_plana := false) -> void:
 	var eixo := (b - a).normalized()
 	var ref := Vector3.UP if absf(eixo.dot(Vector3.UP)) < 0.9 \
 			else Vector3.RIGHT
@@ -620,8 +650,8 @@ static func _cilindro(pecas: Array, a: Vector3, b: Vector3, raio: float,
 	for k in range(lados):
 		var k2 := (k + 1) % lados
 		var ang := TAU * float(k) / float(lados)
-		var uv_tampa := Vector2(0.5 + 0.5 * cos(ang),
-				0.5 + 0.5 * sin(ang))
+		var uv_tampa := _uv_tampa(p[0][k * 2], a, raio, escala,
+				ang, tampa_plana)
 		# Vertices de tampa por sector (UV radial dos aneis).
 		var va: int = p[0].size()
 		p[0].append(p[0][k * 2])
@@ -640,19 +670,35 @@ static func _cilindro(pecas: Array, a: Vector3, b: Vector3, raio: float,
 		p[0].append(p[0][k2 * 2])
 		p[1].append(-eixo)
 		p[2].append(p[2][k2 * 2])
-		p[4].append(Vector2(0.5 + 0.5 * cos(ang2),
-				0.5 + 0.5 * sin(ang2)))
+		p[4].append(_uv_tampa(p[0][k2 * 2], a, raio, escala,
+				ang2, tampa_plana))
 		p[5].append(regiao_tampa)
 		var vb2: int = p[0].size()
 		p[0].append(p[0][k2 * 2 + 1])
 		p[1].append(eixo)
 		p[2].append(p[2][k2 * 2 + 1])
-		p[4].append(Vector2(0.5 + 0.5 * cos(ang2),
-				0.5 + 0.5 * sin(ang2)))
+		p[4].append(_uv_tampa(p[0][k2 * 2 + 1], a, raio, escala,
+				ang2, tampa_plana))
 		p[5].append(regiao_tampa)
-		p[3].append_array([centro_a, va2, va])
-		p[3].append_array([centro_b, vb, vb2])
+		# Ordem horária vista de fora (convenção do Godot):
+		# com a ordem inversa as tampas eram descartadas pelo
+		# culling e via-se o terreno em sombra através do
+		# piso — o "disco" escuro sob a tenda.
+		p[3].append_array([centro_a, va, va2])
+		p[3].append_array([centro_b, vb2, vb])
 	pecas.append(p)
+
+
+static func _uv_tampa(ponto: Vector3, centro: Vector3, raio: float,
+		escala: Vector3, ang: float, plana: bool) -> Vector2:
+	# Postes: UV radial para os anéis da ponta. Piso: UV
+	# planar x/z, para a terra não girar em leque a partir
+	# do centro da laje.
+	if plana:
+		return Vector2(
+			0.5 + (ponto.x - centro.x) / (2.0 * raio * escala.x),
+			0.5 + (ponto.z - centro.z) / (2.0 * raio * escala.z))
+	return Vector2(0.5 + 0.5 * cos(ang), 0.5 + 0.5 * sin(ang))
 
 
 static func _esfera(pecas: Array, centro: Vector3, raios: Vector3,

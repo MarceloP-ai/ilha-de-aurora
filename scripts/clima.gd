@@ -574,6 +574,8 @@ func _construir_particulas() -> void:
 	if _nino != null:
 		var escudo := GPUParticlesCollisionSphere3D.new()
 		escudo.name = "EscudoChuvaNino"
+		# Ajudante invisível: GPUParticlesCollisionSphere3D
+		# não tem malha nem sombra, só colide com partículas.
 		escudo.radius = 0.85
 		escudo.position = Vector3(0, 1.55, 0)
 		_nino.add_child(escudo)
@@ -589,6 +591,8 @@ func _atualizar_colisores_abrigo() -> void:
 	while _colisores.size() < infos.size():
 		var caixa := GPUParticlesCollisionBox3D.new()
 		caixa.name = "EscudoChuvaAbrigo"
+		# Idem: caixa invisível sobre o abrigo, sem malha
+		# nem sombra, só colide com partículas.
 		add_child(caixa)
 		_colisores.append(caixa)
 	for i in _colisores.size():
