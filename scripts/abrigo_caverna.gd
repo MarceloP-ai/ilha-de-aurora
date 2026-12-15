@@ -30,6 +30,13 @@ extends RefCounted
 ## nao leva colisores. A casca rochosa desvanece com o
 ## Nino dentro (main.gd _update_roof_fade escreve o
 ## uniform "alfa" do material devolvido).
+##
+## Correcao 2026-12-15: so o no PisoPedra sobe 0,02 m e
+## deixa de projetar sombra. O topo original ficava
+## exatamente a altura do terreno (y=1,0 na solida) e as
+## duas superficies disputavam a profundidade, com risco
+## de piscar como o piso da tenda. Casca, arco, pedras de
+## borda, colisores e cama nao mudam.
 
 const GLB := preload("res://modelos/abrigo_caverna.glb")
 const ATLAS := "res://materiais/texturas/caverna_atlas.png"
@@ -70,6 +77,11 @@ static func construir(parent: Node,
 	var colisoes: Array = []
 	_recolher(modelo, malhas, colisoes)
 	var fade_mats: Array = []
+	for mi in malhas:
+		if String((mi as Node).name) == "PisoPedra":
+			(mi as MeshInstance3D).position.y += 0.02
+			(mi as MeshInstance3D).cast_shadow = \
+					GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if ghost_mat != null:
 		for no in colisoes:
 			(no as Node).queue_free()

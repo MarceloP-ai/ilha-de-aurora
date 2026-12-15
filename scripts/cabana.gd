@@ -118,8 +118,18 @@ static func _fundacao_e_piso(pecas: Array) -> void:
 	# Piso interior vazio de pedra/terra, topo a y=1,02 (a cama
 	# nasce a y=1,0 sem afundar) e faixa de fundacao de pedra
 	# a volta, topo a y=1,32, com musgo nas juntas baixas.
-	_caixa(pecas, Vector3(0, 0.99, 0), Vector3(3.72, 0.06, 3.10),
-		TOM_QUENTE, Vector3.ZERO, REG_PISO)
+	# O piso vai em 12 ladrilhos (4x3), cada um com a UV
+	# primitiva inteira: numa caixa unica a textura esticava
+	# uma so vez pelos 3,72x3,10 m sem repetir. Ladrilhos
+	# alternados rodam 180 graus para o desenho nao repetir
+	# sempre na mesma orientacao; medidas totais intactas.
+	for ix in 4:
+		for iz in 3:
+			var centro := Vector3(-1.395 + float(ix) * 0.93, 0.99,
+				-1.033333 + float(iz) * 1.033333)
+			var rot := Vector3(0, PI, 0) if (ix + iz) % 2 else Vector3.ZERO
+			_caixa(pecas, centro, Vector3(0.93, 0.06, 1.033333),
+				TOM_QUENTE, rot, REG_PISO, false, true)
 	# Faixas norte/sul/leste/oeste da fundacao.
 	_caixa(pecas, Vector3(0, 1.16, -1.66), Vector3(4.16, 0.34, 0.24),
 		TOM, Vector3.ZERO, REG_PEDRA_BASE)
@@ -382,10 +392,11 @@ static func _colisores(parent: Node) -> void:
 # ---------- fundir pecas com atlas ----------
 
 static func _caixa(pecas: Array, pos: Vector3, size: Vector3,
-		cor: Color, rot: Vector3, regiao: int, uv_primitiva := false) -> void:
+		cor: Color, rot: Vector3, regiao: int, uv_primitiva := false,
+		uv_plano := false) -> void:
 	var b := BoxMesh.new()
 	b.size = size
-	pecas.append([b, pos, rot, cor, regiao, uv_primitiva])
+	pecas.append([b, pos, rot, cor, regiao, uv_primitiva, uv_plano])
 
 
 static func _cilindro(pecas: Array, pos: Vector3, raio: float,
@@ -395,7 +406,7 @@ static func _cilindro(pecas: Array, pos: Vector3, raio: float,
 	c.bottom_radius = raio
 	c.height = altura
 	c.radial_segments = 12
-	pecas.append([c, pos, rot, cor, regiao, false])
+	pecas.append([c, pos, rot, cor, regiao, false, false])
 
 
 static func _escala_uv(regiao: int) -> float:
@@ -437,6 +448,7 @@ static func _fundir(pecas: Array) -> ArrayMesh:
 		var cor: Color = peca[3]
 		var regiao: int = peca[4]
 		var uv_primitiva: bool = peca[5]
+		var uv_plano: bool = peca[6]
 		var base_rot := Basis.from_euler(rot, EULER_ORDER_YXZ)
 		var src: Array = malha.surface_get_arrays(0)
 		var base := verts.size()
@@ -451,7 +463,23 @@ static func _fundir(pecas: Array) -> ArrayMesh:
 			normals.append(normal)
 			cores.append(cor * _tom_regiao(regiao))
 			var f: Vector2
-			if uv_primitiva:
+			if uv_plano and malha is BoxMesh:
+				# Ladrilho do piso: cada face usa a celula
+				# inteira do atlas, normalizada pelo tamanho
+				# local da caixa (a UV primitiva da BoxMesh
+				# so usa uma fatia da celula no topo).
+				var tamanho: Vector3 = (malha as BoxMesh).size
+				var an_local := n[i].abs()
+				if an_local.y >= an_local.x and an_local.y >= an_local.z:
+					f = Vector2(v[i].x / tamanho.x + 0.5,
+						v[i].z / tamanho.z + 0.5)
+				elif an_local.x >= an_local.z:
+					f = Vector2(v[i].z / tamanho.z + 0.5,
+						v[i].y / tamanho.y + 0.5)
+				else:
+					f = Vector2(v[i].x / tamanho.x + 0.5,
+						v[i].y / tamanho.y + 0.5)
+			elif uv_primitiva:
 				f = uv_src[i]
 			else:
 				var an := normal.abs()

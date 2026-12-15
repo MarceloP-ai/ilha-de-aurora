@@ -58,8 +58,9 @@ static func construir(parent: Node, material_fantasma: Material = null) -> Array
 	brasas.mesh = disco
 	brasas.position = Vector3(0, 1.10, 0)
 	brasas.material_override = material_fantasma if fantasma else _material_brasas()
-	if fantasma:
-		brasas.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Disco emissivo baixo sobre a cinza: nunca projeta
+	# sombra, nem na solida nem no fantasma.
+	brasas.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(brasas)
 	# Chama pixel: 3 planos cruzados + nucleo menor.
 	var chamas: Array = []
