@@ -381,7 +381,7 @@ static func _material_vento(copa_y: float) -> ShaderMaterial:
 	# Mesmo vento das copas/arbustos (item 8, força 0,7):
 	# base da copa presa, pontas a balançar até ~0,04 m.
 	var m := ShaderMaterial.new()
-	m.shader = load("res://laboratorio_visual/shaders/vento_vegetacao.gdshader") as Shader
+	m.shader = load("res://shaders/vento_vegetacao.gdshader") as Shader
 	m.set_shader_parameter("albedo_color", Vector4(1, 1, 1, 1))
 	m.set_shader_parameter("normal_texture", load("res://materiais/texturas/nrm_grama.png") as Texture2D)
 	m.set_shader_parameter("roughness_texture", load("res://materiais/texturas/rgh_grama.png") as Texture2D)

@@ -168,7 +168,7 @@ var _editar_hud_btn: Button = null
 # Geometria MEDIDA (sonda medir_fase2.gd), não assumida:
 # - A ilha 60x60 acaba a terra a x=29 (z=0, face da água a 30)
 #   e a água acaba a x=36 (última célula de água x=35).
-# - O setor (laboratorio_visual/ilha/Caverna.tscn, que inclui
+# - O setor (scenes/setor_ruinas/Caverna.tscn, que inclui
 #   Ruínas + Expansão) tem o canal de água local x -10..-8 e a
 #   terra local x -7..9. Com offset +46 em X: canal global
 #   36..38 (contínuo com a água da ilha, sem vão nem sobreposição)
@@ -1076,7 +1076,7 @@ func _vento_vegetacao(albedo: Color) -> ShaderMaterial:
 	# dos arbustos da ilha principal; o setor já usa o mesmo
 	# shader com força 0.7 em expansao_ilha.gd).
 	# REUTILIZA o ficheiro do laboratório
-	# res://laboratorio_visual/shaders/vento_vegetacao.gdshader
+	# res://shaders/vento_vegetacao.gdshader
 	# (não duplicado: a produção já depende do laboratório — o
 	# Setor é a cena Caverna.tscn do lab; mover o shader para
 	# shaders/ quebraria as referências do lab). Um ShaderMaterial
@@ -1085,7 +1085,7 @@ func _vento_vegetacao(albedo: Color) -> ShaderMaterial:
 	# isso altura=0,6 e base_y=-0,3 — a base fica presa ao chão e
 	# o topo desloca no máximo 0,06 m × 0,7 ≈ 0,04 m.
 	var m := ShaderMaterial.new()
-	m.shader = load("res://laboratorio_visual/shaders/vento_vegetacao.gdshader") as Shader
+	m.shader = load("res://shaders/vento_vegetacao.gdshader") as Shader
 	m.set_shader_parameter("albedo_color", Vector4(albedo.r, albedo.g, albedo.b, 1.0))
 	m.set_shader_parameter("normal_texture", load("res://materiais/texturas/nrm_grama.png") as Texture2D)
 	m.set_shader_parameter("roughness_texture", load("res://materiais/texturas/rgh_grama.png") as Texture2D)

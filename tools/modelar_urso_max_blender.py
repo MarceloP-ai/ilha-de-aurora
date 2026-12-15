@@ -16,7 +16,7 @@ consigo executar por script no Blender:
 Medidas da folha: quadrupede 1,75 x 2,40 m, bipede
 2,85 m, ombros 1,55 m. Frente para -Y no Blender
 (+Z no Godot). Saida:
-laboratorio_visual/ilha/urso_max_glb/urso_max.glb
+modelos/urso_max_glb/urso_max.glb
 (+ .blend). Producao intacta.
 """
 import json
@@ -28,8 +28,7 @@ import bpy
 from mathutils import Matrix, Quaternion, Vector
 
 RAIZ = os.path.abspath(sys.argv[-1])
-SAIDA = os.path.join(RAIZ, "laboratorio_visual",
-                     "ilha", "urso_max_glb")
+SAIDA = os.path.join(RAIZ, "modelos", "urso_max_glb")
 TEX = os.path.join(RAIZ, "materiais", "texturas")
 os.makedirs(SAIDA, exist_ok=True)
 

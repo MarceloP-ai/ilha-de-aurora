@@ -27,8 +27,7 @@ import struct
 import sys
 
 RAIZ = os.path.abspath(sys.argv[-1])
-GLB = os.path.join(RAIZ, "laboratorio_visual", "ilha",
-                   "caverna_glb", "abrigo_caverna.glb")
+GLB = os.path.join(RAIZ, "modelos", "abrigo_caverna.glb")
 # Cavidade em coordenadas glTF (x, y=altura, z=-y_blender):
 # largura interior 3,40, profundidade 4,20, teto em arco
 # com pe-direito 1,30 (medidas da folha).

@@ -18,7 +18,7 @@ SS = 1024                      # supersampling: desenha a 1024, reduz para 256
 U = SS / 36.0                  # unidade da grade 36 (igual ao _draw_icon)
 
 # ---------------------------------------------------------------- paleta
-# Valores exatos de laboratorio_visual/referencias/paleta_cores.gd
+# Valores exatos de paleta do jogo
 def C(r, g, b):
     return (int(r * 255), int(g * 255), int(b * 255))
 

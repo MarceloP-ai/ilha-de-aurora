@@ -4,7 +4,7 @@ extends RefCounted
 ## separada de texturas, amostras 241 px, ~2,7x mais nítidas
 ## que o teste monolítico). Texturas extraídas da folha do
 ## Marcelo, já no repositório em
-## laboratorio_visual/monolito2/texturas/ — referenciadas de
+## materiais/texturas/monolito/ — referenciadas de
 ## lá (zero binários novos; precedente do shader de vento).
 ##
 ## Geometria do laboratório (monolito2.gd) promovida e
@@ -22,7 +22,7 @@ extends RefCounted
 ## pedestal e obelisco. Devolve os sólidos (AABB global)
 ## para o livro_templo registar na auditoria do feixe.
 
-const TEX := "res://laboratorio_visual/monolito2/texturas/"
+const TEX := "res://materiais/texturas/monolito/"
 
 # material -> [textura, escala UV, alfa recortado]
 const MATERIAIS := {

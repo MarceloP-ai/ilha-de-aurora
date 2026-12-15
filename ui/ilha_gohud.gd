@@ -37,7 +37,7 @@ const COL_MOON := Color(1.0, 0.85, 0.35)
 # usava antes — a migração não muda nenhuma cor, raio, rebordo
 # ou sombra. O tema do laboratório (Button, BotaoCircular,
 # PanelContainer) fica intacto.
-const TEMA_BASE_PATH := "res://laboratorio_visual/ui/TemaBase.tres"
+const TEMA_BASE_PATH := "res://ui/TemaBase.tres"
 static var _tema_base: Theme = null
 
 

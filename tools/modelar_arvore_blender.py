@@ -20,7 +20,7 @@ Escala escolhida: 6,60 m de altura total (Nino
 2,59 m fica sob os galhos), copa 5,48 m, base
 octogonal 4,80 m. Frente para -Y no Blender
 (+Z no Godot). Saida:
-laboratorio_visual/ilha/arvore_glb/arvore.glb
+modelos/arvore.glb
 (+ .blend). Producao intacta.
 """
 import math
@@ -32,8 +32,7 @@ import bpy
 from mathutils import Matrix, Quaternion, Vector
 
 RAIZ = os.path.abspath(sys.argv[-1])
-SAIDA = os.path.join(RAIZ, "laboratorio_visual",
-                     "ilha", "arvore_glb")
+SAIDA = os.path.join(RAIZ, "modelos")
 TEX = os.path.join(RAIZ, "materiais", "texturas")
 os.makedirs(SAIDA, exist_ok=True)
 rng = random.Random(20261214)

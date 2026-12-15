@@ -15,7 +15,7 @@ painel/gaveta, madeira escura na estrutura, corda
 nas amarracoes, tecido na bolsa, metal de
 brinquedo na morsa e cabecas das ferramentas.
 Frente para -Y no Blender (+Z no Godot). Saida:
-laboratorio_visual/ilha/mesa_glb/mesa.glb (+blend).
+modelos/mesa.glb (+blend).
 Producao intacta.
 """
 import math
@@ -26,8 +26,7 @@ import bpy
 from mathutils import Matrix, Vector
 
 RAIZ = os.path.abspath(sys.argv[-1])
-SAIDA = os.path.join(RAIZ, "laboratorio_visual",
-                     "ilha", "mesa_glb")
+SAIDA = os.path.join(RAIZ, "modelos")
 TEX = os.path.join(RAIZ, "materiais", "texturas")
 os.makedirs(SAIDA, exist_ok=True)
 

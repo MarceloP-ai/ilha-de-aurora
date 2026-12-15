@@ -14,8 +14,7 @@ from mathutils import Vector
 
 RAIZ = os.path.abspath(sys.argv[-2])
 SAIDA = os.path.abspath(sys.argv[-1])
-blend = os.path.join(RAIZ, "laboratorio_visual", "ilha",
-                     "caverna_glb", "abrigo_caverna.blend")
+blend = os.path.join(RAIZ, "modelos", "abrigo_caverna.blend")
 bpy.ops.wm.open_mainfile(filepath=blend)
 cena = bpy.context.scene
 

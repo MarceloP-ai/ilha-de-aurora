@@ -33,7 +33,7 @@ materiais, para abrir certo em qualquer visualizador.
 
 Uso (bpy headless):
   python tools/modelar_urso_blender.py <raiz_projeto>
-Saida: laboratorio_visual/ilha/urso_glb/
+Saida: modelos/urso_glb/
   urso.glb (+ .blend editavel)
 Convencao: frente do urso para -Y no Blender, que o
 exportador glTF converte para +Z no Godot. Metros.
@@ -48,7 +48,7 @@ from mathutils import Matrix, Vector, noise
 
 RAIZ = os.path.abspath(sys.argv[-1])
 SAIDA = os.path.join(
-    RAIZ, "laboratorio_visual", "ilha", "urso_glb")
+    RAIZ, "modelos", "urso_glb")
 TEX = os.path.join(RAIZ, "materiais", "texturas")
 os.makedirs(SAIDA, exist_ok=True)
 
