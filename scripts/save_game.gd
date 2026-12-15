@@ -44,10 +44,11 @@ var _placement: Node = null
 var _warmth: Node = null
 var _main: Node = null
 var _livro: Node = null
+var _clima: Node = null
 var _autosave_t := 0.0
 
 
-func setup(nino: Node3D, resources_node: Node, tools_node: Node, missions_node: Node, day_night_node: Node, placement_node: Node, warmth_node: Node, main_node: Node, livro_node: Node = null) -> void:
+func setup(nino: Node3D, resources_node: Node, tools_node: Node, missions_node: Node, day_night_node: Node, placement_node: Node, warmth_node: Node, main_node: Node, livro_node: Node = null, clima_node: Node = null) -> void:
 	_nino = nino
 	_resources = resources_node
 	_tools = tools_node
@@ -57,6 +58,7 @@ func setup(nino: Node3D, resources_node: Node, tools_node: Node, missions_node: 
 	_warmth = warmth_node
 	_main = main_node
 	_livro = livro_node
+	_clima = clima_node
 
 
 func has_save() -> bool:
@@ -92,6 +94,16 @@ func save_game(quiet: bool = false) -> bool:
 		cfg.set_value("abilities", "light_gate_open", bool(ab.get("light_gate_open", false)))
 		cfg.set_value("abilities", "light_block_x", float(ab.get("light_block_x", 45.5)))
 		cfg.set_value("abilities", "light_block_z", float(ab.get("light_block_z", 2.5)))
+	if _clima != null and _clima.has_method("get_save_data"):
+		var clima: Dictionary = _clima.get_save_data()
+		cfg.set_value("clima", "dia", int(clima.get("dia", 0)))
+		cfg.set_value("clima", "estado", String(clima.get("estado", "limpo")))
+		cfg.set_value("clima", "proximo_tipo", String(clima.get("proximo_tipo", "")))
+		cfg.set_value("clima", "timer", float(clima.get("timer", 150.0)))
+		cfg.set_value("clima", "intensidade", float(clima.get("intensidade", 0.0)))
+		cfg.set_value("clima", "nuvem", float(clima.get("nuvem", 0.0)))
+		cfg.set_value("clima", "vento", float(clima.get("vento", 0.0)))
+		cfg.set_value("clima", "rng_state", int(clima.get("rng_state", 0)))
 	var err: int = cfg.save(SAVE_PATH)
 	if err != OK:
 		return false
@@ -156,6 +168,17 @@ func load_game() -> bool:
 			nz = clampf(nz * MIGRATE_SCALE, -MIGRATE_LIMIT, MIGRATE_LIMIT)
 		_nino.position = Vector3(nx, 1.0, nz)
 		_nino.rotation.y = float(cfg.get_value("nino", "rot", 0.0))
+	if _clima != null and _clima.has_method("apply_save_data"):
+		# Save antigo sem secção clima: Primavera, dia 0, limpo.
+		_clima.apply_save_data({
+			"dia": int(cfg.get_value("clima", "dia", 0)),
+			"estado": String(cfg.get_value("clima", "estado", "limpo")),
+			"proximo_tipo": String(cfg.get_value("clima", "proximo_tipo", "")),
+			"timer": float(cfg.get_value("clima", "timer", 150.0)),
+			"intensidade": float(cfg.get_value("clima", "intensidade", 0.0)),
+			"nuvem": float(cfg.get_value("clima", "nuvem", 0.0)),
+			"vento": float(cfg.get_value("clima", "vento", 0.0)),
+		})
 	if _warmth != null and _warmth.has_method("debug_set_warmth"):
 		_warmth.debug_set_warmth(float(cfg.get_value("warmth", "value", 100.0)))
 	if _resources != null and _resources.has_method("show_toast"):

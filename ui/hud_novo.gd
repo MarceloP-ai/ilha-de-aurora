@@ -56,6 +56,7 @@ var _canvas: CanvasLayer = null
 var _missions: Node = null
 var _day_night: Node = null
 var _warmth: Node = null
+var _clima: Node = null
 
 var _barra: PanelContainer = null
 var _fila: HBoxContainer = null
@@ -68,12 +69,13 @@ var _detalhe_aberto := ""
 var _margens := Vector4.ZERO
 
 
-func setup(main_node: Node, canvas: CanvasLayer, missions_node: Node, day_night_node: Node, warmth_node: Node) -> void:
+func setup(main_node: Node, canvas: CanvasLayer, missions_node: Node, day_night_node: Node, warmth_node: Node, clima_node: Node = null) -> void:
 	_main = main_node
 	_canvas = canvas
 	_missions = missions_node
 	_day_night = day_night_node
 	_warmth = warmth_node
+	_clima = clima_node
 	_construir_barra()
 	_construir_detalhe()
 
@@ -228,7 +230,10 @@ func _texto_detalhe(chave: String) -> String:
 		"relogio":
 			var hora := float(_day_night.call("get_hour")) if _day_night != null else 8.0
 			var fase := String(_day_night.call("get_phase_name")) if _day_night != null else ""
-			return "%s %02d:%02d · a noite chega às 21:00 — prepara a fogueira." % [fase, int(hora), int(fmod(hora, 1.0) * 60.0)]
+			var clima_txt := ""
+			if _clima != null:
+				clima_txt = " · %s, dia %d · %s" % [String(_clima.call("get_estacao_nome")), int(_clima.call("get_dia")) + 1, String(_clima.call("get_estado_nome"))]
+			return "%s %02d:%02d%s · a noite chega às 21:00 — prepara a fogueira." % [fase, int(hora), int(fmod(hora, 1.0) * 60.0), clima_txt]
 		"calor":
 			var calor := float(_warmth.call("get_warmth")) if _warmth != null else 100.0
 			return "Calor %d/100 · perto da fogueira ou do abrigo não arrefece." % int(round(calor))

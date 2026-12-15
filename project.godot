@@ -115,3 +115,14 @@ renderer/rendering_method="mobile"
 textures/vram_compression/import_etc2_astc=true
 anti_aliasing/quality/msaa_3d=2
 environment/defaults/default_clear_color=Color(0.55, 0.8, 0.95, 1)
+
+[shader_globals]
+
+clima_vento={
+"type": "float",
+"value": 0.0
+}
+clima_chuva={
+"type": "float",
+"value": 0.0
+}

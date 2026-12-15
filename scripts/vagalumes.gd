@@ -37,6 +37,7 @@ const ZONAS: Array = [
 ]
 
 var _day_night: Node = null
+var _clima: Node = null
 var _nino: Node3D = null
 var _tempo := 0.0
 var _fade := 0.0
@@ -59,6 +60,10 @@ func setup(day_night: Node, nino: Node3D) -> void:
 	_gerar_casas()
 	_construir()
 	visible = false
+
+
+func set_clima(clima: Node) -> void:
+	_clima = clima
 
 
 func get_count() -> int:
@@ -319,6 +324,9 @@ func _process(delta: float) -> void:
 	# Fade padrao: entra ao entardecer (nf 0,05->0,65), sai ao
 	# amanhecer pelo mesmo caminho. De dia: invisivel, sem desenho.
 	_fade = smoothstep(0.05, 0.65, nf)
+	# Na chuva os vagalumes se escondem; voltam quando abre.
+	if _clima != null and _clima.has_method("get_intensidade"):
+		_fade *= 1.0 - clampf(float(_clima.get_intensidade()) * 2.2, 0.0, 1.0)
 	_ativo = _fade > 0.01
 	visible = _ativo
 	if not _ativo:

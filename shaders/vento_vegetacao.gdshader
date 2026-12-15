@@ -14,6 +14,7 @@ render_mode diffuse_lambert, specular_schlick_ggx, cull_back;
 // lado "sem vento" (StandardMaterial) e o lado "com vento" são
 // comparáveis. Custo: ~2 sin por vértice, só na vegetação.
 
+global uniform float clima_vento;
 uniform vec4 albedo_color : source_color = vec4(0.32, 0.58, 0.18, 1.0);
 uniform sampler2D normal_texture;
 uniform sampler2D roughness_texture;
@@ -33,9 +34,9 @@ void vertex() {
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float fase = wp.x * 0.35 + wp.z * 0.27;
 	// Rajada: 0.65 de inclinação constante + 0.35 de oscilação.
-	float rajada = 0.65 + 0.35 * sin(TIME * wind_speed + fase);
+	float rajada = 0.65 + 0.35 * sin(TIME * wind_speed * (1.0 + clima_vento * 1.8) + fase);
 	vec2 dir = normalize(wind_direction);
-	VERTEX.xz += dir * wind_amplitude * wind_strength * h * rajada;
+	VERTEX.xz += dir * wind_amplitude * wind_strength * (1.0 + clima_vento * 2.4) * h * rajada;
 }
 
 void fragment() {

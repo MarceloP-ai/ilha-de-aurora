@@ -15,6 +15,8 @@ var _enabled := true
 var _streams := {}
 var _players: Array = []
 var _next_player := 0
+var _rain_player: AudioStreamPlayer = null
+var _rain_level := 0.0
 
 
 func _ready() -> void:
@@ -30,7 +32,13 @@ func _ready() -> void:
 		"faint": _make_tone([400.0, 300.0, 180.0], 0.55, 0.32),
 		"break": _make_noise(0.20, 0.34),
 		"empurrar": _make_tone([95.0, 75.0], 0.45, 0.20),
+		"trovao": _make_thunder(),
 	}
+	_rain_player = AudioStreamPlayer.new()
+	_rain_player.name = "SomChuva"
+	_rain_player.stream = _make_rain_loop()
+	_rain_player.volume_db = -60.0
+	add_child(_rain_player)
 	for i in 6:
 		var p := AudioStreamPlayer.new()
 		p.name = "SomPlayer%d" % i
@@ -40,6 +48,31 @@ func _ready() -> void:
 
 func set_enabled(v: bool) -> void:
 	_enabled = v
+	if not _enabled and _rain_player != null:
+		_rain_player.stop()
+	elif _enabled:
+		set_rain(_rain_level)
+
+
+func set_rain(level: float) -> void:
+	_rain_level = clampf(level, 0.0, 1.0)
+	if _rain_player == null:
+		return
+	if not _enabled or _rain_level <= 0.01:
+		if _rain_player.playing:
+			_rain_player.stop()
+		return
+	_rain_player.volume_db = lerpf(-30.0, -13.0, _rain_level)
+	if not _rain_player.playing:
+		_rain_player.play()
+
+
+func get_rain_level() -> float:
+	return _rain_level
+
+
+func play_thunder() -> void:
+	play("trovao")
 
 
 func is_enabled() -> bool:
@@ -94,6 +127,66 @@ func _make_noise(dur: float, vol: float) -> AudioStreamWAV:
 		var s: float = (randf() * 2.0 - 1.0) * env * vol
 		var v: int = int(clampf(s, -1.0, 1.0) * 32767.0)
 		data.encode_s16(i * 2, v)
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = SAMPLE_RATE
+	w.stereo = false
+	w.data = data
+	return w
+
+
+func _make_rain_loop() -> AudioStreamWAV:
+	# Ruído filtrado em loop de 3 s, gerado em código. As pontas
+	# são cruzadas para não clicar ao repetir.
+	var dur := 3.0
+	var frames := int(SAMPLE_RATE * dur)
+	var bruto := PackedFloat32Array()
+	bruto.resize(frames)
+	var estado := 0.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77123
+	for i in frames:
+		var branco := rng.randf_range(-1.0, 1.0)
+		estado = lerpf(estado, branco, 0.18)
+		bruto[i] = estado * 0.55 + branco * 0.10
+	var data := PackedByteArray()
+	data.resize(frames * 2)
+	var fade := int(SAMPLE_RATE * 0.25)
+	for i in frames:
+		var s := bruto[i]
+		if i < fade:
+			var f := float(i) / float(fade)
+			s = lerpf(bruto[frames - fade + i], s, f)
+		data.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 32767.0))
+	var w := AudioStreamWAV.new()
+	w.format = AudioStreamWAV.FORMAT_16_BITS
+	w.mix_rate = SAMPLE_RATE
+	w.stereo = false
+	w.loop_mode = AudioStreamWAV.LOOP_FORWARD
+	w.loop_begin = 0
+	w.loop_end = frames
+	w.data = data
+	return w
+
+
+func _make_thunder() -> AudioStreamWAV:
+	# Trovão distante: ruído grave filtrado, ataque macio e
+	# decaimento longo, sem estalo inicial.
+	var dur := 2.8
+	var frames := int(SAMPLE_RATE * dur)
+	var data := PackedByteArray()
+	data.resize(frames * 2)
+	var estado := 0.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 9917
+	for i in frames:
+		var t := float(i) / float(SAMPLE_RATE)
+		var branco := rng.randf_range(-1.0, 1.0)
+		estado = lerpf(estado, branco, 0.035)
+		var ataque := clampf(t / 0.18, 0.0, 1.0)
+		var env := ataque * exp(-1.35 * t)
+		var s := estado * env * 0.85 + sin(TAU * 48.0 * t) * env * 0.10
+		data.encode_s16(i * 2, int(clampf(s, -1.0, 1.0) * 32767.0))
 	var w := AudioStreamWAV.new()
 	w.format = AudioStreamWAV.FORMAT_16_BITS
 	w.mix_rate = SAMPLE_RATE

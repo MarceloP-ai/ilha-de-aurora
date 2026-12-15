@@ -74,10 +74,19 @@ var _fire_level := 0
 # Escala de tempo (dormir): 1.0 = normal, 10.0 = avanço rápido
 # visível — o sol/lua e o céu movem-se depressa, sem salto.
 var _time_scale := 1.0
+var _weather_cloud := 0.0
+var _weather_rain := 0.0
+var _weather_flash := 0.0
 
 
 func set_time_scale(v: float) -> void:
 	_time_scale = clampf(v, 1.0, 10.0)
+
+
+func set_weather_factors(cloud: float, rain: float, flash: float) -> void:
+	_weather_cloud = clampf(cloud, 0.0, 1.0)
+	_weather_rain = clampf(rain, 0.0, 1.0)
+	_weather_flash = clampf(flash, 0.0, 0.3)
 
 
 func get_time_scale() -> float:
@@ -330,12 +339,20 @@ func apply_time(hour: float) -> void:
 		var mh: float = h + 24.0 if h < 18.0 else h
 		az_deg = lerpf(-70.0, 70.0, clampf((mh - 18.0) / 12.0, 0.0, 1.0))
 		_sun.rotation = Vector3(deg_to_rad(-elev_deg), deg_to_rad(az_deg + 180.0), 0.0)
-	_sun.light_energy = sun_energy
-	_sun.light_color = sun_color
+	# Chuva sazonal: sol velado pelas nuvens; o clarão do raio
+	# soma um brilho breve e suave, sem estrobo.
+	_sun.light_energy = sun_energy * (1.0 - _weather_cloud * 0.68) + _weather_flash * 1.6
+	_sun.light_color = sun_color.lerp(Color(0.62, 0.70, 0.84), _weather_cloud * 0.72)
 	# Fator noite: 0 com o sol alto, 1 com o sol bem abaixo do horizonte.
 	_night_factor = clampf((0.12 - daylight) / 0.30, 0.0, 1.0)
 	_night_factor = _night_factor * _night_factor * (3.0 - 2.0 * _night_factor)
 	# Céu, ambiente e névoa.
+	var cinzento := Color(0.42, 0.50, 0.62).lerp(Color(0.10, 0.13, 0.24), _night_factor)
+	sky_top = sky_top.lerp(cinzento, _weather_cloud * 0.78)
+	sky_horizon = sky_horizon.lerp(cinzento.lightened(0.18), _weather_cloud * 0.72)
+	ground_horizon = ground_horizon.lerp(cinzento, _weather_cloud * 0.65)
+	ambient_color = ambient_color.lerp(Color(0.55, 0.62, 0.74), _weather_cloud * 0.55)
+	fog_color = fog_color.lerp(Color(0.58, 0.66, 0.76), _weather_cloud * 0.65)
 	if _sky_mat != null:
 		_sky_mat.sky_top_color = sky_top
 		_sky_mat.sky_horizon_color = sky_horizon
@@ -348,13 +365,13 @@ func apply_time(hour: float) -> void:
 		# keyframe quente do pôr do sol/entardecer.
 		_env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
 		_env.ambient_light_color = ambient_color
-		_env.ambient_light_energy = ambient
+		_env.ambient_light_energy = ambient * (1.0 - _weather_cloud * 0.38) + _weather_flash * 0.8
 		_env.fog_light_color = fog_color
-		_env.fog_light_energy = fog_energy
+		_env.fog_light_energy = fog_energy + _weather_cloud * 0.30
 		_env.glow_intensity = lerpf(0.65, 0.8, _night_factor)
 	# Estrelas: só à noite, com o alfa a acompanhar o fator noite.
 	if _stars != null:
-		_stars.visible = _night_factor > 0.02
+		_stars.visible = _night_factor > 0.02 and _weather_cloud < 0.55
 		if _star_mat != null:
 			var c: Color = _star_mat.albedo_color
 			c.a = _night_factor
@@ -363,7 +380,7 @@ func apply_time(hour: float) -> void:
 	# da câmara) e a altura moderada, para aparecer no
 	# enquadramento isométrico em vez de ficar muito acima do quadro.
 	if _moon != null:
-		_moon.visible = _night_factor > 0.05
+		_moon.visible = _night_factor > 0.05 and _weather_cloud < 0.65
 		if _moon.visible:
 			var anchor: Vector3 = _island_center
 			if _follow != null:
@@ -376,7 +393,9 @@ func apply_time(hour: float) -> void:
 			_moon.position = anchor + mdir * 24.0
 	# Nuvens escurecem à noite (não ficam brancas a brilhar no escuro).
 	for m in _cloud_mats:
-		m.albedo_color = Color(1, 1, 1, 0.92).lerp(Color(0.15, 0.18, 0.30, 0.35), _night_factor)
+		var cor_nuvem := Color(1, 1, 1, 0.92).lerp(Color(0.15, 0.18, 0.30, 0.35), _night_factor)
+		cor_nuvem = cor_nuvem.lerp(Color(0.30, 0.36, 0.48, 0.96), _weather_cloud * 0.88)
+		m.albedo_color = cor_nuvem
 	# Fogueira: luz principal à noite, discreta de dia (o tremeluzir
 	# soma-se a esta base no _process).
 	if _fire_light != null:

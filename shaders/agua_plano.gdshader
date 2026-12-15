@@ -13,6 +13,8 @@ render_mode blend_mix, depth_draw_never, cull_disabled, diffuse_lambert, specula
 // nas celulas invisiveis do GridMap; celulas de espuma mantidas.
 // Dia/noite por night_factor/sunset_factor (agua_plano.gd).
 
+global uniform float clima_chuva;
+global uniform float clima_vento;
 uniform sampler2D crest_texture : source_color, repeat_enable;
 uniform sampler2D caustics_texture : source_color, repeat_enable;
 uniform sampler2D normal_texture : repeat_enable;
@@ -54,12 +56,12 @@ vec3 gerstner(vec2 p, float t) {
 	vec2 dir1 = normalize(vec2(1.0, 0.35));
 	float k1 = 6.28318 / 6.5;
 	float f1 = k1 * (dot(dir1, p) - t * 0.55);
-	disp.y += 0.030 * sin(f1);
+	disp.y += 0.030 * (1.0 + clima_vento * 1.7) * sin(f1);
 	disp.xz += dir1 * (0.35 * 0.030 * cos(f1));
 	vec2 dir2 = normalize(vec2(-0.55, 1.0));
 	float k2 = 6.28318 / 3.9;
 	float f2 = k2 * (dot(dir2, p) - t * 0.42);
-	disp.y += 0.020 * sin(f2);
+	disp.y += 0.020 * (1.0 + clima_vento * 1.7) * sin(f2);
 	disp.xz += dir2 * (0.35 * 0.020 * cos(f2));
 	return disp;
 }
@@ -175,6 +177,10 @@ void fragment() {
 		// Ciclo dia/noite.
 		col = mix(col, vec3(1.0, 0.55, 0.25), sunset_factor * 0.12);
 		col = mix(col, deep_night, night_factor * 0.68);
+		// Chuva: água mais cinzenta e picada por anéis de ruído.
+		float picos = smoothstep(0.72, 0.98, noise(world_pos.xz * 4.2 + vec2(TIME * 0.35, -TIME * 0.27)));
+		col = mix(col, vec3(0.42, 0.56, 0.66), clima_chuva * 0.34);
+		col += vec3(0.20, 0.26, 0.30) * picos * clima_chuva;
 		ALBEDO = col;
 		EMISSION = col * 0.05 * (1.0 - night_factor);
 		ALPHA = mix(0.86, 0.97, 1.0 - trans.g)

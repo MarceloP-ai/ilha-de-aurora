@@ -49,6 +49,7 @@ var _day_night: Node = null
 var _missions: Node = null
 var _placement: Node = null
 var _main: Node = null
+var _clima: Node = null
 
 var _warmth := 100.0
 var _zero_t := 0.0
@@ -86,6 +87,20 @@ func setup(nino: Node3D, canvas: CanvasLayer, resources_node: Node, day_night_no
 
 func get_warmth() -> float:
 	return _warmth
+
+
+func set_clima(clima: Node) -> void:
+	_clima = clima
+
+
+func _rain_intensity() -> float:
+	if _clima != null and _clima.has_method("get_intensidade"):
+		return float(_clima.get_intensidade())
+	return 0.0
+
+
+func is_sheltered_now() -> bool:
+	return _nino != null and _inside_any_shelter(_nino.position)
 
 
 func is_night() -> bool:
@@ -166,19 +181,25 @@ func _heat_rate() -> float:
 	var fire_range := 9.5
 	if _day_night != null and _day_night.has_method("get_fire_range"):
 		fire_range = float(_day_night.get_fire_range())
+	var chuva := _rain_intensity()
+	var abrigado := _inside_any_shelter(p)
 	if _placement != null and _placement.has_method("get_fire_positions"):
 		for fp in _placement.get_fire_positions():
 			if _horizontal_dist(p, fp) <= fire_range:
-				return REFILL_FIRE_PER_SEC
+				# Fogueira descoberta rende menos na chuva, mas
+				# continua aquecendo: sem softlock nas missões.
+				var fogo_abrigado := _inside_any_shelter(fp)
+				var fator := 1.0 if fogo_abrigado else 1.0 - chuva * 0.55
+				return REFILL_FIRE_PER_SEC * fator
 	# Dentro de um abrigo REAL colocado: lugar seguro, mesmo que
 	# a fogueira tenha sido movida para longe (o abrigo, por si,
 	# aquece). Abrigos fantasmas (nó nulo) são filtrados em
 	# placement.gd — não chegam aqui.
-	if _inside_any_shelter(p):
+	if abrigado:
 		return REFILL_FIRE_PER_SEC
 	# Tocha na mão: luz própria (alcance 4,5), enche mais devagar.
 	if _resources.has_method("is_torch_equipped") and bool(_resources.is_torch_equipped()):
-		return REFILL_TORCH_PER_SEC
+		return REFILL_TORCH_PER_SEC * (1.0 - chuva * 0.35)
 	return 0.0
 
 
@@ -423,7 +444,13 @@ func _process(delta: float) -> void:
 		_warmth = minf(WARMTH_MAX, _warmth + rate * delta)
 		_zero_t = 0.0
 	else:
-		_warmth = maxf(0.0, _warmth - DRAIN_PER_SEC * delta)
+		# Chuva sem abrigo esfria mais rápido; inverno soma um
+		# pouco. Com tocha/fogueira/abrigo o ritmo continua justo.
+		var dreno := 1.0 + _rain_intensity() * 0.60
+		if _clima != null and _clima.has_method("get_estacao") \
+				and int(_clima.get_estacao()) == 3:
+			dreno += 0.15
+		_warmth = maxf(0.0, _warmth - DRAIN_PER_SEC * dreno * delta)
 	if _warmth <= 0.0:
 		_zero_t += delta
 		if _zero_t >= FAINT_DELAY:

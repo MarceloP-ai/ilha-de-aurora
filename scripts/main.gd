@@ -118,6 +118,8 @@ var _warmth: Node = null
 var _inventory: Node = null
 var _livro_templo: Node = null
 var _vagalumes: Node = null
+var _clima: Node = null
+var _weather_wind := 0.0
 const BotaoCircularScene := preload("res://scenes/botao_circular.tscn")
 
 var _jump_btn: BotaoCircular = null
@@ -214,6 +216,14 @@ func get_save_game() -> Node:
 
 func get_livro_templo() -> Node:
 	return _livro_templo
+
+
+func get_clima() -> Node:
+	return _clima
+
+
+func set_weather_wind(v: float) -> void:
+	_weather_wind = clampf(v, 0.0, 1.0)
 
 func _hash2(x: int, z: int) -> float:
 	# Ruído determinístico 0..1 a partir da célula (mesma ilha sempre).
@@ -387,6 +397,17 @@ func _ready() -> void:
 		_vagalumes.name = "Vagalumes"
 		add_child(_vagalumes)
 		_vagalumes.setup(_day_night, nino)
+	# Chuva sazonal (clima.gd): estações de 3 dias, tempestade de
+	# verão com raios/trovões, partículas leves seguindo o Nino.
+	if not embed_mode:
+		_clima = preload("res://scripts/clima.gd").new()
+		_clima.name = "Clima"
+		add_child(_clima)
+		_clima.setup(nino, camera, $CanvasLayer, _day_night, _placement, _resources, self, _sound)
+		if _warmth != null and _warmth.has_method("set_clima"):
+			_warmth.set_clima(_clima)
+		if _vagalumes != null and _vagalumes.has_method("set_clima"):
+			_vagalumes.set_clima(_clima)
 	# Guardar / Carregar (save_game.gd): ConfigFile nativo, sem
 	# plugin de save — guarda inventário, nós, ferramentas,
 	# missões, hora, calor, construções e posição do Nino.
@@ -395,7 +416,7 @@ func _ready() -> void:
 		_save_game = preload("res://scripts/save_game.gd").new()
 		_save_game.name = "GuardarJogo"
 		add_child(_save_game)
-		_save_game.setup(nino, _resources, _tools, _missions, _day_night, _placement, _warmth, self, _livro_templo)
+		_save_game.setup(nino, _resources, _tools, _missions, _day_night, _placement, _warmth, self, _livro_templo, _clima)
 	# Botões de ação do Nino: Pular (Espaço) e Agachar (segurar,
 	# Q/Ctrl) — no canto inferior direito, por cima do Mover
 	# (-426..-358), sem tapar o joystick (canto inferior esquerdo).
@@ -412,7 +433,7 @@ func _ready() -> void:
 		_hud_novo = preload("res://ui/hud_novo.gd").new()
 		_hud_novo.name = "HudNovo"
 		add_child(_hud_novo)
-		_hud_novo.setup(self, $CanvasLayer, _missions, _day_night, _warmth)
+		_hud_novo.setup(self, $CanvasLayer, _missions, _day_night, _warmth, _clima)
 	# Área segura do Gohud: no computador é zero e nada muda; no
 	# telemóvel com notch/corte, os elementos de borda deslocam-se
 	# para dentro (ver _apply_safe_area). Reaplica ao redimensionar
@@ -1973,7 +1994,7 @@ func _process(delta: float) -> void:
 	# Nuvens à deriva, voltando do outro lado quando saem do quadro.
 	for i in _cloud_nodes.size():
 		var cloud: Node3D = _cloud_nodes[i]
-		cloud.position.x += _cloud_speeds[i] * delta
+		cloud.position.x += _cloud_speeds[i] * (1.0 + _weather_wind * 5.0) * delta
 		if cloud.position.x > 32.0:
 			cloud.position.x = -32.0
 	# Tarefa 6B: o tremeluzir das chamas da fogueira ORIGINAL
