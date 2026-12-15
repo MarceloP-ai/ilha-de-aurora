@@ -75,6 +75,60 @@ func _initialize() -> void:
 			"colisores do terreno/falesia/escadaria")
 	_ok(int(contagem["triangulos_caixas"]) < 20000,
 			"triangulos das caixas viaveis mobile")
+	# Regra de modelagem aplicada na remodelagem.
+	_ok(int(contagem.get("modulares_gridmap", 0)) > 70,
+			"classe 1: modulares no GridMap")
+	_ok(int(contagem.get("itens_mesh_library", 0)) > 40,
+			"classe 1: MeshLibrary com itens")
+	_ok(int(contagem.get("celulas_gridmap", 0)) > 70,
+			"classe 1: celulas GridMap ocupadas")
+	var multimeshes := lab.find_children("*",
+			"MultiMeshInstance3D", true, false).size()
+	var gridmaps := lab.find_children("*",
+			"GridMap", true, false).size()
+	print("multimeshes=", multimeshes,
+			" gridmaps=", gridmaps)
+	_ok(gridmaps == 1, "classe 1: um GridMap do setor")
+	_ok(multimeshes >= 10,
+			"classe 2: repetidos em MultiMesh")
+	_ok(int(contagem.get("cogumelos", 0)) == 5,
+			"classe 2: cogumelos em MultiMesh")
+	_ok(int(contagem.get("estalactites", 0)) == 9,
+			"classe 2: estalactites em MultiMesh")
+	# Orcamento de triangulos por tipo (S24,
+	# piso 60 FPS medido pelo Marcelo a cada etapa).
+	var tri: Dictionary = contagem.get(
+			"tri_por_tipo", {})
+	print("triangulos por tipo: ", tri,
+			" total=", contagem.get("tri_total", -1),
+			" por arvore=",
+			contagem.get("tri_por_arvore", []))
+	_ok(int(tri.get("terreno", 999999)) <= 8000,
+			"orcamento terreno <= 8.000 tri")
+	_ok(int(tri.get("falesia_caverna", 999999))
+			<= 12000,
+			"orcamento falesia/caverna <= 12.000 tri")
+	var tri_arv: Array = contagem.get(
+			"tri_por_arvore", [])
+	_ok(tri_arv.size() == 6
+			and int(tri_arv[0]) <= 6000
+			and int(tri_arv[1]) <= 6000,
+			"orcamento arvore grande <= 6.000 tri")
+	var medias_ok := tri_arv.size() == 6
+	for i in range(2, tri_arv.size()):
+		medias_ok = medias_ok \
+				and int(tri_arv[i]) <= 4000
+	_ok(medias_ok,
+			"orcamento arvore media <= 4.000 tri")
+	_ok(int(contagem.get("aglomerados_rocha", 0))
+			== 6, "6 aglomerados de rochas")
+	_ok(int(tri.get("rochas", 999999)) <= 6 * 800,
+			"orcamento rochas <= 800 tri/aglomerado")
+	_ok(int(tri.get("agua", 999999)) <= 2000,
+			"orcamento agua <= 2.000 tri")
+	_ok(int(contagem.get("tri_total", 999999))
+			<= 60000,
+			"orcamento total setor <= 60.000 tri")
 	# Planos de agua/cachoeira animados (shader).
 	var planos_agua := 0
 	for filho in lab.get_children():

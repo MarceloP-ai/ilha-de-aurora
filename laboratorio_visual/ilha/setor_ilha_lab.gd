@@ -6,7 +6,8 @@ extends Node3D
 ## (2026-12-14). Terreno modular voxel construido
 ## por codigo, textura continua triplanar do atlas
 ## das amostras (tools/extrair_texturas_setor.py),
-## arvores reutilizam o GLB ja modelado nos sockets.
+## arvores/rochas/cogumelos por script voxel leve
+## (opcao B estendida; bibliotecas so referencia).
 ##
 ## Adaptacoes das incoerencias (registradas):
 ## - patamares de 1,3 m da folha 1 sobem por
@@ -27,6 +28,30 @@ extends Node3D
 ##   detalhe dos props, nao textura repetida.
 ## Producao intacta; aplicacao no jogo base
 ## pendente de aprovacao.
+##
+## REMODELAGEM APLICANDO A REGRA (2026-12-14):
+## 1. Reto/modular (base, terreno, patamares,
+##    fachada da caverna, degraus, ponte): codigo
+##    peca por peca em GridMap + MeshLibrary
+##    (setor_mesh_library.res, gerada por
+##    tools/gerar_mesh_library_setor.gd).
+## 2. Repetido (relevo da falesia, musgo, rochas,
+##    tufos, flores, cogumelos, caminhos rodados,
+##    estalactites): MultiMeshInstance3D.
+## 3. Organico (falesia/caverna/arbores): pesquisa
+##    Kenney/Quaternius/KayKit (CC0) e Poly Pizza
+##    (CC0/CC-BY por modelo) -- nenhuma entrega a
+##    falesia voxel pixel das folhas com caverna
+##    escavada, sockets e lanterna; ficam proprios
+##    por script (opcao B estendida a rochas e
+##    cogumelos; bibliotecas so como referencia).
+##    O GLB da arvore (15.680 tri x 6 = 94.080)
+##    estourava o orcamento: arvore do setor e
+##    voxel por script, ~500 tri cada.
+## 4. Animacao: cachoeira/agua por shader, vento
+##    nas arvores e lanterna oscilante por codigo
+##    (sem rig; geracao IA nao serve aqui).
+## Nino 2,59 m de regua; colisao simplificada.
 
 const ATLAS := "res://materiais/texturas/" \
 		+ "setor_atlas.png"
@@ -68,10 +93,23 @@ const ROTA: Array[Vector3] = [
 ]
 
 var _caixas: Dictionary = {}
+var _modulares: Array = []
+var _caule_cogumelo: Array = []
+var _chapeu_cogumelo: Array = []
+var _pintas_cogumelo: Array = []
+var _estalactites: Array = []
+var _gridmap: GridMap
+var _biblioteca: MeshLibrary
 var _colisores: Array = []
 var _limites := AABB()
 var _primeira_caixa := true
 var _arvores: Array = []
+var _tri_tipo := {"terreno": 0, "falesia_caverna": 0,
+		"arvores": 0, "rochas": 0, "props": 0,
+		"agua": 0}
+var _tri_arvore: Array = []
+var _aglomerados_rocha := 0
+var _planos_agua := 0
 var _luzes_lanterna: Array = []
 var _pivo_lanterna: Node3D
 var _ambiente: Environment
@@ -113,6 +151,7 @@ func _ready() -> void:
 	_patamar_topo()
 	_construir_caminhos()
 	_construir_props()
+	_montar_gridmap()
 	_montar_multimeshes()
 	_montar_colisores()
 	_plantar_arvores()
@@ -133,12 +172,25 @@ func _ready() -> void:
 
 func _caixa(regiao: String, centro: Vector3,
 		tamanho: Vector3, cor := Color.WHITE,
-		rot := Vector3.ZERO, colide := true) -> void:
-	if not _caixas.has(regiao):
-		_caixas[regiao] = []
+		rot := Vector3.ZERO, colide := true,
+		repetida := false, tipo := "") -> void:
+	if tipo == "":
+		tipo = "falesia_caverna" if regiao in \
+				["pedra_falesia", "pedra_escada"] \
+				else "terreno"
+	_tri_tipo[tipo] = int(_tri_tipo[tipo]) + 12
 	var basis := Basis.from_euler(rot).scaled(tamanho)
 	var transf := Transform3D(basis, centro)
-	_caixas[regiao].append([transf, cor])
+	if repetida or rot != Vector3.ZERO:
+		# Classe 2 da regra: repetidos e pecas
+		# rodadas (caminhos, relevo) em MultiMesh.
+		if not _caixas.has(regiao):
+			_caixas[regiao] = []
+		_caixas[regiao].append([transf, cor])
+	else:
+		# Classe 1 da regra: reto/modular em
+		# GridMap + MeshLibrary.
+		_modulares.append([regiao, centro, tamanho, cor])
 	var caixa := transf * AABB(Vector3(-0.5, -0.5, -0.5),
 			Vector3.ONE)
 	_limites = caixa if _primeira_caixa \
@@ -256,6 +308,8 @@ func _construir_base_e_terreno() -> void:
 
 func _plano_agua(x0: float, x1: float, z0: float,
 		z1: float, y: float, queda := false) -> void:
+	_planos_agua += 1
+	_tri_tipo["agua"] = int(_tri_tipo["agua"]) + 2
 	var mi := MeshInstance3D.new()
 	var plano := PlaneMesh.new()
 	plano.size = Vector2(x1 - x0, z1 - z0)
@@ -273,6 +327,8 @@ func _plano_agua(x0: float, x1: float, z0: float,
 
 func _queda(x: float, z: float, y0: float,
 		y1: float) -> void:
+	_planos_agua += 1
+	_tri_tipo["agua"] = int(_tri_tipo["agua"]) + 2
 	var mi := MeshInstance3D.new()
 	var quad := QuadMesh.new()
 	quad.size = Vector2(1.1, y1 - y0)
@@ -403,7 +459,7 @@ func _construir_falesia_e_caverna() -> void:
 						z_face + 0.22),
 				Vector3(_rng.randf_range(0.5, 1.0),
 						0.16, 0.4),
-				Color.WHITE, Vector3.ZERO, false)
+				Color.WHITE, Vector3.ZERO, false, true)
 
 
 func _construir_escadaria() -> void:
@@ -502,6 +558,7 @@ func _construir_caminhos() -> void:
 
 
 func _rochas(pos: Vector3, escala: float) -> void:
+	_aglomerados_rocha += 1
 	for i in range(4):
 		var s := escala * _rng.randf_range(0.55, 1.05)
 		var tom := _rng.randf_range(0.85, 1.05)
@@ -516,25 +573,30 @@ func _rochas(pos: Vector3, escala: float) -> void:
 				Color(tom, tom, tom * 1.02),
 				Vector3(_rng.randf_range(-0.14, 0.14),
 						_rng.randf_range(0.0, PI),
-						_rng.randf_range(-0.14, 0.14)))
+						_rng.randf_range(-0.14, 0.14)),
+				true, false, "rochas")
 
 
 func _cogumelo(pos: Vector3, escala: float) -> void:
-	# Amostra cogumelos & musgo: chapeu vermelho com
-	# pintas creme, pe creme.
-	_cilindro(pos + Vector3(0.0, 0.20 * escala, 0.0),
-			0.13 * escala, 0.40 * escala,
-			Color(0.93, 0.86, 0.74), 0.10 * escala)
-	_esfera(pos + Vector3(0.0, 0.46 * escala, 0.0),
-			Vector3(0.78, 0.46, 0.78) * escala,
-			Color(0.80, 0.24, 0.18))
+	# Classe 2: cogumelos repetidos em MultiMesh
+	# (caule, chapeu e pintas), amostra de objeto
+	# vira cor/detalhe.
+	_caule_cogumelo.append(Transform3D(
+			Basis().scaled(Vector3(
+					0.26, 0.40, 0.26) * escala),
+			pos + Vector3(0.0, 0.20 * escala, 0.0)))
+	_chapeu_cogumelo.append(Transform3D(
+			Basis().scaled(Vector3(
+					0.78, 0.46, 0.78) * escala),
+			pos + Vector3(0.0, 0.46 * escala, 0.0)))
 	for i in range(5):
 		var ang := i * 1.256
-		_esfera(pos + Vector3(cos(ang) * 0.20 * escala,
+		_pintas_cogumelo.append(Transform3D(
+				Basis().scaled(Vector3(
+						0.13, 0.05, 0.13) * escala),
+				pos + Vector3(cos(ang) * 0.20 * escala,
 						0.62 * escala,
-						sin(ang) * 0.20 * escala),
-				Vector3(0.13, 0.05, 0.13) * escala,
-				Color(0.97, 0.93, 0.84))
+						sin(ang) * 0.20 * escala)))
 
 
 func _lanterna(pos: Vector3) -> void:
@@ -542,9 +604,12 @@ func _lanterna(pos: Vector3) -> void:
 	# tronco, lanterna pendurada que oscila, vidro
 	# ambar emissivo e luz a noite.
 	_caixa("tronco", pos + Vector3(0.0, 1.05, 0.0),
-			Vector3(0.20, 2.1, 0.20))
+			Vector3(0.20, 2.1, 0.20), Color.WHITE,
+			Vector3.ZERO, true, false, "props")
 	_caixa("tronco", pos + Vector3(0.32, 2.02, 0.0),
-			Vector3(0.85, 0.16, 0.16))
+			Vector3(0.85, 0.16, 0.16), Color.WHITE,
+			Vector3.ZERO, true, false, "props")
+	_tri_tipo["props"] = int(_tri_tipo["props"]) + 24
 	_pivo_lanterna = Node3D.new()
 	_pivo_lanterna.position = pos \
 			+ Vector3(0.68, 2.02, 0.0)
@@ -599,45 +664,298 @@ func _construir_props() -> void:
 				Vector3(0.30, 0.20, 0.30),
 				Color.WHITE,
 				Vector3(0.0, _rng.randf_range(
-						0.0, PI), 0.0), false)
+						0.0, PI), 0.0), false, false,
+				"props")
+	# Flores repetidas (cor de instancia, classe 2).
+	for i in range(26):
+		var x := _rng.randf_range(-7.6, 8.0)
+		var z := _rng.randf_range(-4.4, 6.4)
+		if x > -5.1 and x < -3.7:
+			continue
+		var cor_flor: Color = [Color(1.6, 0.75, 0.85),
+				Color(1.7, 1.45, 0.55),
+				Color(1.55, 1.5, 1.45)][i % 3]
+		_caixa("folhagem", Vector3(x, 0.16, z),
+				Vector3(0.17, 0.17, 0.17), cor_flor,
+				Vector3(0.0, _rng.randf_range(
+						0.0, PI), 0.0), false, false,
+				"props")
+	# Pedras de margem ao longo dos rios (classe 2).
+	for i in range(34):
+		var lado := i % 2
+		var x := -8.15 if lado == 0 else 8.65
+		var z := _rng.randf_range(-11.0, 8.0)
+		var s := _rng.randf_range(0.28, 0.55)
+		_caixa("pedra_falesia",
+				Vector3(x + _rng.randf_range(-0.15, 0.15),
+						-0.18, z),
+				Vector3(s, s * 0.7, s * 0.9),
+				Color(0.95, 0.95, 0.98),
+				Vector3(0.0, _rng.randf_range(
+						0.0, PI), 0.0), false, false,
+				"rochas")
+	# Estalactites da caverna (classe 2, MultiMesh).
+	for i in range(9):
+		_estalactites.append(Transform3D(
+				Basis.from_euler(Vector3(PI, 0.0, 0.0))
+						.scaled(Vector3(0.30,
+								_rng.randf_range(
+										0.5, 0.95),
+								0.30)),
+				Vector3(_rng.randf_range(0.7, 2.9),
+						2.72, _rng.randf_range(
+								-8.6, -6.3))))
+	# Faixas de estrato na fachada (classe 1).
+	for faixa_y in [0.85, 1.75, 3.35]:
+		_retangulo("terra", -1.2, 0.7, -5.34, -5.26,
+				faixa_y, faixa_y + 0.16,
+				Color(0.88, 0.84, 0.80), false)
+		_retangulo("terra", 2.9, 3.6, -5.34, -5.26,
+				faixa_y, faixa_y + 0.16,
+				Color(0.88, 0.84, 0.80), false)
+
+
+func _arvore_script(altura: float,
+		grande: bool) -> Node3D:
+	# Classe 3, opcao B estendida: arvore voxel por
+	# script a partir das folhas (tronco com raizes
+	# em degraus, galhos, copa escalonada de
+	# aglomerados, flores e lanterna), texturas
+	# tronco/folhagem do atlas. ~40 caixas = ~480
+	# tri, bem abaixo dos tetos 6.000/4.000.
+	var raiz := Node3D.new()
+	var pecas := {"tronco": [], "folhagem": []}
+	var u := altura / 5.2
+	var add := func(regiao: String, centro: Vector3,
+			tamanho: Vector3, cor := Color.WHITE,
+			rot := Vector3.ZERO) -> void:
+		pecas[regiao].append([
+			Transform3D(Basis.from_euler(rot)
+					.scaled(tamanho), centro), cor])
+	# Tronco afunilado em segmentos + raizes.
+	for i in range(4):
+		var t := float(i) / 4.0
+		var larg := lerpf(0.95, 0.55, t) * u
+		add.call("tronco",
+				Vector3(0.0, (0.35 + i * 0.62) * u, 0.0),
+				Vector3(larg, 0.68 * u, larg))
+	for i in range(4):
+		var ang := i * PI / 2.0 + 0.4
+		add.call("tronco",
+				Vector3(cos(ang) * 0.62 * u, 0.14 * u,
+						sin(ang) * 0.62 * u),
+				Vector3(0.85 * u, 0.28 * u, 0.34 * u),
+				Color.WHITE, Vector3(0.0, -ang, 0.0))
+	# Galhos para as lanternas (folha da arvore).
+	for lado in [-1.0, 1.0]:
+		add.call("tronco",
+				Vector3(lado * 0.75 * u, 2.45 * u, 0.0),
+				Vector3(1.15 * u, 0.24 * u, 0.24 * u),
+				Color.WHITE,
+				Vector3(0.0, 0.0, lado * 0.35))
+	# Copa: aglomerados escalonados (centro + anel).
+	var centros := [Vector3(0.0, 4.15, 0.0)]
+	for i in range(6):
+		var ang := i * PI / 3.0
+		centros.append(Vector3(cos(ang) * 1.25,
+				3.55 + (0.25 if i % 2 == 0 else 0.0),
+				sin(ang) * 1.25))
+	centros.append(Vector3(0.0, 4.85, 0.0))
+	for c in centros:
+		var base: Vector3 = c * u
+		var tom := _rng.randf_range(0.88, 1.05)
+		for nivel in range(3):
+			var larg := (1.85 - nivel * 0.42) * u
+			add.call("folhagem",
+					base + Vector3(0.0,
+							nivel * 0.34 * u, 0.0),
+					Vector3(larg, 0.40 * u, larg),
+					Color(tom, tom, tom))
+	# Flores pequenas na copa.
+	for i in range(6):
+		var ang := _rng.randf_range(0.0, TAU)
+		add.call("folhagem",
+				Vector3(cos(ang) * 1.55 * u,
+						_rng.randf_range(3.4, 4.6) * u,
+						sin(ang) * 1.55 * u),
+				Vector3.ONE * 0.17 * u,
+				[Color(1.6, 0.75, 0.85),
+				Color(1.7, 1.45, 0.55)][i % 2])
+	var tri := 0
+	for regiao in pecas:
+		var lista: Array = pecas[regiao]
+		tri += lista.size() * 12
+		var mm := MultiMesh.new()
+		mm.transform_format = \
+				MultiMesh.TRANSFORM_3D
+		mm.use_colors = true
+		var caixa := BoxMesh.new()
+		caixa.size = Vector3.ONE
+		mm.mesh = caixa
+		mm.instance_count = lista.size()
+		for i in range(lista.size()):
+			mm.set_instance_transform(i, lista[i][0])
+			mm.set_instance_color(i, lista[i][1])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.multimesh = mm
+		mmi.material_override = \
+				_material_regiao(regiao, Color.WHITE)
+		mmi.cast_shadow = GeometryInstance3D \
+				.SHADOW_CASTING_SETTING_ON
+		raiz.add_child(mmi)
+	# Lanternas penduradas nos galhos (ambar).
+	for lado in [-1.0, 1.0]:
+		var corpo := MeshInstance3D.new()
+		var caixa_l := BoxMesh.new()
+		caixa_l.size = Vector3(0.30, 0.40, 0.30) * u
+		corpo.mesh = caixa_l
+		corpo.position = Vector3(lado * 1.28 * u,
+				2.18 * u, 0.0)
+		corpo.material_override = _material_cor(
+				Color(0.92, 0.62, 0.28), 0.9)
+		raiz.add_child(corpo)
+		tri += 12
+	if grande:
+		var luz := OmniLight3D.new()
+		luz.position = Vector3(1.28 * u, 2.18 * u, 0.0)
+		luz.light_color = Color(1.0, 0.72, 0.40)
+		luz.light_energy = 0.3
+		luz.omni_range = 6.0
+		raiz.add_child(luz)
+		_luzes_lanterna.append(luz)
+	_tri_arvore.append(tri)
+	_tri_tipo["arvores"] = \
+			int(_tri_tipo["arvores"]) + tri
+	return raiz
 
 
 func _plantar_arvores() -> void:
-	# Sockets das folhas: grande ~5,2 m e media
-	# ~3,2 m (GLB da arvore tem 6,60 m; base de
-	# maquete afundada rente ao terreno).
+	# Sockets das folhas: 2 grandes ~5,2 m e
+	# 4 medias ~3,6/3,2 m, por script (opcao B).
 	var sockets := [
-		[Vector3(-11.25, 0.0, -6.5), 0.79],
-		[Vector3(6.8, 0.0, -0.5), 0.79],
-		[Vector3(-11.25, 0.0, 1.6), 0.55],
-		[Vector3(11.25, 0.0, 5.5), 0.55],
-		[Vector3(-0.6, 2.76, -10.6), 0.485],
-		[Vector3(2.9, 3.26, -8.6), 0.485],
+		[Vector3(-11.25, 0.0, -6.5), 5.2],
+		[Vector3(6.8, 0.0, -0.5), 5.2],
+		[Vector3(-11.25, 0.0, 1.6), 3.6],
+		[Vector3(11.25, 0.0, 5.5), 3.6],
+		[Vector3(-0.6, 2.76, -10.6), 3.2],
+		[Vector3(2.9, 3.26, -8.6), 3.2],
 	]
 	for socket in sockets:
 		var pos: Vector3 = socket[0]
-		var escala: float = socket[1]
-		var arvore := (load(ARVORE_GLB) as PackedScene) \
-				.instantiate() as Node3D
-		arvore.position = pos \
-				+ Vector3(0.0, -0.55 * escala, 0.0)
-		arvore.scale = Vector3.ONE * escala
+		var altura: float = socket[1]
+		var arvore := _arvore_script(altura,
+				altura > 4.5)
+		arvore.position = pos
 		arvore.rotation.y = _rng.randf_range(0.0, PI)
 		add_child(arvore)
 		_arvores.append(arvore)
 		var corpo := StaticBody3D.new()
 		var forma := CollisionShape3D.new()
 		var cilindro := CylinderShape3D.new()
-		cilindro.radius = 0.52 * escala
-		cilindro.height = 3.4 * escala
+		cilindro.radius = 0.45 * altura / 5.2
+		cilindro.height = altura * 0.55
 		forma.shape = cilindro
 		forma.position = pos + Vector3(
-				0.0, 1.7 * escala, 0.0)
+				0.0, altura * 0.275, 0.0)
 		corpo.add_child(forma)
 		add_child(corpo)
 
 
 # ---------- montagem ----------
+
+func _material_regiao(regiao: String,
+		cor: Color) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = SHADER_TRIPLANAR
+	mat.set_shader_parameter("atlas", load(ATLAS))
+	mat.set_shader_parameter("regiao",
+			float(REGIOES[regiao]))
+	mat.set_shader_parameter("escala", ESCALAS[regiao])
+	var tinta := cor
+	if regiao == "grama":
+		tinta = cor * Color(0.80, 0.90, 0.76)
+	elif regiao == "caminho":
+		tinta = cor * Color(0.90, 0.84, 0.74)
+	mat.set_shader_parameter("tinta", tinta)
+	return mat
+
+
+func _chave_peca(peca: Array) -> String:
+	var t: Vector3 = peca[2]
+	var c: Color = peca[3]
+	return "%s|%.3f,%.3f,%.3f|%.2f,%.2f,%.2f" % [
+			peca[0], t.x, t.y, t.z, c.r, c.g, c.b]
+
+
+func biblioteca() -> MeshLibrary:
+	if _biblioteca:
+		return _biblioteca
+	var caminho := "res://laboratorio_visual/ilha/" \
+			+ "setor_mesh_library.res"
+	if ResourceLoader.exists(caminho):
+		_biblioteca = load(caminho) as MeshLibrary
+		if _biblioteca and _biblioteca.get_item_list() \
+				.size() > 0:
+			return _biblioteca
+	_biblioteca = MeshLibrary.new()
+	var vistos := {}
+	for peca in _modulares:
+		var chave := _chave_peca(peca)
+		if vistos.has(chave):
+			continue
+		vistos[chave] = true
+		var id := _biblioteca.get_last_unused_item_id()
+		_biblioteca.create_item(id)
+		_biblioteca.set_item_name(id, chave)
+		var caixa := BoxMesh.new()
+		caixa.size = peca[2]
+		caixa.material = _material_regiao(
+				peca[0], peca[3])
+		_biblioteca.set_item_mesh(id, caixa)
+	return _biblioteca
+
+
+func _montar_gridmap() -> void:
+	# Classe 1: pecas retas/modulares no GridMap.
+	_gridmap = GridMap.new()
+	_gridmap.name = "SetorGridMap"
+	_gridmap.mesh_library = biblioteca()
+	_gridmap.cell_size = Vector3(0.025, 0.025, 0.025)
+	_gridmap.cell_center_x = false
+	_gridmap.cell_center_y = false
+	_gridmap.cell_center_z = false
+	add_child(_gridmap)
+	for peca in _modulares:
+		var id := _biblioteca.find_item_by_name(
+				_chave_peca(peca))
+		if id < 0:
+			continue
+		var centro: Vector3 = peca[1]
+		var celula := Vector3i(
+				roundi(centro.x / 0.025),
+				roundi(centro.y / 0.025),
+				roundi(centro.z / 0.025))
+		_gridmap.set_cell_item(celula, id)
+
+
+func _multimesh_simples(nome: String, malha: Mesh,
+		transforms: Array, cor: Color) -> void:
+	if transforms.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = malha
+	mm.instance_count = transforms.size()
+	for i in range(transforms.size()):
+		mm.set_instance_transform(i, transforms[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = nome
+	mmi.multimesh = mm
+	mmi.material_override = _material_cor(cor)
+	mmi.cast_shadow = GeometryInstance3D \
+			.SHADOW_CASTING_SETTING_ON
+	add_child(mmi)
+
 
 func _montar_multimeshes() -> void:
 	for regiao in _caixas:
@@ -673,6 +991,39 @@ func _montar_multimeshes() -> void:
 		mmi.cast_shadow = GeometryInstance3D \
 				.SHADOW_CASTING_SETTING_ON
 		add_child(mmi)
+
+
+	var cil := CylinderMesh.new()
+	cil.top_radius = 0.42
+	cil.bottom_radius = 0.5
+	cil.height = 1.0
+	cil.radial_segments = 8
+	_multimesh_simples("CogumelosCaule", cil,
+			_caule_cogumelo, Color(0.93, 0.86, 0.74))
+	var esfera := SphereMesh.new()
+	esfera.radius = 0.5
+	esfera.height = 1.0
+	esfera.radial_segments = 8
+	esfera.rings = 4
+	_multimesh_simples("CogumelosChapeu", esfera,
+			_chapeu_cogumelo, Color(0.80, 0.24, 0.18))
+	var pinta := BoxMesh.new()
+	pinta.size = Vector3.ONE
+	_multimesh_simples("CogumelosPintas", pinta,
+			_pintas_cogumelo, Color(0.97, 0.93, 0.84))
+	# Triangulos medidos: caule cil 8 seg = 32,
+	# chapeu esfera 8x4 = 64, 5 pintas caixa = 60;
+	# ~156 tri por cogumelo (teto 300/prop).
+	_tri_tipo["props"] = int(_tri_tipo["props"]) \
+			+ _chapeu_cogumelo.size() * 156 \
+			+ _estalactites.size() * 24
+	var cone := CylinderMesh.new()
+	cone.top_radius = 0.0
+	cone.bottom_radius = 0.5
+	cone.height = 1.0
+	cone.radial_segments = 8
+	_multimesh_simples("Estalactites", cone,
+			_estalactites, Color(0.62, 0.64, 0.70))
 
 
 func _montar_colisores() -> void:
@@ -834,17 +1185,33 @@ func destinos() -> Dictionary:
 	var saida := {}
 	for regiao in _caixas:
 		saida[regiao] = _caixas[regiao].size()
+	for peca in _modulares:
+		saida[peca[0]] = int(saida.get(peca[0], 0)) + 1
 	return saida
 
 
 func contagem() -> Dictionary:
-	var caixas := 0
+	var caixas := _modulares.size()
 	for regiao in _caixas:
 		caixas += _caixas[regiao].size()
 	return {
 		"caixas": caixas,
+		"modulares_gridmap": _modulares.size(),
+		"itens_mesh_library":
+				biblioteca().get_item_list().size(),
+		"celulas_gridmap":
+				_gridmap.get_used_cells().size()
+				if _gridmap else 0,
+		"cogumelos": _chapeu_cogumelo.size(),
+		"estalactites": _estalactites.size(),
 		"triangulos_caixas": caixas * 12,
 		"colisores": _colisores.size(),
 		"arvores": _arvores.size(),
 		"regioes": _caixas.size(),
+		"aglomerados_rocha": _aglomerados_rocha,
+		"planos_agua": _planos_agua,
+		"tri_por_tipo": _tri_tipo.duplicate(),
+		"tri_por_arvore": _tri_arvore.duplicate(),
+		"tri_total": _tri_tipo.values().reduce(
+				func(a, b): return a + b, 0),
 	}

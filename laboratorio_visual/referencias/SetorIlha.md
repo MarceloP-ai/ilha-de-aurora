@@ -52,3 +52,33 @@ regulares que nas folhas), água em planos animados (sem simulação),
 árvores reutilizadas do GLB existente em vez de voxel novo da folha 2,
 FPS da VM é llvmpipe, não do S24. Produção intacta; aplicação no jogo
 base pendente de aprovação.
+
+## Remodelagem aplicando a regra (2026-12-14, opção B estendida)
+
+Classificação: 1 reto/modular (base, terreno, patamares, fachada,
+degraus, ponte) por código em GridMap + MeshLibrary
+(`setor_mesh_library.res`, 74 células, 62 itens); 2 repetido
+(relevo, musgo, rochas, tufos, flores, cogumelos, estalactites)
+em MultiMeshInstance3D; 3 orgânico (falésia, caverna, árvores,
+rochas, cogumelos) por script a partir das folhas — Kenney,
+Quaternius e KayKit (CC0) e Poly Pizza (CC0/CC-BY por modelo)
+pesquisados e ficam só como referência, por não entregarem o
+estilo voxel pixel das folhas com sockets; 4 animação por código
+(cachoeira/água por shader, vento nas árvores, lanterna oscilante).
+Nino 2,59 m de régua.
+
+Contagens: 6 árvores (2 grandes ~5,2 m, 4 médias ~3,6/3,2 m),
+6 aglomerados de rochas (+34 pedras de margem), 5 cogumelos,
+1 lanterna de poste + lanternas nas árvores, 9 estalactites,
+23 planos de água. O GLB da árvore (15.680 tri × 6 = 94.080)
+estourava o orçamento; a árvore do setor é voxel por script
+(tronco com raízes, galhos, copa escalonada, flores, lanternas),
+504 tri cada.
+
+Orçamento de triângulos medido (tetos entre parênteses):
+terreno 768 (8.000), falésia/caverna 792 (12.000),
+árvores 3.024 (6.000 grande / 4.000 média, 504 cada),
+rochas 696 (800/aglomerado), props 1.776 (300/prop;
+cogumelo ~156), água 46 (2.000). **Total 7.102 de 60.000.**
+FPS: piso de 60 medido pelo Marcelo no S24 a cada etapa
+(mínimo e queda após alguns minutos); VM llvmpipe não mede S24.
