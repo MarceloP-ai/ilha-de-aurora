@@ -11,6 +11,8 @@ extends SceneTree
 
 const PASTA := "/workspace/godot/ilha-de-aurora-missao-viking"
 const Terreno := preload("res://scripts/terreno_migracao.gd")
+const Barco := preload("res://scripts/barco_viking_modelo.gd")
+const Missao := preload("res://scripts/missao_viking.gd")
 
 var _checks := 0
 var _erros := 0
@@ -72,6 +74,91 @@ func _tris(no: Node) -> int:
 	return total
 
 
+func _dist_seg(p: Vector2, a: Vector2, b: Vector2) -> float:
+	var ab := b - a
+	var t := clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+	return p.distance_to(a + ab * t)
+
+
+func _dentro_tri(p: Vector2, a: Vector2, b: Vector2,
+		c: Vector2) -> bool:
+	var d := (b.y - c.y) * (a.x - c.x) + (c.x - b.x) * (a.y - c.y)
+	if absf(d) < 0.00001:
+		return false
+	var u := ((b.y - c.y) * (p.x - c.x)
+		+ (c.x - b.x) * (p.y - c.y)) / d
+	var v := ((c.y - a.y) * (p.x - c.x)
+		+ (a.x - c.x) * (p.y - c.y)) / d
+	return u >= 0.0 and v >= 0.0 and u + v <= 1.0
+
+
+func _coletar_tris(no: Node, tris: Array) -> void:
+	if no is MeshInstance3D and (no as MeshInstance3D).mesh != null:
+		var mi := no as MeshInstance3D
+		for s in mi.mesh.get_surface_count():
+			var arr := mi.mesh.surface_get_arrays(s)
+			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+			var n := idx.size() if idx.size() > 0 else verts.size()
+			for i in range(0, n, 3):
+				var tri: Array = []
+				for k in 3:
+					var vi := idx[i + k] if idx.size() > 0 else i + k
+					tri.append(mi.global_transform * verts[vi])
+				if minf(tri[0].y, minf(tri[1].y, tri[2].y)) < 4.4:
+					tris.append(tri)
+	for filho in no.get_children():
+		_coletar_tris(filho, tris)
+
+
+## Distância mínima (XZ) da rota amostrada à geometria e
+## aos colisores do barco num estágio. A rota antiga ao
+## sul dava 0,0 (atravessava remos/caixa/casco).
+func _folga_rota(estagio: int) -> float:
+	var pai := Node3D.new()
+	root.add_child(pai)
+	var pos := Vector3(Missao.BARCO_POS.x,
+		Terreno.altura(Missao.BARCO_POS.x, Missao.BARCO_POS.y),
+		Missao.BARCO_POS.y)
+	var barco := Barco.construir(pai, pos, estagio)
+	barco.rotation.y = Missao.BARCO_ROT
+	# Sem esperar um frame, os global_transform das metades
+	# partidas ainda não refletem a rotação do barco.
+	await process_frame
+	var tris: Array = []
+	_coletar_tris(barco, tris)
+	var colisores: Array = []
+	for filho in barco.get_children():
+		if filho is StaticBody3D:
+			colisores.append(filho)
+	var dmin := 99.0
+	for i in 81:
+		var p: Vector2 = Missao.PATRULHA[0].lerp(
+			Missao.PATRULHA[1], float(i) / 80.0)
+		for tri in tris:
+			var a := Vector2(tri[0].x, tri[0].z)
+			var b := Vector2(tri[1].x, tri[1].z)
+			var c := Vector2(tri[2].x, tri[2].z)
+			var d := 0.0 if _dentro_tri(p, a, b, c) else minf(
+				_dist_seg(p, a, b),
+				minf(_dist_seg(p, b, c), _dist_seg(p, c, a)))
+			if d < dmin:
+				dmin = d
+		for corpo in colisores:
+			var forma := (corpo as StaticBody3D).get_child(0) \
+				as CollisionShape3D
+			var local: Vector3 = forma.global_transform.affine_inverse() \
+				* Vector3(p.x, pos.y + 1.0, p.y)
+			var metade: Vector3 = (forma.shape as BoxShape3D).size * 0.5
+			var dx := maxf(absf(local.x) - metade.x, 0.0)
+			var dz := maxf(absf(local.z) - metade.z, 0.0)
+			var dc := Vector2(dx, dz).length()
+			if dc < dmin:
+				dmin = dc
+	pai.queue_free()
+	return dmin
+
+
 func _inv() -> Dictionary:
 	return _recursos.get_inventory()
 
@@ -127,10 +214,29 @@ func _run() -> void:
 		_missao._process(0.1)
 	print("PATRULHA x0=", x0, " x1=", viking.position.x)
 	_ok(absf(viking.position.x - x0) > 0.2, "viking patrulha")
-	_ok(viking.position.z > 21.0 and viking.position.z < 23.5,
-		"patrulha na praia junto ao barco")
-	# Diálogo junto ao viking.
-	_nino.position = viking.position + Vector3(0, 0, 2.2)
+	_ok(viking.position.z > 15.8 and viking.position.z < 16.6,
+		"patrulha ao norte do casco, sem atravessar o barco")
+	# Folga da rota à geometria/colisores nos 4 estágios:
+	# centro do viking a >0,65 m (meia profundidade 0,39 m
+	# + margem). A rota antiga ao sul dava 0,0.
+	for estagio in 4:
+		var folga: float = await _folga_rota(estagio)
+		print("FOLGA rota estagio ", estagio, " = ", folga)
+		_ok(folga > 0.65,
+			"rota livre do barco no estagio %d" % estagio)
+	# Capturas da patrulha: oeste, centro e leste (estágio 0).
+	_cam(barco.position + Vector3(0, 1.2, 0), 17.0)
+	for ponto in [[Missao.PATRULHA[0], "patrulha-oeste.png"],
+			[Missao.PATRULHA[0].lerp(Missao.PATRULHA[1], 0.5),
+				"patrulha-centro.png"],
+			[Missao.PATRULHA[1], "patrulha-leste.png"]]:
+		var pp: Vector2 = ponto[0]
+		viking.position = Vector3(pp.x, Terreno.altura(pp.x, pp.y),
+			pp.y)
+		viking.rotation.y = PI * 0.5
+		await _captura(ponto[1])
+	# Diálogo junto ao viking, Nino vindo pelo norte.
+	_nino.position = viking.position + Vector3(0, 0, -2.2)
 	_nino.position.y = Terreno.altura(_nino.position.x,
 		_nino.position.z)
 	_ok(_missao.perto_do_viking(), "Nino perto do viking")
@@ -172,6 +278,12 @@ func _run() -> void:
 		and int(_inv()["pedra"]) == 6,
 		"ferragens custou 2 Sucata + 1 Minerio + 4 Pedra")
 	await _captura("estagio3-completo.png")
+	var centro: Vector2 = Missao.PATRULHA[0].lerp(
+		Missao.PATRULHA[1], 0.5)
+	viking.position = Vector3(centro.x,
+		Terreno.altura(centro.x, centro.y), centro.y)
+	viking.rotation.y = PI * 0.5
+	await _captura("patrulha-completo.png")
 	# Recompensa: possui, equipado, visual e proteção.
 	_ok(_missao.acao_dialogo() and _missao.recompensa_recebida(),
 		"recompensa recebida")

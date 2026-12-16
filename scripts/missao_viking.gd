@@ -20,7 +20,11 @@ const BotaoCircularScene := preload("res://scenes/botao_circular.tscn")
 
 const BARCO_POS := Vector2(14.5, 20.0)
 const BARCO_ROT := -0.16
-const PATRULHA := [Vector2(11.2, 22.3), Vector2(17.8, 22.3)]
+# Patrulha ao norte do casco: ao sul, remos, caixa e
+# destroços ocupam a praia até z~24,3 no estágio 0 e o
+# viking atravessava o barco. Em z=16,2 a folga mínima
+# para a geometria é 0,76 m nos 4 estágios (auditoria).
+const PATRULHA := [Vector2(11.2, 16.2), Vector2(17.8, 16.2)]
 const RAIO_DIALOGO := 3.2
 
 const ETAPAS: Array = [
