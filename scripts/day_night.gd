@@ -12,12 +12,15 @@ extends Node3D
 ## (21:00–05:00) continua a mesma no relógio e dura 200 s reais.
 ## Começa de manhã (08:00). O mesmo DirectionalLight3D "Sol" faz de
 ## sol durante o dia e de luar à noite (fraco e azulado) — só há uma
-## luz direcional na cena, como o Mobile exige. O céu (ProceduralSky),
-## a luz ambiente, a névoa, as nuvens, as estrelas, a lua e a fogueira
-## seguem o horário. Nada aqui aloca por quadro: só interpolações de
+## luz direcional na cena, como o Mobile exige. O céu é o Skybox
+## diorama (shaders/skybox_diorama.gdshader, aprovado 2026-12-16:
+## gradiente, sol/lua de brinquedo, estrelas e nuvens suaves em
+## espaço de tela, sem texturas); as nuvens em bloco da cena ficam
+## por cima. A luz ambiente, a névoa e a fogueira seguem o horário. Nada aqui aloca por quadro: só interpolações de
 ## cores, rotações e energias.
 ## Não mexe no modelo do Nino — isso fica para uma passada posterior.
 
+const SkyboxShader := preload("res://shaders/skybox_diorama.gdshader")
 const IlhaGohud := preload("res://ui/ilha_gohud.gd")
 const ThemedButtons := preload("res://ui/themed_buttons.gd")
 
@@ -25,6 +28,12 @@ const CYCLE_LENGTH := 900.0
 const DAY_SECONDS := 600.0
 const NIGHT_SECONDS := 300.0
 const START_HOUR := 8.0
+# Tinta do céu por estação (clima.gd: 0 primavera, 1 verão,
+# 2 outono, 3 inverno), aplicada suave no shader do Skybox.
+const TINTAS_ESTACAO: Array[Color] = [
+	Color(0.55, 0.85, 0.60), Color(1.00, 0.82, 0.45),
+	Color(0.95, 0.62, 0.35), Color(0.65, 0.78, 0.95),
+]
 
 const KEYS: Array = [
 	# [hora, energia do sol/lua, cor do sol/lua, céu topo, céu horizonte,
@@ -53,10 +62,7 @@ var _hour: float = START_HOUR
 var _sun: DirectionalLight3D = null
 var _env: Environment = null
 var _fire_light: OmniLight3D = null
-var _sky_mat: ProceduralSkyMaterial = null
-var _stars: MultiMeshInstance3D = null
-var _star_mat: StandardMaterial3D = null
-var _moon: MeshInstance3D = null
+var _sky_mat: ShaderMaterial = null
 var _follow: Node3D = null
 var _island_center := Vector3(-0.5, 0, -0.5)
 var _cloud_mats: Array[StandardMaterial3D] = []
@@ -77,16 +83,21 @@ var _time_scale := 1.0
 var _weather_cloud := 0.0
 var _weather_rain := 0.0
 var _weather_flash := 0.0
+var _season := 0
+var _sky_tempo := 0.0
+var _sky_tempo_enviado := -1.0
 
 
 func set_time_scale(v: float) -> void:
 	_time_scale = clampf(v, 1.0, 10.0)
 
 
-func set_weather_factors(cloud: float, rain: float, flash: float) -> void:
+func set_weather_factors(cloud: float, rain: float, flash: float, season: int = -1) -> void:
 	_weather_cloud = clampf(cloud, 0.0, 1.0)
 	_weather_rain = clampf(rain, 0.0, 1.0)
 	_weather_flash = clampf(flash, 0.0, 0.3)
+	if season >= 0:
+		_season = clampi(season, 0, 3)
 
 
 func get_time_scale() -> float:
@@ -113,11 +124,6 @@ func get_fire_range() -> float:
 	return _fire_base_range()
 
 
-func _hash1(i: int) -> float:
-	var s: float = sin(float(i) * 12.9898) * 43758.5453
-	return s - floor(s)
-
-
 func apply_safe_area(m: Vector4) -> void:
 	# Área segura do Gohud: a pílula do relógio vive na barra
 	# superior do novo HUD (deslocada pelo hud_novo.gd).
@@ -130,10 +136,18 @@ func setup(sun: DirectionalLight3D, world_env: WorldEnvironment, fire_light: Omn
 	_island_center = island_center
 	_follow = follow
 	_env = world_env.environment
-	var sky: Sky = _env.sky
-	_sky_mat = sky.sky_material as ProceduralSkyMaterial
-	_build_stars(island_center)
-	_build_moon()
+	# Skybox diorama: substitui o ProceduralSky da cena.
+	# Radiância incremental a 64: o ambiente do jogo é por
+	# cor, o cubemap é só para reflexos e não deve atualizar
+	# a cada quadro no telemóvel.
+	_sky_mat = ShaderMaterial.new()
+	_sky_mat.shader = SkyboxShader
+	var sky := Sky.new()
+	sky.sky_material = _sky_mat
+	sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+	sky.radiance_size = Sky.RADIANCE_SIZE_64
+	_env.sky = sky
+	_env.background_mode = Environment.BG_SKY
 	# Nuvens: escurecer à noite. Cada nuvem tem o seu material.
 	var parent_node: Node = get_parent()
 	if parent_node != null:
@@ -197,59 +211,6 @@ func setup(sun: DirectionalLight3D, world_env: WorldEnvironment, fire_light: Omn
 	_label.add_theme_color_override("font_color", Color(1, 1, 1))
 	clock_row.add_child(_label)
 	apply_time(_hour)
-
-
-func _build_stars(center: Vector3) -> void:
-	# Campo de estrelas barato: um só MultiMesh (1 draw call), 90
-	# pontinhos numa cúpula de raio 26 sobre a ilha — perto o
-	# bastante para várias aparecerem no enquadramento isométrico.
-	_star_mat = StandardMaterial3D.new()
-	_star_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_star_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	_star_mat.albedo_color = Color(1, 1, 1, 0)
-	var sphere := SphereMesh.new()
-	sphere.radius = 0.16
-	sphere.height = 0.32
-	sphere.material = _star_mat
-	var multi := MultiMesh.new()
-	multi.transform_format = MultiMesh.TRANSFORM_3D
-	multi.mesh = sphere
-	multi.instance_count = 90
-	var t := Transform3D()
-	for i in 90:
-		var a: float = _hash1(i * 3 + 1) * TAU
-		# Altura mínima 0.50 (era 0.25): as estrelas baixas projetavam-se
-		# sobre a areia na vista isométrica e liam como bolas brancas
-		# no chão ao entardecer. Agora ficam no céu, acima da ilha.
-		var y: float = 0.50 + _hash1(i * 3 + 2) * 0.48
-		var r: float = sqrt(1.0 - y * y)
-		var pos := center + Vector3(cos(a) * r, y, sin(a) * r) * 26.0
-		var s: float = 0.6 + _hash1(i * 3 + 3) * 1.1
-		t = Transform3D(Basis().scaled(Vector3(s, s, s)), pos)
-		multi.set_instance_transform(i, t)
-	_stars = MultiMeshInstance3D.new()
-	_stars.name = "Estrelas"
-	_stars.multimesh = multi
-	_stars.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_stars.visible = false
-	add_child(_stars)
-
-
-func _build_moon() -> void:
-	# Lua: esfera pálida sem iluminação, sempre virada para a cena.
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.albedo_color = Color(0.95, 0.96, 0.85, 1)
-	var sphere := SphereMesh.new()
-	sphere.radius = 1.8
-	sphere.height = 3.6
-	sphere.material = mat
-	_moon = MeshInstance3D.new()
-	_moon.name = "Lua"
-	_moon.mesh = sphere
-	_moon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_moon.visible = false
-	add_child(_moon)
 
 
 func get_hour() -> float:
@@ -354,10 +315,29 @@ func apply_time(hour: float) -> void:
 	ambient_color = ambient_color.lerp(Color(0.55, 0.62, 0.74), _weather_cloud * 0.55)
 	fog_color = fog_color.lerp(Color(0.58, 0.66, 0.76), _weather_cloud * 0.65)
 	if _sky_mat != null:
-		_sky_mat.sky_top_color = sky_top
-		_sky_mat.sky_horizon_color = sky_horizon
-		_sky_mat.ground_horizon_color = ground_horizon
-		_sky_mat.ground_bottom_color = sky_top.darkened(0.55)
+		# Uniformes do Skybox diorama, dos mesmos fatores
+		# que já alimentavam o ProceduralSky + clima.
+		var dia: float = clampf(daylight, 0.0, 1.0)
+		var t_sol: float = clampf((h - 6.0) / 12.0, 0.0, 1.0)
+		var h_lua: float = h + 24.0 if h < 12.0 else h
+		var t_lua: float = clampf((h_lua - 18.0) / 12.0, 0.0, 1.0)
+		_sky_mat.set_shader_parameter("cor_topo", sky_top)
+		_sky_mat.set_shader_parameter("cor_meio", sky_top.lerp(sky_horizon, 0.55))
+		_sky_mat.set_shader_parameter("cor_horizonte", sky_horizon)
+		_sky_mat.set_shader_parameter("cor_chao", ground_horizon.darkened(0.45))
+		_sky_mat.set_shader_parameter("cor_sol", Color(1.0, 0.85, 0.55).lerp(Color(1.0, 0.52, 0.24), clampf(1.0 - dia * 2.2, 0.0, 1.0)))
+		_sky_mat.set_shader_parameter("tinta_estacao", TINTAS_ESTACAO[_season])
+		_sky_mat.set_shader_parameter("fator_noite", _night_factor)
+		_sky_mat.set_shader_parameter("cobertura_nuvem", maxf(_weather_cloud, 0.35 * (1.0 - _night_factor * 0.65)))
+		_sky_mat.set_shader_parameter("chuva", _weather_rain)
+		_sky_mat.set_shader_parameter("clarao", _weather_flash)
+		_sky_mat.set_shader_parameter("pos_sol", Vector2(lerpf(0.20, 0.80, t_sol), 0.32 - sin(t_sol * PI) * 0.20))
+		_sky_mat.set_shader_parameter("sol_visivel", clampf(dia * 3.0, 0.0, 1.0))
+		_sky_mat.set_shader_parameter("pos_lua", Vector2(lerpf(0.18, 0.82, t_lua), 0.28 - sin(t_lua * PI) * 0.20))
+		_sky_mat.set_shader_parameter("lua_visivel", _night_factor)
+		var vp := get_viewport()
+		if vp != null and vp.get_visible_rect().size.y > 0.0:
+			_sky_mat.set_shader_parameter("aspeto", vp.get_visible_rect().size.x / vp.get_visible_rect().size.y)
 	if _env != null:
 		# Fonte do ambiente = Color (não o céu): antes, com fonte Sky,
 		# o ambiente vinha do horizonte azul-roxo do entardecer e
@@ -369,29 +349,7 @@ func apply_time(hour: float) -> void:
 		_env.fog_light_color = fog_color
 		_env.fog_light_energy = fog_energy + _weather_cloud * 0.30
 		_env.glow_intensity = lerpf(0.65, 0.8, _night_factor)
-	# Estrelas: só à noite, com o alfa a acompanhar o fator noite.
-	if _stars != null:
-		_stars.visible = _night_factor > 0.02 and _weather_cloud < 0.55
-		if _star_mat != null:
-			var c: Color = _star_mat.albedo_color
-			c.a = _night_factor
-			_star_mat.albedo_color = c
-	# Lua: oposta ao sol, visível à noite. Ancorada ao Nino (o alvo
-	# da câmara) e a altura moderada, para aparecer no
-	# enquadramento isométrico em vez de ficar muito acima do quadro.
-	if _moon != null:
-		_moon.visible = _night_factor > 0.05 and _weather_cloud < 0.65
-		if _moon.visible:
-			var anchor: Vector3 = _island_center
-			if _follow != null:
-				anchor = _follow.position
-			# De dia (crepúsculo) az_deg é o azimute do sol: a lua
-			# fica do lado oposto. À noite az_deg já é o azimute
-			# da lua (ver o ramo else acima).
-			var moon_az: float = az_deg + 180.0 if daylight >= 0.0 else az_deg
-			var mdir := Vector3(sin(deg_to_rad(moon_az)), 0.55, cos(deg_to_rad(moon_az))).normalized()
-			_moon.position = anchor + mdir * 24.0
-	# Nuvens escurecem à noite (não ficam brancas a brilhar no escuro).
+	# Nuvens em bloco escurecem à noite (não ficam brancas a brilhar no escuro).
 	for m in _cloud_mats:
 		var cor_nuvem := Color(1, 1, 1, 0.92).lerp(Color(0.15, 0.18, 0.30, 0.35), _night_factor)
 		cor_nuvem = cor_nuvem.lerp(Color(0.30, 0.36, 0.48, 0.96), _weather_cloud * 0.88)
@@ -476,6 +434,12 @@ func _advance_hours(hour: float, real_seconds: float) -> float:
 
 func _process(delta: float) -> void:
 	_time += delta
+	# Deriva das nuvens/estrelas do Skybox: uniform tempo a
+	# ritmo baixo (4x/s), sem TIME no shader.
+	_sky_tempo += delta
+	if _sky_mat != null and _sky_tempo - _sky_tempo_enviado >= 0.25:
+		_sky_tempo_enviado = _sky_tempo
+		_sky_mat.set_shader_parameter("tempo", _sky_tempo)
 	_hour = _advance_hours(_hour, delta * _time_scale)
 	apply_time(_hour)
 	# Fogueira: luz principal à noite, discreta de dia, com

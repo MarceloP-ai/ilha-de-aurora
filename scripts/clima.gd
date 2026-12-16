@@ -447,7 +447,7 @@ func _aplicar_fatores(forcar: bool) -> void:
 		_mat_gotas.initial_velocity_min = 1.5 + _vento * 1.5
 		_mat_gotas.initial_velocity_max = 2.5 + _vento * 2.0
 	if _day_night != null and _day_night.has_method("set_weather_factors"):
-		_day_night.set_weather_factors(_nuvem, _intensidade, _clarao)
+		_day_night.set_weather_factors(_nuvem, _intensidade, _clarao, get_estacao())
 	RenderingServer.global_shader_parameter_set("clima_vento", _vento)
 	RenderingServer.global_shader_parameter_set("clima_chuva", _intensidade)
 	if _main != null and _main.has_method("set_weather_wind"):
