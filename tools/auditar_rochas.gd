@@ -13,6 +13,7 @@ extends SceneTree
 
 const Rocha := preload("res://scripts/rocha_comum.gd")
 const Terreno := preload("res://scripts/terreno_migracao.gd")
+const Bosque := preload("res://scripts/bosque.gd")
 const PASTA := "/home/hatch/workspace/godot/ilha-de-aurora-rochas/"
 const CAM_OFFSET := Vector3(10.0, 14.14, 10.0)
 
@@ -28,6 +29,28 @@ func _ok(cond: bool, nome: String) -> void:
 	else:
 		_erros += 1
 		printerr("ERRO ", nome)
+
+
+func _dentro_l(x: float, z: float) -> bool:
+	# Mapa em L: principal 48x48 + anexo leste do bosque.
+	if x >= -24.0 and x <= 24.0 and z >= -24.0 and z <= 24.0:
+		return true
+	return x > 24.0 and x <= 40.0 and z >= -24.0 and z <= 0.0
+
+
+func _caixa_dentro_l(centro: Vector3, meia: float) -> bool:
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			if not _dentro_l(centro.x + sx * meia,
+					centro.z + sz * meia):
+				return false
+	return true
+
+
+func _meia_rocha(variante: String, escala: float) -> float:
+	# Raio conservador da AABB (rotacao em Y troca x/z).
+	var aabb := Rocha.malha(variante, false).get_aabb()
+	return maxf(aabb.size.x, aabb.size.z) * 0.5 * escala
 
 
 func _frames(n: int) -> void:
@@ -385,6 +408,33 @@ func _run() -> void:
 			posicoes_rochas[chave_pos] = true
 	_ok(duplicadas == 0,
 		"nenhuma rocha coletavel empilhada no mesmo ponto")
+	# Limites do mapa em L: AABB inteira de cada rocha de
+	# producao dentro do terreno (principal + anexo).
+	var fora_coletaveis := 0
+	for r in gestor.get("_rochas"):
+		if not _caixa_dentro_l(r["pos"],
+				_meia_rocha(String(r["variante"]),
+					float(r["escala"]))):
+			fora_coletaveis += 1
+	_ok(fora_coletaveis == 0,
+		"26 rochas coletaveis dentro dos limites do mapa")
+	var fora_pedrinhas := 0
+	for n in nos:
+		if String(n["type"]) == "pedrinhas" \
+				and not _caixa_dentro_l(n["pos"], 0.6):
+			fora_pedrinhas += 1
+	_ok(fora_pedrinhas == 0,
+		"12 pedrinhas dentro dos limites do mapa")
+	var fora_bosque := 0
+	for item in Bosque.ROCHAS:
+		var pos_c := Vector3(
+			Bosque.CENTRO.x + float(item[0]), 0.0,
+			Bosque.CENTRO.y + float(item[1]))
+		if not _caixa_dentro_l(pos_c,
+				_meia_rocha("c", float(item[2]) * 0.78)):
+			fora_bosque += 1
+	_ok(fora_bosque == 0,
+		"6 rochas C do bosque dentro do anexo leste")
 	_ok((nos[i_minerio]["cristais"] as Array).size() == 3,
 		"minerio com 3 cristais facetados")
 	# --- capturas de contexto (antes de coletar) ---
@@ -412,13 +462,17 @@ func _run() -> void:
 		await _captura(camera, Vector3(25.2,
 			Terreno.altura(25.2, -21.4) + 0.7, -21.4),
 			8.0, "rochas-c-bosque.png")
-		# Linha de estagios temporaria na praia sul.
+		# Linha de estagios temporaria na praia sul, toda
+		# dentro do mapa (a versao anterior punha A0 com
+		# centro em z=25,05, fora do limite z=24, e A1
+		# pendurada na borda: parecia rocha fora do mapa).
 		var linha := Node3D.new()
 		linha.name = "LinhaEstagiosAuditoria"
 		cena.add_child(linha)
-		var base_y := Terreno.altura(-11.0, 21.0)
+		var base_y := Terreno.altura(-10.0, 17.5)
 		var specs := [["a", 0], ["a", 1], ["a", 2],
 			["b", 0], ["b", 2], ["b", 4], ["c", 0]]
+		var fila_fora := 0
 		for i in specs.size():
 			var mi := MeshInstance3D.new()
 			mi.mesh = Rocha.malha(String(specs[i][0]), false)
@@ -426,9 +480,12 @@ func _run() -> void:
 				String(specs[i][0]), int(specs[i][1]))
 			var esc := 1.05 if String(specs[i][0]) != "c" else 0.8
 			mi.scale = Vector3.ONE * esc
-			var px := -11.0 + (float(i) - 3.0) * 1.35
-			var pz := 21.0 - (float(i) - 3.0) * 1.35
+			var px := -16.0 + float(i) * 2.0
+			var pz := 20.5 - float(i) * 1.0
 			mi.position = Vector3(px, Terreno.altura(px, pz), pz)
+			if not _caixa_dentro_l(mi.position,
+					_meia_rocha(String(specs[i][0]), esc)):
+				fila_fora += 1
 			mi.cast_shadow = \
 				GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			linha.add_child(mi)
@@ -444,9 +501,15 @@ func _run() -> void:
 			rotulo.outline_modulate = Color(1, 1, 1, 0.92)
 			rotulo.position = mi.position + Vector3(0, 3.0, 0)
 			linha.add_child(rotulo)
-		nino.position = Vector3(-17.5, base_y, 22.6)
-		await _captura(camera, Vector3(-11.0, base_y + 1.0, 21.0),
-			13.5, "rochas-estagios.png")
+		_ok(fila_fora == 0,
+			"fila de estagios da auditoria dentro do mapa")
+		# Camera segue o Nino: ele fica no centro da fila,
+		# deslocado para o lado da camera, senao B4/C0
+		# saem do enquadramento.
+		nino.position = Vector3(-8.4,
+			Terreno.altura(-8.4, 20.7), 20.7)
+		await _captura(camera, Vector3(-10.0, base_y + 1.0, 17.5),
+			15.5, "rochas-estagios.png")
 		linha.queue_free()
 		await _frames(3)
 	# --- coleta: pedra so com picareta, 3 golpes, +1 ---
