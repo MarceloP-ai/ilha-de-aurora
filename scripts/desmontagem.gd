@@ -27,10 +27,11 @@ extends Node3D
 ## Rendimentos, missões e saves não mudam: nó coletado continua
 ## coletado e carregar um save não relança peças.
 ##
-## Rocha comum (pedra/rocha da praia, folha de referência
-## 2026-12-13): estágios de dano em scripts/rocha_comum.gd e,
-## no golpe final, pilha de entulho aqui — cubinhos que tombam
+## Rochas novas (2026-12-16): A comum/praia e B minério
+## desmontam em fragmentos facetados da mesma família
+## (malha "fragmento" triplanar, sem cubinhos), que tombam
 ## para fora, assentam ~2 s e limpam, sem bloquear nada.
+## Lascas dos golpes não finais também são fragmentos.
 ##
 ## Estados cobertos: impacto (peças nascem nas posições exatas
 ## da árvore/rocha), desmontagem (copa espalha e flutua, tronco
@@ -42,12 +43,13 @@ extends Node3D
 ## laboratorio_visual/ilha/desmontagem.gd (só laboratório).
 
 const Coqueiro := preload("res://scripts/coqueiro.gd")
+const Rocha := preload("res://scripts/rocha_comum.gd")
 const Palmeira := preload("res://scripts/palmeira.gd")
 
 const POOL_TAMANHO := 80
 # Escala do minério à altura do rosto (2026-12-13), a mesma
 # usada no visual em resources.gd (_make_node, "rocha").
-const ESCALA_MINERIO := 2.65
+const ESCALA_MINERIO := 1.05
 
 var _pool: Array = []  # MeshInstance3D livres/ocupadas
 var _pecas: Array = []  # dicionários das peças em voo/repouso
@@ -78,23 +80,11 @@ func _preaquecer_pecas() -> void:
 	_aquecimento = Node3D.new()
 	_aquecimento.position = Vector3(0, -60, 0)
 	add_child(_aquecimento)
-	var tons := [Color(0.96, 0.96, 0.94), Color(0.42, 0.44, 0.58)]
-	for escala in [2.35, 2.50]:
-		for camada in range(3):
-			var tam: float = (0.30 - 0.05 * float(camada)) * escala
-			_dummy(_malha_caixa(Vector3(tam, tam * 0.85, tam)),
-				_material(tons[0], 0.0, false,
-					"res://materiais/texturas/rocha_entulho.png"))
-		var tam_p: float = 0.11 * escala
-		_dummy(_malha_caixa(Vector3(tam_p, tam_p * 0.8, tam_p)),
-			_material(tons[0], 0.0, false,
-				"res://materiais/texturas/rocha_entulho.png"))
-	_dummy(_malha_caixa(Vector3(0.09, 0.09, 0.09)),
-		_material(Color(0.92, 0.92, 0.90)))
-	_dummy(_malha_caixa(Vector3(0.46, 0.34, 0.46) * ESCALA_MINERIO),
-		_material(tons[1], 0.0, false,
-			"res://materiais/texturas/rocha_estratos.png"))
-
+	for minerio in [false, true]:
+		_dummy(Rocha.malha("fragmento", false),
+			Rocha.material_fragmento(minerio))
+	_dummy(Rocha.malha("cristal", false),
+		Rocha.material_cristal())
 
 func _dummy(malha: Mesh, mat: Material) -> void:
 	var mi := MeshInstance3D.new()
@@ -190,12 +180,14 @@ func _lancar(malha: Mesh, cor: Color, pos: Vector3, rot: Vector3,
 	if mi == null:
 		return
 	mi.mesh = malha
-	mi.material_override = _material(cor, float(opcoes.get("emissao", 0.0)),
-		bool(opcoes.get("cor_vertice", false)),
-		String(opcoes.get("textura", "")))
+	mi.material_override = opcoes.get("material", null) \
+		if opcoes.has("material") else _material(cor,
+			float(opcoes.get("emissao", 0.0)),
+			bool(opcoes.get("cor_vertice", false)),
+			String(opcoes.get("textura", "")))
 	mi.position = pos
 	mi.rotation = rot
-	mi.scale = Vector3.ONE
+	mi.scale = opcoes.get("escala_base", Vector3.ONE)
 	mi.visible = true
 	_pecas.append({
 		"mi": mi,
@@ -209,6 +201,7 @@ func _lancar(malha: Mesh, cor: Color, pos: Vector3, rot: Vector3,
 		"vida": float(opcoes.get("vida", 1.6)),
 		"vida_max": float(opcoes.get("vida", 1.6)),
 		"repouso": false,
+		"escala_base": opcoes.get("escala_base", Vector3.ONE),
 	})
 
 
@@ -255,7 +248,8 @@ func _process(delta: float) -> void:
 		var vida: float = p["vida"]
 		if vida < 0.35:
 			var f := clampf(vida / 0.35, 0.01, 1.0)
-			mi.scale = Vector3.ONE * f
+			mi.scale = (p.get("escala_base", Vector3.ONE)
+				as Vector3) * f
 		restantes.append(p)
 	_pecas = restantes
 
@@ -418,10 +412,9 @@ func quebrar_palmeira(pos: Vector3, dir_queda: Vector3) -> int:
 # ---------- minério: rocha dura ----------
 
 func quebrar_minerio(pos: Vector3, dir_queda: Vector3) -> int:
-	# A rocha dura de _make_node (resources.gd): bloco escuro
-	# 0,75 + 2 cristais roxos. Parte-se em 6 blocos menores que
-	# tombam para fora e os cristais saltam e brilham no chão
-	# antes de encolher.
+	# Variante B desmonta em fragmentos facetados escuros
+	# (mesma familia triplanar) + cristais facetados que
+	# saltam e brilham antes de encolher.
 	_rng.seed = int(absf(sin(pos.x * 7.13 + pos.z * 3.71) * 24634.63) * 100000.0) + 11
 	var chao := pos.y
 	var antes := _pecas.size()
@@ -430,108 +423,95 @@ func quebrar_minerio(pos: Vector3, dir_queda: Vector3) -> int:
 	if queda.length() < 0.01:
 		queda = Vector3(1, 0, 0)
 	queda = queda.normalized()
-	# Tons escurecidos vs rocha original (0,30/0,30/0,38): a
-	# face de cima dos blocos apanha a luz toda e lia cinzento
-	# claro nas capturas.
-	var tons := [Color(0.42, 0.44, 0.58), Color(0.50, 0.52, 0.66),
-		Color(0.36, 0.38, 0.52)]
-	# 6 blocos: 2 camadas de 3, nascendo dentro do volume da
-	# rocha original ampliada (escala ESCALA_MINERIO).
-	for i in range(6):
-		var camada := i / 3
-		var ang := float(i % 3) * TAU / 3.0 + float(camada) * 0.6
+	for i in range(9):
+		var camada := i / 5
+		var ang := _rng.randf() * TAU
 		var radial := Vector3(cos(ang), 0, sin(ang))
-		var tam := (Vector3(0.46, 0.34, 0.46) if camada == 0 \
-			else Vector3(0.36, 0.30, 0.36)) * ESCALA_MINERIO
-		var centro := pos + radial * 0.18 * ESCALA_MINERIO \
-			+ Vector3(0, (0.25 + float(camada) * 0.30) * ESCALA_MINERIO, 0)
-		var vel := radial * _rng.randf_range(1.2, 2.2) + queda * 1.2 \
-			+ Vector3(0, _rng.randf_range(1.4, 2.4), 0)
+		var tam := (0.78 - 0.16 * float(camada)) \
+			* _rng.randf_range(0.85, 1.1)
+		var centro := pos + radial * 0.35 \
+			+ Vector3(0, 0.45 + 0.55 * float(camada), 0)
+		var vel := radial * _rng.randf_range(1.0, 2.0) \
+			+ queda * 1.0 + Vector3(0, _rng.randf_range(1.2, 2.2), 0)
 		var giro := Vector3(_rng.randf_range(-4.0, 4.0),
 			_rng.randf_range(-3.0, 3.0), _rng.randf_range(-4.0, 4.0))
-		_lancar(_malha_caixa(tam), tons[i % tons.size()], centro,
-			Vector3(0, ang, 0), vel, giro, {
-				"grav": 15.0, "chao_y": chao + tam.y * 0.5,
-				"restit": 0.32, "vida": 1.9,
-				"textura": "res://materiais/texturas/rocha_estratos.png",
+		_lancar(Rocha.malha("fragmento", false), Color.WHITE,
+			centro, Vector3(0, ang, 0), vel, giro, {
+				"grav": 15.0, "chao_y": chao + tam * 0.42,
+				"restit": 0.30, "vida": 1.9,
+				"material": Rocha.material_fragmento(true),
+				"escala_base": Vector3.ONE * tam,
 			})
-	# Cristais: os mesmos 2 do nó, com emissão, saltam mais alto.
-	var cor_cristal := Color(0.72, 0.45, 0.85)
 	var cristais := [
-		[Vector3(-0.15, 0.78, 0.10) * ESCALA_MINERIO,
-			Vector3(0.22, 0.28, 0.22) * ESCALA_MINERIO],
-		[Vector3(0.20, 0.72, -0.12) * ESCALA_MINERIO,
-			Vector3(0.16, 0.22, 0.16) * ESCALA_MINERIO],
+		[Vector3(-0.42, 1.45, 0.24), Vector3(0.44, 0.92, 0.44)],
+		[Vector3(0.46, 1.25, -0.30), Vector3(0.34, 0.72, 0.34)],
+		[Vector3(0.05, 1.65, -0.42), Vector3(0.26, 0.54, 0.26)],
 	]
 	for c in cristais:
 		var offset: Vector3 = c[0]
-		var tam: Vector3 = c[1]
-		var vel := Vector3(offset.x, 0, offset.z).normalized() * 1.3 \
+		var tam_c: Vector3 = c[1]
+		var vel_c := Vector3(offset.x, 0, offset.z).normalized() * 1.3 \
 			+ queda * 0.5 + Vector3(0, 2.6, 0)
-		var giro := Vector3(_rng.randf_range(-5.0, 5.0), 0,
-			_rng.randf_range(-5.0, 5.0))
-		_lancar(_malha_caixa(tam), cor_cristal, pos + offset,
-			Vector3(0, 0.5, 0), vel, giro, {
-				"grav": 14.0, "chao_y": chao + tam.y * 0.5,
-				"restit": 0.40, "vida": 2.0, "emissao": 1.2,
+		_lancar(Rocha.malha("cristal", false), Color.WHITE,
+			pos + offset, Vector3(0.4, 0.5, 0.2), vel_c,
+			Vector3(_rng.randf_range(-5.0, 5.0), 0,
+				_rng.randf_range(-5.0, 5.0)), {
+				"grav": 14.0, "chao_y": chao + tam_c.y * 0.4,
+				"restit": 0.40, "vida": 2.0,
+				"material": Rocha.material_cristal(),
+				"escala_base": tam_c,
 			})
 	return _pecas.size() - antes
 
 
-
-# ---------- rocha comum: pilha de entulho ----------
+# ---------- rocha comum: fragmentos facetados ----------
 
 func quebrar_rocha_comum(pos: Vector3, grande: bool, dir_queda: Vector3) -> int:
-	# Estágio final da folha de referência: o aglomerado
-	# desfaz-se em cubinhos e pedrinhas que tombam para fora,
-	# assentam como pilha de entulho no sítio da rocha e
-	# encolhem/limpam em ~2,2 s. Sem colisão: nada bloqueia.
+	# Variante A desmonta em fragmentos facetados que
+	# tombam para fora, assentam como entulho organico no
+	# sitio da rocha e encolhem/limpam em ~2,2 s.
 	_rng.seed = int(absf(sin(pos.x * 12.9898 + pos.z * 78.233) * 43758.5453) * 100000.0) + 13
 	var chao := pos.y
-	var escala: float = preload("res://scripts/rocha_comum.gd").escala_de(grande)
+	var escala: float = Rocha.escala_de(grande)
 	var antes := _pecas.size()
 	var queda := dir_queda
 	queda.y = 0.0
 	if queda.length() < 0.01:
 		queda = Vector3(1, 0, 0)
 	queda = queda.normalized()
-	var tons := [Color(0.96, 0.96, 0.94), Color(0.86, 0.87, 0.85),
-		Color(1.0, 1.0, 0.98), Color(0.74, 0.76, 0.75)]
-	# 14 cubinhos: nascem dentro do volume da rocha (camadas),
-	# velocidade radial baixa para assentarem em pilha, não
-	# espalhados pela praia.
 	for i in range(14):
 		var ang := _rng.randf() * TAU
 		var radial := Vector3(cos(ang), 0, sin(ang))
 		var camada := i / 5
-		var tam: float = (0.30 - 0.05 * float(camada)) * escala
-		var centro := pos + radial * 0.20 * escala \
-			+ Vector3(0, (0.22 + 0.26 * float(camada)) * escala, 0)
+		var tam: float = (0.72 - 0.14 * float(camada)) * escala \
+			* _rng.randf_range(0.85, 1.1)
+		var centro := pos + radial * 0.38 * escala \
+			+ Vector3(0, (0.42 + 0.48 * float(camada)) * escala, 0)
 		var vel := radial * _rng.randf_range(0.5, 1.1) * escala \
 			+ queda * 0.35 + Vector3(0, _rng.randf_range(0.7, 1.4), 0)
 		var giro := Vector3(_rng.randf_range(-4.0, 4.0),
 			_rng.randf_range(-3.0, 3.0), _rng.randf_range(-4.0, 4.0))
-		_lancar(_malha_caixa(Vector3(tam, tam * 0.85, tam)),
-			tons[i % tons.size()], centro, Vector3(0, ang, 0), vel, giro, {
+		_lancar(Rocha.malha("fragmento", false), Color.WHITE,
+			centro, Vector3(0, ang, 0), vel, giro, {
 				"grav": 15.0, "chao_y": chao + tam * 0.42,
 				"restit": 0.30, "vida": 2.2,
-				"textura": "res://materiais/texturas/rocha_entulho.png",
+				"material": Rocha.material_fragmento(false),
+				"escala_base": Vector3.ONE * tam,
 			})
-	# 6 pedrinhas que saltam um pouco mais longe.
 	for i in range(6):
-		var ang := _rng.randf() * TAU
-		var radial := Vector3(cos(ang), 0, sin(ang))
-		var tam := 0.11 * escala
-		var vel := radial * _rng.randf_range(1.0, 1.8) * escala \
+		var ang2 := _rng.randf() * TAU
+		var radial2 := Vector3(cos(ang2), 0, sin(ang2))
+		var tam2 := 0.26 * escala
+		var vel2 := radial2 * _rng.randf_range(1.0, 1.8) * escala \
 			+ Vector3(0, _rng.randf_range(1.2, 2.0), 0)
-		_lancar(_malha_caixa(Vector3(tam, tam * 0.8, tam)),
-			tons[(i + 1) % tons.size()],
-			pos + Vector3(0, 0.35 * escala, 0), Vector3.ZERO, vel,
-			Vector3(_rng.randf_range(-6.0, 6.0), 0,
+		_lancar(Rocha.malha("fragmento", false), Color.WHITE,
+			pos + Vector3(0, 0.75 * escala, 0), Vector3.ZERO,
+			vel2, Vector3(_rng.randf_range(-6.0, 6.0), 0,
 				_rng.randf_range(-6.0, 6.0)), {
-				"grav": 14.0, "chao_y": chao + tam * 0.4,
+				"grav": 14.0, "chao_y": chao + tam2 * 0.42,
 				"restit": 0.38, "vida": 2.0,
-				"textura": "res://materiais/texturas/rocha_entulho.png",
+				"material": Rocha.material_fragmento(false),
+				"escala_base": Vector3.ONE * tam2,
 			})
 	return _pecas.size() - antes
 
@@ -557,6 +537,7 @@ func lascas(pos: Vector3, tipo: String, dir_queda: Vector3) -> int:
 	elif tipo == "pedra" or tipo == "rocha_praia":
 		cor = Color(0.92, 0.92, 0.90)
 		altura_impacto = 1.15 if tipo == "rocha_praia" else 1.05
+	var eh_rocha := tipo in ["pedra", "rocha_praia", "rocha"]
 	for i in range(6):
 		var ang := _rng.randf() * TAU
 		var vel := Vector3(cos(ang), 0, sin(ang)) \
@@ -564,13 +545,23 @@ func lascas(pos: Vector3, tipo: String, dir_queda: Vector3) -> int:
 			+ Vector3(0, _rng.randf_range(1.4, 2.6), 0)
 		var giro := Vector3(_rng.randf_range(-6.0, 6.0), 0,
 			_rng.randf_range(-6.0, 6.0))
-		_lancar(_malha_caixa(Vector3(0.09, 0.09, 0.09)), cor,
-			pos + Vector3(0, altura_impacto, 0), Vector3.ZERO,
-			vel, giro, {
-				"grav": 12.0, "chao_y": pos.y + 0.05,
-				"restit": 0.35, "vida": 0.8,
-				"emissao": 1.2 if tipo == "rocha" else 0.0,
-			})
+		if eh_rocha:
+			_lancar(Rocha.malha("fragmento", false), Color.WHITE,
+				pos + Vector3(0, altura_impacto, 0), Vector3.ZERO,
+				vel, giro, {
+					"grav": 12.0, "chao_y": pos.y + 0.05,
+					"restit": 0.35, "vida": 0.8,
+					"material": Rocha.material_fragmento(
+						tipo == "rocha"),
+					"escala_base": Vector3.ONE * 0.16,
+				})
+		else:
+			_lancar(_malha_caixa(Vector3(0.09, 0.09, 0.09)), cor,
+				pos + Vector3(0, altura_impacto, 0), Vector3.ZERO,
+				vel, giro, {
+					"grav": 12.0, "chao_y": pos.y + 0.05,
+					"restit": 0.35, "vida": 0.8,
+				})
 	return _pecas.size() - antes
 
 

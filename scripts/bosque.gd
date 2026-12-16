@@ -15,8 +15,13 @@ extends Node3D
 ## arbustos sao nos coletaveis acrescentados no fim da
 ## lista de resources.gd (indices antigos intactos);
 ## estagios/coletados mexem so nas instancias MultiMesh.
+## Rochas decorativas: variante C (afloramento de volume
+## unico, triplanar continuo em rocha_comum.gd) desde
+## 2026-12-16, no lugar das esferas com amostra ilustrada
+## de pedregulhos repetida.
 
 const Terreno := preload("res://scripts/terreno_migracao.gd")
+const Rocha := preload("res://scripts/rocha_comum.gd")
 
 const CENTRO := Vector2(32.0, -12.0)
 const ANEXO := Rect2(24.0, -24.0, 16.0, 24.0)
@@ -492,18 +497,9 @@ static func _flores(longe := false) -> Coletor:
 	return c
 
 
-static func _rocha(longe := false) -> Coletor:
-	var c := Coletor.new()
-	c.esfera(Vector3(0, 0.42, 0), Vector3(0.85, 0.62, 0.75),
-		D_ROCHA, Color.WHITE, 7, 4)
-	if not longe:
-		c.esfera(Vector3(0.62, 0.26, 0.4),
-			Vector3(0.42, 0.34, 0.4), D_ROCHA,
-			Color(0.94, 0.96, 0.94), 7, 4)
-		c.esfera(Vector3(-0.58, 0.2, -0.35),
-			Vector3(0.34, 0.28, 0.32), D_ROCHA,
-			Color(0.9, 0.94, 0.9), 7, 4)
-	return c
+# Rochas decorativas usam Rocha.malha("c", longe) +
+# Rocha.material("c") (variante C triplanar), montadas em
+# montar() fora dos grupos do atlas do bosque.
 
 
 static func _tronco_caido() -> Coletor:
@@ -628,6 +624,47 @@ static func _multimesh(pai: Node3D, nome: String,
 	return mmi
 
 
+static func _multimesh_malha(pai: Node3D, nome: String,
+		malha: Mesh, material: Material,
+		transforms: Array, longe: bool) -> MultiMeshInstance3D:
+	# Grupo MultiMesh com malha pronta (rochas C): mesmos
+	# LOD/AABB/metadados dos grupos do bosque.
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = malha
+	mm.instance_count = transforms.size()
+	for i in transforms.size():
+		mm.set_instance_transform(i, transforms[i][0])
+		mm.set_instance_color(i, transforms[i][1])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = nome
+	mmi.multimesh = mm
+	var caixa := AABB()
+	var primeiro := true
+	for t in transforms:
+		var global := (t[0] as Transform3D) * malha.get_aabb()
+		caixa = global if primeiro else caixa.merge(global)
+		primeiro = false
+	mmi.custom_aabb = caixa.grow(0.3)
+	mmi.material_override = material
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	mmi.set_meta("tris_destino", {})
+	mmi.set_meta("tris_instancia", Rocha.tris(malha))
+	if longe:
+		mmi.visibility_range_begin = 27.0
+		mmi.visibility_range_begin_margin = 3.0
+		mmi.visibility_range_end = 46.0
+		mmi.visibility_range_end_margin = 4.0
+	else:
+		mmi.visibility_range_end = 30.0
+		mmi.visibility_range_end_margin = 3.0
+	mmi.visibility_range_fade_mode = \
+		GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+	pai.add_child(mmi)
+	return mmi
+
+
 static func _transforms(lista: Array, centro: Vector2,
 		afundar: float, com_escala: bool,
 		altura_custom := Callable()) -> Array:
@@ -675,7 +712,6 @@ func montar() -> Dictionary:
 	var mat_copa := _material(0.42, 0.55, 3.2, 2.4)
 	var mat_arbusto := _material(0.5, 0.45, 1.2, 0.0)
 	var mat_solo := _material(0.35, 0.0, 1.0, 0.0)
-	var mat_rocha := _material(0.5, 0.0, 1.0, 0.0)
 	var mat_motivo := _material(1.0, 0.0, 1.0, 0.0)
 
 	var t_redondas := _transforms(
@@ -690,9 +726,16 @@ func montar() -> Dictionary:
 	var t_flores := _transforms(
 		layout.get("flores", FLORES), centro, 0.04, false,
 		altura_custom)
-	var t_rochas := _transforms(
-		layout.get("rochas", ROCHAS), centro, 0.1, true,
+	var t_rochas_brutas := _transforms(
+		layout.get("rochas", ROCHAS), centro, 0.06, true,
 		altura_custom)
+	# Variante C tem ~2,10 m na escala 1: 0,78 da
+	# afloramento legivel (~1,6 m) sem tapar a trilha.
+	var t_rochas: Array = []
+	for t in t_rochas_brutas:
+		var tr: Transform3D = t[0]
+		tr.basis = tr.basis.scaled(Vector3.ONE * 0.78)
+		t_rochas.append([tr, t[1]])
 	var t_caidos := _transforms(
 		layout.get("caidos", TRONCOS_CAIDOS), centro,
 		0.03, false, altura_custom)
@@ -712,7 +755,6 @@ func montar() -> Dictionary:
 		["Arbustos", _arbusto(), mat_arbusto, t_arbustos,
 			false],
 		["Flores", _flores(), mat_arbusto, t_flores, false],
-		["Rochas", _rocha(), mat_rocha, t_rochas, false],
 		["TroncosCaidos", _tronco_caido(), mat_casca,
 			t_caidos, false],
 		["Cogumelos", _cogumelo(), mat_motivo, t_cogumelos,
@@ -732,8 +774,6 @@ func montar() -> Dictionary:
 			t_caidos, true],
 		["CogumelosLonge", _cogumelo(), mat_motivo,
 			t_cogumelos, true],
-		["RochasLonge", _rocha(true), mat_rocha, t_rochas,
-			true],
 	]
 	var instancias: Array = []
 	for g in grupos:
@@ -742,6 +782,14 @@ func montar() -> Dictionary:
 		instancias.append(mmi)
 		_grupos[g[0]] = mmi
 		_transforms_base[g[0]] = g[3]
+	for longe in [false, true]:
+		var nome_rocha := "RochasLonge" if longe else "Rochas"
+		var mmi_rocha := _multimesh_malha(raiz, nome_rocha,
+			Rocha.malha("c", longe), Rocha.material("c", 0),
+			t_rochas, longe)
+		instancias.append(mmi_rocha)
+		_grupos[nome_rocha] = mmi_rocha
+		_transforms_base[nome_rocha] = t_rochas
 
 	# Manchas de solo seguindo o terreno (malha unica).
 	for manchas in [[layout.get("manchas_terra", MANCHAS_TERRA),
@@ -809,9 +857,10 @@ func montar() -> Dictionary:
 		var origem: Vector3 = t[0].origin
 		var escala: float = (t[0] as Transform3D).basis.x.length()
 		var forma := SphereShape3D.new()
-		forma.radius = 0.66 * escala
+		# escala ja inclui o 0,78 da variante C.
+		forma.radius = 0.95 * escala
 		_colisor(raiz, forma,
-			origem + Vector3(0, 0.4 * escala, 0))
+			origem + Vector3(0, 0.62 * escala, 0))
 		colisores += 1
 	var lista_caidos: Array = layout.get("caidos", TRONCOS_CAIDOS)
 	for i in lista_caidos.size():

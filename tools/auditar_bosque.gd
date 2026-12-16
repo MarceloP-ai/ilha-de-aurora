@@ -12,6 +12,7 @@ extends SceneTree
 ##   --script res://tools/auditar_bosque.gd -- --capturas
 
 const Bosque := preload("res://scripts/bosque.gd")
+const Rocha := preload("res://scripts/rocha_comum.gd")
 const Terreno := preload("res://scripts/terreno_migracao.gd")
 const PASTA := "/home/hatch/workspace/godot/ilha-de-aurora-bosque/"
 const CAM_OFFSET := Vector3(10.0, 14.14, 10.0)
@@ -132,8 +133,10 @@ func _medir(cena: Node, camera: Camera3D) -> Array:
 					- mmi.visibility_range_begin_margin:
 				continue
 			aabb = mmi.global_transform * mmi.get_aabb()
-			t = _tris(mmi.multimesh.mesh) \
-				* mmi.multimesh.instance_count
+			var n_inst := mmi.multimesh.visible_instance_count
+			if n_inst < 0:
+				n_inst = mmi.multimesh.instance_count
+			t = _tris(mmi.multimesh.mesh) * n_inst
 			d = mmi.multimesh.mesh.get_surface_count()
 		elif no is MeshInstance3D:
 			var mi := no as MeshInstance3D
@@ -195,12 +198,15 @@ func _run() -> void:
 		"copa_pinheiro_longe": Bosque._copa_pinheiro(true),
 		"arbusto": Bosque._arbusto(),
 		"flores": Bosque._flores(),
-		"rocha": Bosque._rocha(),
 		"tronco_caido": Bosque._tronco_caido(),
 		"cogumelo": Bosque._cogumelo(),
 	}
 	for nome in tipos:
 		_auditar_coletor(nome, tipos[nome])
+	# Rochas decorativas: variante C triplanar (rocha_comum).
+	_ok(Rocha.tris(Rocha.malha("c", true))
+		< Rocha.tris(Rocha.malha("c", false)),
+		"rocha C do bosque com LOD mais leve")
 	var copa := _aabb(tipos["copa_redonda"])
 	_ok(copa.position.y + copa.size.y > 5.2
 		and copa.position.y + copa.size.y < 5.7,
@@ -258,7 +264,8 @@ func _run() -> void:
 			"Flores", "Rochas", "TroncosCaidos", "Cogumelos"]:
 		_ok(nomes.has(base) and nomes.has(base + "Longe"),
 			"LOD perto/longe " + base)
-	_ok(destinos.size() == 12, "12 destinos de textura presentes")
+	_ok(destinos.size() == 11,
+		"11 destinos do atlas do bosque (C triplanar)")
 	_ok(perto < 7000 and longe < perto,
 		"bosque leve com LOD (%d/%d)" % [perto, longe])
 	# Espacamento / clareira / bases no terreno.

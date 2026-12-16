@@ -28,6 +28,7 @@ const BotaoCircularScene := preload("res://scenes/botao_circular.tscn")
 const Desmontagem := preload("res://scripts/desmontagem.gd")
 const CamaFolhas := preload("res://scripts/cama_folhas.gd")
 const RochaComum := preload("res://scripts/rocha_comum.gd")
+const RochasGestor := preload("res://scripts/rochas_gestor.gd")
 const Coqueiro := preload("res://scripts/coqueiro.gd")
 const Palmeira := preload("res://scripts/palmeira.gd")
 const Arbusto := preload("res://scripts/arbusto.gd")
@@ -189,6 +190,8 @@ var _desmontagem: Node3D = null
 # quadro nos primeiros instantes, para o golpe nunca
 # reconstruir geometria (bug S24 2026-12-13, travamentos).
 var _preaquecer_fila: Array = []
+# Gestor MultiMesh das rochas coletaveis A/B (estagios/LOD).
+var _rochas_gestor: Node3D = null
 var _aquecimento_atual: Node3D = null
 
 var _counter_labels := {}
@@ -209,6 +212,8 @@ func setup(nino: Node3D, canvas: CanvasLayer) -> void:
 	_desmontagem = Desmontagem.new()
 	_desmontagem.name = "Desmontagem"
 	add_child(_desmontagem)
+	_rochas_gestor = RochasGestor.new()
+	add_child(_rochas_gestor)
 	# Migração 2026-12-16: mesmos tipos/índices (save de
 	# coletados válido; parte dos montes de folhas virou
 	# arbusto), posições redistribuídas no terreno 48x48
@@ -217,7 +222,7 @@ func setup(nino: Node3D, canvas: CanvasLayer) -> void:
 	for i in NODE_DEFS.size():
 		var def: Array = NODE_DEFS[i]
 		_make_node(String(def[0]), posicoes[i])
-		if String(def[0]) in ["palmeira", "coqueiro", "pedra", "rocha_praia"]:
+		if String(def[0]) in ["palmeira", "coqueiro"]:
 			_preaquecer_fila.append([String(def[0]), posicoes[i]])
 	_registar_bosque()
 	_build_torch()
@@ -260,7 +265,7 @@ func _acrescentar_no_bosque(rtype: String, bosque_tipo: String,
 		"type": rtype, "pos": item["pos"], "body": body,
 		"visual": visual, "shape": item["shape"],
 		"active": true, "hits": 0, "dying": 0.0,
-		"phase": randf() * TAU, "rocha_mi": null,
+		"phase": randf() * TAU, "rocha_mi": null, "rocha_indice": -1, "cristais": [],
 		"estagio": 0, "bosque_tipo": bosque_tipo,
 		"bosque_indice": indice,
 	})
@@ -540,6 +545,7 @@ func apply_save_data(d: Dictionary) -> void:
 			var n2: Dictionary = _nodes[i]
 			n2["active"] = false
 			n2["dying"] = 0.0
+			_esconder_rocha(n2)
 			(n2["body"] as Node3D).visible = false
 			(n2["shape"] as CollisionShape3D).set_deferred("disabled", true)
 			if bosque_save != null:
@@ -558,8 +564,8 @@ func apply_save_data(d: Dictionary) -> void:
 				# Golpes parciais guardados repõem o estágio de
 				# dano da rocha comum (1 golpe = rachada,
 				# 2 = muito rachada).
-				_aplicar_estagio_rocha(_nodes[j],
-					clampi(int(p[1]), 0, 2))
+				# A 0..2, B (minerio) 0..4: clamp no gestor.
+				_aplicar_estagio_rocha(_nodes[j], int(p[1]))
 				if String(_nodes[j]["type"]) == "coqueiro":
 					_nodes[j]["estagio"] = clampi(int(p[1]), 0, 2)
 					Coqueiro.aplicar_estagio(_nodes[j]["visual"],
@@ -700,6 +706,8 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 	var shape := CollisionShape3D.new()
 	var box_shape := BoxShape3D.new()
 	var rocha_mi: MeshInstance3D = null
+	var rocha_indice := -1
+	var cristais: Array = []
 	match rtype:
 		"madeira":
 			var wood := _mat(Color(0.58, 0.40, 0.20))
@@ -727,26 +735,37 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 			box_shape.size = Vector3(1.5, 1.6, 1.5)
 			shape.position = Vector3(0, 0.8, 0)
 		"pedra":
-			# Rocha comum (folhas modelo+texturas 2026-12-13):
-			# monte piramidal de blocos em degraus, texturizado
-			# (atlas face/rachada/musgo/estratos/areia/entulho),
-			# estágios de dano — scripts/rocha_comum.gd,
-			# 1 superfície/draw call.
-			rocha_mi = RochaComum.construir(visual, pos, false)
-			# Colisor acompanha a rocha à altura do rosto
-			# (2026-12-13): visual ~2,16 m de altura; colisor
-			# 2,10 (meia-largura 1,05 + cápsula 0,325 = 1,38 m
-			# do centro, dentro do raio de coleta de 1,6 m).
+			# Variante A (2026-12-16): pedregulho de volume
+			# unico, textura triplanar continua, MultiMesh
+			# com LOD/estagios no gestor. Colisor 2,10
+			# (meia-largura 1,05 + capsula 0,325 = 1,38 m do
+			# centro, dentro do raio de coleta de 1,6 m).
+			rocha_indice = _rochas_gestor.registar("a", pos,
+				RochaComum.escala_de(false))
 			box_shape.size = Vector3(2.10, 2.10, 2.10)
 			shape.position = Vector3(0, 1.05, 0)
 		"pedrinhas":
-			# Pedrinhas soltas: pilha baixa texturizada, a mao,
-			# +1 Pedra num golpe. Estatica como as rochas.
-			var mat_p := RochaComum.material_pedrinhas()
-			_box(visual, Vector3(-0.16, 0.11, 0.08), Vector3(0.34, 0.22, 0.30), mat_p, 0.4)
-			_box(visual, Vector3(0.17, 0.09, -0.05), Vector3(0.28, 0.18, 0.26), mat_p, -0.5)
-			_box(visual, Vector3(0.02, 0.24, 0.02), Vector3(0.24, 0.16, 0.22), mat_p, 0.9)
-			_box(visual, Vector3(0.30, 0.05, 0.18), Vector3(0.14, 0.10, 0.13), mat_p, 0.2)
+			# Pedrinhas soltas: fragmentos facetados da nova
+			# familia (sem caixas), a mao, +1 Pedra num golpe.
+			for spec in [[Vector3(-0.16, 0, 0.08), 0.36, 0.4],
+					[Vector3(0.17, 0, -0.05), 0.30, -0.5],
+					[Vector3(0.02, 0.10, 0.02), 0.26, 0.9],
+					[Vector3(0.30, 0, 0.18), 0.16, 0.2]]:
+				var frag := MeshInstance3D.new()
+				frag.mesh = RochaComum.malha("fragmento", false)
+				frag.material_override = \
+					RochaComum.material_pedrinhas()
+				frag.position = spec[0] + Vector3(0,
+					float(spec[1]) * 0.42, 0)
+				frag.scale = Vector3.ONE * float(spec[1])
+				frag.rotation.y = float(spec[2])
+				frag.cast_shadow = \
+					GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+				frag.visibility_range_end = 34.0
+				frag.visibility_range_end_margin = 4.0
+				frag.visibility_range_fade_mode = \
+					GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+				visual.add_child(frag)
 			box_shape.size = Vector3(0.70, 0.40, 0.60)
 			shape.position = Vector3(0, 0.20, 0)
 		"sucata":
@@ -759,20 +778,31 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 			box_shape.size = Vector3(0.65, 0.45, 0.45)
 			shape.position = Vector3(0, 0.22, 0)
 		"rocha":
-			# Rocha dura: pedra escura grande com cristais roxos de
-			# minério a brilhar — só a picareta a parte. Escala
-			# 2,65 à altura do rosto (2026-12-13): topo dos
-			# cristais ~2,17 m, largura ~2,0 m; a desmontagem
-			# usa a mesma escala (ESCALA_MINERIO).
-			var em := 2.65
-			# Base com estratos da folha da rocha, tingidos;
-			# cristais roxos e mecânica intactos.
-			var dark := RochaComum.material_minerio()
-			var crystal := _mat(Color(0.72, 0.45, 0.85), 0.5, 2.0)
-			_box(visual, Vector3(0, 0.30, 0) * em, Vector3(0.75, 0.60, 0.75) * em, dark, 0.3)
-			_box(visual, Vector3(-0.15, 0.68, 0.1) * em, Vector3(0.22, 0.28, 0.22) * em, crystal, 0.5)
-			_box(visual, Vector3(0.20, 0.62, -0.12) * em, Vector3(0.16, 0.22, 0.16) * em, crystal, -0.4)
-			# Colisor 1,85: meia-largura 0,925 + cápsula = 1,25 m
+			# Variante B (2026-12-16): facetada mineral escura
+			# de 3 volumes fundidos + cristais roxos facetados
+			# emissivos; 5 golpes de picareta, dano progressivo
+			# no gestor e cristais a encolher a cada golpe.
+			rocha_indice = _rochas_gestor.registar("b", pos,
+				RochaComum.escala_minerio())
+			for spec in [[Vector3(-0.42, 1.82, 0.24),
+					Vector3(0.50, 0.92, 0.50), Vector3(0.16, 0.5, -0.20)],
+					[Vector3(0.46, 1.66, -0.30),
+					Vector3(0.40, 0.74, 0.40), Vector3(-0.14, -0.4, 0.18)],
+					[Vector3(0.05, 2.00, -0.42),
+					Vector3(0.32, 0.56, 0.32), Vector3(0.10, 0.9, 0.12)]]:
+				var cristal := MeshInstance3D.new()
+				cristal.mesh = RochaComum.malha("cristal", false)
+				cristal.material_override = \
+					RochaComum.material_cristal()
+				cristal.position = spec[0]
+				cristal.scale = spec[1]
+				cristal.rotation = spec[2]
+				cristal.cast_shadow = \
+					GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+				cristal.set_meta("escala_base", spec[1])
+				visual.add_child(cristal)
+				cristais.append(cristal)
+			# Colisor 1,85: meia-largura 0,925 + capsula = 1,25 m
 			# do centro, dentro do raio de coleta de 1,6 m.
 			box_shape.size = Vector3(1.85, 2.10, 1.85)
 			shape.position = Vector3(0, 1.05, 0)
@@ -804,12 +834,11 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 			box_shape.size = Vector3(0.55, copa_coq.y, 0.55)
 			shape.position = Vector3(copa_coq.x * 0.35, copa_coq.y * 0.5, copa_coq.z * 0.35)
 		"rocha_praia":
-			# Rocha da praia: o MESMO monte texturizado da
-			# pedra comum, em versão maior (+2 Pedra).
-			rocha_mi = RochaComum.construir(visual, pos, true)
-			# Idem, versão praia à altura do rosto: visual
-			# ~2,30 m de altura; colisor 2,30 (1,15 + cápsula
-			# 0,325 = 1,48 m do centro < raio de coleta 1,6 m).
+			# Variante A maior (+2 Pedra), mesmo gestor.
+			rocha_indice = _rochas_gestor.registar("a", pos,
+				RochaComum.escala_de(true))
+			# Colisor 2,30 (1,15 + capsula 0,325 = 1,48 m do
+			# centro < raio de coleta 1,6 m).
 			box_shape.size = Vector3(2.30, 2.30, 2.30)
 			shape.position = Vector3(0, 1.15, 0)
 	shape.shape = box_shape
@@ -825,7 +854,8 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 		"type": rtype, "pos": pos, "body": body, "visual": visual,
 		"shape": shape, "active": true, "hits": 0,
 		"dying": 0.0, "phase": randf() * TAU,
-		"rocha_mi": rocha_mi, "estagio": 0,
+		"rocha_mi": rocha_mi, "rocha_indice": rocha_indice,
+		"cristais": cristais, "estagio": 0,
 	})
 
 
@@ -1236,14 +1266,31 @@ func _interacao_bloqueada() -> bool:
 # ---------- dureza e ferramentas ----------
 
 func _aplicar_estagio_rocha(n: Dictionary, estagio: int) -> void:
-	# Troca a malha da rocha comum (pedra/rocha da praia) para o
-	# estágio de dano pedido; outros nós não têm rocha_mi.
-	var mi: MeshInstance3D = n.get("rocha_mi", null)
-	if mi == null:
+	# Estagio de dano das rochas coletaveis no gestor
+	# MultiMesh: A 0/1/2, B 0..4 (cristais encolhem com o
+	# dano). Outros nos nao tem rocha_indice.
+	var indice := int(n.get("rocha_indice", -1))
+	if indice < 0 or _rochas_gestor == null:
 		return
-	n["estagio"] = estagio
-	RochaComum.aplicar_estagio(mi, n["pos"],
-		String(n["type"]) == "rocha_praia", estagio)
+	var maximo := 4 if String(n["type"]) == "rocha" else 2
+	var e := clampi(estagio, 0, maximo)
+	n["estagio"] = e
+	_rochas_gestor.aplicar_estagio(indice, e)
+	for cristal in (n.get("cristais", []) as Array):
+		var base: Vector3 = cristal.get_meta("escala_base")
+		var f := 1.0 - 0.16 * float(e)
+		cristal.scale = Vector3(base.x * f, base.y * f, base.z * f)
+		cristal.visible = e < 5
+
+
+func _esconder_rocha(n: Dictionary) -> void:
+	var indice := int(n.get("rocha_indice", -1))
+	if indice >= 0 and _rochas_gestor != null:
+		_rochas_gestor.esconder(indice)
+
+
+func get_rochas_gestor() -> Node3D:
+	return _rochas_gestor
 
 
 func _aplicar_estagio_arbusto(n: Dictionary, estagio: int) -> void:
@@ -1382,9 +1429,15 @@ func collect_nearest() -> bool:
 	# cada vez mais perto de cair.
 	# Rochas quase nao inclinam: o abanao grande lia como bug
 	# ao rachar (S24); arvores mantem o abanao crescente.
-	visual.rotation.z = (0.015 + 0.02 * float(int(n["hits"])) / float(needed)) \
-		if rtype in ["pedra", "rocha_praia", "rocha"] else \
-		0.08 + 0.10 * float(int(n["hits"])) / float(needed)
+	if rtype in ["pedra", "rocha_praia", "rocha"]:
+		# Abanao na instancia MultiMesh (visual e vazio).
+		if _rochas_gestor != null:
+			_rochas_gestor.abanar(int(n.get("rocha_indice", -1)),
+				0.015 + 0.02 * float(int(n["hits"]))
+					/ float(needed))
+	else:
+		visual.rotation.z = 0.08 + 0.10 \
+			* float(int(n["hits"])) / float(needed)
 	if int(n["hits"]) < needed:
 		play_sound("hit")
 		# Lascas do impacto nos nós com resistência.
@@ -1393,7 +1446,7 @@ func collect_nearest() -> bool:
 				(n["pos"] as Vector3) - _nino.position)
 		# Rocha comum racha a cada golpe de picareta:
 		# 1 = rachada, 2 = muito rachada, 3 = entulho.
-		if rtype in ["pedra", "rocha_praia"]:
+		if rtype in ["pedra", "rocha_praia", "rocha"]:
 			_aplicar_estagio_rocha(n, int(n["hits"]))
 		# Coqueiro danifica-se a cada golpe (folha de estágios
 		# 2026-12-13): 1 = entalhe/folhas rasgadas/destroços,
@@ -1437,6 +1490,7 @@ func collect_nearest() -> bool:
 			bosque_coleta.aplicar_estagio_arbusto(
 				int(n["bosque_indice"]), 2)
 	visual.rotation.z = 0.0
+	_esconder_rocha(n)
 	var desmonta: bool = rtype in ["palmeira", "coqueiro", "rocha", "pedra", "rocha_praia"] \
 		and _desmontagem != null
 	if desmonta:
@@ -1831,8 +1885,7 @@ func _process(delta: float) -> void:
 			"coqueiro":
 				_aquecimento_atual = Coqueiro.preaquecer(item[1])
 			_:
-				_aquecimento_atual = RochaComum.preaquecer(item[1],
-					String(item[0]) == "rocha_praia")
+				_aquecimento_atual = Node3D.new()
 		add_child(_aquecimento_atual)
 	_update_nodes(delta)
 	# A tocha fica sempre vertical no mundo: compensa a rotação do

@@ -891,16 +891,47 @@ static func posicoes_recursos(defs: Array) -> Array:
 		var minimo := 3.0 if tipo in ["palmeira", "coqueiro",
 			"pedra", "rocha", "rocha_praia", "arbusto"] else 1.9
 		var escolhido := Vector3(0, altura(0, 15), 15)
-		for entrada in pontuados:
-			var c: Vector2 = entrada[1]
-			var livre := true
-			for outro in escolhidos:
-				if c.distance_to(outro) < minimo:
-					livre = false
+		# Se o espaçamento ideal esgotar os candidatos
+		# (rochas da praia/minério chegam tarde na lista),
+		# relaxa por degraus em vez de empilhar vários nós
+		# no mesmo ponto de reserva.
+		var achou_geral := false
+		for minimo_tentativa in [minimo, 2.4, 2.0, 1.6]:
+			if minimo_tentativa > minimo:
+				continue
+			var achou := false
+			for entrada in pontuados:
+				var c: Vector2 = entrada[1]
+				var livre := true
+				for outro in escolhidos:
+					if c.distance_to(outro) < minimo_tentativa:
+						livre = false
+						break
+				if livre:
+					escolhido = Vector3(c.x, entrada[2], c.y)
+					achou = true
 					break
-			if livre:
-				escolhido = Vector3(c.x, entrada[2], c.y)
+			if achou:
+				achou_geral = true
 				break
+		if not achou_geral and tipo == "rocha_praia":
+			# Reserva propria na praia oeste/sul, fora do
+			# canal, barco, spawn e zonas de construcao.
+			for reserva in [Vector2(-20, 18), Vector2(-15, 21),
+					Vector2(-10, 19), Vector2(-19, 14),
+					Vector2(-13, 16), Vector2(6, 20),
+					Vector2(-21, 20), Vector2(-17, 19),
+					Vector2(-8, 21), Vector2(-21, 12),
+					Vector2(-18, 15), Vector2(-6, 16)]:
+				var livre_reserva := true
+				for outro in escolhidos:
+					if reserva.distance_to(outro) < 1.4:
+						livre_reserva = false
+						break
+				if livre_reserva:
+					escolhido = Vector3(reserva.x,
+						altura(reserva.x, reserva.y), reserva.y)
+					break
 		escolhidos.append(Vector2(escolhido.x, escolhido.z))
 		resultado.append(escolhido)
 	return resultado
