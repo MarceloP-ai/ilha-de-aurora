@@ -10,7 +10,7 @@ extends Node
 ##   main.gd). O jogo congela (SceneTree.paused) e aparecem
 ##   contornos/alças sobre barra superior, joystick,
 ##   Configurações, Mochila e todo o arco
-##   (Coletar/Confirmar/Cancelar/Dormir/Pular/Agachar/
+##   (Interagir/Confirmar/Cancelar/Dormir/Pular/Agachar/
 ##   Rotacionar/Luz). Contextuais escondidos aparecem só na
 ##   edição para poderem ser colocados.
 ## - Arrastar move; alça ↘ ou slider "Tamanho" redimensiona o
@@ -54,7 +54,7 @@ const DEFS := [
 	{"id": "joystick", "no": "Joystick", "rotulo": "Joystick", "grupo": "", "min": 0.65, "max": 1.30, "ancora": Control.PRESET_BOTTOM_LEFT, "tipo": "joystick"},
 	{"id": "config", "no": "BotaoConfig", "rotulo": "Configurações", "grupo": "", "min": 0.70, "max": 1.50, "ancora": Control.PRESET_TOP_RIGHT, "tipo": "botao"},
 	{"id": "mochila", "no": "BotaoMochila", "rotulo": "Mochila", "grupo": "", "min": 0.70, "max": 1.50, "ancora": Control.PRESET_TOP_RIGHT, "tipo": "botao"},
-	{"id": "coletar", "no": "BotaoColetar", "rotulo": "Coletar", "grupo": "arco", "min": 0.70, "max": 1.50, "ancora": Control.PRESET_BOTTOM_RIGHT, "tipo": "botao"},
+	{"id": "interagir", "no": "BotaoInteragir", "rotulo": "Interagir", "grupo": "arco", "min": 0.70, "max": 1.50, "ancora": Control.PRESET_BOTTOM_RIGHT, "tipo": "botao"},
 	{"id": "confirmar", "no": "BotaoConfirmar", "rotulo": "Confirmar", "grupo": "arco", "min": 0.70, "max": 1.50, "ancora": Control.PRESET_BOTTOM_RIGHT, "tipo": "botao"},
 	{"id": "cancelar", "no": "BotaoCancelar", "rotulo": "Cancelar", "grupo": "arco", "min": 0.70, "max": 1.50, "ancora": Control.PRESET_BOTTOM_RIGHT, "tipo": "botao"},
 	{"id": "dormir", "no": "BotaoDormir", "rotulo": "Dormir", "grupo": "arco", "min": 0.70, "max": 1.50, "ancora": Control.PRESET_BOTTOM_RIGHT, "tipo": "botao"},
@@ -76,7 +76,7 @@ var _entrada_personalizado: Dictionary = {}
 var _entrada_modo_grupo := true
 var _editando := false
 var _modo_grupo := true  # padrão aprovado: grupo do arco
-var _selecionado := "coletar"
+var _selecionado := "interagir"
 var _margens_teste := Vector4(-1, -1, -1, -1)
 var _visibilidade_antes: Dictionary = {}
 
@@ -351,10 +351,18 @@ func carregar_layout() -> bool:
 		return false
 	_modo_grupo = bool(cfg.get_value("hud", "modo_grupo", true))
 	for id in _estado:
-		if not cfg.has_section(id):
+		# Migração 2026-12-16: o botão Coletar virou o botão
+		# único Interagir na mesma ranhura; layout antigo guardado
+		# em [coletar] continua a valer se ainda não houver
+		# [interagir] guardado.
+		var seccao: String = String(id)
+		if id == "interagir" and not cfg.has_section(id) \
+				and cfg.has_section("coletar"):
+			seccao = "coletar"
+		if not cfg.has_section(seccao):
 			continue
-		var centro_v: Variant = cfg.get_value(id, "centro", null)
-		var escala_v: Variant = cfg.get_value(id, "escala", null)
+		var centro_v: Variant = cfg.get_value(seccao, "centro", null)
+		var escala_v: Variant = cfg.get_value(seccao, "escala", null)
 		if not (centro_v is Vector2) or not (escala_v is float or escala_v is int):
 			continue
 		var centro: Vector2 = centro_v
@@ -365,7 +373,7 @@ func carregar_layout() -> bool:
 			clampf(centro.x, 0.0, 1.0), clampf(centro.y, 0.0, 1.0))
 		_estado[id]["escala"] = clampf(float(escala_v),
 			float(_defs[id]["min"]), float(_defs[id]["max"]))
-		_personalizado[id] = bool(cfg.get_value(id, "personalizado", false))
+		_personalizado[id] = bool(cfg.get_value(seccao, "personalizado", false))
 	_limitar_todos()
 	return true
 
@@ -384,6 +392,11 @@ func entrar_edicao() -> void:
 		var no: Control = _nos[id]
 		_visibilidade_antes[id] = no.visible
 		no.visible = true
+		# O rótulo de contexto do Interagir não faz parte do
+		# arrasto e tapava a etiqueta de seleção do editor.
+		var rotulo := no.get_node_or_null("RotuloInteracao") as Control
+		if rotulo != null:
+			rotulo.visible = false
 	if _main != null and _main.has_method("preparar_editar_hud"):
 		_main.call("preparar_editar_hud")
 	else:
@@ -426,6 +439,9 @@ func _sair() -> void:
 	_esconder_guias()
 	for id in _nos:
 		(_nos[id] as Control).visible = bool(_visibilidade_antes.get(id, true))
+		var rotulo := (_nos[id] as Control).get_node_or_null("RotuloInteracao") as Control
+		if rotulo != null:
+			rotulo.visible = true
 	get_tree().paused = false
 	aplicar_estado()
 
@@ -447,7 +463,7 @@ func selecionar(id: String) -> void:
 		return
 	_selecionado = id
 	if _editando and _nos.has(id):
-		# Coletar/Confirmar e Dormir/Cancelar partilham ranhura:
+		# Interagir/Confirmar e Dormir/Cancelar partilham ranhura:
 		# o selecionado vem para a frente para se ver o ícone.
 		_canvas.move_child(_nos[id], -1)
 	_atualizar_ui()
@@ -539,7 +555,7 @@ func definir_escala_selecionado(escala: float) -> void:
 			return
 		var fator := nova / antiga
 		var vp := get_viewport().get_visible_rect().size
-		var ancora: Vector2 = (_estado["coletar"]["centro"] as Vector2) * vp
+		var ancora: Vector2 = (_estado["interagir"]["centro"] as Vector2) * vp
 		for outro in _ids_afetados(id):
 			var c: Vector2 = (_estado[outro]["centro"] as Vector2) * vp
 			_estado[outro]["centro"] = (ancora + (c - ancora) * fator) / vp

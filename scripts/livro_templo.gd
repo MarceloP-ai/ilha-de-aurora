@@ -56,10 +56,9 @@ extends Node3D
 ##   e fundem por material com UV de mundo (contínuo entre
 ##   peças); frente/este/telhado continuam a desvanecer.
 ##   Geometria/colisores/puzzle/save intocados.
-## - Interação sem conflito: o prompt só ganha o "interagir"
-##   quando o alvo (livro/espelho/bloco) é o mais perto — se
-##   um nó de recurso estiver mais perto, o Coletar fica com
-##   o toque (arbitragem de produção mantida).
+## - Interação sem conflito: o botão único só mostra este
+##   contexto quando o alvo (livro/espelho/bloco) é o válido
+##   mais perto — recurso ou viking mais perto ficam com o toque.
 ## - Save: abilities/light_unlocked e light_puzzle_solved
 ##   mantêm-se; o estado novo guarda ângulos dos espelhos,
 ##   portão e bloco (light_mirrors/light_gate_open/
@@ -181,7 +180,6 @@ var _solidos: Array = []
 var _alvo_tipo := ""
 var _alvo_indice := -1
 var _alvo_dist := 999.0
-var _prompt: Button
 var _botao_luz: BotaoCircular
 
 
@@ -1495,23 +1493,9 @@ func _construir_feixes_pegadas() -> void:
 # ---------- UI ----------
 
 func _construir_ui() -> void:
-	_prompt = Button.new()
-	_prompt.name = "PromptLivroTemplo"
-	_prompt.focus_mode = Control.FOCUS_NONE
-	_prompt.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	_prompt.offset_left = -300.0
-	_prompt.offset_right = 300.0
-	_prompt.offset_top = -242.0
-	_prompt.offset_bottom = -184.0
-	_prompt.add_theme_font_size_override("font_size", 22)
-	_prompt.add_theme_color_override("font_color", COR_CREME)
-	_prompt.add_theme_color_override("font_hover_color", COR_CREME)
-	_prompt.add_theme_color_override("font_pressed_color", COR_CREME)
-	for estado in ["normal", "hover", "pressed"]:
-		_prompt.add_theme_stylebox_override(estado, IlhaGohud.hud_panel_style(18, 0.92))
-	_prompt.visible = false
-	_prompt.pressed.connect(interagir_agora)
-	_canvas.add_child(_prompt)
+	# Sem prompt próprio: girar espelho, empurrar bloco e ler o
+	# Livro da Luz usam o botão único de Interação (resources.gd),
+	# que mostra o rótulo deste contexto quando é o alvo mais perto.
 	_botao_luz = BotaoCircularScene.instantiate() as BotaoCircular
 	_botao_luz.name = "BotaoHabilidadeLuz"
 	_botao_luz.text = ""
@@ -1543,7 +1527,22 @@ func _posicionar_botao_luz() -> void:
 # ---------- entrada, prompt e processo ----------
 
 func _input(event: InputEvent) -> void:
-	if event.is_action_pressed("interagir") and _alvo_tipo != "":
+	if event.is_action_pressed("interagir"):
+		# Recalcula no toque e só responde se as ruínas forem o
+		# alvo válido mais perto (recurso/viking mais perto ficam
+		# com a ação; Mochila/posicionamento bloqueiam tudo).
+		if _recursos != null and _recursos.has_method("contexto_interacao_atual"):
+			var contexto: Dictionary = _recursos.call("contexto_interacao_atual")
+			if String(contexto.get("origem", "")) != "ruinas":
+				return
+			if _recursos.has_method("_interacao_bloqueada") \
+					and bool(_recursos.call("_interacao_bloqueada")):
+				return
+		_atualizar_prompt()
+		if _alvo_tipo == "":
+			return
+		if _recursos != null and _recursos.has_method("suprimir_coleta_neste_quadro"):
+			_recursos.call("suprimir_coleta_neste_quadro")
 		interagir_agora()
 		get_viewport().set_input_as_handled()
 	elif event is InputEventKey:
@@ -1603,47 +1602,55 @@ func _toast(texto: String) -> void:
 		_recursos.call("show_toast", texto)
 
 
-func _atualizar_prompt() -> void:
-	_alvo_tipo = ""
-	_alvo_indice = -1
-	_alvo_dist = 999.0
+## Contexto para o botão único de Interação: alvo das ruínas
+## mais perto dentro do raio, com rótulo. A arbitragem com
+## recurso/viking vive em resources.contexto_interacao_atual.
+func contexto_interacao() -> Dictionary:
 	if _estado == Estado.COLETA or _sequencia_ativa or _a_empurrar:
-		_prompt.visible = false
-		return
-	# Arbitragem com o Coletar: recurso mais perto fica com o toque.
-	var dist_recurso := 999.0
-	if _recursos != null and _recursos.has_method("get_nearest_node_distance"):
-		dist_recurso = float(_recursos.call("get_nearest_node_distance"))
+		return {}
 	var candidatos: Array = []
 	if not _habilidade:
-		candidatos.append({"tipo": "livro", "indice": -1, "pos": LIVRO_POS, "raio": 2.9})
-	candidatos.append({"tipo": "bloco", "indice": -1, "pos": _bloco_pos, "raio": 2.0})
+		candidatos.append({"tipo": "livro", "indice": -1,
+			"pos": LIVRO_POS, "raio": 2.9,
+			"rotulo": "Ler o Livro da Luz"})
+	candidatos.append({"tipo": "bloco", "indice": -1,
+		"pos": _bloco_pos, "raio": 2.0,
+		"rotulo": "Empurrar o bloco"})
 	for i in range(3):
-		candidatos.append({"tipo": "espelho", "indice": i, "pos": ESPELHOS[i]["pos"], "raio": 2.4})
+		candidatos.append({"tipo": "espelho", "indice": i,
+			"pos": ESPELHOS[i]["pos"], "raio": 2.4,
+			"rotulo": "Girar o espelho %s %s" % [
+				_artigo(String(ESPELHOS[i]["nome"])),
+				String(ESPELHOS[i]["nome"])]})
+	var melhor := {}
 	for c in candidatos:
 		var d := _nino_local().distance_to(c["pos"])
-		if d < float(c["raio"]) and d < _alvo_dist:
-			_alvo_dist = d
-			_alvo_tipo = String(c["tipo"])
-			_alvo_indice = int(c["indice"])
-	if _alvo_tipo == "" or dist_recurso < _alvo_dist:
+		if d < float(c["raio"]) and (melhor.is_empty()
+				or d < float(melhor["dist"])):
+			melhor = {"origem": "ruinas", "tipo": c["tipo"],
+				"indice": c["indice"], "dist": d,
+				"rotulo": c["rotulo"]}
+	return melhor
+
+
+func _atualizar_prompt() -> void:
+	# Mantém _alvo_* sincronizado para interagir_agora e para as
+	# sondas; a visibilidade/rótulo são do botão único.
+	var contexto := contexto_interacao()
+	if contexto.is_empty():
 		_alvo_tipo = ""
 		_alvo_indice = -1
-		_prompt.visible = false
+		_alvo_dist = 999.0
 		return
-	match _alvo_tipo:
-		"livro":
-			_prompt.text = "E / toque: Ler o Livro da Luz"
-		"bloco":
-			_prompt.text = "E / toque: Empurrar o bloco"
-		"espelho":
-			_prompt.text = "E / toque: Girar o espelho %s %s" % [_artigo(String(ESPELHOS[_alvo_indice]["nome"])), String(ESPELHOS[_alvo_indice]["nome"])]
-	_prompt.visible = true
+	_alvo_tipo = String(contexto["tipo"])
+	_alvo_indice = int(contexto["indice"])
+	_alvo_dist = float(contexto["dist"])
 
 
 func interagir_agora() -> void:
 	if _estado == Estado.COLETA or _sequencia_ativa:
 		return
+	_atualizar_prompt()
 	match _alvo_tipo:
 		"livro":
 			_sequencia_coleta()
@@ -1734,7 +1741,6 @@ func empurrar_bloco() -> bool:
 	if not bool(_nino.call("begin_push", yaw)):
 		return false
 	_a_empurrar = true
-	_prompt.visible = false
 	var contato_inicio := to_global(_bloco_pos - dir * 1.24)
 	contato_inicio.y = _nino.position.y
 	var contato_fim := to_global(destino - dir * 1.24)
@@ -1813,7 +1819,6 @@ func _sequencia_coleta() -> void:
 		return
 	_estado = Estado.COLETA
 	_sequencia_ativa = true
-	_prompt.visible = false
 	_alvo_tipo = ""
 	var livro_global := to_global(LIVRO_POS)
 	var yaw_alvo := atan2(livro_global.x - _nino.position.x, livro_global.z - _nino.position.z)

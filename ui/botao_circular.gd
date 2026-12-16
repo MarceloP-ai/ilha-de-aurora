@@ -30,7 +30,10 @@ const ThemedButtons := preload("res://ui/themed_buttons.gd")
 ## Pular, Agachar, Mochila, Configurações e Coletar (círculo
 ## castanho com rebordo dourado e figura em bloco / mochila de
 ## couro / engrenagem dourada / mão a pegar uma pedra), como no
-## teste do direcional. A arte já traz o anel,
+## teste do direcional. Em 2026-12-16 entrou também a arte do
+## botão único de Interação (mão de luva a tocar um ponto de luz),
+## extraída do JPEG gerado pelo Marcelo com máscara circular.
+## A arte já traz o anel,
 ## por isso ocupa a FACE COMPLETA do botão (68x68, Coletar 96x96,
 ## sem as margens de 14 px do ícone) e os StyleBox da cena são
 ## substituídos por vazios nesses botões — sem anel duplo. O feedback de
@@ -46,6 +49,7 @@ const BUTTON_ART := {
 	"mochila": "res://ui/botao_mochila.png",
 	"config": "res://ui/botao_configuracoes.png",
 	"coletar": "res://ui/botao_coletar.png",
+	"interagir": "res://ui/botao_interacao.png",
 }
 
 @export var icone_textura: Texture2D:
@@ -62,6 +66,12 @@ const BUTTON_ART := {
 			_aplicar_icone()
 
 @export var acao_input: StringName = &""
+
+## Pulso suave de chamada (botão único de Interação): só brilho
+## da arte, sem mexer em escala/área de toque nem competir com o
+## squash de premir. Desligado nos restantes botões.
+@export var pulso := false
+var _tempo_pulso := 0.0
 
 var _tween: Tween
 var _acao_premida := false
@@ -160,7 +170,7 @@ func _aplicar_icone() -> void:
 	if not has_node("Icone"):
 		return
 	var icone := $Icone as TextureRect
-	# Arte de teste (Pular/Agachar/Mochila/Config/Coletar): face completa, sem margens
+	# Arte de face completa (Pular/Agachar/Mochila/Config/Coletar/Interagir): sem margens
 	# e sem StyleBox por baixo (a arte já traz o anel dourado).
 	var arte: Texture2D = null
 	if icone_textura == null:
@@ -267,7 +277,7 @@ func _limpar_icone_desenhado() -> void:
 
 func _atualizar_estado_arte() -> void:
 	# Estados da arte de face completa (sem StyleBox): premido
-	# escurece, desativado esbate. Pular/Agachar/Mochila/Config/Coletar nunca são
+	# escurece, desativado esbate. Estes botões nunca são
 	# desativados no jogo, mas o estado lê-se se um dia forem.
 	if not _arte_botao or not has_node("Icone"):
 		return
@@ -278,6 +288,16 @@ func _atualizar_estado_arte() -> void:
 		ic.modulate = Color(0.82, 0.82, 0.82)
 	else:
 		ic.modulate = Color.WHITE
+
+
+func _process(delta: float) -> void:
+	if not pulso or not visible or not _arte_botao or button_pressed:
+		return
+	if not has_node("Icone"):
+		return
+	_tempo_pulso += delta
+	var brilho := 1.0 + 0.10 * (0.5 + 0.5 * sin(_tempo_pulso * 4.2))
+	($Icone as TextureRect).modulate = Color(brilho, brilho, brilho)
 
 
 func _ao_pressionar() -> void:

@@ -298,7 +298,7 @@ func _ready() -> void:
 		add_child(_day_night)
 		_day_night.setup($Sol, $WorldEnvironment, _fire_light, $CanvasLayer, Vector3.ZERO, nino)
 	# Coleta e crafting (resources.gd): nós de recursos, HUD,
-	# botão Coletar e crafts do Livro de Sobrevivência. Também em runtime.
+	# botão único de Interação e crafts do Livro de Sobrevivência.
 	if not embed_mode:
 		_resources = preload("res://scripts/resources.gd").new()
 		_resources.name = "Recursos"
@@ -416,7 +416,7 @@ func _ready() -> void:
 	_apply_safe_area()
 	# Editor de HUD depois dos donos e da área segura: o
 	# padrão capturado é o layout aprovado já posicionado
-	# (o Coletar, p.ex., só vai para o arco no
+	# (o Interagir, p.ex., só vai para o arco no
 	# _apply_safe_area) e o personalizado aplica-se por cima.
 	if not embed_mode:
 		_editar_hud = preload("res://ui/editar_hud.gd").new()
@@ -822,8 +822,8 @@ func _hud_button_style(btn: Button, kind: String) -> void:
 	# escolhido pelo nome do botão (ver _style_hud).
 	var icon := ""
 	match btn.name:
-		"BotaoColetar":
-			icon = "coletar"
+		"BotaoInteragir":
+			icon = "interagir"
 		"BotaoConfirmar":
 			icon = "confirmar"
 		"BotaoDormir":
@@ -908,13 +908,13 @@ func _style_hud() -> void:
 		dica.text = ""
 		dica.visible = false
 	# Botões de contexto do canto inferior direito: a ação
-	# principal (Coletar/Confirmar) é a maior e a mais perto do
+	# principal (Interagir/Confirmar) é a maior e a mais perto do
 	# polegar; as outras são de madeira ou pílula escura.
 	for child in canvas.get_children():
 		if child is Button:
 			var b := child as Button
 			match b.name:
-				"BotaoColetar", "BotaoConfirmar":
+				"BotaoInteragir", "BotaoConfirmar":
 					_hud_button_style(b, "primary")
 				"BotaoDormir", "BotaoMover", "BotaoRotacionar":
 					_hud_button_style(b, "wood")

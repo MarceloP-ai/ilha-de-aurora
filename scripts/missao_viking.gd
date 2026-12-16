@@ -16,7 +16,6 @@ const Viking := preload("res://scripts/viking_modelo.gd")
 const Terreno := preload("res://scripts/terreno_migracao.gd")
 const ThemedButtons := preload("res://ui/themed_buttons.gd")
 const IlhaGohud := preload("res://ui/ilha_gohud.gd")
-const BotaoCircularScene := preload("res://scenes/botao_circular.tscn")
 
 const BARCO_POS := Vector2(14.5, 20.0)
 const BARCO_ROT := -0.16
@@ -58,7 +57,6 @@ var _painel: Control = null
 var _texto: Label = null
 var _custo_label: Label = null
 var _botao_acao: Button = null
-var _botao_falar: BotaoCircular = null
 var _objetivo: PanelContainer = null
 var _objetivo_label: Label = null
 
@@ -200,6 +198,20 @@ func fechar_dialogo() -> void:
 
 func dialogo_aberto() -> bool:
 	return _dialogo_aberto
+
+
+## Contexto para o botão único de Interação. O rótulo diz a
+## ação seguinte: falar, entregar a etapa ou receber.
+func contexto_interacao() -> Dictionary:
+	if _dialogo_aberto or not perto_do_viking():
+		return {}
+	var rotulo := "Falar com o viking"
+	if _aceita and _estagio < ETAPAS.size():
+		rotulo = "Entregar: " + String(ETAPAS[_estagio]["nome"])
+	elif _aceita and not _recompensa:
+		rotulo = "Receber recompensa"
+	return {"origem": "viking", "dist": distancia_viking(),
+		"rotulo": rotulo}
 
 
 ## Ação principal do diálogo: aceitar, entregar etapa ou
@@ -383,7 +395,7 @@ func _sincronizar_visuais() -> void:
 		_visual_armadura.visible = item_equipado("armadura_viking")
 
 
-# ---------- HUD: objetivo, botão Falar e diálogo ----------
+# ---------- HUD: objetivo e diálogo ----------
 
 func _construir_hud(canvas: CanvasLayer) -> void:
 	_objetivo = PanelContainer.new()
@@ -408,20 +420,9 @@ func _construir_hud(canvas: CanvasLayer) -> void:
 	_objetivo_label.text_overrun_behavior = \
 		TextServer.OVERRUN_TRIM_ELLIPSIS
 	_objetivo.add_child(_objetivo_label)
-	_botao_falar = BotaoCircularScene.instantiate() as BotaoCircular
-	_botao_falar.name = "BotaoFalarViking"
-	_botao_falar.tooltip_text = "Falar com o viking"
-	_botao_falar.focus_mode = Control.FOCUS_NONE
-	_botao_falar.custom_minimum_size = Vector2(68, 68)
-	_botao_falar.icone_nome = "coletar"
-	_botao_falar.acao_input = &"interagir"
-	_botao_falar.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_botao_falar.offset_left = -274.0
-	_botao_falar.offset_top = -356.0
-	_botao_falar.offset_right = -206.0
-	_botao_falar.offset_bottom = -288.0
-	_botao_falar.visible = false
-	canvas.add_child(_botao_falar)
+	# Sem botão Falar próprio: falar/entregar/receber usam o
+	# botão único de Interação (resources.gd), com o rótulo
+	# deste contexto quando o viking é o alvo válido mais perto.
 	# Diálogo: painel inferior com nome, fala, custo e ação.
 	_painel = Control.new()
 	_painel.name = "DialogoViking"
@@ -529,15 +530,20 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if _dialogo_aberto:
 		return
-	# O interagir vai para o alvo mais perto: recurso mais
-	# perto que o viking coleta primeiro, sem diálogo.
-	if not perto_do_viking():
+	# O interagir vai para o alvo válido mais perto: recurso ou
+	# ruínas mais perto ficam com a ação, sem diálogo. Mochila,
+	# posicionamento, Configurações e dormir bloqueiam tudo.
+	if _resources != null and _resources.has_method("contexto_interacao_atual"):
+		if _resources.has_method("_interacao_bloqueada") \
+				and bool(_resources.call("_interacao_bloqueada")):
+			return
+		var contexto: Dictionary = _resources.call("contexto_interacao_atual")
+		if String(contexto.get("origem", "")) != "viking":
+			return
+	elif not perto_do_viking():
 		return
-	if _resources != null and _resources.has_method(
-			"get_nearest_node_distance") \
-			and float(_resources.get_nearest_node_distance()) \
-			< distancia_viking():
-		return
+	if _resources != null and _resources.has_method("suprimir_coleta_neste_quadro"):
+		_resources.call("suprimir_coleta_neste_quadro")
 	abrir_dialogo()
 
 
@@ -546,11 +552,6 @@ func _process(delta: float) -> void:
 	if _viking == null or _nino == null:
 		return
 	var perto := perto_do_viking()
-	if _botao_falar != null:
-		var mochila := _main != null and _main.has_method(
-			"is_inventory_open") and bool(_main.is_inventory_open())
-		_botao_falar.visible = perto and not _dialogo_aberto \
-			and not mochila
 	# Objetivo atualiza contagens ao coletar.
 	if _aceita and _estagio < ETAPAS.size():
 		_atualizar_objetivo()

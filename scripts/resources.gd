@@ -191,7 +191,11 @@ var _aquecimento_atual: Node3D = null
 var _counter_labels := {}
 var _counter_icons := {}
 var _hud_panel: PanelContainer = null
-var _collect_btn: BotaoCircular = null
+var _interact_btn: BotaoCircular = null
+var _interact_label: Label = null
+var _interact_panel: PanelContainer = null
+var _contexto_atual := {}
+var _suprimir_coleta_ate_quadro := -1
 var _toast: Label = null
 var _toast_panel: PanelContainer = null
 var _toast_timer := 0.0
@@ -271,7 +275,7 @@ func set_placing(v: bool) -> void:
 
 
 func set_inventory_open(v: bool) -> void:
-	# Mochila aberta (Inventário ou Livro): o botão Coletar
+	# Mochila aberta (Inventário ou Livro): o botão Interagir
 	# esconde-se e a coleta não dispara por trás do painel.
 	_inventory_open = v
 
@@ -899,30 +903,68 @@ func _build_hud(canvas: CanvasLayer) -> void:
 	_tool_bar.custom_minimum_size = Vector2(64, 6)
 	tool_chip.add_child(_tool_bar)
 	_update_tool_hud()
-	# Botão Coletar (canto inferior direito, centro do arco).
-	# Botão circular do guia (96 px, principal): o toque simula
-	# a ação "interagir" do InputMap e a tecla E dispara a mesma
-	# ação — o jogo ouve a ação em _unhandled_input, sem sinal
-	# "pressed" (sem duplo disparo). A posição vem do arco
-	# (layout_action_buttons, a partir do viewport real) — os
-	# offsets aqui são só um ponto de partida para o _ready.
-	_collect_btn = BotaoCircularScene.instantiate() as BotaoCircular
-	_collect_btn.name = "BotaoColetar"
-	_collect_btn.text = ""
-	_collect_btn.tooltip_text = "Coletar"
-	_collect_btn.focus_mode = Control.FOCUS_NONE
-	_collect_btn.mouse_filter = Control.MOUSE_FILTER_STOP
-	_collect_btn.custom_minimum_size = Vector2(96, 96)
-	_collect_btn.icone_nome = "coletar"
-	_collect_btn.acao_input = &"interagir"
-	_collect_btn.add_theme_font_size_override("font_size", 24)
-	_collect_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	_collect_btn.offset_left = -140.0
-	_collect_btn.offset_top = -140.0
-	_collect_btn.offset_right = -44.0
-	_collect_btn.offset_bottom = -44.0
-	_collect_btn.visible = false
-	canvas.add_child(_collect_btn)
+	# Botão único de Interação (canto inferior direito, centro
+	# do arco; 96 px, principal): a arte da mão/luz do Marcelo,
+	# com pulso suave e rótulo do contexto por cima. O toque
+	# simula a ação "interagir" do InputMap e a tecla E dispara
+	# a mesma ação — cada sistema ouve a ação e só o alvo válido
+	# mais perto responde (ver contexto_interacao_atual). A
+	# posição vem do arco (layout_action_buttons); os offsets
+	# aqui são só um ponto de partida para o _ready. O editor de
+	# HUD trata-o como "interagir" (layout antigo "coletar" migra).
+	_interact_btn = BotaoCircularScene.instantiate() as BotaoCircular
+	_interact_btn.name = "BotaoInteragir"
+	_interact_btn.text = ""
+	_interact_btn.tooltip_text = "Interagir"
+	_interact_btn.focus_mode = Control.FOCUS_NONE
+	_interact_btn.mouse_filter = Control.MOUSE_FILTER_STOP
+	_interact_btn.custom_minimum_size = Vector2(96, 96)
+	_interact_btn.icone_nome = "interagir"
+	_interact_btn.acao_input = &"interagir"
+	_interact_btn.pulso = true
+	_interact_btn.add_theme_font_size_override("font_size", 24)
+	_interact_btn.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+	_interact_btn.offset_left = -140.0
+	_interact_btn.offset_top = -140.0
+	_interact_btn.offset_right = -44.0
+	_interact_btn.offset_bottom = -44.0
+	_interact_btn.visible = false
+	canvas.add_child(_interact_btn)
+	# Rótulo do contexto: pílula centrada por cima do botão,
+	# filha dele para acompanhar posição/tamanho do editor de
+	# HUD. Não recebe toque (o alvo é o botão) e esconde-se com
+	# ele. Largura folgada para "Entregar: Mastro e vela".
+	var rotulo_painel := PanelContainer.new()
+	rotulo_painel.name = "RotuloInteracao"
+	rotulo_painel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rotulo_painel.set_anchors_preset(Control.PRESET_CENTER)
+	# Deslocada para a esquerda: o botão vive junto à borda
+	# direita e uma pílula centrada saía do ecrã (captura da
+	# auditoria) — a borda direita do rótulo alinha com a do botão.
+	rotulo_painel.offset_left = -188.0
+	rotulo_painel.offset_right = 48.0
+	rotulo_painel.offset_top = -104.0
+	rotulo_painel.offset_bottom = -62.0
+	var rotulo_estilo := IlhaGohud.hud_panel_style(18, 0.92)
+	rotulo_estilo.content_margin_left = 12.0
+	rotulo_estilo.content_margin_right = 12.0
+	rotulo_estilo.content_margin_top = 5.0
+	rotulo_estilo.content_margin_bottom = 5.0
+	rotulo_painel.add_theme_stylebox_override("panel", rotulo_estilo)
+	_interact_panel = rotulo_painel
+	_interact_btn.add_child(rotulo_painel)
+	_interact_label = Label.new()
+	_interact_label.name = "TextoInteracao"
+	_interact_label.text = "Interagir"
+	_interact_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_interact_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_interact_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_interact_label.add_theme_font_size_override("font_size", 19)
+	_interact_label.add_theme_color_override("font_color", Color(1, 0.97, 0.88))
+	_interact_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.75))
+	_interact_label.add_theme_constant_override("shadow_offset_x", 1)
+	_interact_label.add_theme_constant_override("shadow_offset_y", 1)
+	rotulo_painel.add_child(_interact_label)
 	# Mensagem curta no fundo, ao centro, acima do joystick —
 	# nunca por cima dos contadores nem do objetivo. Pílula de
 	# madeira escura com rebordo dourado, como o resto do HUD.
@@ -994,18 +1036,18 @@ func _update_tool_hud() -> void:
 
 
 func layout_action_buttons(m: Vector4) -> void:
-	# Coletar no ARCO de ações (IlhaGohud.arc_centers): é o
+	# Interagir no ARCO de ações (IlhaGohud.arc_centers): é o
 	# centro do arco. A ranhura "criar" continua a existir na
 	# geometria (Dormir e Cancelar reutilizam-na), mas o botão
 	# Criar foi aposentado — os crafts básicos vivem no Livro
 	# de Sobrevivência da Mochila. Posições a partir do tamanho
 	# real do viewport + área segura. Chamado por apply_safe_area
 	# e a cada redimensionar (via Main._apply_safe_area).
-	if _collect_btn == null:
+	if _interact_btn == null:
 		return
 	var vp := get_viewport().get_visible_rect().size
 	var centers: Dictionary = IlhaGohud.arc_centers(vp, m)
-	IlhaGohud.place_arc_button(_collect_btn, centers["coletar"], vp)
+	IlhaGohud.place_arc_button(_interact_btn, centers["coletar"], vp)
 
 
 func apply_safe_area(m: Vector4) -> void:
@@ -1050,6 +1092,78 @@ func _nearest_node() -> Dictionary:
 			best_d = d
 			best = n
 	return best
+
+func is_placing() -> bool:
+	return _placing
+
+
+## Viking/ruínas chamam isto ao consumir o "interagir": os dois
+## _unhandled_input recebem o mesmo evento e, depois de o
+## diálogo abrir, o contexto recalculado já não inclui o viking
+## — sem esta guarda a coleta disparava também no mesmo toque.
+func suprimir_coleta_neste_quadro() -> void:
+	_suprimir_coleta_ate_quadro = Engine.get_process_frames() + 1
+
+
+func _contexto_recurso() -> Dictionary:
+	var n := _nearest_node()
+	if n.is_empty():
+		return {}
+	var rtype := String(n["type"])
+	var rotulo := "Coletar " + String(TYPE_NAMES.get(rtype, rtype))
+	var golpes := int(n.get("hits", 0))
+	if golpes > 0:
+		rotulo += " %d/%d" % [golpes,
+			_hits_needed(rtype, get_equipped_tool())]
+	return {"origem": "recurso",
+		"dist": _horizontal_dist(_nino.position, n["pos"]),
+		"rotulo": rotulo}
+
+
+## Contexto único de interação: junta recurso, ruínas/templo
+## (livro_templo.contexto_interacao) e viking
+## (missao_viking.contexto_interacao) e devolve só o alvo
+## válido mais perto. Em empate exato, o contexto especial
+## (falar/girar/ler) vence o recurso, como antes. Sem alvo
+## válido devolve {} e o botão fica escondido.
+func contexto_interacao_atual() -> Dictionary:
+	var candidatos: Array = []
+	var pai := get_parent()
+	if pai != null:
+		for nome_no in ["LivroTemplo", "MissaoViking"]:
+			var no := pai.get_node_or_null(nome_no)
+			if no != null and no.has_method("contexto_interacao"):
+				var c: Dictionary = no.call("contexto_interacao")
+				if not c.is_empty():
+					candidatos.append(c)
+	var recurso := _contexto_recurso()
+	if not recurso.is_empty():
+		candidatos.append(recurso)
+	var melhor := {}
+	for c in candidatos:
+		if melhor.is_empty() or float(c["dist"]) < float(melhor["dist"]):
+			melhor = c
+	return melhor
+
+
+func _interacao_bloqueada() -> bool:
+	if _placing or _inventory_open:
+		return true
+	# Deitado na intro/a dormir não é alvo acionável.
+	if _nino != null and _nino.has_method("is_lying") \
+			and bool(_nino.is_lying()):
+		return true
+	if _main != null:
+		if _main.has_method("is_fainting") and bool(_main.is_fainting()):
+			return true
+		if _main.has_method("is_settings_open") \
+				and bool(_main.is_settings_open()):
+			return true
+		var missoes := _main.get_node_or_null("Missoes")
+		if missoes != null and missoes.has_method("is_sleeping") \
+				and bool(missoes.is_sleeping()):
+			return true
+	return false
 
 
 # ---------- dureza e ferramentas ----------
@@ -1162,7 +1276,7 @@ func collect_nearest() -> bool:
 	var rtype: String = n["type"]
 	var tool := get_equipped_tool()
 	# Nós que exigem ferramenta específica: sem ela equipada,
-	# nem um golpe — avisa e não desconta nada. O botão Coletar
+	# nem um golpe — avisa e não desconta nada. O botão Interagir
 	# continua a aparecer junto ao nó; o toque dá este aviso.
 	var req := _required_tool(rtype)
 	if req != "" and tool != req:
@@ -1177,8 +1291,8 @@ func collect_nearest() -> bool:
 				_show_toast("Precisa de uma pá para escavar a areia")
 		return false
 	# Golpe: animação da ferramenta (ou pegar, à mão) + abanão do
-	# nó + gasto de durabilidade. O progresso vê-se no botão
-	# Coletar ("Coletar (1/2)") e no abanão do nó.
+	# nó + gasto de durabilidade. O progresso vê-se no rótulo
+	# do botão ("Coletar Folhas 1/2") e no abanão do nó.
 	var kind := _swing_kind_for(rtype, tool)
 	if kind == "mao":
 		if _nino != null and _nino.has_method("play_pickup"):
@@ -1568,7 +1682,15 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and (event as InputEventKey).echo:
 		return
 	if event.is_action_pressed("interagir"):
-		collect_nearest()
+		if Engine.get_process_frames() <= _suprimir_coleta_ate_quadro:
+			return
+		# Só coleta se o recurso for o alvo válido mais perto;
+		# falar/girar/ler mais perto ficam com o toque.
+		if _interacao_bloqueada():
+			return
+		var contexto := contexto_interacao_atual()
+		if String(contexto.get("origem", "")) == "recurso":
+			collect_nearest()
 
 
 func _update_nodes(delta: float) -> void:
@@ -1629,17 +1751,24 @@ func _process(delta: float) -> void:
 		var arm: Node3D = _torch.get_parent() as Node3D
 		if arm != null:
 			_torch.rotation.x = -arm.rotation.x
-	# Botão de contexto: Coletar só com um nó perto. Não tapa o
-	# joystick (canto inferior esquerdo). A posicionar ou com a
-	# Mochila aberta, esconde-se. O botão Criar foi aposentado:
-	# a ranhura do arco fica livre para Dormir/Cancelar.
-	var near := _nearest_node()
-	var fainting: bool = _main != null and _main.has_method("is_fainting") and bool(_main.is_fainting())
-	_collect_btn.visible = not _placing and not _inventory_open and not fainting and not near.is_empty()
-	# Botão Coletar é circular e só com ícone: NÃO se lhe põe
-	# texto (o Button desenhava "Coletar" por cima do ícone da
-	# mão). O progresso do golpe já aparece no toast
-	# ("Folhas 1/2", em collect_nearest).
+	# Botão único de Interação: só com um alvo válido perto
+	# (recurso, viking ou ruínas), sempre o mais perto, com o
+	# rótulo do contexto. A posicionar, com Mochila/Configurações
+	# abertas, a dormir ou a desmaiar, esconde-se — o Confirmar
+	# do posicionamento ocupa a mesma ranhura do arco.
+	_contexto_atual = {} if _interacao_bloqueada() \
+		else contexto_interacao_atual()
+	_interact_btn.visible = not _contexto_atual.is_empty()
+	# O editor de HUD força o botão visível para arrastar; o
+	# rótulo só acompanha com contexto real (não tapa o editor).
+	if _interact_panel != null:
+		_interact_panel.visible = not _contexto_atual.is_empty()
+	if _interact_btn.visible:
+		var rotulo := String(_contexto_atual.get("rotulo", "Interagir"))
+		if _interact_label.text != rotulo:
+			_interact_label.text = rotulo
+		if _interact_btn.tooltip_text != rotulo:
+			_interact_btn.tooltip_text = rotulo
 	# Mensagem some devagar (o fade é na pílula, não no texto).
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
