@@ -19,6 +19,8 @@ extends RefCounted
 
 const Hibrido := preload("res://scripts/terreno_hibrido.gd")
 const Monolito := preload("res://scripts/monolito.gd")
+const TabelaPosicoes := preload(
+	"res://scripts/posicoes_recursos_tabela.gd")
 
 const TAM := 48.0
 const CEL := 0.5
@@ -1209,6 +1211,31 @@ static func _naturalizar_rochas(defs: Array,
 
 static func satelites_rochas(defs: Array,
 		posicoes: Array) -> Array:
+	# Arranque lê a tabela pré-calculada (opção B do
+	# loading); o cálculo fica para a ferramenta de
+	# regeneração e para quando a tabela não bate com
+	# os tipos (terreno/NODE_DEFS mudaram sem regenerar).
+	if _tabela_valida(defs) \
+			and posicoes.size() == TabelaPosicoes.POSICOES.size():
+		var copia: Array = []
+		for sat in TabelaPosicoes.SATELITES:
+			copia.append((sat as Dictionary).duplicate())
+		return copia
+	return calcular_satelites_rochas(defs, posicoes)
+
+
+static func _tabela_valida(defs: Array) -> bool:
+	if defs.size() != TabelaPosicoes.TIPOS.size() \
+			or defs.size() != TabelaPosicoes.POSICOES.size():
+		return false
+	for i in defs.size():
+		if String(defs[i][0]) != TabelaPosicoes.TIPOS[i]:
+			return false
+	return true
+
+
+static func calcular_satelites_rochas(defs: Array,
+		posicoes: Array) -> Array:
 	# Satelites decorativos: 1-2 fragmentos angulares
 	# pequenos junto a cada rocha coletavel (aglomerado
 	# natural, sem virar no coletavel nem colisor).
@@ -1306,6 +1333,21 @@ static func satelites_rochas(defs: Array,
 
 
 static func posicoes_recursos(defs: Array) -> Array:
+	# Arranque lê a tabela pré-calculada (opção B do
+	# loading, 2026-12-16): o cálculo determinístico
+	# custava ~97% do arranque para chegar às mesmas
+	# posições. Se a tabela não bater com os tipos
+	# (terreno/NODE_DEFS mudaram sem regenerar), cai
+	# para o cálculo — lento mas correto — e a
+	# auditoria do loading acusa a divergência.
+	if _tabela_valida(defs):
+		var copia: Array = []
+		copia.assign(TabelaPosicoes.POSICOES)
+		return copia
+	return calcular_posicoes_recursos(defs)
+
+
+static func calcular_posicoes_recursos(defs: Array) -> Array:
 	# Mesmos tipos/índices dos nós de produção (saves de nós
 	# coletados continuam válidos), posições redistribuídas
 	# no terreno novo: sucata junto aos destroços, areia e

@@ -1,0 +1,233 @@
+extends SceneTree
+## Auditoria da tela de loading opção B (2026-12-16):
+## tabela de posições idêntica ao cálculo determinístico
+## (posição a posição + satélites), arranque pela tabela
+## rápido, cena de loading com progresso real monótono e
+## rótulos de etapa, input bloqueado pelo overlay, tempo
+## mínimo de exibição, fade de saída, jogo montado com
+## todos os sistemas e 128 nós de recursos, Nino no
+## spawn. VM/headless ou Xvfb — não é tempo do S24.
+## Uso: godot --headless --path . \
+##   --script res://tools/auditar_loading.gd
+## Capturas: xvfb-run godot --path . \
+##   --resolution 1280x720 \
+##   --script res://tools/auditar_loading.gd -- --capturas
+## A comparação com o cálculo demora ~1 min (é o custo
+## que a tabela tira do arranque); --rapido salta-a.
+
+const Terreno := preload("res://scripts/terreno_migracao.gd")
+const Recursos := preload("res://scripts/resources.gd")
+const Tabela := preload("res://scripts/posicoes_recursos_tabela.gd")
+const PASTA := "/home/hatch/workspace/godot/loading-capturas/"
+
+var _checks := 0
+var _erros := 0
+
+
+func _ok(cond: bool, nome: String) -> void:
+	_checks += 1
+	if cond:
+		print("OK ", nome)
+	else:
+		_erros += 1
+		printerr("ERRO ", nome)
+
+
+func _init() -> void:
+	_correr()
+
+
+func _correr() -> void:
+	var args := OS.get_cmdline_user_args()
+	var capturas := "--capturas" in args
+	var rapido := "--rapido" in args
+	var defs: Array = Recursos.NODE_DEFS
+
+	# --- tabela ---
+	_ok(Tabela.TIPOS.size() == defs.size()
+		and Tabela.POSICOES.size() == defs.size(),
+		"tabela com %d posicoes" % defs.size())
+	var tipos_ok := true
+	for i in defs.size():
+		if String(defs[i][0]) != Tabela.TIPOS[i]:
+			tipos_ok = false
+	_ok(tipos_ok, "tipos da tabela batem com NODE_DEFS")
+	var t0 := Time.get_ticks_msec()
+	var posicoes := Terreno.posicoes_recursos(defs)
+	var ms_tabela := Time.get_ticks_msec() - t0
+	_ok(ms_tabela < 100,
+		"posicoes pela tabela em %d ms (<100)" % ms_tabela)
+	var iguais := posicoes.size() == Tabela.POSICOES.size()
+	if iguais:
+		for i in posicoes.size():
+			if (posicoes[i] as Vector3).distance_to(
+					Tabela.POSICOES[i]) > 0.0001:
+				iguais = false
+	_ok(iguais, "posicoes_recursos devolve a tabela")
+	var satelites := Terreno.satelites_rochas(defs, posicoes)
+	_ok(satelites.size() == Tabela.SATELITES.size()
+		and satelites.size() > 0,
+		"%d satelites pela tabela" % satelites.size())
+	if not rapido:
+		var t1 := Time.get_ticks_msec()
+		var calculadas := Terreno.calcular_posicoes_recursos(defs)
+		var ms_calculo := Time.get_ticks_msec() - t1
+		var identicas := calculadas.size() == Tabela.POSICOES.size()
+		var pior := 0.0
+		if identicas:
+			for i in calculadas.size():
+				pior = maxf(pior, (calculadas[i] as Vector3)
+					.distance_to(Tabela.POSICOES[i]))
+			identicas = pior <= 0.0001
+		_ok(identicas,
+			"tabela identica ao calculo (pior desvio %.6f m, calculo %d ms)"
+			% [pior, ms_calculo])
+		var sat_calc := Terreno.calcular_satelites_rochas(
+			defs, calculadas)
+		var sat_iguais := sat_calc.size() == Tabela.SATELITES.size()
+		if sat_iguais:
+			for i in sat_calc.size():
+				var a: Dictionary = sat_calc[i]
+				var b: Dictionary = Tabela.SATELITES[i]
+				if int(a["indice"]) != int(b["indice"]) \
+						or (a["pos"] as Vector3).distance_to(
+							b["pos"]) > 0.0001:
+					sat_iguais = false
+		_ok(sat_iguais, "satelites identicos ao calculo")
+
+	# --- cena de loading ---
+	_ok(String(ProjectSettings.get_setting(
+		"application/run/main_scene", ""))
+		== "res://scenes/loading.tscn",
+		"cena principal e o loading")
+	_ok(String(ProjectSettings.get_setting(
+		"application/boot_splash/image", ""))
+		== "res://ui/splash_ilha.png"
+		and ResourceLoader.exists("res://ui/splash_ilha.png"),
+		"boot splash proprio configurado")
+	var cena := load("res://scenes/loading.tscn") as PackedScene
+	_ok(cena != null
+		and cena.get_state().get_node_count() == 1,
+		"loading.tscn carrega (1 no)")
+	var inicio := Time.get_ticks_msec()
+	var loading = cena.instantiate()
+	root.add_child(loading)
+	await process_frame
+	var overlay: Control = loading.get_node_or_null(
+		"CamadaLoading/OverlayLoading")
+	_ok(overlay != null
+		and overlay.mouse_filter == Control.MOUSE_FILTER_STOP,
+		"overlay bloqueia input (mouse_filter STOP)")
+	var camada: CanvasLayer = loading.get_node_or_null(
+		"CamadaLoading")
+	_ok(camada != null and camada.layer >= 100,
+		"overlay acima do HUD (layer %d)"
+		% (camada.layer if camada != null else -1))
+	# Progresso monótono + toque bloqueado a meio.
+	var ultimo := -1.0
+	var monotono := true
+	var rotulos := {}
+	var tocou := false
+	var joystick_valor := 0.0
+	var limite := Time.get_ticks_msec() + 60000
+	while not loading.is_terminado() \
+			and Time.get_ticks_msec() < limite:
+		var p: float = loading.get_progresso()
+		if p < ultimo - 0.0001:
+			monotono = false
+		ultimo = maxf(ultimo, p)
+		var rotulo: Label = loading.get_node_or_null(
+			"CamadaLoading/OverlayLoading/PainelLoading/RotuloEtapa")
+		if rotulo != null:
+			rotulos[rotulo.text] = true
+		if not tocou and loading.get_jogo() != null \
+				and p > 0.3:
+			tocou = true
+			var toque := InputEventScreenTouch.new()
+			toque.position = Vector2(170, 560)
+			toque.pressed = true
+			Input.parse_input_event(toque)
+			var arrasto := InputEventScreenDrag.new()
+			arrasto.position = Vector2(260, 470)
+			arrasto.relative = Vector2(90, -90)
+			Input.parse_input_event(arrasto)
+			await process_frame
+			await process_frame
+			var jogo_tmp: Node = loading.get_jogo()
+			var joy: Node = jogo_tmp.get_node_or_null(
+				"CanvasLayer/Joystick")
+			if joy != null and joy.has_method("get_value"):
+				joystick_valor = (joy.get_value()
+					as Vector2).length()
+			var solta := InputEventScreenTouch.new()
+			solta.position = Vector2(260, 470)
+			solta.pressed = false
+			Input.parse_input_event(solta)
+			if capturas:
+				await _captura("loading-meio.png")
+		await process_frame
+	var ms_terminado := Time.get_ticks_msec() - inicio
+	_ok(monotono and ultimo >= 0.97,
+		"progresso real monotono ate %.2f" % ultimo)
+	_ok(rotulos.size() >= 4,
+		"rotulos de etapa vistos: %s" % str(rotulos.keys()))
+	_ok(tocou and joystick_valor < 0.05,
+		"toque no joystick bloqueado durante o loading (valor %.3f)"
+		% joystick_valor)
+	_ok(ms_terminado >= 900,
+		"tempo minimo de exibicao respeitado (%d ms)"
+		% ms_terminado)
+	# Fade de saída e primeiro frame jogável.
+	var espera := 0
+	while is_instance_valid(overlay) and espera < 600:
+		await process_frame
+		espera += 1
+	var ms_jogavel := Time.get_ticks_msec() - inicio
+	_ok(not is_instance_valid(overlay),
+		"fade de saida remove o overlay")
+	var jogo: Node = loading.get_jogo()
+	_ok(jogo != null and jogo.has_method("is_montado")
+		and bool(jogo.is_montado()), "jogo montado")
+	for sistema in ["TerrenoMigracao", "Bosque", "Recursos",
+			"Ferramentas", "Missoes", "Posicionamento",
+			"CalorNoite", "Inventario", "LivroTemplo",
+			"Vagalumes", "Clima", "MissaoViking",
+			"GuardarJogo", "HudNovo", "EditarHud"]:
+		_ok(jogo != null and jogo.has_node(sistema),
+			"sistema presente: " + sistema)
+	var recursos: Node = jogo.get_node_or_null("Recursos") \
+		if jogo != null else null
+	var total_nos := -1
+	if recursos != null and recursos.has_method("get_node_count_total"):
+		total_nos = int(recursos.get_node_count_total())
+	elif recursos != null:
+		var nos = recursos.get("_nodes")
+		if nos is Array:
+			total_nos = (nos as Array).size()
+	_ok(total_nos == 128,
+		"128 nos de recursos (106 + 22 bosque), medidos %d"
+		% total_nos)
+	var nino: Node3D = jogo.get_node_or_null("Nino") \
+		if jogo != null else null
+	var spawn := Terreno.posicao_spawn()
+	_ok(nino != null and Vector2(nino.position.x, nino.position.z)
+		.distance_to(Vector2(spawn.x, spawn.z)) < 0.6,
+		"Nino no spawn da praia sul")
+	print("TEMPOS VM: tabela %d ms, loading->terminado %d ms, "
+		% [ms_tabela, ms_terminado]
+		+ "primeiro frame jogavel %d ms" % ms_jogavel)
+	if capturas:
+		await _captura("loading-jogo.png")
+	print("AUDITORIA LOADING: %d verificacoes, %d erros"
+		% [_checks, _erros])
+	quit(1 if _erros > 0 else 0)
+
+
+func _captura(nome: String) -> void:
+	DirAccess.make_dir_recursive_absolute(PASTA)
+	for i in 8:
+		await process_frame
+	await RenderingServer.frame_post_draw
+	var img := root.get_texture().get_image()
+	_ok(img.save_png(PASTA + nome) == OK, "captura " + nome)
+	print("CAPTURA ", PASTA + nome, " ", img.get_size())

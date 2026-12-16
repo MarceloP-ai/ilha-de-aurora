@@ -201,6 +201,20 @@ const PONTE_TOPO := 2.7
 var _mat_madeira_setor: StandardMaterial3D
 
 
+# Tela de loading (opção B, 2026-12-16): a cena de
+# loading (scenes/loading.tscn) liga
+# carregamento_por_etapas antes de adicionar esta cena;
+# o _ready monta então por etapas, emitindo progresso
+# real entre frames. Sem a flag (auditorias e execução
+# direta da cena), monta tudo síncrono como antes, na
+# mesma ordem.
+signal etapa_carregamento(fracao: float, rotulo: String)
+signal carregamento_concluido
+var carregamento_por_etapas := false
+var _montado := false
+var _embed_mode := false
+
+
 func play_sound(sound_name: String) -> void:
 	if _sound != null and _sound.has_method("play"):
 		_sound.play(sound_name)
@@ -266,6 +280,65 @@ func _is_land(x: int, z: int) -> bool:
 	return false
 
 func _ready() -> void:
+	if carregamento_por_etapas:
+		_montar_por_etapas()
+	else:
+		_montar_tudo()
+		_montado = true
+
+
+func _etapas() -> Array:
+	# [fração após a etapa, rótulo, função] — pesos
+	# medidos na VM (terreno é a etapa pesada restante;
+	# as posições de recursos vêm da tabela).
+	return [
+		[0.34, "A montar a ilha…", Callable(self, "_etapa_terreno")],
+		[0.46, "A espalhar os recursos…", Callable(self, "_etapa_recursos")],
+		[0.56, "A preparar as ferramentas…", Callable(self, "_etapa_ferramentas")],
+		[0.66, "A arrumar a mochila…", Callable(self, "_etapa_mochila")],
+		[0.78, "A erguer as ruínas…", Callable(self, "_etapa_ruinas")],
+		[0.86, "A chamar o vento e o viking…", Callable(self, "_etapa_clima")],
+		[0.93, "A desenhar o HUD…", Callable(self, "_etapa_hud")],
+		[0.97, "Quase lá…", Callable(self, "_etapa_final")],
+	]
+
+
+func _montar_tudo() -> void:
+	for etapa in _etapas():
+		(etapa[2] as Callable).call()
+
+
+func _montar_por_etapas() -> void:
+	# Filhos da cena e sistemas criados ficam com o
+	# processamento desligado até montar tudo: nenhum
+	# _process corre a meio da montagem (referências
+	# cruzadas ainda por ligar) e o Nino não cai nem
+	# aceita entrada atrás da tela de loading.
+	var desligados: Array[Node] = []
+	for filho in get_children():
+		filho.process_mode = Node.PROCESS_MODE_DISABLED
+		desligados.append(filho)
+	for etapa in _etapas():
+		etapa_carregamento.emit(float(etapa[0]) - 0.08,
+			String(etapa[1]))
+		await get_tree().process_frame
+		var antes := get_children()
+		(etapa[2] as Callable).call()
+		for filho in get_children():
+			if filho not in antes:
+				filho.process_mode = Node.PROCESS_MODE_DISABLED
+				desligados.append(filho)
+		etapa_carregamento.emit(float(etapa[0]),
+			String(etapa[1]))
+		await get_tree().process_frame
+	for filho in desligados:
+		if is_instance_valid(filho):
+			filho.process_mode = Node.PROCESS_MODE_INHERIT
+	_montado = true
+	carregamento_concluido.emit()
+
+
+func _etapa_terreno() -> void:
 	# Gohud (plugin): tema da Ilha + área segura, ANTES de montar
 	# o HUD — o GoBar da durabilidade e o GoSafeArea já leem a
 	# configuração quando são criados (ver ilha_gohud.gd).
@@ -281,8 +354,8 @@ func _ready() -> void:
 	# 60x60 e o setor +46 X (removidos da cena). Ruínas e
 	# templo no platô da montanha, obelisco do outro lado
 	# do vale, spawn/destroços na praia sul.
-	var embed_mode := bool(ProjectSettings.get_setting("ilha_de_aurora/embed_mode", false))
-	if not embed_mode:
+	_embed_mode = bool(ProjectSettings.get_setting("ilha_de_aurora/embed_mode", false))
+	if not _embed_mode:
 		Terreno.construir(self)
 		nino.position = Terreno.posicao_spawn()
 		nino.island_limit = 23.5
@@ -305,23 +378,29 @@ func _ready() -> void:
 				bmat.albedo_color = Color(0.36, 0.24, 0.16, 1)
 		($BaseIlha as MeshInstance3D).position = Vector3(0, -2.1, 0)
 	_build_clouds()
+
+
+func _etapa_recursos() -> void:
 	# Ciclo dia/noite (day_night.gd): sol/lua, céu, estrelas, fogueira.
 	# Criado em runtime, como os adereços e as construções.
-	if not embed_mode:
+	if not _embed_mode:
 		_day_night = preload("res://scripts/day_night.gd").new()
 		_day_night.name = "CicloDiaNoite"
 		add_child(_day_night)
 		_day_night.setup($Sol, $WorldEnvironment, _fire_light, $CanvasLayer, Vector3.ZERO, nino)
 	# Coleta e crafting (resources.gd): nós de recursos, HUD,
 	# botão único de Interação e crafts do Livro de Sobrevivência.
-	if not embed_mode:
+	if not _embed_mode:
 		_resources = preload("res://scripts/resources.gd").new()
 		_resources.name = "Recursos"
 		add_child(_resources)
 		_resources.setup(nino, $CanvasLayer)
+
+
+func _etapa_ferramentas() -> void:
 	# Ferramentas funcionais (tools.gd): machado, picareta, facão
 	# e pá — cada uma com animação, durabilidade e malha na mão.
-	if not embed_mode:
+	if not _embed_mode:
 		_tools = preload("res://scripts/tools.gd").new()
 		_tools.name = "Ferramentas"
 		add_child(_tools)
@@ -329,24 +408,27 @@ func _ready() -> void:
 		_resources.set_tools(_tools)
 	# Missões "A primeira noite" (missions.gd): cadeia de 5
 	# passos com HUD discreto e dormir na cama à noite (Opção C).
-	if not embed_mode:
+	if not _embed_mode:
 		_missions = preload("res://scripts/missions.gd").new()
 		_missions.name = "Missoes"
 		add_child(_missions)
 		_missions.setup(nino, $CanvasLayer, _resources, _day_night)
 	# Posicionamento de construções (placement.gd): fantasma
 	# translúcido, Confirmar/Cancelar e Mover o abrigo/fogueira.
-	if not embed_mode:
+	if not _embed_mode:
 		_placement = preload("res://scripts/placement.gd").new()
 		_placement.name = "Posicionamento"
 		add_child(_placement)
 		_placement.setup(nino, $CanvasLayer, _resources, _missions, _day_night, self)
 		_missions.set_placement(_placement)
 		_resources.set_placement(_placement)
+
+
+func _etapa_mochila() -> void:
 	# Calor da noite — sobrevivência leve, Opção B (warmth.gd):
 	# medidor 0–100 só à noite e só acordado, desmaio leve com
 	# acordar no abrigo às 06:00. Sem morte, sem HP, sem Puff.
-	if not embed_mode:
+	if not _embed_mode:
 		_warmth = preload("res://scripts/warmth.gd").new()
 		_warmth.name = "CalorNoite"
 		add_child(_warmth)
@@ -355,30 +437,36 @@ func _ready() -> void:
 	# superior direito (por baixo do relógio) ou tecla I. O jogo
 	# continua a correr por trás; o jogador não se mexe enquanto
 	# estiver aberto (ver _physics_process).
-	if not embed_mode:
+	if not _embed_mode:
 		_inventory = preload("res://ui/inventory.gd").new()
 		_inventory.name = "Inventario"
 		add_child(_inventory)
 		_inventory.setup($CanvasLayer, _resources, _placement, _missions, _tools, nino)
+
+
+func _etapa_ruinas() -> void:
 	# Novas ruínas "Os Três Espelhos" (livro_templo.gd): praça
 	# espaçosa, Cristal do Sol como fonte do feixe, espelhos
 	# Lua/Estrela/Sol + bloco/placa/portão, Livro da Luz
 	# guardado dentro da caverna. Aprovado do laboratório.
-	if not embed_mode:
+	if not _embed_mode:
 		_livro_templo = preload("res://scripts/livro_templo.gd").new()
 		_livro_templo.name = "LivroTemplo"
 		add_child(_livro_templo)
 		_livro_templo.setup(nino, $CanvasLayer, _resources, self, Terreno.DESLOC_RUINAS, false)
+
+
+func _etapa_clima() -> void:
 	# Vagalumes (vagalumes.gd): so a noite, fade ao entardecer/
 	# amanhecer pelo night_factor, voo suave e piscar individual.
-	if not embed_mode:
+	if not _embed_mode:
 		_vagalumes = preload("res://scripts/vagalumes.gd").new()
 		_vagalumes.name = "Vagalumes"
 		add_child(_vagalumes)
 		_vagalumes.setup(_day_night, nino)
 	# Chuva sazonal (clima.gd): estações de 3 dias, tempestade de
 	# verão com raios/trovões, partículas leves seguindo o Nino.
-	if not embed_mode:
+	if not _embed_mode:
 		_clima = preload("res://scripts/clima.gd").new()
 		_clima.name = "Clima"
 		add_child(_clima)
@@ -389,7 +477,7 @@ func _ready() -> void:
 			_vagalumes.set_clima(_clima)
 	# Missão do viking: barco quebrado na praia sul, NPC,
 	# reparos por etapas e recompensa equipável.
-	if not embed_mode:
+	if not _embed_mode:
 		_missao_viking = preload("res://scripts/missao_viking.gd").new()
 		_missao_viking.name = "MissaoViking"
 		add_child(_missao_viking)
@@ -398,11 +486,14 @@ func _ready() -> void:
 		if _inventory != null and _inventory.has_method(
 				"set_missao_viking"):
 			_inventory.set_missao_viking(_missao_viking)
+
+
+func _etapa_hud() -> void:
 	# Guardar / Carregar (save_game.gd): ConfigFile nativo, sem
 	# plugin de save — guarda inventário, nós, ferramentas,
 	# missões, hora, calor, construções e posição do Nino.
 	# Sem carregamento automático: o jogador escolhe carregar.
-	if not embed_mode:
+	if not _embed_mode:
 		_save_game = preload("res://scripts/save_game.gd").new()
 		_save_game.name = "GuardarJogo"
 		add_child(_save_game)
@@ -415,11 +506,14 @@ func _ready() -> void:
 	_build_fps_monitor()
 	# Estilo do HUD novo (pílulas, botões redondos, dica que some).
 	_style_hud()
+
+
+func _etapa_final() -> void:
 	# Novo HUD (layout do protótipo do laboratório, aprovado):
 	# barra superior única com as pílulas existentes e faixa de
 	# detalhe ao toque. Corre depois de todos os donos das
 	# pílulas as terem construído no CanvasLayer.
-	if not embed_mode:
+	if not _embed_mode:
 		_hud_novo = preload("res://ui/hud_novo.gd").new()
 		_hud_novo.name = "HudNovo"
 		add_child(_hud_novo)
@@ -433,7 +527,7 @@ func _ready() -> void:
 	# padrão capturado é o layout aprovado já posicionado
 	# (o Interagir, p.ex., só vai para o arco no
 	# _apply_safe_area) e o personalizado aplica-se por cima.
-	if not embed_mode:
+	if not _embed_mode:
 		_editar_hud = preload("res://ui/editar_hud.gd").new()
 		_editar_hud.name = "EditarHud"
 		add_child(_editar_hud)
@@ -1896,7 +1990,13 @@ func is_fainting() -> bool:
 	return _warmth != null and _warmth.has_method("is_fainting") and bool(_warmth.is_fainting())
 
 
+func is_montado() -> bool:
+	return _montado
+
+
 func _physics_process(_delta: float) -> void:
+	if not _montado:
+		return
 	# Entrada: joystick primeiro; teclado (WASD/setas) como alternativa.
 	# A física (move_and_slide) vive aqui, não no _process.
 	# Inventário aberto: o jogador não se mexe (tem de fechar
@@ -1910,6 +2010,8 @@ func _physics_process(_delta: float) -> void:
 	nino.move(input_vector, _delta)
 
 func _process(delta: float) -> void:
+	if not _montado:
+		return
 	_time += delta
 	_update_fps_monitor(delta)
 	_update_roof_fade(delta)
