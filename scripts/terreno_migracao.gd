@@ -841,6 +841,229 @@ static func _candidato_recurso(tipo: String, x: float, z: float,
 	return 0.0
 
 
+
+static func _hash_rocha(indice: int, sal: float) -> float:
+	var v := sin(float(indice) * 12.9898 + sal * 78.233) \
+		* 43758.5453
+	return v - floor(v)
+
+
+static func _rocha_candidato_livre(tipo: String, x: float,
+		z: float, defs: Array, posicoes: Array, indice: int,
+		min_rocha: float, min_outro: float) -> bool:
+	# Validacao completa do jitter natural: limites,
+	# declive/altura e regras por tipo (_candidato_recurso
+	# cobre rota, canal, platôs, spawn, destrocos, barco
+	# viking e zonas), mais margens reforcadas e distancia
+	# a todos os outros recursos.
+	if absf(x) > 22.4 or absf(z) > 22.4:
+		return false
+	var h := altura(x, z)
+	if _candidato_recurso(tipo, x, z, h, declive(x, z)) \
+			<= -900.0:
+		return false
+	if _dist_rota(x, z)[0] < 2.0:
+		return false
+	if absf(x - centro_canal(z)) < 3.4:
+		return false
+	for zona in ZONAS_CONSTRUCAO:
+		if Vector2(x, z).distance_to(zona[0]) \
+				< float(zona[1]) + 0.4:
+			return false
+	# Trilha de entrada do bosque (a norte do obelisco).
+	if x > 19.0 and z > -14.5 and z < -9.5:
+		return false
+	for j in defs.size():
+		if j == indice:
+			continue
+		var outro: Vector3 = posicoes[j]
+		var d := Vector2(x, z).distance_to(
+			Vector2(outro.x, outro.z))
+		var tipo_outro := String(defs[j][0])
+		if tipo_outro in ["pedra", "rocha", "rocha_praia"]:
+			if d < min_rocha:
+				return false
+		elif d < min_outro:
+			return false
+	return true
+
+
+static func _naturalizar_rochas(defs: Array,
+		posicoes: Array) -> void:
+	# Rochas angulares (2026-12-16): as posicoes da grelha
+	# inteira de 1 m liam como fileiras/bandas. Cada rocha
+	# coletavel sai da grelha com jitter continuo
+	# deterministico (0,4-2,3 m), validado contra rota,
+	# canal, barco, zonas de construcao, declive, limites
+	# e todos os outros recursos. Indices/tipos intactos
+	# (save valido); so a posicao muda.
+	for i in defs.size():
+		var tipo := String(defs[i][0])
+		if tipo not in ["pedra", "rocha", "rocha_praia"]:
+			continue
+		var base: Vector3 = posicoes[i]
+		var escolhido := base
+		# Relaxos: distancia minima desce e o raio de
+		# procura sobe (rocha encurralada entre zona de
+		# construcao e vizinha precisa de sair mais longe
+		# em vez de ficar na posicao da grelha).
+		for relaxo in [[2.55, 1.75, 2.3], [2.30, 1.60, 2.9],
+				[2.05, 1.45, 3.6]]:
+			var melhor := -999.0
+			for tentativa in range(120):
+				var ang := _hash_rocha(i,
+					10.0 + float(tentativa)) * TAU
+				var raio := 0.4 + _hash_rocha(i,
+					20.0 + float(tentativa)) \
+					* (float(relaxo[2]) - 0.4)
+				var x := base.x + cos(ang) * raio
+				var z := base.z + sin(ang) * raio
+				if not _rocha_candidato_livre(tipo, x, z,
+						defs, posicoes, i,
+						float(relaxo[0]), float(relaxo[1])):
+					continue
+				var dist_min := 99.0
+				for j in defs.size():
+					if j == i or String(defs[j][0]) not in \
+							["pedra", "rocha", "rocha_praia"]:
+						continue
+					var outro: Vector3 = posicoes[j]
+					dist_min = minf(dist_min, Vector2(x, z)
+						.distance_to(Vector2(outro.x, outro.z)))
+				var fora_grelha := minf(
+					absf(x - roundf(x)), absf(z - roundf(z)))
+				var pontos := minf(dist_min, 5.0) \
+					+ fora_grelha * 2.2 - raio * 0.22
+				if pontos > melhor:
+					melhor = pontos
+					escolhido = Vector3(x, altura(x, z), z)
+			if melhor > -900.0:
+				break
+		posicoes[i] = escolhido
+
+
+	# Pedrinhas tambem fora da grelha (fileira z=15/16 na
+	# praia lia artificial), jitter curto validado e as
+	# 6 iniciais sempre na praia sul.
+	var ocorrencia_pedrinha := 0
+	for i in defs.size():
+		if String(defs[i][0]) != "pedrinhas":
+			continue
+		var base_p: Vector3 = posicoes[i]
+		var escolhido_p := base_p
+		var melhor_p := -999.0
+		for tentativa in range(72):
+			var ang_p := _hash_rocha(i,
+				110.0 + float(tentativa)) * TAU
+			var raio_p := 0.3 + _hash_rocha(i,
+				120.0 + float(tentativa)) * 0.85
+			var x_p := base_p.x + cos(ang_p) * raio_p
+			var z_p := base_p.z + sin(ang_p) * raio_p
+			if ocorrencia_pedrinha < 6 and z_p < 10.5:
+				continue
+			if not _rocha_candidato_livre("pedrinhas",
+					x_p, z_p, defs, posicoes, i, 1.5, 1.15):
+				continue
+			var fora_p := minf(absf(x_p - roundf(x_p)),
+				absf(z_p - roundf(z_p)))
+			if fora_p > melhor_p:
+				melhor_p = fora_p
+				escolhido_p = Vector3(x_p,
+					altura(x_p, z_p), z_p)
+		posicoes[i] = escolhido_p
+		ocorrencia_pedrinha += 1
+
+static func satelites_rochas(defs: Array,
+		posicoes: Array) -> Array:
+	# Satelites decorativos: 1-2 fragmentos angulares
+	# pequenos junto a cada rocha coletavel (aglomerado
+	# natural, sem virar no coletavel nem colisor).
+	# Validados contra rota/canal/barco/zonas/declive/
+	# limites e distancia a recursos e satelites.
+	var resultado: Array = []
+	var aceites: Array = []
+	for i in defs.size():
+		var tipo := String(defs[i][0])
+		if tipo not in ["pedra", "rocha", "rocha_praia"]:
+			continue
+		var dono: Vector3 = posicoes[i]
+		var quantos := 2 if _hash_rocha(i, 41.0) < 0.45 else 1
+		for k in quantos:
+			var colocado := false
+			for tentativa in range(28):
+				if colocado:
+					break
+				var ang := _hash_rocha(i,
+					50.0 + float(k * 31 + tentativa)) * TAU
+				var dist := 1.28 + _hash_rocha(i,
+					60.0 + float(k * 31 + tentativa)) * 0.55
+				var x := dono.x + cos(ang) * dist
+				var z := dono.z + sin(ang) * dist
+				if absf(x) > 22.6 or absf(z) > 22.6:
+					continue
+				var h := altura(x, z)
+				if h < 0.70 or h > 5.9 \
+						or declive(x, z) > 0.68:
+					continue
+				if _dist_rota(x, z)[0] < 1.6 \
+						or absf(x - centro_canal(z)) < 2.6:
+					continue
+				if _dist_rect(Vector2(x, z), PLATO_RUINAS) < 1.0 \
+						or _dist_rect(Vector2(x, z),
+							PLATO_OBELISCO) < 1.0:
+					continue
+				if x > 8.0 and x < 21.0 and z > 15.0:
+					continue
+				if x > 19.0 and z > -14.5 and z < -9.5:
+					continue
+				var livre := true
+				for zona in ZONAS_CONSTRUCAO:
+					if Vector2(x, z).distance_to(zona[0]) \
+							< float(zona[1]):
+						livre = false
+				if Vector2(x, z).distance_to(
+						Vector2(SPAWN.x, SPAWN.z)) < 2.0 \
+						or Vector2(x, z).distance_to(Vector2(
+							DESTROCOS.x, DESTROCOS.z)) < 2.6:
+					livre = false
+				for j in defs.size():
+					var outro: Vector3 = posicoes[j]
+					var d := Vector2(x, z).distance_to(
+						Vector2(outro.x, outro.z))
+					var minimo := 1.05
+					if j == i:
+						minimo = 1.18
+					elif String(defs[j][0]) in \
+							["pedra", "rocha", "rocha_praia"]:
+						minimo = 1.35
+					if d < minimo:
+						livre = false
+						break
+				if livre:
+					for outro_sat in aceites:
+						if Vector2(x, z).distance_to(
+								outro_sat) < 0.75:
+							livre = false
+							break
+				if not livre:
+					continue
+				aceites.append(Vector2(x, z))
+				resultado.append({
+					"indice": i,
+					"pos": Vector3(x, h + 0.16, z),
+					"escala": Vector3(
+						0.42 + _hash_rocha(i, 70.0 + k) * 0.26,
+						0.34 + _hash_rocha(i, 71.0 + k) * 0.21,
+						0.42 + _hash_rocha(i, 72.0 + k) * 0.26),
+					"rumo": _hash_rocha(i, 73.0 + k) * TAU,
+					"inclinacao": Vector2(
+						(_hash_rocha(i, 74.0 + k) - 0.5) * 0.36,
+						(_hash_rocha(i, 75.0 + k) - 0.5) * 0.36),
+				})
+				colocado = true
+	return resultado
+
+
 static func posicoes_recursos(defs: Array) -> Array:
 	# Mesmos tipos/índices dos nós de produção (saves de nós
 	# coletados continuam válidos), posições redistribuídas
@@ -875,6 +1098,13 @@ static func posicoes_recursos(defs: Array) -> Array:
 			z_alvo = 15.0 # Pedra inicial a mao garantida
 		var pontuados: Array = []
 		for c in candidatos:
+			# Pedrinhas iniciais: garantia dura de praia
+			# sul (a pontuacao suave deixava-as todas a
+			# norte quando a praia encheu de rochas/areia:
+			# primeira noite sem Pedra a mao perto do spawn).
+			if tipo == "pedrinhas" and ocorrencia < 6 \
+					and c.y < 10.5:
+				continue
 			var h := altura(c.x, c.y)
 			var decl := declive(c.x, c.y)
 			var pontos := _candidato_recurso(tipo, c.x, c.y,
@@ -890,6 +1120,8 @@ static func posicoes_recursos(defs: Array) -> Array:
 		pontuados.sort_custom(func(a, b): return a[0] > b[0])
 		var minimo := 3.0 if tipo in ["palmeira", "coqueiro",
 			"pedra", "rocha", "rocha_praia", "arbusto"] else 1.9
+		if tipo == "pedrinhas" and ocorrencia < 6:
+			minimo = 1.4
 		var escolhido := Vector3(0, altura(0, 15), 15)
 		# Se o espaçamento ideal esgotar os candidatos
 		# (rochas da praia/minério chegam tarde na lista),
@@ -934,6 +1166,9 @@ static func posicoes_recursos(defs: Array) -> Array:
 					break
 		escolhidos.append(Vector2(escolhido.x, escolhido.z))
 		resultado.append(escolhido)
+	# Rochas fora da grelha: distribuicao natural validada
+	# (indices/tipos intactos, save de coletados valido).
+	_naturalizar_rochas(defs, resultado)
 	return resultado
 
 

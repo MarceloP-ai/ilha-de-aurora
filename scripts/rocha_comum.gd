@@ -1,19 +1,29 @@
 extends RefCounted
-## Rochas naturais em producao (2026-12-16, variantes
-## aprovadas pelo Marcelo apos previa):
-##   A pedregulho de volume unico -> "pedra" (+1 Pedra) e
-##     "rocha_praia" (+2 Pedra, maior), 3 golpes de picareta;
-##   B facetada mineral (3 volumes fundidos, tinta escura
-##     azulada + cristais roxos) -> "rocha" (minerio:
-##     +2 Pedra +1 Minerio), 5 golpes de picareta;
-##   C afloramento estratificado de volume unico -> rochas
+## Rochas naturais ANGULARES em producao (2026-12-16;
+## o Marcelo rejeitou o aspecto redondo/ovo da versao
+## anterior e aprovou a previa angular): poliedros de
+## aneis de 7-9 lados com jitter deterministico por
+## vertice, crista superior deslocada e faces grandes
+## planas — sem calota redonda.
+##   A1 cunha com crista, A2 bloco inclinado e A3 dente
+##     truncado -> "pedra" (+1 Pedra) e "rocha_praia"
+##     (+2 Pedra, maior), 3 golpes de picareta; cada
+##     instancia tem variante, escala nao uniforme,
+##     inclinacao e enterramento proprios (aparencia()).
+##   B mineral angular (lasca principal + lateral, tinta
+##     escura azulada + cristais roxos) -> "rocha"
+##     (minerio: +2 Pedra +1 Minerio), 5 golpes.
+##   C afloramento angular estratificado -> rochas
 ##     decorativas do bosque (MultiMesh em bosque.gd).
+## Satelites decorativos pequenos (fragmento angular)
+## junto a cada coletavel, no gestor, somem com o dono.
 ## Classificacao pela regra de modelagem: organico e
 ## repetido -> malha organica gerada por script +
 ## MultiMeshInstance3D (gestor em scripts/rochas_gestor.gd
 ## para as coletaveis; bosque.gd para as decorativas).
-## Substitui o monte de 18 caixas empilhadas: a silhueta e
-## um volume continuo e a textura atravessa a forma por
+## Substitui o monte de 18 caixas empilhadas e a esfera
+## redonda: a silhueta e angular irregular e a textura
+## atravessa a forma por
 ## triplanar local em metros (shaders/rocha_triplanar.
 ## gdshader) sobre o atlas existente 3x2 (face / rachada /
 ## musgo / estratos / areia / entulho). Destinos: face
@@ -22,9 +32,12 @@ extends RefCounted
 ## Terreno e ruinas/templo nao mudam (arquitetura continua
 ## em blocos). Malhas/materiais em cache partilhado e
 ## pre-aquecidos: o golpe nunca reconstrui geometria.
-## Nino ~2,59 m: A ~2,16 m (praia ~2,30 m), B ~2,04 m +
-## cristais a ~2,2 m, C ~2,10 m na escala 1 (bosque usa
-## ~0,62). Colisores e raio de coleta ficam em resources.gd.
+## Nino ~2,59 m: A1-A3 topos 2,02-2,24 m na escala 1
+## (instancias variam ~1,85-2,45 m visiveis), B ~2,02 m +
+## cristais, C ~2,06 m na escala 1 (bosque usa ~0,55-0,70
+## nao uniforme). Colisores e raio de coleta ficam em
+## resources.gd (meia-largura do colisor + capsula <
+## raio de coleta de 1,6 m, reconferido na auditoria).
 
 const SHADER := preload("res://shaders/rocha_triplanar.gdshader")
 const ATLAS := preload("res://materiais/texturas/rocha_atlas.png")
@@ -43,32 +56,76 @@ static var _mat_cristal: StandardMaterial3D = null
 
 
 static func escala_de(grande: bool) -> float:
-	# Fonte unica da escala da variante A: gestor,
-	# fragmentos do desmontagem.gd e legado leem daqui.
-	# Malha A tem ~2,05 m de topo; 1,08 -> ~2,21 m
-	# (pedra), 1,15 -> ~2,36 m (rocha da praia).
-	return 1.15 if grande else 1.08
+	# Fator base da familia A angular (topos 2,02-2,24 m
+	# na escala 1): pedra 1,0, praia 1,07. A variacao por
+	# instancia vive em aparencia().
+	return 1.07 if grande else 1.0
 
 
 static func escala_minerio() -> float:
-	# Malha B tem ~1,94 m; 1,05 -> ~2,04 m, cristais a
-	# ~2,2 m (altura do rosto do Nino).
-	return 1.05
+	# B angular tem topo ~2,02 m; 0,98 mantem os cristais
+	# a altura do rosto do Nino sem tapar a silhueta.
+	return 0.98
 
 
 static func destinos() -> Array:
 	# Lista de destinos de textura para a auditoria.
 	return [
-		["A pedra/praia", "face+estratos suaves+musgo",
+		["A1/A2/A3 pedra/praia", "face+estratos suaves+musgo",
 			"rachada nos estagios 1/2"],
 		["B minerio", "face+estratos tingidos escuros",
 			"rachada progressiva 0..4, musgo leve"],
-		["C bosque", "face+estratos+musgo", "sem dano"],
+		["C bosque + satelites", "face+estratos+musgo",
+			"sem dano"],
 		["fragmentos/pedrinhas", "rachada/entulho continuo",
 			"tinta clara ou escura do minerio"],
 		["cristais", "roxo emissivo facetado", "sem textura"],
 	]
 
+
+
+static func _hash_instancia(indice: int, sal: float) -> float:
+	var v := sin(float(indice) * 12.9898 + sal * 78.233) \
+		* 43758.5453
+	return v - floor(v)
+
+
+static func aparencia(indice: int, tipo: String) -> Dictionary:
+	# Aparencia deterministica por indice do no (save nao
+	# guarda isto: o indice e o mesmo, logo a rocha nasce
+	# sempre igual). Variante A1/A2/A3, escala nao
+	# uniforme, rumo, inclinacao leve e enterramento
+	# variam por instancia — nada de fileira de clones.
+	var variante := "b"
+	if tipo in ["pedra", "rocha_praia"]:
+		variante = String(["a1", "a2", "a3"][
+			int(_hash_instancia(indice, 1.0) * 3.0) % 3])
+	var escala := Vector3(
+		0.88 + _hash_instancia(indice, 4.0) * 0.22,
+		0.96 + _hash_instancia(indice, 5.0) * 0.12,
+		0.88 + _hash_instancia(indice, 6.0) * 0.22)
+	if tipo == "rocha_praia":
+		escala = Vector3(
+			0.96 + _hash_instancia(indice, 4.0) * 0.20,
+			1.00 + _hash_instancia(indice, 5.0) * 0.10,
+			0.96 + _hash_instancia(indice, 6.0) * 0.20)
+	elif tipo == "rocha":
+		# B tem lasca lateral: x/z mais contidos para nao
+		# invadir o corredor do Nino alem do colisor.
+		escala = Vector3(
+			0.86 + _hash_instancia(indice, 4.0) * 0.12,
+			0.96 + _hash_instancia(indice, 5.0) * 0.10,
+			0.86 + _hash_instancia(indice, 6.0) * 0.12) \
+			* escala_minerio()
+	return {
+		"variante": variante,
+		"escala": escala,
+		"rumo": _hash_instancia(indice, 3.0) * TAU,
+		"inclinacao": Vector2(
+			(_hash_instancia(indice, 7.0) - 0.5) * 0.14,
+			(_hash_instancia(indice, 8.0) - 0.5) * 0.14),
+		"enterrado": _hash_instancia(indice, 9.0) * 0.14,
+	}
 
 # ---------- materiais ----------
 
@@ -80,48 +137,50 @@ static func material(variante: String, estagio := 0) -> ShaderMaterial:
 	m.shader = SHADER
 	m.set_shader_parameter("atlas", ATLAS)
 	match variante:
-		"a":
+		"a", "a1", "a2", "a3":
 			m.set_shader_parameter("dano",
 				DANO_A[clampi(estagio, 0, 2)])
 			m.set_shader_parameter("musgo_forca", 0.85)
 			m.set_shader_parameter("estratos_forca", 0.72)
 			m.set_shader_parameter("escala", 0.85)
+			# Tinta da previa angular aprovada (a antiga,
+			# 1,38, lavava as faces grandes planas).
 			m.set_shader_parameter("tinta",
-				Vector3(1.38, 1.39, 1.36))
+				Vector3(0.99, 1.00, 0.98))
 		"b":
 			m.set_shader_parameter("dano",
 				DANO_B[clampi(estagio, 0, 4)])
 			m.set_shader_parameter("musgo_forca", 0.18)
 			m.set_shader_parameter("estratos_forca", 0.72)
 			m.set_shader_parameter("tinta",
-				Vector3(1.02, 1.05, 1.22))
+				Vector3(0.73, 0.76, 0.88))
 		"c":
 			m.set_shader_parameter("dano", 0.0)
 			m.set_shader_parameter("musgo_forca", 0.60)
 			m.set_shader_parameter("estratos_forca", 0.78)
 			m.set_shader_parameter("tinta",
-				Vector3(1.34, 1.31, 1.26))
+				Vector3(0.96, 0.94, 0.91))
 		"fragmento":
 			m.set_shader_parameter("dano", 1.0)
 			m.set_shader_parameter("musgo_forca", 0.25)
 			m.set_shader_parameter("estratos_forca", 0.45)
 			m.set_shader_parameter("escala", 1.15)
 			m.set_shader_parameter("tinta",
-				Vector3(1.32, 1.32, 1.30))
+				Vector3(1.12, 1.12, 1.10))
 		"fragmento_minerio":
 			m.set_shader_parameter("dano", 1.0)
 			m.set_shader_parameter("musgo_forca", 0.10)
 			m.set_shader_parameter("estratos_forca", 0.65)
 			m.set_shader_parameter("escala", 1.15)
 			m.set_shader_parameter("tinta",
-				Vector3(0.84, 0.87, 1.04))
+				Vector3(0.72, 0.75, 0.90))
 		"pedrinha":
 			m.set_shader_parameter("dano", 0.35)
 			m.set_shader_parameter("musgo_forca", 0.30)
 			m.set_shader_parameter("estratos_forca", 0.45)
 			m.set_shader_parameter("escala", 1.35)
 			m.set_shader_parameter("tinta",
-				Vector3(1.30, 1.30, 1.28))
+				Vector3(1.10, 1.10, 1.08))
 	_mat_cache[chave] = m
 	return m
 
@@ -158,37 +217,57 @@ static func malha(variante: String, longe := false) -> ArrayMesh:
 		return _malha_cache[chave]
 	var resultado: ArrayMesh
 	match variante:
-		"a":
-			resultado = _fundir([_esfera_deslocada(
-				Vector3(0, 1.02, 0), Vector3(1.28, 1.12, 1.06),
-				10 if longe else 18, 6 if longe else 10,
-				1.7, 0.20)])
-		"b":
-			var seg := 8 if longe else 13
-			var aneis := 5 if longe else 8
-			resultado = _fundir([
-				_esfera_deslocada(Vector3(-0.22, 0.94, 0.02),
-					Vector3(1.02, 0.96, 0.92), seg, aneis, 4.1, 0.13),
-				_esfera_deslocada(Vector3(0.68, 0.50, 0.42),
-					Vector3(0.55, 0.46, 0.52), seg, aneis, 7.9, 0.15),
-				_esfera_deslocada(Vector3(0.28, 1.38, -0.30),
-					Vector3(0.62, 0.56, 0.56), seg, aneis, 11.3, 0.12),
-			])
-		"c":
-			resultado = _afloramento(longe)
+		"a", "a1": # cunha com crista inclinada
+			resultado = _fundir([_poliedro(3.7,
+				7 if longe else 8, [
+				[-0.25, 1.18, 0.0, 0.0], [0.55, 1.22, 0.05, 0.02],
+				[1.25, 0.92, 0.18, -0.05], [1.78, 0.55, 0.34, -0.10],
+			], Vector3(0.52, 2.12, -0.16), 0.86)])
+		"a2": # bloco inclinado, ombro alto de um lado
+			resultado = _fundir([_poliedro(9.2,
+				7 if longe else 9, [
+				[-0.25, 1.12, 0.0, 0.0], [0.42, 1.20, -0.06, 0.04],
+				[1.05, 1.00, -0.16, 0.0], [1.62, 0.66, -0.30, -0.06],
+			], Vector3(-0.48, 2.02, -0.12), 0.94)])
+		"a3": # dente truncado, mais alto que largo
+			resultado = _fundir([_poliedro(15.9,
+				7 if longe else 8, [
+				[-0.25, 1.05, 0.0, 0.0], [0.60, 1.02, 0.03, -0.03],
+				[1.30, 0.78, 0.10, 0.02], [1.86, 0.44, 0.16, 0.0],
+			], Vector3(0.10, 2.24, 0.06), 0.82)])
+		"b": # mineral: lasca principal + lasca lateral
+			var principal := _poliedro(21.4,
+				7 if longe else 8, [
+				[-0.25, 1.05, 0.0, 0.0], [0.50, 1.08, 0.04, 0.0],
+				[1.15, 0.82, 0.14, -0.04], [1.66, 0.48, 0.26, -0.08],
+			], Vector3(0.40, 2.02, -0.14), 0.88)
+			var lateral := _deslocar(_poliedro(27.1,
+				6 if longe else 7, [
+				[-0.25, 0.62, 0.0, 0.0], [0.38, 0.60, 0.02, 0.0],
+				[0.86, 0.40, 0.08, -0.02],
+			], Vector3(0.16, 1.22, -0.05), 0.9),
+				Transform3D(Basis(Vector3.UP, 0.7),
+					Vector3(0.92, 0, 0.48)))
+			resultado = _fundir([principal, lateral])
+		"c": # afloramento angular estratificado
+			resultado = _fundir([_poliedro(33.8,
+				8 if longe else 9, [
+				[-0.25, 1.22, 0.0, 0.0], [0.34, 1.16, 0.03, 0.02],
+				[0.82, 1.02, 0.08, 0.0], [1.28, 0.84, 0.14, -0.03],
+				[1.70, 0.58, 0.22, -0.06],
+			], Vector3(0.34, 2.06, -0.10), 0.9)])
 		"fragmento":
-			# Fragmento facetado centrado (origem no centro,
-			# ~1 m): desmontagem e pedrinhas escalam por peca.
-			resultado = _fundir([_esfera_deslocada(
-				Vector3.ZERO, Vector3(0.52, 0.48, 0.46),
-				9, 6, 3.1, 0.22, true)])
+			# Fragmento angular centrado (origem no centro,
+			# ~1 m): desmontagem, pedrinhas e satelites
+			# escalam por peca. Mesma familia poliedrica.
+			resultado = _fundir([_poliedro(41.3, 7, [
+				[-0.42, 0.46, 0.0, 0.0], [-0.05, 0.52, 0.03, 0.0],
+				[0.30, 0.34, 0.08, -0.02],
+			], Vector3(0.14, 0.54, -0.04), 0.88)])
 		"cristal":
 			resultado = _cristal()
 		_:
-			resultado = _fundir([_esfera_deslocada(
-				Vector3(0, 1.02, 0), Vector3(1.28, 1.12, 1.06),
-				10 if longe else 18, 6 if longe else 10,
-				1.7, 0.20)])
+			resultado = malha("a1", longe)
 	_malha_cache[chave] = resultado
 	return resultado
 
@@ -257,7 +336,7 @@ static func preaquecer(_pos: Vector3, _grande: bool) -> Node3D:
 	var holder := Node3D.new()
 	holder.name = "AquecimentoRocha"
 	holder.position = Vector3(0, -60.0, 0)
-	for variante in ["a", "b", "c"]:
+	for variante in ["a1", "a2", "a3", "b", "c"]:
 		for longe in [false, true]:
 			for estagio in range(5 if variante == "b" else 3):
 				if variante == "c" and estagio > 0:
@@ -291,105 +370,100 @@ static func _rumo(pos: Vector3) -> float:
 	return (s - floor(s)) * TAU
 
 
-# ---------- geometria organica por script ----------
+# ---------- geometria angular por script ----------
 
-static func _ruido3(p: Vector3, seed: float) -> float:
-	return sin(p.x * 2.7 + seed) * 0.38 \
-		+ sin(p.y * 3.4 + p.z * 1.7 + seed * 1.7) * 0.30 \
-		+ sin(p.z * 4.1 - p.x * 1.3 + seed * 2.3) * 0.22 \
-		+ sin((p.x + p.y - p.z) * 6.3 + seed * 3.1) * 0.10
+static func _hash_vertice(a: float, b: float) -> float:
+	var v := sin(a * 12.9898 + b * 78.233) * 43758.5453
+	return v - floor(v)
 
 
-static func _esfera_deslocada(centro: Vector3, raios: Vector3,
-		seg: int, aneis: int, seed: float, amplitude: float,
-		centrado := false) -> Dictionary:
-	# Esfera facetada deslocada por ruido deterministico:
-	# silhueta organica sem espinhos, normais por face.
+static func _tri_angular(verts: PackedVector3Array,
+		normals: PackedVector3Array, indices: PackedInt32Array,
+		a: Vector3, b: Vector3, c: Vector3) -> void:
+	# Aneis de baixo para cima: a normal fornecida e o
+	# simetrico do produto vetorial da ordem dos vertices
+	# (aponta para fora; frente horaria no Godot com
+	# cull_back). Auditado: normais para fora, sem casca
+	# oca, na previa e em producao.
+	var n := (c - a).cross(b - a)
+	if n.length() < 0.000001:
+		return
+	n = n.normalized()
+	var base := verts.size()
+	verts.append_array([a, b, c])
+	normals.append_array([n, n, n])
+	indices.append_array([base, base + 1, base + 2])
+
+
+static func _poliedro(seed: float, lados: int, niveis: Array,
+		crista: Vector3, achatamento: float) -> Dictionary:
+	# Aneis de poucos lados com jitter forte: cada anel
+	# [y, raio, desloc_x, desloc_z]. Angulo e raio variam
+	# por vertice (deterministico), logo nao ha circulo.
+	# Topo fecha numa crista/ponto deslocado, nao numa
+	# calota redonda. Base desce abaixo de 0 (enterrada).
+	var angulos: Array = []
+	for i in lados:
+		angulos.append(TAU * float(i) / float(lados)
+			+ (_hash_vertice(seed, float(i)) - 0.5) * 0.42)
+	var grelha: Array = []
+	for j in niveis.size():
+		var nv: Array = niveis[j]
+		var linha: Array = []
+		for i in lados:
+			var ang: float = angulos[i] \
+				+ (_hash_vertice(seed + float(j) * 7.0,
+					float(i)) - 0.5) * 0.16
+			var raio: float = float(nv[1]) * (0.78
+				+ _hash_vertice(seed + float(i) * 3.0,
+					float(j) * 11.0) * 0.44)
+			linha.append(Vector3(
+				float(nv[2]) + cos(ang) * raio,
+				float(nv[0]) + (_hash_vertice(seed + 31.0,
+					float(i * 5 + j)) - 0.5) * 0.10,
+				float(nv[3]) + sin(ang) * raio * achatamento))
+		grelha.append(linha)
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var indices := PackedInt32Array()
-	var grelha: Array = []
-	for j in range(aneis + 1):
-		var v := float(j) / float(aneis)
-		var phi := v * PI
-		var linha: Array = []
-		for i in range(seg + 1):
-			var u := float(i) / float(seg)
-			var theta := u * TAU
-			var dir := Vector3(
-				sin(phi) * cos(theta), cos(phi),
-				sin(phi) * sin(theta))
-			var desloc := 1.0 + _ruido3(dir, seed) * amplitude
-			var p := centro + Vector3(
-				dir.x * raios.x, dir.y * raios.y,
-				dir.z * raios.z) * desloc
-			if not centrado:
-				# Base assentada: achata o fundo sem caixa.
-				if p.y < 0.16:
-					p.y = 0.16 - (0.16 - p.y) * 0.18
-				if seed < 2.0:
-					# A: ombro inclinado e topo achatado,
-					# sem silhueta de ovo/bola.
-					p.x += (p.y - 1.02) * 0.24
-					if p.y > 1.62:
-						p.y = 1.62 + (p.y - 1.62) * 0.78
-			linha.append(p)
-		grelha.append(linha)
-	for j in range(aneis):
-		for i in range(seg):
+	for j in range(niveis.size() - 1):
+		for i in lados:
+			var i2 := (i + 1) % lados
 			var a: Vector3 = grelha[j][i]
-			var b: Vector3 = grelha[j][i + 1]
+			var b: Vector3 = grelha[j][i2]
 			var c: Vector3 = grelha[j + 1][i]
-			var d: Vector3 = grelha[j + 1][i + 1]
-			# Winding para fora (cull_back do shader).
-			_tri(verts, normals, indices, a, c, b)
-			_tri(verts, normals, indices, b, c, d)
-	return {"verts": verts, "normals": normals, "indices": indices}
+			var d: Vector3 = grelha[j + 1][i2]
+			# Diagonal alternada: facetas triangulares
+			# grandes e irregulares, nao grelha regular.
+			if (i + j) % 2 == 0:
+				_tri_angular(verts, normals, indices, a, b, c)
+				_tri_angular(verts, normals, indices, b, d, c)
+			else:
+				_tri_angular(verts, normals, indices, a, d, c)
+				_tri_angular(verts, normals, indices, a, b, d)
+	var topo: Array = grelha[grelha.size() - 1]
+	for i in lados:
+		_tri_angular(verts, normals, indices, topo[i],
+			topo[(i + 1) % lados], crista)
+	var fundo := Vector3(0, niveis[0][0] - 0.10, 0)
+	for i in lados:
+		_tri_angular(verts, normals, indices, fundo,
+			grelha[0][i], grelha[0][(i + 1) % lados])
+	return {"verts": verts, "normals": normals,
+		"indices": indices}
 
 
-static func _afloramento(longe: bool) -> ArrayMesh:
-	# C: volume unico conico/irregular a nascer do solo,
-	# cintura ondulada; estratos suaves na textura.
-	var seg := 12 if longe else 22
-	var perfil := [
-		[0.05, 1.18], [0.38, 1.12], [0.78, 0.98],
-		[1.18, 0.88], [1.58, 0.72], [1.88, 0.48],
-		[2.10, 0.03],
-	]
+static func _deslocar(parte: Dictionary,
+		t: Transform3D) -> Dictionary:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
-	var indices := PackedInt32Array()
-	var grelha: Array = []
-	for j in range(perfil.size()):
-		var y: float = perfil[j][0]
-		var raio: float = perfil[j][1]
-		var linha: Array = []
-		for i in range(seg + 1):
-			var theta := float(i) / float(seg) * TAU
-			var dir := Vector3(cos(theta), 0, sin(theta))
-			var ondula := 1.0 + _ruido3(
-				Vector3(dir.x, y * 0.7, dir.z), 8.4) * 0.10
-			var p := Vector3(dir.x * raio * ondula, y,
-				dir.z * raio * 0.88 * ondula)
-			p.x += sin(y * 1.4) * 0.08
-			linha.append(p)
-		grelha.append(linha)
-	for j in range(perfil.size() - 1):
-		for i in range(seg):
-			var a: Vector3 = grelha[j][i]
-			var b: Vector3 = grelha[j][i + 1]
-			var c: Vector3 = grelha[j + 1][i]
-			var d: Vector3 = grelha[j + 1][i + 1]
-			# Winding para fora (cull_back): auditado.
-			_tri(verts, normals, indices, a, c, b)
-			_tri(verts, normals, indices, b, c, d)
-	# Tampa inferior simples, escondida no solo.
-	var centro := Vector3(0, 0.04, 0)
-	for i in range(seg):
-		_tri(verts, normals, indices, centro,
-			grelha[0][i], grelha[0][i + 1])
-	return _fundir([{"verts": verts, "normals": normals,
-		"indices": indices}])
+	for p in parte["verts"]:
+		verts.append(t * p)
+	var basis_n := t.basis.inverse().transposed()
+	for normal in parte["normals"]:
+		normals.append((basis_n * normal).normalized())
+	return {"verts": verts, "normals": normals,
+		"indices": parte["indices"]}
 
 
 static func _cristal() -> ArrayMesh:

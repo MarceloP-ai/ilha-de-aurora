@@ -15,10 +15,11 @@ extends Node3D
 ## arbustos sao nos coletaveis acrescentados no fim da
 ## lista de resources.gd (indices antigos intactos);
 ## estagios/coletados mexem so nas instancias MultiMesh.
-## Rochas decorativas: variante C (afloramento de volume
-## unico, triplanar continuo em rocha_comum.gd) desde
-## 2026-12-16, no lugar das esferas com amostra ilustrada
-## de pedregulhos repetida.
+## Rochas decorativas: variante C ANGULAR (afloramento
+## poliedrico, triplanar continuo em rocha_comum.gd)
+## desde 2026-12-16, fora dos cantos simetricos, com
+## escala nao uniforme/inclinacao/enterramento proprios
+## e satelites decorativos pequenos.
 
 const Terreno := preload("res://scripts/terreno_migracao.gd")
 const Rocha := preload("res://scripts/rocha_comum.gd")
@@ -67,10 +68,16 @@ const FLORES := [
 	[-6.9, -3.2], [6.9, 4.4], [-0.4, 4.8], [2.8, 6.8],
 	[-3.8, 1.4], [5.8, -9.2],
 ]
+# [x, z, escala, rotacao, inclinacao_x, inclinacao_z,
+#  fator_escala_y, enterrado] — posicoes irregulares,
+# sem cantos simetricos nem fileiras.
 const ROCHAS := [
-	[-6.8, -9.4, 0.9, 0.5], [6.8, -9.4, 0.8, 1.9],
-	[-6.8, 7.4, 0.85, 2.8], [6.8, 7.4, 0.75, 0.1],
-	[-3.4, -4.2, 0.6, 1.2], [3.6, 1.2, 0.55, 2.4],
+	[-6.35, -8.70, 0.92, 0.5, 0.04, -0.03, 1.02, 0.08],
+	[6.55, -8.15, 0.78, 1.9, -0.05, 0.04, 0.94, 0.12],
+	[-6.15, 6.85, 0.86, 2.8, 0.03, 0.06, 1.06, 0.05],
+	[6.35, 7.65, 0.72, 0.1, -0.04, -0.05, 0.90, 0.14],
+	[-3.75, -4.65, 0.58, 1.2, 0.06, -0.02, 0.96, 0.10],
+	[3.45, 1.65, 0.52, 2.4, -0.03, 0.07, 1.04, 0.07],
 ]
 const TRONCOS_CAIDOS := [[-3.8, -0.4, 0.5], [4.0, -2.2, 2.4]]
 const COGUMELOS := [
@@ -700,6 +707,101 @@ static func _colisor(pai: Node3D, forma: Shape3D,
 	return corpo
 
 
+
+static func _transforms_rochas(centro: Vector2) -> Array:
+	# C angular com escala nao uniforme, inclinacao e
+	# enterramento por instancia (ROCHAS). Fator 0,78:
+	# topo ~2,06 m * escala * 0,78 legivel sem tapar a
+	# trilha. Base coluna a coluna (sem Basis.scaled
+	# nao uniforme a misturar eixos).
+	var saida: Array = []
+	for i in ROCHAS.size():
+		var item: Array = ROCHAS[i]
+		var x := centro.x + float(item[0])
+		var z := centro.y + float(item[1])
+		var esc := float(item[2]) * 0.78
+		var escala := Vector3(esc,
+			esc * float(item[6]), esc * 0.94)
+		var rot := Basis(Vector3.UP, float(item[3])) \
+			* Basis(Vector3.RIGHT, float(item[4])) \
+			* Basis(Vector3(0, 0, 1), float(item[5]))
+		var basis := Basis(rot.x * escala.x,
+			rot.y * escala.y, rot.z * escala.z)
+		var y := Terreno.altura_terreno(x, z) \
+			- 0.06 - float(item[7])
+		var tom := 0.94 + 0.08 * fposmod(
+			sin(float(i) * 12.9898) * 43758.5453, 1.0)
+		saida.append([Transform3D(basis, Vector3(x, y, z)),
+			Color(tom, tom, tom * 1.01)])
+	return saida
+
+
+static func _transforms_satelites_rochas(
+		centro: Vector2) -> Array:
+	# Um fragmento decorativo junto a cada rocha C,
+	# validado contra arvores, arbustos, rochas, clareira,
+	# trilha de entrada e limites do anexo. Sem colisor.
+	var ocupados: Array = []
+	for lista in [ARVORES_REDONDAS, PINHEIROS]:
+		for item in lista:
+			ocupados.append([centro + Vector2(item[0],
+				item[1]), 1.25])
+	for item in ARBUSTOS:
+		ocupados.append([centro + Vector2(item[0],
+			item[1]), 1.05])
+	for item in ROCHAS:
+		ocupados.append([centro + Vector2(item[0],
+			item[1]), 0.95])
+	var saida: Array = []
+	var aceites: Array = []
+	for i in ROCHAS.size():
+		var dono := centro + Vector2(ROCHAS[i][0],
+			ROCHAS[i][1])
+		for tentativa in range(24):
+			var v: float = sin(float(i) * 12.9898
+				+ float(tentativa) * 78.233) * 43758.5453
+			var ang: float = (v - floor(v)) * TAU
+			var dist := 0.92 + fposmod(v * 7.0, 1.0) * 0.35
+			var pos := dono + Vector2(cos(ang),
+				sin(ang)) * dist
+			if pos.x < 25.3 or pos.x > 38.7 \
+					or pos.y < -22.7 or pos.y > -1.3:
+				continue
+			if pos.distance_to(Vector2(32, -14)) < 2.3:
+				continue
+			if pos.x < 29.0 and absf(pos.y + 12.0) < 1.3:
+				continue
+			var livre := true
+			for ocupado in ocupados:
+				var minimo: float = ocupado[1]
+				if (ocupado[0] as Vector2) == dono:
+					minimo = 0.82
+				if pos.distance_to(ocupado[0]) < minimo:
+					livre = false
+					break
+			if livre:
+				for aceite in aceites:
+					if pos.distance_to(aceite) < 0.72:
+						livre = false
+						break
+			if not livre:
+				continue
+			aceites.append(pos)
+			var esc := 0.38 + fposmod(v * 13.0, 1.0) * 0.18
+			var escala := Vector3(esc, esc * 0.82, esc * 0.94)
+			var rot := Basis(Vector3.UP, ang * 1.7) \
+				* Basis(Vector3.RIGHT, 0.12) \
+				* Basis(Vector3(0, 0, 1), -0.09)
+			var basis := Basis(rot.x * escala.x,
+				rot.y * escala.y, rot.z * escala.z)
+			var y := Terreno.altura_terreno(pos.x, pos.y) + 0.14
+			saida.append([Transform3D(basis,
+				Vector3(pos.x, y, pos.y)),
+				Color(0.97, 0.97, 0.98)])
+			break
+	return saida
+
+
 func montar() -> Dictionary:
 	# Monta o bosque neste no (main.gd cria-o antes dos
 	# recursos, que registam arvores/arbustos coletaveis).
@@ -726,16 +828,8 @@ func montar() -> Dictionary:
 	var t_flores := _transforms(
 		layout.get("flores", FLORES), centro, 0.04, false,
 		altura_custom)
-	var t_rochas_brutas := _transforms(
-		layout.get("rochas", ROCHAS), centro, 0.06, true,
-		altura_custom)
-	# Variante C tem ~2,10 m na escala 1: 0,78 da
-	# afloramento legivel (~1,6 m) sem tapar a trilha.
-	var t_rochas: Array = []
-	for t in t_rochas_brutas:
-		var tr: Transform3D = t[0]
-		tr.basis = tr.basis.scaled(Vector3.ONE * 0.78)
-		t_rochas.append([tr, t[1]])
+	var t_rochas := _transforms_rochas(centro)
+	var t_satelites := _transforms_satelites_rochas(centro)
 	var t_caidos := _transforms(
 		layout.get("caidos", TRONCOS_CAIDOS), centro,
 		0.03, false, altura_custom)
@@ -790,6 +884,14 @@ func montar() -> Dictionary:
 		instancias.append(mmi_rocha)
 		_grupos[nome_rocha] = mmi_rocha
 		_transforms_base[nome_rocha] = t_rochas
+		var nome_sat := "RochasSatelitesLonge" if longe \
+			else "RochasSatelites"
+		var mmi_sat := _multimesh_malha(raiz, nome_sat,
+			Rocha.malha("fragmento", false),
+			Rocha.material("pedrinha", 0), t_satelites, longe)
+		instancias.append(mmi_sat)
+		_grupos[nome_sat] = mmi_sat
+		_transforms_base[nome_sat] = t_satelites
 
 	# Manchas de solo seguindo o terreno (malha unica).
 	for manchas in [[layout.get("manchas_terra", MANCHAS_TERRA),
@@ -857,7 +959,7 @@ func montar() -> Dictionary:
 		var origem: Vector3 = t[0].origin
 		var escala: float = (t[0] as Transform3D).basis.x.length()
 		var forma := SphereShape3D.new()
-		# escala ja inclui o 0,78 da variante C.
+		# escala ja inclui o 0,78 da variante C angular.
 		forma.radius = 0.95 * escala
 		_colisor(raiz, forma,
 			origem + Vector3(0, 0.62 * escala, 0))

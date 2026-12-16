@@ -1,7 +1,8 @@
 extends Node3D
-## Gestor MultiMesh das rochas coletaveis (2026-12-16):
-## variante A (pedra/rocha da praia) e B (minerio) em
-## grupos por variante+estagio+LOD+quadrante, 1 draw
+## Gestor MultiMesh das rochas coletaveis ANGULARES
+## (2026-12-16): variantes A1/A2/A3 (pedra/rocha da
+## praia) e B (minerio) em grupos por
+## variante+estagio+LOD+quadrante, 1 draw
 ## call por grupo nao vazio (quadrantes dao culling e
 ## LOD reais sem a AABB da ilha inteira)
 ## nao vazio. Grupos pre-criados com capacidade fixa e
@@ -17,9 +18,11 @@ extends Node3D
 const Rocha := preload("res://scripts/rocha_comum.gd")
 
 const CAPACIDADE := 40
-const ESTAGIOS := {"a": 3, "b": 5}
+const ESTAGIOS := {"a1": 3, "a2": 3, "a3": 3, "b": 5,
+	"satelite": 1}
 
-var _rochas: Array = []  # {variante,pos,escala,rumo,estagio,ativa,abanao}
+var _rochas: Array = []  # {variante,familia,pos,escala(Vector3),rumo,inclinacao,enterrado,estagio,ativa,abanao}
+var _satelites: Array = []  # {dono,pos,escala,rumo,inclinacao} decorativos
 var _grupos := {}  # "a|0|perto" -> MultiMeshInstance3D
 var _aquecimento: Node3D = null
 var _quadros_aquecimento := 0
@@ -65,7 +68,9 @@ func _criar_grupo(variante: String, estagio: int,
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
 	mm.use_colors = true
-	mm.mesh = Rocha.malha(variante, longe)
+	mm.mesh = Rocha.malha("fragmento", false) \
+		if variante == "satelite" \
+		else Rocha.malha(variante, longe)
 	mm.instance_count = CAPACIDADE
 	mm.visible_instance_count = 0
 	var mmi := MultiMeshInstance3D.new()
@@ -73,7 +78,9 @@ func _criar_grupo(variante: String, estagio: int,
 		variante.to_upper(), estagio,
 		"Longe" if longe else "Perto", quadrante]
 	mmi.multimesh = mm
-	mmi.material_override = Rocha.material(variante, estagio)
+	mmi.material_override = Rocha.material("pedrinha", 0) \
+		if variante == "satelite" \
+		else Rocha.material(variante, estagio)
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	# AABB do quadrante: culling/LOD por regiao, sem
 	# desenhar as 26 rochas de qualquer ponto do mapa.
@@ -108,14 +115,43 @@ func _chave(variante: String, estagio: int, longe: bool,
 
 
 func registar(variante: String, pos: Vector3,
-		escala: float) -> int:
+		escala: Variant, rumo := -1.0,
+		inclinacao := Vector2.ZERO,
+		enterrado := 0.0) -> int:
+	# escala Vector3 (nao uniforme, de Rocha.aparencia)
+	# ou float legado. rumo < 0 = hash da posicao.
+	var esc := escala as Vector3 if escala is Vector3 \
+		else Vector3.ONE * float(escala)
 	_rochas.append({
-		"variante": variante, "pos": pos, "escala": escala,
-		"rumo": Rocha._rumo(pos), "estagio": 0,
-		"ativa": true, "abanao": 0.0,
+		"variante": variante,
+		"familia": "b" if variante == "b" else "a",
+		"pos": pos, "escala": esc,
+		"rumo": Rocha._rumo(pos) if rumo < 0.0 else rumo,
+		"inclinacao": inclinacao, "enterrado": enterrado,
+		"estagio": 0, "ativa": true, "abanao": 0.0,
 	})
 	_reconstruir_grupos()
 	return _rochas.size() - 1
+
+
+func registar_satelite(dono: int, pos: Vector3,
+		escala: Vector3, rumo: float,
+		inclinacao: Vector2) -> void:
+	# Fragmento angular decorativo junto a rocha dona:
+	# nao e no coletavel, nao tem colisor e some quando
+	# a dona e coletada (o entulho da desmontagem fica).
+	_satelites.append({"dono": dono, "pos": pos,
+		"escala": escala, "rumo": rumo,
+		"inclinacao": inclinacao})
+	_reconstruir_grupos()
+
+
+func total_satelites() -> int:
+	return _satelites.size()
+
+
+func satelites() -> Array:
+	return _satelites.duplicate(true)
 
 
 func aplicar_estagio(indice: int, estagio: int) -> void:
@@ -158,21 +194,37 @@ func grupos() -> Dictionary:
 
 
 func _transform(r: Dictionary) -> Transform3D:
-	var escala := float(r["escala"])
+	var escala: Vector3 = r["escala"]
 	var abatimento := 1.0
-	if String(r["variante"]) == "a":
+	if String(r["familia"]) == "a":
 		abatimento = Rocha.ABATIMENTO_A[int(r["estagio"])]
 	else:
 		abatimento = Rocha.ABATIMENTO_B[int(r["estagio"])]
-	# Rumo deterministico + abanao em torno da base (origem
-	# da malha no solo) + escala com abatimento do dano.
-	# Base construida coluna a coluna: Basis.scaled() com
-	# escala nao uniforme mistura eixos (bug ja provado).
+	# Rumo + inclinacao propria + abanao em torno da base
+	# (origem da malha no solo, enterramento em Y) +
+	# escala nao uniforme com abatimento do dano. Base
+	# coluna a coluna: Basis.scaled() com escala nao
+	# uniforme mistura eixos (bug ja provado).
+	var incl: Vector2 = r["inclinacao"]
 	var rot := Basis(Vector3.UP, float(r["rumo"])) \
-		* Basis(Vector3(0, 0, 1), float(r["abanao"]))
-	var base := Basis(rot.x * escala,
-		rot.y * escala * abatimento, rot.z * escala)
-	return Transform3D(base, r["pos"])
+		* Basis(Vector3.RIGHT, incl.x) \
+		* Basis(Vector3(0, 0, 1), incl.y + float(r["abanao"]))
+	var base := Basis(rot.x * escala.x,
+		rot.y * escala.y * abatimento, rot.z * escala.z)
+	var origem: Vector3 = r["pos"]
+	origem.y -= float(r["enterrado"])
+	return Transform3D(base, origem)
+
+
+func _transform_satelite(sat: Dictionary) -> Transform3D:
+	var escala: Vector3 = sat["escala"]
+	var incl: Vector2 = sat["inclinacao"]
+	var rot := Basis(Vector3.UP, float(sat["rumo"])) \
+		* Basis(Vector3.RIGHT, incl.x) \
+		* Basis(Vector3(0, 0, 1), incl.y)
+	var base := Basis(rot.x * escala.x, rot.y * escala.y,
+		rot.z * escala.z)
+	return Transform3D(base, sat["pos"])
 
 
 func _reconstruir_grupos() -> void:
@@ -202,6 +254,25 @@ func _reconstruir_grupos() -> void:
 			mmi.multimesh.set_instance_color(i,
 				Color(tom, tom, tom * 1.01))
 			contagens[chave] = i + 1
+	for sat in _satelites:
+		var dono := int(sat["dono"])
+		if dono < 0 or dono >= _rochas.size() \
+				or not bool(_rochas[dono]["ativa"]):
+			continue
+		var transform_sat := _transform_satelite(sat)
+		for longe_sat in [false, true]:
+			var chave_sat := _chave("satelite", 0, longe_sat,
+				_quadrante(sat["pos"]))
+			var mmi_sat: MultiMeshInstance3D = \
+				_grupos[chave_sat]
+			var i_sat := int(contagens[chave_sat])
+			if i_sat >= CAPACIDADE:
+				continue
+			mmi_sat.multimesh.set_instance_transform(
+				i_sat, transform_sat)
+			mmi_sat.multimesh.set_instance_color(i_sat,
+				Color(0.97, 0.97, 0.98))
+			contagens[chave_sat] = i_sat + 1
 	for chave in _grupos:
 		var mmi2: MultiMeshInstance3D = _grupos[chave]
 		var n := int(contagens[chave])

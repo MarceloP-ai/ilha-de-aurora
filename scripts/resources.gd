@@ -224,9 +224,24 @@ func setup(nino: Node3D, canvas: CanvasLayer) -> void:
 		_make_node(String(def[0]), posicoes[i])
 		if String(def[0]) in ["palmeira", "coqueiro"]:
 			_preaquecer_fila.append([String(def[0]), posicoes[i]])
+	_registar_satelites_rochas(posicoes)
 	_registar_bosque()
 	_build_torch()
 	_build_hud(canvas)
+
+
+func _registar_satelites_rochas(posicoes: Array) -> void:
+	# Aglomerados naturais: fragmentos decorativos junto
+	# a cada rocha coletavel (terreno_migracao valida
+	# posicoes; gestor esconde com a dona coletada).
+	if _rochas_gestor == null:
+		return
+	for sat in Terreno.satelites_rochas(NODE_DEFS, posicoes):
+		var no: Dictionary = _nodes[int(sat["indice"])]
+		_rochas_gestor.registar_satelite(
+			int(no["rocha_indice"]), sat["pos"],
+			sat["escala"], float(sat["rumo"]),
+			sat["inclinacao"])
 
 
 func _bosque() -> Node:
@@ -735,13 +750,20 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 			box_shape.size = Vector3(1.5, 1.6, 1.5)
 			shape.position = Vector3(0, 0.8, 0)
 		"pedra":
-			# Variante A (2026-12-16): pedregulho de volume
-			# unico, textura triplanar continua, MultiMesh
-			# com LOD/estagios no gestor. Colisor 2,10
+			# Angular A1/A2/A3 (2026-12-16): poliedro de
+			# faces grandes, textura triplanar continua,
+			# MultiMesh com LOD/estagios no gestor e
+			# aparencia propria por indice. Colisor 2,10
 			# (meia-largura 1,05 + capsula 0,325 = 1,38 m do
 			# centro, dentro do raio de coleta de 1,6 m).
-			rocha_indice = _rochas_gestor.registar("a", pos,
-				RochaComum.escala_de(false))
+			var apar_pedra := RochaComum.aparencia(
+				_nodes.size(), rtype)
+			rocha_indice = _rochas_gestor.registar(
+				String(apar_pedra["variante"]), pos,
+				apar_pedra["escala"],
+				float(apar_pedra["rumo"]),
+				apar_pedra["inclinacao"],
+				float(apar_pedra["enterrado"]))
 			box_shape.size = Vector3(2.10, 2.10, 2.10)
 			shape.position = Vector3(0, 1.05, 0)
 		"pedrinhas":
@@ -757,8 +779,12 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 					RochaComum.material_pedrinhas()
 				frag.position = spec[0] + Vector3(0,
 					float(spec[1]) * 0.42, 0)
-				frag.scale = Vector3.ONE * float(spec[1])
-				frag.rotation.y = float(spec[2])
+				frag.scale = Vector3(float(spec[1]),
+					float(spec[1]) * 0.82,
+					float(spec[1]) * 0.94)
+				frag.rotation = Vector3(
+					float(spec[2]) * 0.35, float(spec[2]),
+					-float(spec[2]) * 0.28)
 				frag.cast_shadow = \
 					GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 				frag.visibility_range_end = 34.0
@@ -778,17 +804,23 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 			box_shape.size = Vector3(0.65, 0.45, 0.45)
 			shape.position = Vector3(0, 0.22, 0)
 		"rocha":
-			# Variante B (2026-12-16): facetada mineral escura
-			# de 3 volumes fundidos + cristais roxos facetados
-			# emissivos; 5 golpes de picareta, dano progressivo
-			# no gestor e cristais a encolher a cada golpe.
+			# B mineral angular (2026-12-16): lasca
+			# principal + lateral + cristais roxos
+			# facetados emissivos; 5 golpes de picareta,
+			# dano progressivo no gestor e cristais a
+			# encolher a cada golpe.
+			var apar_min := RochaComum.aparencia(
+				_nodes.size(), rtype)
 			rocha_indice = _rochas_gestor.registar("b", pos,
-				RochaComum.escala_minerio())
-			for spec in [[Vector3(-0.42, 1.82, 0.24),
+				apar_min["escala"],
+				float(apar_min["rumo"]),
+				apar_min["inclinacao"],
+				float(apar_min["enterrado"]))
+			for spec in [[Vector3(-0.30, 1.52, 0.20),
 					Vector3(0.50, 0.92, 0.50), Vector3(0.16, 0.5, -0.20)],
-					[Vector3(0.46, 1.66, -0.30),
+					[Vector3(0.38, 1.38, -0.26),
 					Vector3(0.40, 0.74, 0.40), Vector3(-0.14, -0.4, 0.18)],
-					[Vector3(0.05, 2.00, -0.42),
+					[Vector3(0.10, 1.70, -0.34),
 					Vector3(0.32, 0.56, 0.32), Vector3(0.10, 0.9, 0.12)]]:
 				var cristal := MeshInstance3D.new()
 				cristal.mesh = RochaComum.malha("cristal", false)
@@ -834,9 +866,16 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 			box_shape.size = Vector3(0.55, copa_coq.y, 0.55)
 			shape.position = Vector3(copa_coq.x * 0.35, copa_coq.y * 0.5, copa_coq.z * 0.35)
 		"rocha_praia":
-			# Variante A maior (+2 Pedra), mesmo gestor.
-			rocha_indice = _rochas_gestor.registar("a", pos,
-				RochaComum.escala_de(true))
+			# Angular A1/A2/A3 maior (+2 Pedra), mesmo
+			# gestor e aparencia propria por indice.
+			var apar_praia := RochaComum.aparencia(
+				_nodes.size(), rtype)
+			rocha_indice = _rochas_gestor.registar(
+				String(apar_praia["variante"]), pos,
+				apar_praia["escala"],
+				float(apar_praia["rumo"]),
+				apar_praia["inclinacao"],
+				float(apar_praia["enterrado"]))
 			# Colisor 2,30 (1,15 + capsula 0,325 = 1,48 m do
 			# centro < raio de coleta 1,6 m).
 			box_shape.size = Vector3(2.30, 2.30, 2.30)

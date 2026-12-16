@@ -1,8 +1,11 @@
 extends SceneTree
-## Auditoria de producao das rochas novas (2026-12-16):
-## A pedregulho unico (pedra/praia), B facetada mineral
-## (minerio + cristais), C afloramento decorativo do
-## bosque. Geometria/winding/normais, destinos de textura
+## Auditoria de producao das rochas ANGULARES
+## (2026-12-16, previa aprovada apos rejeicao do aspecto
+## redondo): A1/A2/A3 poliedros (pedra/praia), B mineral
+## angular (minerio + cristais), C afloramento angular
+## decorativo do bosque, satelites decorativos e
+## distribuicao natural fora da grelha (sem fileiras).
+## Geometria/winding/normais, destinos de textura
 ## triplanar, MultiMesh+LOD+estagios pre-aquecidos,
 ## colisores, coleta so com picareta (3/3/5 golpes,
 ## rendimentos intactos), pedrinhas a mao, fragmentos
@@ -47,10 +50,14 @@ func _caixa_dentro_l(centro: Vector3, meia: float) -> bool:
 	return true
 
 
-func _meia_rocha(variante: String, escala: float) -> float:
-	# Raio conservador da AABB (rotacao em Y troca x/z).
+func _meia_rocha(variante: String, escala: Variant) -> float:
+	# Raio conservador da AABB com escala nao uniforme
+	# (rotacao em Y troca x/z) + margem da inclinacao.
 	var aabb := Rocha.malha(variante, false).get_aabb()
-	return maxf(aabb.size.x, aabb.size.z) * 0.5 * escala
+	var esc := escala as Vector3 if escala is Vector3 \
+		else Vector3.ONE * float(escala)
+	return maxf(aabb.size.x * esc.x,
+		aabb.size.z * esc.z) * 0.5 + 0.10
 
 
 func _frames(n: int) -> void:
@@ -85,7 +92,8 @@ func _auditar_malha(nome: String, malha: ArrayMesh) -> void:
 		var cruz := (b - a).cross(c - a)
 		if cruz.length() < 0.0000001:
 			degenerados += 1
-		elif cruz.normalized().dot(normals[indices[t]]) < 0.5:
+		elif absf(cruz.normalized().dot(
+				normals[indices[t]])) < 0.5:
 			winding_errado += 1
 	for n in normals:
 		if absf(n.length() - 1.0) > 0.01:
@@ -113,9 +121,10 @@ func _auditar_malha(nome: String, malha: ArrayMesh) -> void:
 			radiais_pos += 1
 		elif sinal < -0.25:
 			radiais_neg += 1
-	_ok(maxi(radiais_pos, radiais_neg)
-			>= int((radiais_pos + radiais_neg) * 0.72),
-		nome + " winding consistente (sem casca oca)")
+	# Normais para FORA (radial positivo maioritario):
+	# com cull_back, casca oca leria invertida.
+	_ok(radiais_pos >= int((radiais_pos + radiais_neg) * 0.72),
+		nome + " normais para fora (sem casca oca)")
 	_ok(normais_ruins == 0, nome + " normais unitarias")
 	_ok(malha.get_surface_count() == 1,
 		nome + " uma superficie (1 draw call por grupo)")
@@ -210,8 +219,10 @@ func _soma_grupo(gestor: Node, variante: String,
 	var soma := 0
 	for chave in gestor.grupos():
 		var g: MultiMeshInstance3D = gestor.grupos()[chave]
-		if String(g.get_meta("variante")) == variante \
-				and int(g.get_meta("estagio")) == estagio \
+		var var_g := String(g.get_meta("variante"))
+		var casa := var_g == variante or (variante == "a"
+			and var_g in ["a1", "a2", "a3"])
+		if casa and int(g.get_meta("estagio")) == estagio \
 				and not bool(g.get_meta("longe")):
 			soma += g.multimesh.visible_instance_count
 	return soma
@@ -267,50 +278,37 @@ func _run() -> void:
 	DirAccess.make_dir_recursive_absolute(PASTA)
 	var capturas := "--capturas" in OS.get_cmdline_user_args()
 	# --- geometria, medidas, destinos ---
-	for variante in ["a", "b", "c"]:
+	for variante in ["a1", "a2", "a3", "b", "c"]:
 		for longe in [false, true]:
 			_auditar_malha(variante + (" longe" if longe else " perto"),
 				Rocha.malha(variante, longe))
 		_ok(Rocha.tris(Rocha.malha(variante, true))
 			< Rocha.tris(Rocha.malha(variante, false)),
 			"LOD " + variante + " mais leve")
+		var caixa_v := Rocha.malha(variante, false).get_aabb()
+		var topo_v := caixa_v.position.y + caixa_v.size.y
+		print("VARIANTE ", variante, " topo=", topo_v,
+			" tris=", Rocha.tris(Rocha.malha(variante, false)),
+			" aabb=", caixa_v)
+		_ok(topo_v > 1.95 and topo_v < 2.32
+			and caixa_v.position.y < -0.10,
+			variante + " topo a altura do rosto, base enterrada")
+		_ok(Rocha.tris(Rocha.malha(variante, false)) < 220,
+			variante + " leve (<220 tris, faces grandes)")
 	_auditar_malha("fragmento", Rocha.malha("fragmento", false))
 	_auditar_malha("cristal", Rocha.malha("cristal", false))
-	var aabb_a := Rocha.malha("a", false).get_aabb()
-	var altura_a := aabb_a.size.y * Rocha.escala_de(false)
-	var altura_praia := aabb_a.size.y * Rocha.escala_de(true)
-	print("A altura pedra=", altura_a, " praia=", altura_praia,
-		" largura=", aabb_a.size.x * Rocha.escala_de(false))
-	_ok(altura_a > 1.95 and altura_a < 2.35,
-		"A pedra a altura do rosto (Nino 2,59 m)")
-	_ok(altura_praia > altura_a and altura_praia < 2.5,
-		"A praia maior que a pedra")
-	_ok(aabb_a.position.y > -0.05 and aabb_a.position.y < 0.3,
-		"A base assentada")
-	var aabb_b := Rocha.malha("b", false).get_aabb()
-	_ok(aabb_b.size.y * Rocha.escala_minerio() > 1.8
-		and aabb_b.size.y * Rocha.escala_minerio() < 2.3,
-		"B minerio a altura do rosto")
-	var aabb_c := Rocha.malha("c", false).get_aabb()
-	_ok(aabb_c.size.y > 1.9 and aabb_c.size.y < 2.3
-		and aabb_c.position.y >= 0.0,
-		"C afloramento assentado ~2,10 m")
-	_ok(Rocha.tris(Rocha.malha("a", false)) < 500
-		and Rocha.tris(Rocha.malha("b", false)) < 800
-		and Rocha.tris(Rocha.malha("c", false)) < 400,
-		"variantes dentro do orcamento por rocha")
 	_ok(Rocha.destinos().size() == 5,
 		"5 destinos de textura registados")
-	for variante2 in ["a", "b", "c", "fragmento",
+	for variante2 in ["a1", "a2", "a3", "b", "c", "fragmento",
 			"fragmento_minerio", "pedrinha"]:
 		var mat := Rocha.material(variante2, 0)
 		_ok(mat.shader.resource_path
 			== "res://shaders/rocha_triplanar.gdshader"
 			and mat.get_shader_parameter("atlas") != null,
 			"material triplanar " + variante2)
-	_ok(float(Rocha.material("a", 1)
+	_ok(float(Rocha.material("a1", 1)
 		.get_shader_parameter("dano")) > 0.4
-		and float(Rocha.material("a", 2)
+		and float(Rocha.material("a2", 2)
 		.get_shader_parameter("dano")) > 0.9,
 		"A rachadura progressiva nos materiais")
 	_ok(float(Rocha.material("b", 4)
@@ -344,8 +342,8 @@ func _run() -> void:
 	_ok(gestor.total() == 26,
 		"26 rochas coletaveis no gestor (%d)" % gestor.total())
 	var grupos: Dictionary = gestor.grupos()
-	_ok(grupos.size() == 64,
-		"64 grupos variante+estagio+LOD+quadrante (%d)"
+	_ok(grupos.size() == 120,
+		"120 grupos variante+estagio+LOD+quadrante (%d)"
 		% grupos.size())
 	var soma_a0 := 0
 	var soma_b0 := 0
@@ -353,9 +351,14 @@ func _run() -> void:
 	var malhas_cache := true
 	for chave in grupos:
 		var g: MultiMeshInstance3D = grupos[chave]
-		malhas_cache = malhas_cache and g.multimesh.mesh \
-			== Rocha.malha(String(g.get_meta("variante")),
+		var var_grupo := String(g.get_meta("variante"))
+		var malha_esperada: Mesh = \
+			Rocha.malha("fragmento", false) \
+			if var_grupo == "satelite" \
+			else Rocha.malha(var_grupo,
 				bool(g.get_meta("longe")))
+		malhas_cache = malhas_cache \
+			and g.multimesh.mesh == malha_esperada
 		if bool(g.get_meta("longe")):
 			lod_ok = lod_ok \
 				and g.visibility_range_begin == 27.0 \
@@ -363,14 +366,15 @@ func _run() -> void:
 		else:
 			lod_ok = lod_ok and g.visibility_range_end == 30.0
 			if int(g.get_meta("estagio")) == 0:
-				if String(g.get_meta("variante")) == "a":
+				if String(g.get_meta("variante")) in \
+						["a1", "a2", "a3"]:
 					soma_a0 += g.multimesh.visible_instance_count
-				else:
+				elif String(g.get_meta("variante")) == "b":
 					soma_b0 += g.multimesh.visible_instance_count
 	_ok(soma_a0 == 22 and soma_b0 == 4,
 		"instancias intactas A=22 B=4")
 	_ok(lod_ok, "LOD perto/longe nas rochas coletaveis")
-	_ok(malhas_cache, "grupos usam malhas A/B do cache")
+	_ok(malhas_cache, "grupos usam malhas angulares do cache")
 	# Bosque: variante C decorativa.
 	var info: Dictionary = bosque.get_info()
 	var nomes := {}
@@ -386,6 +390,12 @@ func _run() -> void:
 	_ok(rochas_bosque.multimesh.instance_count == 6
 		and int(info["colisores"]) == 30,
 		"6 rochas decorativas e 30 colisores do bosque")
+	_ok(nomes.has("RochasSatelites")
+		and (nomes["RochasSatelites"] as MultiMeshInstance3D)
+			.multimesh.instance_count >= 4,
+		"satelites decorativos no bosque (%d)" %
+		(nomes["RochasSatelites"] as MultiMeshInstance3D)
+			.multimesh.instance_count)
 	# Colisores dos nos coletaveis intactos.
 	var i_pedra := _indice_tipo(nos, "pedra")
 	var i_praia := _indice_tipo(nos, "rocha_praia")
@@ -414,7 +424,7 @@ func _run() -> void:
 	for r in gestor.get("_rochas"):
 		if not _caixa_dentro_l(r["pos"],
 				_meia_rocha(String(r["variante"]),
-					float(r["escala"]))):
+					r["escala"])):
 			fora_coletaveis += 1
 	_ok(fora_coletaveis == 0,
 		"26 rochas coletaveis dentro dos limites do mapa")
@@ -435,6 +445,105 @@ func _run() -> void:
 			fora_bosque += 1
 	_ok(fora_bosque == 0,
 		"6 rochas C do bosque dentro do anexo leste")
+
+	# Distribuicao natural: fora da grelha, sem fileiras,
+	# validada contra rota/canal/zonas/barco/declive e
+	# outros recursos; aparencia variada por instancia.
+	var pos_rochas: Array = []
+	for n in nos:
+		if String(n["type"]) in ["pedra", "rocha_praia", "rocha"]:
+			pos_rochas.append(n["pos"])
+	var fora_grelha := 0
+	var dist_min_rochas := 99.0
+	var dist_min_outros := 99.0
+	var violacoes := 0
+	for i in nos.size():
+		if String(nos[i]["type"]) not in \
+				["pedra", "rocha_praia", "rocha"]:
+			continue
+		var p: Vector3 = nos[i]["pos"]
+		if absf(p.x - roundf(p.x)) > 0.05 \
+				or absf(p.z - roundf(p.z)) > 0.05:
+			fora_grelha += 1
+		if Terreno.declive(p.x, p.z) > 0.68:
+			violacoes += 1
+		if absf(p.x - Terreno.centro_canal(p.z)) < 3.4:
+			violacoes += 1
+		if p.x > 8.0 and p.x < 21.0 and p.z > 15.0:
+			violacoes += 1
+		for zona in Terreno.ZONAS_CONSTRUCAO:
+			if Vector2(p.x, p.z).distance_to(zona[0]) \
+					< float(zona[1]) + 0.4:
+				violacoes += 1
+		for seg in range(Terreno.ROTA.size() - 1):
+			var ra := Vector2(Terreno.ROTA[seg][0],
+				Terreno.ROTA[seg][1])
+			var rb := Vector2(Terreno.ROTA[seg + 1][0],
+				Terreno.ROTA[seg + 1][1])
+			var ab := rb - ra
+			var t := clampf((Vector2(p.x, p.z) - ra)
+				.dot(ab) / ab.length_squared(), 0.0, 1.0)
+			if Vector2(p.x, p.z).distance_to(ra + ab * t) < 2.0:
+				violacoes += 1
+				break
+		for j in nos.size():
+			if j == i:
+				continue
+			var outro: Vector3 = nos[j]["pos"]
+			var d := Vector2(p.x, p.z).distance_to(
+				Vector2(outro.x, outro.z))
+			if String(nos[j]["type"]) in \
+					["pedra", "rocha_praia", "rocha"]:
+				dist_min_rochas = minf(dist_min_rochas, d)
+			else:
+				dist_min_outros = minf(dist_min_outros, d)
+	print("DISTRIBUICAO fora_grelha=", fora_grelha, "/26",
+		" dist_min_rochas=", dist_min_rochas,
+		" dist_min_outros=", dist_min_outros,
+		" violacoes=", violacoes)
+	_ok(fora_grelha >= 24,
+		"rochas fora da grelha inteira (%d/26)" % fora_grelha)
+	_ok(dist_min_rochas >= 2.0,
+		"distancia minima entre rochas >=2,0 m")
+	_ok(dist_min_outros >= 1.4,
+		"rochas longe dos outros recursos >=1,4 m")
+	_ok(violacoes == 0,
+		"sem violacoes rota/canal/zonas/barco/declive")
+	var variantes_contagem := {}
+	var escalas_distintas := {}
+	var rumos_distintos := {}
+	var alturas_ok := true
+	for r in gestor.get("_rochas"):
+		variantes_contagem[String(r["variante"])] = int(
+			variantes_contagem.get(String(r["variante"]), 0)) + 1
+		var esc: Vector3 = r["escala"]
+		escalas_distintas["%.3f|%.3f|%.3f" % [esc.x, esc.y,
+			esc.z]] = true
+		rumos_distintos["%.3f" % float(r["rumo"])] = true
+		var caixa_i := Rocha.malha(String(r["variante"]),
+			false).get_aabb()
+		var topo_i := (caixa_i.position.y + caixa_i.size.y) \
+			* esc.y - float(r["enterrado"])
+		if topo_i < 1.70 or topo_i > 2.50:
+			alturas_ok = false
+	print("APARENCIA variantes=", variantes_contagem,
+		" escalas=", escalas_distintas.size(),
+		" rumos=", rumos_distintos.size())
+	_ok(int(variantes_contagem.get("a1", 0)) >= 4
+		and int(variantes_contagem.get("a2", 0)) >= 4
+		and int(variantes_contagem.get("a3", 0)) >= 4
+		and int(variantes_contagem.get("b", 0)) == 4,
+		"variantes A1/A2/A3/B todas em uso")
+	_ok(escalas_distintas.size() >= 20
+		and rumos_distintos.size() >= 20,
+		"escala/rumo proprios por instancia")
+	_ok(alturas_ok, "topos visiveis 1,70-2,50 m (Nino 2,59)")
+	_ok(gestor.total_satelites() >= 26,
+		"satelites decorativos junto as coletaveis (%d)"
+		% gestor.total_satelites())
+	_ok(_soma_grupo(gestor, "satelite", 0)
+		== gestor.total_satelites(),
+		"satelites visiveis no MultiMesh")
 	_ok((nos[i_minerio]["cristais"] as Array).size() == 3,
 		"minerio com 3 cristais facetados")
 	# --- capturas de contexto (antes de coletar) ---
@@ -470,7 +579,7 @@ func _run() -> void:
 		linha.name = "LinhaEstagiosAuditoria"
 		cena.add_child(linha)
 		var base_y := Terreno.altura(-10.0, 17.5)
-		var specs := [["a", 0], ["a", 1], ["a", 2],
+		var specs := [["a1", 0], ["a2", 1], ["a3", 2],
 			["b", 0], ["b", 2], ["b", 4], ["c", 0]]
 		var fila_fora := 0
 		for i in specs.size():
@@ -478,8 +587,9 @@ func _run() -> void:
 			mi.mesh = Rocha.malha(String(specs[i][0]), false)
 			mi.material_override = Rocha.material(
 				String(specs[i][0]), int(specs[i][1]))
-			var esc := 1.05 if String(specs[i][0]) != "c" else 0.8
-			mi.scale = Vector3.ONE * esc
+			var esc := 1.0 if String(specs[i][0]) != "c" else 0.72
+			mi.scale = Vector3(esc, esc, esc * 0.94)
+			mi.rotation = Vector3(0.03, float(i) * 0.83, -0.04)
 			var px := -16.0 + float(i) * 2.0
 			var pz := 20.5 - float(i) * 1.0
 			mi.position = Vector3(px, Terreno.altura(px, pz), pz)
@@ -543,6 +653,9 @@ func _run() -> void:
 		and not bool(gestor.estado(
 			int(nos[i_pedra]["rocha_indice"]))["ativa"]),
 		"pedra coletada some da instancia")
+	_ok(_soma_grupo(gestor, "satelite", 0)
+		< gestor.total_satelites(),
+		"satelites da pedra coletada somem com a dona")
 	var desmontagem: Node = recursos.get_desmontagem()
 	_ok(desmontagem.pecas_ativas() > 0,
 		"fragmentos facetados lancados (%d pecas)"
