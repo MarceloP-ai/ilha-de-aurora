@@ -29,6 +29,7 @@ const Desmontagem := preload("res://scripts/desmontagem.gd")
 const CamaFolhas := preload("res://scripts/cama_folhas.gd")
 const RochaComum := preload("res://scripts/rocha_comum.gd")
 const RochasGestor := preload("res://scripts/rochas_gestor.gd")
+const AmontoadosGestor := preload("res://scripts/amontoados_gestor.gd")
 const Coqueiro := preload("res://scripts/coqueiro.gd")
 const Palmeira := preload("res://scripts/palmeira.gd")
 const Arbusto := preload("res://scripts/arbusto.gd")
@@ -192,6 +193,9 @@ var _desmontagem: Node3D = null
 var _preaquecer_fila: Array = []
 # Gestor MultiMesh das rochas coletaveis A/B (estagios/LOD).
 var _rochas_gestor: Node3D = null
+# Gestor MultiMesh dos amontoados de folhas (GLB do ciclo
+# novo, variantes/inteiro/meio/LOD; mecanica intacta).
+var _amontoados_gestor: Node3D = null
 var _aquecimento_atual: Node3D = null
 
 var _counter_labels := {}
@@ -214,6 +218,8 @@ func setup(nino: Node3D, canvas: CanvasLayer) -> void:
 	add_child(_desmontagem)
 	_rochas_gestor = RochasGestor.new()
 	add_child(_rochas_gestor)
+	_amontoados_gestor = AmontoadosGestor.new()
+	add_child(_amontoados_gestor)
 	# Migração 2026-12-16: mesmos tipos/índices (save de
 	# coletados válido; parte dos montes de folhas virou
 	# arbusto), posições redistribuídas no terreno 48x48
@@ -281,6 +287,7 @@ func _acrescentar_no_bosque(rtype: String, bosque_tipo: String,
 		"visual": visual, "shape": item["shape"],
 		"active": true, "hits": 0, "dying": 0.0,
 		"phase": randf() * TAU, "rocha_mi": null, "rocha_indice": -1,
+		"amontoado_indice": -1,
 		"estagio": 0, "bosque_tipo": bosque_tipo,
 		"bosque_indice": indice,
 	})
@@ -542,6 +549,8 @@ func apply_save_data(d: Dictionary) -> void:
 		(n["visual"] as Node3D).visible = true
 		(n["visual"] as Node3D).scale = Vector3.ONE
 		_aplicar_estagio_rocha(n, 0)
+		if String(n["type"]) == "folhas":
+			_aplicar_estagio_amontoado(n, 0)
 		if String(n["type"]) == "coqueiro":
 			n["estagio"] = 0
 			Coqueiro.aplicar_estagio(n["visual"], n["pos"], 0)
@@ -561,6 +570,7 @@ func apply_save_data(d: Dictionary) -> void:
 			n2["active"] = false
 			n2["dying"] = 0.0
 			_esconder_rocha(n2)
+			_esconder_amontoado(n2)
 			(n2["body"] as Node3D).visible = false
 			(n2["shape"] as CollisionShape3D).set_deferred("disabled", true)
 			if bosque_save != null:
@@ -581,6 +591,9 @@ func apply_save_data(d: Dictionary) -> void:
 				# 2 = muito rachada).
 				# A 0..2, B (minerio) 0..4: clamp no gestor.
 				_aplicar_estagio_rocha(_nodes[j], int(p[1]))
+				if String(_nodes[j]["type"]) == "folhas":
+					_aplicar_estagio_amontoado(_nodes[j],
+						clampi(int(p[1]), 0, 1))
 				if String(_nodes[j]["type"]) == "coqueiro":
 					_nodes[j]["estagio"] = clampi(int(p[1]), 0, 2)
 					Coqueiro.aplicar_estagio(_nodes[j]["visual"],
@@ -722,6 +735,7 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 	var box_shape := BoxShape3D.new()
 	var rocha_mi: MeshInstance3D = null
 	var rocha_indice := -1
+	var amontoado_indice := -1
 	match rtype:
 		"madeira":
 			var wood := _mat(Color(0.58, 0.40, 0.20))
@@ -731,12 +745,25 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 			box_shape.size = Vector3(0.95, 0.55, 0.55)
 			shape.position = Vector3(0, 0.27, 0)
 		"folhas":
-			var leaf := _mat(Color(0.25, 0.55, 0.25))
-			var leaf_light := _mat(Color(0.38, 0.68, 0.30))
-			_box(visual, Vector3(0, 0.11, 0), Vector3(0.75, 0.22, 0.75), leaf)
-			_box(visual, Vector3(0, 0.30, 0), Vector3(0.50, 0.20, 0.50), leaf_light, 0.6)
-			box_shape.size = Vector3(0.75, 0.45, 0.75)
-			shape.position = Vector3(0, 0.22, 0)
+			# Amontoado de folhas caidas do ciclo novo
+			# (2026-12-16, folha 399643_24_gmy6.png): GLB do
+			# Blender por script em MultiMesh (3 variantes,
+			# inteiro/meio, LOD, atlas partilhado), assentado
+			# na normal do terreno pelo gestor. Substitui as
+			# 2 caixas verdes; coleta a mao em 2 toques,
+			# +1 Folhas em cada (decisao 2026-12-16). Colisor proxy
+			# achatado do cartao do asset: meia-largura
+			# 0,725 + capsula 0,325 = 1,05 m do centro,
+			# dentro do raio de coleta de 1,6 m.
+			amontoado_indice = _amontoados_gestor.registar(
+				pos, _nodes.size())
+			# Colisor 1,60x0,50x1,30 rodado com o monte
+			# (prontidao S3: face 1,13 m e canto 1,36 m do
+			# centro com a capsula, dentro dos 1,6 m).
+			box_shape.size = Vector3(1.60, 0.50, 1.30)
+			shape.position = Vector3(0, 0.25, 0)
+			shape.rotation.y = float(_amontoados_gestor.estado(
+				amontoado_indice)["rumo"])
 		"arbusto":
 			# Arbusto novo (folha do Marcelo): coleta à
 			# mão em 2 toques, +2 Folhas +1 Madeira
@@ -877,6 +904,7 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 		"shape": shape, "active": true, "hits": 0,
 		"dying": 0.0, "phase": randf() * TAU,
 		"rocha_mi": rocha_mi, "rocha_indice": rocha_indice,
+		"amontoado_indice": amontoado_indice,
 		"estagio": 0,
 	})
 
@@ -1310,6 +1338,29 @@ func get_rochas_gestor() -> Node3D:
 	return _rochas_gestor
 
 
+func _aplicar_estagio_amontoado(n: Dictionary, estagio: int) -> void:
+	# 0 inteiro, 1 meio amontoado (animacao de coleta).
+	var indice := int(n.get("amontoado_indice", -1))
+	if indice < 0 or _amontoados_gestor == null:
+		return
+	n["estagio"] = clampi(estagio, 0, 1)
+	_amontoados_gestor.aplicar_estagio(indice, int(n["estagio"]))
+
+
+func _esconder_amontoado(n: Dictionary) -> void:
+	var indice := int(n.get("amontoado_indice", -1))
+	if indice >= 0 and _amontoados_gestor != null:
+		_amontoados_gestor.esconder(indice)
+
+
+func get_amontoados_gestor() -> Node3D:
+	return _amontoados_gestor
+
+
+func get_estagio_amontoado(n: Dictionary) -> int:
+	return int(n.get("estagio", 0))
+
+
 func _aplicar_estagio_arbusto(n: Dictionary, estagio: int) -> void:
 	n["estagio"] = estagio
 	if String(n.get("bosque_tipo", "")) == "arbusto":
@@ -1374,7 +1425,10 @@ func _hits_needed(rtype: String, tool: String) -> int:
 			# lascas em cada um; cai e desmonta-se no terceiro.
 			return 3
 		"folhas":
-			return 1
+			# Decisao do Marcelo 2026-12-16: amontoado em
+			# 2 toques a mao, +1 Folhas em cada (inteiro ->
+			# meio -> coletado).
+			return 2
 		"arbusto":
 			return 2
 		"pedra", "rocha_praia":
@@ -1452,6 +1506,11 @@ func collect_nearest() -> bool:
 			_rochas_gestor.abanar(int(n.get("rocha_indice", -1)),
 				0.015 + 0.02 * float(int(n["hits"]))
 					/ float(needed))
+	elif rtype == "folhas":
+		# Idem amontoado: abanao em torno da base no gestor.
+		if _amontoados_gestor != null:
+			_amontoados_gestor.abanar(
+				int(n.get("amontoado_indice", -1)), 0.05)
 	else:
 		visual.rotation.z = 0.08 + 0.10 \
 			* float(int(n["hits"])) / float(needed)
@@ -1480,6 +1539,14 @@ func collect_nearest() -> bool:
 		if rtype == "arbusto":
 			n["estagio"] = 1
 			_aplicar_estagio_arbusto(n, 1)
+		if rtype == "folhas":
+			# Primeiro toque: meio amontoado e +1 Folhas
+			# (o bonus do facao fica para o toque final,
+			# como na coleta antiga de um toque).
+			_aplicar_estagio_amontoado(n, 1)
+			_inventory["folhas"] = int(_inventory["folhas"]) + 1
+			_show_toast("+1 Folhas (%d/%d)" % [int(n["hits"]), needed])
+			return true
 		if rtype == "arvore_bosque":
 			n["estagio"] = int(n["hits"])
 			var bosque_golpe := _bosque()
@@ -1508,6 +1575,10 @@ func collect_nearest() -> bool:
 				int(n["bosque_indice"]), 2)
 	visual.rotation.z = 0.0
 	_esconder_rocha(n)
+	if rtype == "folhas":
+		# Toque final: o meio amontoado encolhe no dying
+		# e some; +1 Folhas no match abaixo (total +2).
+		_aplicar_estagio_amontoado(n, 1)
 	var desmonta: bool = rtype in ["palmeira", "coqueiro", "rocha", "pedra", "rocha_praia"] \
 		and _desmontagem != null
 	if desmonta:
@@ -1862,7 +1933,12 @@ func _update_nodes(delta: float) -> void:
 			n["dying"] = float(n["dying"]) - delta
 			var f: float = maxf(float(n["dying"]) / 0.30, 0.01)
 			visual.scale = Vector3.ONE * f
+			if String(n["type"]) == "folhas" \
+					and _amontoados_gestor != null:
+				_amontoados_gestor.encolher(
+					int(n.get("amontoado_indice", -1)), f)
 			if float(n["dying"]) <= 0.0:
+				_esconder_amontoado(n)
 				(n["body"] as Node3D).visible = false
 				# SEM respawn: o nó fica coletado a sessão toda.
 		elif bool(n["active"]):
@@ -1871,7 +1947,7 @@ func _update_nodes(delta: float) -> void:
 			# pulsar. Os outros nós balançam para se lerem
 			# coletáveis. O abanão do golpe (rotation.z abaixo)
 			# é feedback de interação e mantém-se.
-			if String(n["type"]) in ["pedra", "rocha_praia", "rocha", "pedrinhas"]:
+			if String(n["type"]) in ["pedra", "rocha_praia", "rocha", "pedrinhas", "folhas"]:
 				visual.position.y = 0.0
 				visual.scale = Vector3.ONE
 			else:

@@ -1,0 +1,253 @@
+{
+ "objeto": "Amontoado de folhas caidas",
+ "classificacao": "organico repetido",
+ "medidas_alvo_m": [
+  1.8,
+  1.5,
+  0.55
+ ],
+ "nino_m": 2.59,
+ "orcamento_tris": 300,
+ "variantes": [
+  {
+   "ficheiro": "amontoado_folhas_v1.glb",
+   "seed": 11,
+   "lod": false,
+   "estagio": "inteiro",
+   "triangulos": 297,
+   "tris_por_parte": {
+    "BaseFolhas": 72,
+    "CamadaSuperior": 125,
+    "Galhos": 60,
+    "Frutinhas": 40
+   },
+   "dimensoes_m": {
+    "largura_x": 1.804,
+    "profundidade_y": 1.463,
+    "altura_z": 0.568
+   },
+   "base_z": 0.0,
+   "bytes": 42944
+  },
+  {
+   "ficheiro": "amontoado_folhas_v1_lod.glb",
+   "seed": 11,
+   "lod": true,
+   "estagio": "inteiro",
+   "triangulos": 180,
+   "tris_por_parte": {
+    "BaseFolhas": 54,
+    "CamadaSuperior": 72,
+    "Galhos": 30,
+    "Frutinhas": 24
+   },
+   "dimensoes_m": {
+    "largura_x": 1.721,
+    "profundidade_y": 1.383,
+    "altura_z": 0.523
+   },
+   "base_z": 0.0,
+   "bytes": 28672
+  },
+  {
+   "ficheiro": "amontoado_folhas_v1_meio.glb",
+   "seed": 11,
+   "lod": false,
+   "estagio": "meio",
+   "triangulos": 240,
+   "tris_por_parte": {
+    "BaseFolhas": 72,
+    "CamadaSuperior": 107,
+    "Galhos": 45,
+    "Frutinhas": 16
+   },
+   "dimensoes_m": {
+    "largura_x": 1.502,
+    "profundidade_y": 1.284,
+    "altura_z": 0.326
+   },
+   "base_z": 0.0,
+   "bytes": 35896
+  },
+  {
+   "ficheiro": "amontoado_folhas_v1_meio_lod.glb",
+   "seed": 11,
+   "lod": true,
+   "estagio": "meio",
+   "triangulos": 172,
+   "tris_por_parte": {
+    "BaseFolhas": 54,
+    "CamadaSuperior": 72,
+    "Galhos": 30,
+    "Frutinhas": 16
+   },
+   "dimensoes_m": {
+    "largura_x": 1.505,
+    "profundidade_y": 1.189,
+    "altura_z": 0.301
+   },
+   "base_z": 0.0,
+   "bytes": 27480
+  },
+  {
+   "ficheiro": "amontoado_folhas_v2.glb",
+   "seed": 23,
+   "lod": false,
+   "estagio": "inteiro",
+   "triangulos": 297,
+   "tris_por_parte": {
+    "BaseFolhas": 72,
+    "CamadaSuperior": 125,
+    "Galhos": 60,
+    "Frutinhas": 40
+   },
+   "dimensoes_m": {
+    "largura_x": 1.601,
+    "profundidade_y": 1.558,
+    "altura_z": 0.525
+   },
+   "base_z": 0.0,
+   "bytes": 42724
+  },
+  {
+   "ficheiro": "amontoado_folhas_v2_lod.glb",
+   "seed": 23,
+   "lod": true,
+   "estagio": "inteiro",
+   "triangulos": 180,
+   "tris_por_parte": {
+    "BaseFolhas": 54,
+    "CamadaSuperior": 72,
+    "Galhos": 30,
+    "Frutinhas": 24
+   },
+   "dimensoes_m": {
+    "largura_x": 1.585,
+    "profundidade_y": 1.503,
+    "altura_z": 0.483
+   },
+   "base_z": 0.0,
+   "bytes": 28672
+  },
+  {
+   "ficheiro": "amontoado_folhas_v2_meio.glb",
+   "seed": 23,
+   "lod": false,
+   "estagio": "meio",
+   "triangulos": 240,
+   "tris_por_parte": {
+    "BaseFolhas": 72,
+    "CamadaSuperior": 107,
+    "Galhos": 45,
+    "Frutinhas": 16
+   },
+   "dimensoes_m": {
+    "largura_x": 1.441,
+    "profundidade_y": 1.303,
+    "altura_z": 0.302
+   },
+   "base_z": 0.0,
+   "bytes": 35680
+  },
+  {
+   "ficheiro": "amontoado_folhas_v2_meio_lod.glb",
+   "seed": 23,
+   "lod": true,
+   "estagio": "meio",
+   "triangulos": 172,
+   "tris_por_parte": {
+    "BaseFolhas": 54,
+    "CamadaSuperior": 72,
+    "Galhos": 30,
+    "Frutinhas": 16
+   },
+   "dimensoes_m": {
+    "largura_x": 1.464,
+    "profundidade_y": 1.277,
+    "altura_z": 0.279
+   },
+   "base_z": 0.0,
+   "bytes": 27520
+  },
+  {
+   "ficheiro": "amontoado_folhas_v3.glb",
+   "seed": 37,
+   "lod": false,
+   "estagio": "inteiro",
+   "triangulos": 297,
+   "tris_por_parte": {
+    "BaseFolhas": 72,
+    "CamadaSuperior": 125,
+    "Galhos": 60,
+    "Frutinhas": 40
+   },
+   "dimensoes_m": {
+    "largura_x": 1.8,
+    "profundidade_y": 1.397,
+    "altura_z": 0.584
+   },
+   "base_z": 0.0,
+   "bytes": 42544
+  },
+  {
+   "ficheiro": "amontoado_folhas_v3_lod.glb",
+   "seed": 37,
+   "lod": true,
+   "estagio": "inteiro",
+   "triangulos": 180,
+   "tris_por_parte": {
+    "BaseFolhas": 54,
+    "CamadaSuperior": 72,
+    "Galhos": 30,
+    "Frutinhas": 24
+   },
+   "dimensoes_m": {
+    "largura_x": 1.8,
+    "profundidade_y": 1.368,
+    "altura_z": 0.538
+   },
+   "base_z": 0.0,
+   "bytes": 28932
+  },
+  {
+   "ficheiro": "amontoado_folhas_v3_meio.glb",
+   "seed": 37,
+   "lod": false,
+   "estagio": "meio",
+   "triangulos": 240,
+   "tris_por_parte": {
+    "BaseFolhas": 72,
+    "CamadaSuperior": 107,
+    "Galhos": 45,
+    "Frutinhas": 16
+   },
+   "dimensoes_m": {
+    "largura_x": 1.546,
+    "profundidade_y": 1.153,
+    "altura_z": 0.335
+   },
+   "base_z": 0.0,
+   "bytes": 35500
+  },
+  {
+   "ficheiro": "amontoado_folhas_v3_meio_lod.glb",
+   "seed": 37,
+   "lod": true,
+   "estagio": "meio",
+   "triangulos": 172,
+   "tris_por_parte": {
+    "BaseFolhas": 54,
+    "CamadaSuperior": 72,
+    "Galhos": 30,
+    "Frutinhas": 16
+   },
+   "dimensoes_m": {
+    "largura_x": 1.608,
+    "profundidade_y": 1.146,
+    "altura_z": 0.309
+   },
+   "base_z": 0.0,
+   "bytes": 27396
+  }
+ ]
+}

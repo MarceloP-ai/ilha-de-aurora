@@ -318,7 +318,8 @@ func _spot_free(p: Vector3, bed_pos: Vector3) -> bool:
 			if not bool(node["active"]):
 				continue
 			var np: Vector3 = node["pos"]
-			if _rects_overlap(c, n, Vector2(np.x, np.z), Vector2(0.55, 0.55)):
+			var meia_no := 1.0 if String(node["type"]) == "folhas" else 0.55
+			if _rects_overlap(c, n, Vector2(np.x, np.z), Vector2(meia_no, meia_no)):
 				return false
 	return true
 
@@ -885,7 +886,8 @@ func _validate(cell: Vector2i, kind: String, rot_deg: int = 0, resolved: Diction
 			if not bool(n["active"]):
 				continue
 			var np: Vector3 = n["pos"]
-			if _rects_overlap(c, half + Vector2(0.15, 0.15), Vector2(np.x, np.z), Vector2(0.55, 0.55)):
+			var meia_no2 := 1.0 if String(n["type"]) == "folhas" else 0.55
+			if _rects_overlap(c, half + Vector2(0.15, 0.15), Vector2(np.x, np.z), Vector2(meia_no2, meia_no2)):
 				return false
 	# O próprio Nino: margens exatas (sem os 0,15 extra dos
 	# obstáculos) — o fantasma fica mesmo à frente dele.

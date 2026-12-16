@@ -1410,6 +1410,21 @@ static func posicoes_recursos(defs: Array) -> Array:
 	# Rochas fora da grelha: distribuicao natural validada
 	# (indices/tipos intactos, save de coletados valido).
 	_naturalizar_rochas(defs, resultado)
+	# Amontoados de folhas em terreno plano (decisao do
+	# Marcelo 2026-12-16): tabela da auditoria de prontidao
+	# S5 com ajuste fino dos idx 27/34 para Delta-h = 0
+	# (folga >= 0,30, fora de caminho/
+	# trilha/arbusto; indices/tipos intactos, save valido).
+	var folhas_planas := {
+		18: Vector2(-22.0, 17.5), 19: Vector2(-2.5, 14.0),
+		22: Vector2(-19.0, 10.5), 23: Vector2(-18.5, 7.5),
+		26: Vector2(11.5, 7.0), 27: Vector2(15.0, 7.5),
+		30: Vector2(12.5, 9.0), 31: Vector2(5.5, -10.5),
+		34: Vector2(10.0, -15.0), 35: Vector2(22.5, -17.5),
+	}
+	for idx_f in folhas_planas:
+		var pf: Vector2 = folhas_planas[idx_f]
+		resultado[idx_f] = Vector3(pf.x, altura(pf.x, pf.y), pf.y)
 	return resultado
 
 
