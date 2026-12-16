@@ -604,6 +604,9 @@ func _arbustos_templo() -> void:
 		raiz.rotation.y = rotacoes[i]
 		raiz.scale = Vector3(0.52, 0.88 / aabb.size.y, 0.52)
 		add_child(raiz)
+		# Colisor do tufo (antes atravessava-se o arbusto).
+		_colisor("ArbustoRuinas", posicoes[i] + Vector3(0, 0.44, 0),
+			Vector3(1.1, 0.88, 1.1))
 		var par := Arbusto.construir_com_lod(raiz, 0)
 		for mi in par:
 			var mat: ShaderMaterial = Arbusto.material().duplicate()
@@ -708,6 +711,17 @@ func _construir_geometria() -> void:
 	# este/telhado do templo ficam em malhas próprias com
 	# material transparente para o fade.
 	var pecas: Array = []
+	# Piso físico contínuo sob TODA a área das ruínas
+	# (correção 2026-12-16): a praça não tinha colisor de
+	# chão próprio e dependia só do terreno; onde o
+	# platô falhava (corredor da rota a escavar por baixo
+	# da praça, conjunto maior que o platô) o Nino caía
+	# pelo piso visual ao girar o espelho Lua. Laje
+	# invisível a y=1,02 cobrindo o conjunto inteiro
+	# (x 38,6..55,7, z -16,0..7,6), rente ao terreno do
+	# platô (7,14 m globais) e abaixo dos passeios.
+	_colisor("PisoRuinas", Vector3(47.15, 0.97, -4.2),
+		Vector3(17.1, 0.1, 23.6))
 	# Passeios/praça/pátio (leitura do percurso, sem colisão).
 	pecas.append([_caixa_peca(Vector3(12.5, 0.06, 2.4)), Vector3(47.75, 1.03, 4.5), Vector3.ZERO, Vector3.ONE, COR_PEDRA_CHAO])
 	pecas.append([_caixa_peca(Vector3(2.4, 0.06, 10.4)), Vector3(53.0, 1.03, 0.5), Vector3.ZERO, Vector3.ONE, COR_PEDRA_CHAO])
@@ -887,6 +901,7 @@ func _construir_geometria() -> void:
 	_colisor("BauRecompensa", BAU_POS + Vector3(0, 0.45, 0), Vector3(1.12, 0.9, 0.78))
 	for pos in [Vector3(49.0, 1.85, -12.9), Vector3(49.1, 1.75, -8.1), Vector3(42.0, 1.8, -12.95)]:
 		pecas.append([_esfera_peca(0.3), pos, Vector3.ZERO, Vector3(0.7, 1.6, 0.7), COR_CRISTAL])
+		_colisor("CristalTemplo", pos, Vector3(0.5, 1.0, 0.5))
 	# Escombros nos cantos (longe dos corredores).
 	for pos in [Vector3(41.85, 1.68, -13.05), Vector3(49.15, 1.64, -13.05),
 			Vector3(40.6, 1.2, -5.9), Vector3(50.5, 1.18, -6.3)]:

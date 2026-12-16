@@ -21,9 +21,15 @@ const BASE_Y := -1.6
 const DESTINOS := Hibrido.DESTINOS
 const CONTINUOS := Hibrido.CONTINUOS
 
-# Platô das ruínas no topo da montanha (noroeste): a
-# praça + templo ocupam ~14 x 17,5 m; platô 16 x 20 m.
-const PLATO_RUINAS := Rect2(-21.0, -21.0, 16.0, 20.0)
+# Platô das ruínas no topo da montanha (noroeste).
+# Correção 2026-12-16: o conjunto real das ruínas
+# (praça + templo + muros + arbustos) mede ~17,8 x
+# 23,2 m em planta (x -22,54..-4,74, z -22,8..0,4) e
+# transbordava o platô antigo de 16 x 20 m por todos
+# os lados — piso visual sem terreno por baixo e queda
+# junto ao espelho Lua. Platô ampliado para cobrir o
+# conjunto inteiro com margem.
+const PLATO_RUINAS := Rect2(-23.0, -23.2, 18.7, 24.0)
 const PLATO_RUINAS_Y := 7.14
 # Origem do livro_templo.gd deslocado: as constantes dele
 # têm chão em y=1,0 e centro da praça em x=47,5, z=-4;
@@ -95,7 +101,13 @@ static func _dist_rect(p: Vector2, r: Rect2) -> float:
 static func _dist_rota(x: float, z: float) -> Array:
 	var p := Vector2(x, z)
 	var melhor := 999.0
-	var altura_alvo := -999.0
+	# Alvo suavizado entre segmentos próximos: com o
+	# segmento mais próximo seco, onde a rota de ida e
+	# a de volta se cruzam (subida do obelisco) o alvo
+	# saltava ~0,9 m e nascia um penhasco onde o Nino
+	# encravava a andar. Média ponderada por distância.
+	var soma := 0.0
+	var pesos := 0.0
 	for i in range(ROTA.size() - 1):
 		var a := Vector2(ROTA[i][0], ROTA[i][1])
 		var b := Vector2(ROTA[i + 1][0], ROTA[i + 1][1])
@@ -103,18 +115,21 @@ static func _dist_rota(x: float, z: float) -> Array:
 		var t := clampf((p - a).dot(ab) / ab.length_squared(),
 			0.0, 1.0)
 		var d := p.distance_to(a + ab * t)
-		if d < melhor:
-			melhor = d
-			var ha: float = ROTA_ALTURAS.get(i, -999.0)
-			var hb: float = ROTA_ALTURAS.get(i + 1, -999.0)
-			if ha > -900.0 and hb > -900.0:
-				altura_alvo = lerpf(ha, hb, t)
-			elif ha > -900.0:
-				altura_alvo = ha
-			elif hb > -900.0:
-				altura_alvo = hb
-			else:
-				altura_alvo = -999.0
+		melhor = minf(melhor, d)
+		var ha: float = ROTA_ALTURAS.get(i, -999.0)
+		var hb: float = ROTA_ALTURAS.get(i + 1, -999.0)
+		var alvo_seg := -999.0
+		if ha > -900.0 and hb > -900.0:
+			alvo_seg = lerpf(ha, hb, t)
+		elif ha > -900.0:
+			alvo_seg = ha
+		elif hb > -900.0:
+			alvo_seg = hb
+		if alvo_seg > -900.0 and d < 4.5:
+			var peso := exp(-d * d / 2.88)
+			soma += alvo_seg * peso
+			pesos += peso
+	var altura_alvo := soma / pesos if pesos > 0.0 else -999.0
 	return [melhor, altura_alvo]
 
 
@@ -136,25 +151,35 @@ static func altura_bruta(x: float, z: float) -> float:
 		var dz := Vector2(x, z).distance_to(zona[0])
 		h = lerpf(float(zona[2]), h,
 			smoothstep(float(zona[1]) * 0.75, float(zona[1]) + 2.2, dz))
-	# Platôs achatados: ruínas no topo, obelisco na colina.
 	var d_ruinas := _dist_rect(Vector2(x, z), PLATO_RUINAS)
-	h = lerpf(PLATO_RUINAS_Y, h, smoothstep(0.0, 3.6, d_ruinas))
 	var d_obelisco := _dist_rect(Vector2(x, z), PLATO_OBELISCO)
-	h = lerpf(PLATO_OBELISCO_Y, h, smoothstep(0.0, 3.2, d_obelisco))
 	# Bordas da maquete descem para patamar baixo.
 	var borda := maxf(absf(x), absf(z))
 	h = lerpf(h, 0.95, smoothstep(21.5, 24.0, borda) * 0.75)
+	# Platô do obelisco achatado antes do corredor: a
+	# rampa de aproximação escava a borda oeste como
+	# antes (a plataforma do obelisco fica a 4,08 m).
+	h = lerpf(PLATO_OBELISCO_Y, h, smoothstep(0.0, 3.2, d_obelisco))
 	# Corredor da rota: rampa suave nas subidas.
 	var rota := _dist_rota(x, z)
 	if float(rota[1]) > -900.0:
 		# Corredor desvanece dentro dos platôs (onde o
 		# alvo já é a altura do platô), sem degrau na
 		# fronteira da máscara.
-		var dentro := minf(d_ruinas, d_obelisco)
+		var dentro := d_ruinas
 		var mascara := smoothstep(-4.0, -2.0, dentro)
 		var corredor := lerpf(float(rota[1]), h,
 			smoothstep(2.2, 4.2, float(rota[0])))
 		h = lerpf(h, corredor, mascara)
+	# Platôs achatados POR ÚLTIMO (correção 2026-12-16):
+	# antes o aplanamento vinha antes das bordas e do
+	# corredor da rota, e os dois escavavam o platô por
+	# baixo da praça — junto ao espelho Lua o terreno
+	# caía para ~2,6 m sob o piso visual a 7,14 m e o
+	# Nino caía pelo chão ao girar o espelho. Agora o
+	# platô inteiro fica plano na altura-alvo e a
+	# transição para a encosta/rota faz-se fora dele.
+	h = lerpf(PLATO_RUINAS_Y, h, smoothstep(0.0, 5.2, d_ruinas))
 	# Canal por último (correção 2026-12-15): o corredor
 	# da rota, as zonas e a praia, aplicados depois da
 	# primeira escavação, elevavam o leito acima da água
