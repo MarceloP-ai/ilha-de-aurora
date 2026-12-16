@@ -30,6 +30,7 @@ extends Node3D
 const ThemedButtons := preload("res://ui/themed_buttons.gd")
 const IlhaGohud := preload("res://ui/ilha_gohud.gd")
 const Cabana := preload("res://scripts/cabana.gd")
+const Terreno := preload("res://scripts/terreno_migracao.gd")
 
 const ISLAND_HALF := 36
 
@@ -53,7 +54,7 @@ const PROP_NAMES: Array[String] = ["Pedra1", "Pedra2", "Pedra3", "Pedra4", "Pedr
 # Fase 5: os 6 MultiMesh dos adereços (ver _build_props).
 const PROP_MM_NAMES: Array[String] = ["Pedra_MM_0", "Pedra_MM_1", "Tronco_MM", "Copa_MM_0", "Copa_MM_1", "Madeira_MM"]
 
-@onready var grid_map: GridMap = $GridMap
+var grid_map: GridMap = null # ilha antiga removida na migração; construtores mortos
 @onready var nino = $Nino
 @onready var camera: Camera3D = $Camera3D
 @onready var joystick = $CanvasLayer/Joystick
@@ -264,58 +265,25 @@ func _ready() -> void:
 	_sound = preload("res://scripts/sound.gd").new()
 	_sound.name = "Som"
 	add_child(_sound)
-	# Idempotente: se a cena já foi assada/salva com a ilha dentro
-	# (GridMap com células e adereços), não reconstruir por cima —
-	# isso permite assar a LightmapGI na cena salva no editor.
-	if grid_map.get_used_cells().is_empty():
-		_build_island()
-	if not has_node("BaseIlha"):
-		_build_base()
-	else:
-		# A base cresceu com o mapa: 15.5 -> 33.5 -> 33.0 -> 73.0, centrada.
-		# (Antes saía 1.25 para lá da grelha de um lado e só 0.25
-		# do outro; agora sai 0.5 de cada lado, simétrica.) A cor
-		# também se fixa aqui: a base está embutida na cena com o
-		# material antigo (cinza-azulado), e o _build_base() — que
-		# define a cor azul-turquesa — nunca corre quando a base
-		# já existe na cena.
+	# Migração aprovada (2026-12-16): terreno híbrido
+	# 48x48 em chunks de 8 m substitui a ilha GridMap
+	# 60x60 e o setor +46 X (removidos da cena). Ruínas e
+	# templo no platô da montanha, obelisco do outro lado
+	# do vale, spawn/destroços na praia sul.
+	var embed_mode := bool(ProjectSettings.get_setting("ilha_de_aurora/embed_mode", false))
+	if not embed_mode:
+		Terreno.construir(self)
+		nino.position = Terreno.posicao_spawn()
+		nino.island_limit = 23.5
+		nino.island_limit_east = -1.0
+	if has_node("BaseIlha"):
 		var bm := ($BaseIlha as MeshInstance3D).mesh as BoxMesh
 		if bm != null:
-			bm.size = Vector3(73.0, 1.5, 73.0)
+			bm.size = Vector3(49.0, 1.0, 49.0)
 			var bmat := bm.material as StandardMaterial3D
 			if bmat != null:
-				bmat.albedo_color = Color(0.10, 0.30, 0.40, 1)
-		($BaseIlha as MeshInstance3D).position = Vector3(0, -1.75, 0)
-	# Adereços: reconstruir se faltarem ou se os salvos estiverem
-	# vazios (sem filhos — ver nota no cabeçalho). Em modo embed
-	# (tools/embed_island.gd) NÃO construir adereços: o pack achata
-	# os filhos runtime e salva lixo na cena — os adereços são
-	# sempre construídos em runtime, e só o GridMap é embutido.
-	# Adereços: reconstruir se faltarem ou se os salvos estiverem
-	# vazios (sem filhos — ver nota no cabeçalho). Fase 5: os
-	# corpos de colisão têm sempre 1 filho (a forma), por isso o
-	# teste antigo (child_count > 0) já não chega — exige-se
-	# também os 6 MultiMesh dos visuais, senão uma cena
-	# re-embutida com os corpos mas sem os visuais deixava os
-	# adereços invisíveis sem reconstruir.
-	var embed_mode := bool(ProjectSettings.get_setting("ilha_de_aurora/embed_mode", false))
-	var props_ok := has_node("Pedra1") and ($Pedra1 as Node).get_child_count() > 0
-	for mm_nome in PROP_MM_NAMES:
-		props_ok = props_ok and has_node(mm_nome)
-	if not embed_mode and not props_ok:
-		for n in PROP_NAMES:
-			if has_node(n):
-				(get_node(n) as Node).free()
-		for n in PROP_MM_NAMES:
-			if has_node(n):
-				(get_node(n) as Node).free()
-		_build_props()
-	# Construções (Tarefa 6B): o abrigo, a fogueira e os destroços
-	# do avião JÁ NÃO são construídos no arranque — a praia fica
-	# limpa. Os construtores (_build_shelter, _build_campfire,
-	# _build_wreckage) ficam preservados em baixo, sem serem
-	# chamados. Não reconstruir aqui: has_node("Abrigo") seria
-	# sempre falso e _build_constructions() voltaria a pôr tudo.
+				bmat.albedo_color = Color(0.36, 0.24, 0.16, 1)
+		($BaseIlha as MeshInstance3D).position = Vector3(0, -2.1, 0)
 	_build_clouds()
 	# Ciclo dia/noite (day_night.gd): sol/lua, céu, estrelas, fogueira.
 	# Criado em runtime, como os adereços e as construções.
@@ -323,7 +291,7 @@ func _ready() -> void:
 		_day_night = preload("res://scripts/day_night.gd").new()
 		_day_night.name = "CicloDiaNoite"
 		add_child(_day_night)
-		_day_night.setup($Sol, $WorldEnvironment, _fire_light, $CanvasLayer, Vector3(-0.5, 0, -0.5), nino)
+		_day_night.setup($Sol, $WorldEnvironment, _fire_light, $CanvasLayer, Vector3.ZERO, nino)
 	# Coleta e crafting (resources.gd): nós de recursos, HUD,
 	# botão Coletar e crafts do Livro de Sobrevivência. Também em runtime.
 	if not embed_mode:
@@ -380,16 +348,7 @@ func _ready() -> void:
 		_livro_templo = preload("res://scripts/livro_templo.gd").new()
 		_livro_templo.name = "LivroTemplo"
 		add_child(_livro_templo)
-		_livro_templo.setup(nino, $CanvasLayer, _resources, self)
-	# Agua B enriquecida (agua_plano.gd): plano unico por
-	# profundidade com refracao/normais/glitter/Gerstner leve;
-	# esconde o visual das celulas de agua (colisao fica) e le
-	# o ciclo dia/noite sozinho.
-	if not embed_mode:
-		_agua_plano = preload("res://scripts/agua_plano.gd").new()
-		_agua_plano.name = "AguaPlano"
-		add_child(_agua_plano)
-		_agua_plano.setup(_day_night, grid_map)
+		_livro_templo.setup(nino, $CanvasLayer, _resources, self, Terreno.DESLOC_RUINAS, false)
 	# Vagalumes (vagalumes.gd): so a noite, fade ao entardecer/
 	# amanhecer pelo night_factor, voo suave e piscar individual.
 	if not embed_mode:
@@ -449,28 +408,16 @@ func _ready() -> void:
 		add_child(_editar_hud)
 		_editar_hud.setup(self, $CanvasLayer)
 	get_viewport().size_changed.connect(_on_viewport_resized)
-	# Material da espuma, para animar o deslocamento UV devagar.
-	# (A água tem ShaderMaterial e se anima sozinha no shader.)
-	var foam_mesh = grid_map.mesh_library.get_item_mesh(ITEM_FOAM)
-	_foam_mat = foam_mesh.surface_get_material(0) as ShaderMaterial
-	# Agua: plano unico (agua_plano.gd) le o ciclo sozinho; o
-	# material antigo das celulas ja nao se anima aqui.
-	# Poeira flutuante: o material dela é unshaded e não escurece
-	# sozinho — à noite as bolinhas ficavam brancas na areia, como
-	# neve. O main baixa o alfa com o fator noite (ver _process).
+	# Poeira flutuante: material unshaded baixa o alfa à
+	# noite (ver _process). Esfera simples e sem sombra
+	# na cena (correção 2026-12-16: custava ~101 mil
+	# triângulos junto ao spawn).
 	var dust: GPUParticles3D = $Poeira
 	if dust != null and dust.draw_pass_1 != null:
 		_dust_mat = (dust.draw_pass_1 as SphereMesh).material as StandardMaterial3D
-	# Câmara: posição inicial e olhar para o centro da ilha.
+		dust.position = nino.position + Vector3(0, 1.5, 0)
 	camera.position = nino.position + CAMERA_OFFSET
 	camera.look_at(nino.position, Vector3.UP)
-	# Fase 2: ligar o setor (ruínas + caverna) já instanciado em
-	# main.tscn como "Setor" — ponte, guarda norte, limite leste
-	# e templo novo. Em modo embed não corre (como os
-	# adereços: os filhos runtime não se embutem na cena salva).
-	if not embed_mode:
-		_integrar_setor()
-
 
 func _settings_cfg_path() -> String:
 	return "user://ilha_settings.cfg"

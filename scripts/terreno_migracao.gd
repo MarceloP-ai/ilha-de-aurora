@@ -1,0 +1,855 @@
+extends RefCounted
+## Terreno de produção da migração aprovada pelo Marcelo
+## (2026-12-16, com chunks de 8 m, LOD de vegetação e
+## correção da Poeira): terreno híbrido 48x48 m com
+## montanha, vale e canal; ruínas "Os Três Espelhos" +
+## templo no platô do topo da montanha (livro_templo.gd
+## com origem deslocada para o platô, coordenadas locais
+## e save do bloco preservados); obelisco/monolito na
+## colina do outro lado do vale; spawn e destroços na
+## praia sul; recursos redistribuídos e zonas planas de
+## construção na parte baixa. Substitui a ilha GridMap
+## 60x60 e o setor +46 X.
+
+const Hibrido := preload("res://scripts/terreno_hibrido.gd")
+const Monolito := preload("res://scripts/monolito.gd")
+
+const TAM := 48.0
+const CEL := 0.5
+const N := 96
+const BASE_Y := -1.6
+const DESTINOS := Hibrido.DESTINOS
+const CONTINUOS := Hibrido.CONTINUOS
+
+# Platô das ruínas no topo da montanha (noroeste): a
+# praça + templo ocupam ~14 x 17,5 m; platô 16 x 20 m.
+const PLATO_RUINAS := Rect2(-21.0, -21.0, 16.0, 20.0)
+const PLATO_RUINAS_Y := 7.14
+# Origem do livro_templo.gd deslocado: as constantes dele
+# têm chão em y=1,0 e centro da praça em x=47,5, z=-4;
+# o deslocamento põe a praça no centro do platô.
+const DESLOC_RUINAS := Vector3(-13.0 - 47.5,
+	PLATO_RUINAS_Y - 1.0, -11.0 + 4.0)
+# Colina do obelisco, do outro lado do vale (leste).
+const PLATO_OBELISCO := Rect2(10.0, -9.0, 10.0, 10.0)
+const PLATO_OBELISCO_Y := 4.08
+const OBELISCO_POS := Vector3(15.0, PLATO_OBELISCO_Y, -4.0)
+
+const SPAWN := Vector3(-2.5, 0.0, 19.0) # margem oeste do canal
+const DESTROCOS := Vector3(-5.0, 0.0, 18.0)
+# Zonas planas de construção na parte baixa (centro, raio).
+const ZONAS_CONSTRUCAO := [
+	[Vector2(-9.0, 11.5), 4.5, 1.36], [Vector2(11.0, 12.0), 4.5, 1.36],
+	[Vector2(-16.5, 9.5), 4.0, 1.70], [Vector2(13.0, 8.5), 3.5, 1.36],
+]
+# Rota principal auditável: spawn -> destroços -> vale ->
+# ponte -> obelisco -> vale -> subida -> praça -> templo.
+# [x, z] com altura da função do terreno (corredor
+# aplanado em rampa suave ao longo da rota).
+const ROTA := [
+	[-2.5, 19.0], [-1.0, 17.8], [-2.6, 16.2], [-1.0, 15.5],
+	[3.5, 12.0], [5.0, 8.0], [5.0, 4.0], [6.5, 0.5],
+	[7.8, -0.8], [9.0, -1.6], [10.8, -2.8], [11.2, -4.0],
+	[7.8, -0.8], [6.5, 0.5], [5.0, 4.0], [2.0, 0.0], [-1.5, -3.5],
+	[-4.5, -1.0], [-8.0, 0.5], [-11.5, 1.5], [-13.5, 0.0],
+	[-13.0, -3.0], [-13.0, -6.5],
+]
+# Alturas-alvo da rota nos pontos de subida (índice ->
+# altura); nos restantes vale a altura natural do relevo.
+const ROTA_ALTURAS := {
+	0: 0.85, 1: 0.90, 2: 0.94, 3: 1.02, 4: 1.10, 5: 1.15,
+	6: 1.12, 7: 1.2, 8: 1.7, 9: 3.2, 10: PLATO_OBELISCO_Y,
+	11: PLATO_OBELISCO_Y, 12: 1.7, 13: 1.2, 14: 1.12, 15: 1.25,
+	16: 1.70, 17: 2.2, 18: 3.6, 19: 5.0, 20: 6.2, 21: 6.9,
+	22: PLATO_RUINAS_Y,
+}
+
+static var _cache := {}
+
+
+static func centro_canal(z: float) -> float:
+	return 2.0 + 3.2 * sin(z * 0.16) + 1.2 * sin(z * 0.07 + 1.7)
+
+
+static func nivel_agua(z: float) -> float:
+	return 0.74 + maxf(0.0, -z - 8.0) * 0.05
+
+
+static func fundo_canal(z: float) -> float:
+	return nivel_agua(z) - 0.29
+
+
+static func _gauss(x: float, z: float, cx: float, cz: float,
+		amp: float, sigma: float) -> float:
+	var dx := x - cx
+	var dz := z - cz
+	return amp * exp(-(dx * dx + dz * dz) / (2.0 * sigma * sigma))
+
+
+static func _dist_rect(p: Vector2, r: Rect2) -> float:
+	var dx := maxf(r.position.x - p.x, p.x - (r.position.x + r.size.x))
+	var dz := maxf(r.position.y - p.y, p.y - (r.position.y + r.size.y))
+	return maxf(dx, dz)
+
+
+static func _dist_rota(x: float, z: float) -> Array:
+	var p := Vector2(x, z)
+	var melhor := 999.0
+	var altura_alvo := -999.0
+	for i in range(ROTA.size() - 1):
+		var a := Vector2(ROTA[i][0], ROTA[i][1])
+		var b := Vector2(ROTA[i + 1][0], ROTA[i + 1][1])
+		var ab := b - a
+		var t := clampf((p - a).dot(ab) / ab.length_squared(),
+			0.0, 1.0)
+		var d := p.distance_to(a + ab * t)
+		if d < melhor:
+			melhor = d
+			var ha: float = ROTA_ALTURAS.get(i, -999.0)
+			var hb: float = ROTA_ALTURAS.get(i + 1, -999.0)
+			if ha > -900.0 and hb > -900.0:
+				altura_alvo = lerpf(ha, hb, t)
+			elif ha > -900.0:
+				altura_alvo = ha
+			elif hb > -900.0:
+				altura_alvo = hb
+			else:
+				altura_alvo = -999.0
+	return [melhor, altura_alvo]
+
+
+static func altura_bruta(x: float, z: float) -> float:
+	var h := 0.9
+	h += _gauss(x, z, -13.0, -13.0, 6.4, 8.5) # montanha
+	h += _gauss(x, z, -19.0, -4.0, 3.2, 6.0) # crista oeste
+	h += _gauss(x, z, 15.0, -4.0, 3.6, 6.5) # colina do obelisco
+	h += _gauss(x, z, 17.0, 13.0, 1.9, 6.0) # colina sudeste
+	h += _gauss(x, z, -17.0, 13.0, 1.7, 6.0) # colina sudoeste
+	h += _gauss(x, z, 2.0, -20.0, 1.6, 7.0) # fundo norte
+	# Praia sul plana para spawn, destroços e construção.
+	h = lerpf(h, 0.95, smoothstep(13.5, 17.0, z) * 0.85)
+	# Canal sinuoso escavado no vale.
+	var d_canal := absf(x - centro_canal(z))
+	h = lerpf(fundo_canal(z), h, smoothstep(1.6, 5.2, d_canal))
+	# Zonas de construção aplanadas na parte baixa.
+	for zona in ZONAS_CONSTRUCAO:
+		var dz := Vector2(x, z).distance_to(zona[0])
+		h = lerpf(float(zona[2]), h,
+			smoothstep(float(zona[1]) * 0.75, float(zona[1]) + 2.2, dz))
+	# Platôs achatados: ruínas no topo, obelisco na colina.
+	var d_ruinas := _dist_rect(Vector2(x, z), PLATO_RUINAS)
+	h = lerpf(PLATO_RUINAS_Y, h, smoothstep(0.0, 3.6, d_ruinas))
+	var d_obelisco := _dist_rect(Vector2(x, z), PLATO_OBELISCO)
+	h = lerpf(PLATO_OBELISCO_Y, h, smoothstep(0.0, 3.2, d_obelisco))
+	# Bordas da maquete descem para patamar baixo.
+	var borda := maxf(absf(x), absf(z))
+	h = lerpf(h, 0.95, smoothstep(21.5, 24.0, borda) * 0.75)
+	# Corredor da rota: rampa suave nas subidas.
+	var rota := _dist_rota(x, z)
+	if float(rota[1]) > -900.0:
+		# Corredor desvanece dentro dos platôs (onde o
+		# alvo já é a altura do platô), sem degrau na
+		# fronteira da máscara.
+		var dentro := minf(d_ruinas, d_obelisco)
+		var mascara := smoothstep(-4.0, -2.0, dentro)
+		var corredor := lerpf(float(rota[1]), h,
+			smoothstep(2.2, 4.2, float(rota[0])))
+		h = lerpf(h, corredor, mascara)
+	# Canal por último (correção 2026-12-15): o corredor
+	# da rota, as zonas e a praia, aplicados depois da
+	# primeira escavação, elevavam o leito acima da água
+	# de z=-6 a z=14 e o canal lia como leito seco, até
+	# sob a ponte. Reescavar no fim, só aprofundando, com
+	# proteções: fita da rota (a margem onde o caminho
+	# encosta no canal continua seca e a água corre ao
+	# lado), interior das zonas de construção e platôs.
+	# Sob a ponte (z=4) a rota é o tabuleiro, não o
+	# leito, por isso a proteção da rota é ignorada ali.
+	if d_canal < 2.6:
+		var alvo := lerpf(fundo_canal(z), h,
+			smoothstep(1.1, 2.6, d_canal))
+		alvo = minf(alvo, h)
+		var forca := smoothstep(0.35, 0.95, float(rota[0]))
+		var ponte := smoothstep(1.25, 0.9, absf(z - 4.0))
+		# Cauda para norte da ponte: sem ela, o leito
+		# escavado sob o tabuleiro acabava num penhasco
+		# contra a margem da saída (0,60 -> 1,28 m em
+		# 0,5 m) e a rota física encravava no bordo do
+		# tabuleiro. A cauda desvanece a escavação até
+		# z=1,2 e a saída vira rampa; também alarga a
+		# faixa de água onde as duas linhas da rota
+		# apertam o canal (z=2 a 2,5).
+		if z < 4.0:
+			# Atenuada a oeste do centro, onde a linha
+			# de retorno da rota cruza em vau e tem de
+			# ficar seca; cheia no centro e a leste,
+			# onde fica a rampa de saída da ponte.
+			var lado := lerpf(0.45, 1.0,
+				smoothstep(-0.6, 0.2, x - centro_canal(z)))
+			ponte = maxf(ponte,
+				0.75 * lado * smoothstep(1.2, 2.9, z))
+		forca = maxf(forca, ponte)
+		for zona in ZONAS_CONSTRUCAO:
+			forca *= smoothstep(float(zona[1]) * 0.55,
+				float(zona[1]) * 0.95,
+				Vector2(x, z).distance_to(zona[0]))
+		forca *= smoothstep(-0.5, 0.5,
+			minf(d_ruinas, d_obelisco))
+		h = lerpf(h, alvo, forca)
+	return h
+
+
+static func altura(x: float, z: float) -> float:
+	# Degraus voxel de 0,34 m; junto à rota e nos platôs,
+	# degraus finos de 0,085 m para subir a andar.
+	var h := altura_bruta(x, z)
+	var d_rota: float = _dist_rota(x, z)[0]
+	var fino := smoothstep(3.0, 1.4, d_rota)
+	if _dist_rect(Vector2(x, z), PLATO_RUINAS) < 0.6 \
+			or _dist_rect(Vector2(x, z), PLATO_OBELISCO) < 0.6:
+		fino = 1.0
+	var grosso := roundf(h / 0.34) * 0.34
+	var passo_fino := roundf(h / 0.085) * 0.085
+	return lerpf(grosso, passo_fino, fino)
+
+
+static func _destino_topo(x: float, z: float, h: float,
+		declive: float) -> String:
+	if _dist_rect(Vector2(x, z), PLATO_RUINAS) < 0.0:
+		return "rocha" # piso de pedra da praça das ruínas
+	if _dist_rect(Vector2(x, z), PLATO_OBELISCO) < 0.0:
+		return "terra" # piso do obelisco
+	var d_rota: float = _dist_rota(x, z)[0]
+	if d_rota < 0.95:
+		return "terra" # caminho
+	var d_canal := absf(x - centro_canal(z))
+	if d_canal < 2.0 and h < 1.1:
+		return "areia"
+	if z > 15.5 and h < 1.3:
+		return "areia" # praia sul
+	if h > 5.6:
+		return "rocha"
+	if h > 4.4:
+		return "musgo" if Hibrido.hash_bloco(x, z, 11.0) < 0.45 \
+			else "rocha"
+	if declive > 1.36:
+		return "rocha"
+	if declive > 0.68 and d_canal < 5.0:
+		return "musgo"
+	if Hibrido.hash_bloco(x, z, 40.0) < 0.08:
+		return "terra"
+	return "grama"
+
+
+static func _destino_lado(x: float, z: float, h: float,
+		queda: float) -> String:
+	var d_rota: float = _dist_rota(x, z)[0]
+	if d_rota < 1.3 and queda < 2.04:
+		return "terra"
+	if queda >= 1.36 or h > 4.4:
+		return "rocha"
+	var d_canal := absf(x - centro_canal(z))
+	if d_canal < 2.2 and h < 1.3 and queda < 0.68:
+		return "areia"
+	if d_canal < 4.5 and Hibrido.hash_bloco(x, z, 23.0) < 0.35:
+		return "musgo"
+	return "terra"
+
+
+static func _ao_topo(alturas: Array, i: int, j: int,
+		ci: int, cj: int) -> float:
+	var h: float = alturas[j][i]
+	var altos := 0
+	for dj in [-1, 0]:
+		for di in [-1, 0]:
+			var ni: int = ci + di
+			var nj: int = cj + dj
+			if ni == i and nj == j:
+				continue
+			if ni >= 0 and ni < N and nj >= 0 and nj < N \
+					and float(alturas[nj][ni]) > h + 0.01:
+				altos += 1
+	return clampf(1.0 - 0.15 * float(altos), 0.55, 1.0)
+
+
+static func dados() -> Dictionary:
+	if _cache.has("migracao"):
+		return _cache["migracao"]
+	var alturas: Array = []
+	for j in N:
+		var linha: Array = []
+		for i in N:
+			linha.append(altura(-TAM * 0.5 + (float(i) + 0.5) * CEL,
+				-TAM * 0.5 + (float(j) + 0.5) * CEL))
+		alturas.append(linha)
+	# Chunks de 8x8 m (16x16 células): 36 malhas com AABB
+	# próprio para frustum culling + visibility_range, em
+	# vez da superfície única de ~34 mil triângulos que era
+	# desenhada inteira em qualquer ponto do mapa.
+	var construtores := {}
+	var metade := TAM * 0.5
+	var expostas := 0
+	var escondidas := 0
+	var faces_continuas := 0
+	for j in N:
+		for i in N:
+			var x0 := -metade + float(i) * CEL
+			var z0 := -metade + float(j) * CEL
+			var x1 := x0 + CEL
+			var z1 := z0 + CEL
+			var xc := x0 + CEL * 0.5
+			var zc := z0 + CEL * 0.5
+			var h: float = alturas[j][i]
+			var chave_chunk := Vector2i(i / 16, j / 16)
+			if not construtores.has(chave_chunk):
+				construtores[chave_chunk] = \
+					Hibrido.ConstrutorBloco.new()
+			var c = construtores[chave_chunk]
+			var declive := 0.0
+			for viz in [[i - 1, j], [i + 1, j], [i, j - 1],
+					[i, j + 1]]:
+				if viz[0] >= 0 and viz[0] < N \
+						and viz[1] >= 0 and viz[1] < N:
+					declive = maxf(declive,
+						absf(alturas[viz[1]][viz[0]] - h))
+			var destino_topo := DESTINOS.find(
+				_destino_topo(xc, zc, h, declive))
+			var s := Vector2i(0, 0)
+			if destino_topo not in CONTINUOS:
+				s = Hibrido.sorteio(i, j, 4, 0, destino_topo)
+			else:
+				faces_continuas += 1
+			c.face(destino_topo, s.x, s.y,
+				[Vector3(x0, h, z0), Vector3(x1, h, z0),
+					Vector3(x1, h, z1), Vector3(x0, h, z1)],
+				Vector3.UP,
+				[_ao_topo(alturas, i, j, i, j),
+					_ao_topo(alturas, i, j, i + 1, j),
+					_ao_topo(alturas, i, j, i + 1, j + 1),
+					_ao_topo(alturas, i, j, i, j + 1)])
+			var lados := [
+				[i + 1, j, Vector3.RIGHT,
+					Vector3(x1, 0, z0), Vector3(x1, 0, z1)],
+				[i - 1, j, Vector3.LEFT,
+					Vector3(x0, 0, z1), Vector3(x0, 0, z0)],
+				[i, j + 1, Vector3.BACK,
+					Vector3(x1, 0, z1), Vector3(x0, 0, z1)],
+				[i, j - 1, Vector3.FORWARD,
+					Vector3(x0, 0, z0), Vector3(x1, 0, z0)],
+			]
+			for dir in lados.size():
+				var lado: Array = lados[dir]
+				var ni: int = lado[0]
+				var nj: int = lado[1]
+				var normal: Vector3 = lado[2]
+				var pa: Vector3 = lado[3]
+				var pb: Vector3 = lado[4]
+				var hb := BASE_Y
+				var dentro := ni >= 0 and ni < N \
+					and nj >= 0 and nj < N
+				if dentro:
+					hb = alturas[nj][ni]
+				if h - hb <= 0.001:
+					escondidas += 1
+					continue
+				expostas += 1
+				var destino := DESTINOS.find(
+					_destino_lado(xc, zc, h, h - hb))
+				if hb <= BASE_Y + 0.001:
+					destino = 1
+				if destino in CONTINUOS:
+					faces_continuas += 1
+					c.face(destino, 0, 0,
+						[Vector3(pa.x, h, pa.z),
+							Vector3(pb.x, h, pb.z),
+							Vector3(pb.x, hb, pb.z),
+							Vector3(pa.x, hb, pa.z)],
+						normal, [1.0, 1.0, 0.82, 0.82])
+					continue
+				var y := h
+				var fileira := 0
+				while y > hb + 0.001:
+					var yb := maxf(hb, y - Hibrido.FILEIRA)
+					var sf := Hibrido.sorteio(i, j, dir, fileira,
+						destino)
+					var ao_pe := 0.80 if yb <= hb + 0.001 else 0.92
+					c.face(destino, sf.x, sf.y,
+						[Vector3(pa.x, y, pa.z),
+							Vector3(pb.x, y, pb.z),
+							Vector3(pb.x, yb, pb.z),
+							Vector3(pa.x, yb, pa.z)],
+						normal, [1.0, 1.0, ao_pe, ao_pe])
+					y = yb
+					fileira += 1
+	var chunks: Array = []
+	var faces_total := 0
+	var vertices_total := 0
+	var faces_destino := {}
+	var variantes := {}
+	var rotacoes := [0, 0, 0, 0]
+	var ao_soma := 0.0
+	var ao_min := 1.0
+	var aabb_total := AABB()
+	for cj in 6:
+		for ci in 6:
+			var cc = construtores[Vector2i(ci, cj)]
+			var malha_chunk: ArrayMesh = cc.malha()
+			chunks.append({"celula": Vector2i(ci, cj),
+				"malha": malha_chunk,
+				"aabb": malha_chunk.get_aabb(),
+				"faces": cc.faces, "tris": cc.faces * 2})
+			faces_total += cc.faces
+			vertices_total += cc.verts.size()
+			ao_soma += cc.ao_soma
+			ao_min = minf(ao_min, cc.ao_min)
+			aabb_total = aabb_total.merge(malha_chunk.get_aabb()) \
+				if faces_total > cc.faces else malha_chunk.get_aabb()
+			for d in cc.faces_destino:
+				faces_destino[d] = int(faces_destino.get(d, 0)) \
+					+ int(cc.faces_destino[d])
+			for v in cc.variantes:
+				variantes[v] = int(variantes.get(v, 0)) \
+					+ int(cc.variantes[v])
+			for r in 4:
+				rotacoes[r] += cc.rotacoes[r]
+	var resultado := {
+		"chunks": chunks, "aabb": aabb_total,
+		"faces": faces_total, "tris": faces_total * 2,
+		"vertices": vertices_total, "alturas": alturas,
+		"faces_destino": faces_destino,
+		"variantes": variantes, "rotacoes": rotacoes,
+		"expostas": expostas, "escondidas": escondidas,
+		"faces_continuas": faces_continuas,
+		"ao_media": ao_soma / float(maxi(vertices_total, 1)),
+		"ao_min": ao_min,
+	}
+	_cache["migracao"] = resultado
+	return resultado
+
+
+static func dados_agua() -> Dictionary:
+	if _cache.has("agua_migracao"):
+		return _cache["agua_migracao"]
+	var verts := PackedVector3Array()
+	var normais := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var uv2s := PackedVector2Array()
+	var cores := PackedColorArray()
+	var indices := PackedInt32Array()
+	var tris := 0
+	var z := -21.0
+	var v := 0.0
+	while z < 24.0:
+		var z2 := minf(z + 0.5, 24.0)
+		var cx0 := centro_canal(z)
+		var cx1 := centro_canal(z2)
+		var larg0 := 1.50 + 0.2 * sin(z * 0.5)
+		var larg1 := 1.50 + 0.2 * sin(z2 * 0.5)
+		var y0 := nivel_agua(z)
+		var y1 := nivel_agua(z2)
+		var a := Vector3(cx0 - larg0, y0, z)
+		var b := Vector3(cx0 + larg0, y0, z)
+		var cc := Vector3(cx1 + larg1, y1, z2)
+		var d := Vector3(cx1 - larg1, y1, z2)
+		var base := verts.size()
+		var pontos := [a, b, cc, a, cc, d]
+		var uvs_p := [Vector2(0, v), Vector2(1, v),
+			Vector2(1, v + 0.5), Vector2(0, v),
+			Vector2(1, v + 0.5), Vector2(0, v + 0.5)]
+		for k in 6:
+			verts.append(pontos[k])
+			normais.append(Vector3.UP)
+			uvs.append(Vector2(uvs_p[k].x, uvs_p[k].y * 0.55))
+			uv2s.append(Vector2(4, 0))
+			cores.append(Color(1, 1, 1, 1))
+		indices.append_array([base, base + 1, base + 2,
+			base + 3, base + 4, base + 5])
+		tris += 2
+		v += 0.5
+		z = z2
+	var arr: Array = []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = normais
+	arr[Mesh.ARRAY_TEX_UV] = uvs
+	arr[Mesh.ARRAY_TEX_UV2] = uv2s
+	arr[Mesh.ARRAY_COLOR] = cores
+	arr[Mesh.ARRAY_INDEX] = indices
+	var malha := ArrayMesh.new()
+	malha.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	var resultado := {"malha": malha, "tris": tris}
+	_cache["agua_migracao"] = resultado
+	return resultado
+
+
+static func _caixa(pai: Node3D, nome: String, tamanho: Vector3,
+		pos: Vector3, cor: Color, rot := Vector3.ZERO,
+		textura := "", uv_escala := Vector3.ONE) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = nome
+	var caixa := BoxMesh.new()
+	caixa.size = tamanho
+	mi.mesh = caixa
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = cor
+	if textura != "":
+		mat.albedo_texture = load(
+			"res://materiais/texturas/" + textura + ".png")
+		mat.uv1_scale = uv_escala
+		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	mat.roughness = 0.9
+	mi.material_override = mat
+	mi.position = pos
+	mi.rotation = rot
+	pai.add_child(mi)
+	return mi
+
+
+static func _colisor_caixa(pai: Node3D, nome: String,
+		tamanho: Vector3, pos: Vector3) -> void:
+	var corpo := StaticBody3D.new()
+	corpo.name = nome
+	corpo.position = pos
+	var cs := CollisionShape3D.new()
+	var forma := BoxShape3D.new()
+	forma.size = tamanho
+	cs.shape = forma
+	corpo.add_child(cs)
+	pai.add_child(corpo)
+
+
+static func _ponte(pai: Node3D) -> void:
+	# Ponte de tábuas sobre o canal na rota (z=4).
+	var cx := centro_canal(4.0)
+	var y := 1.05
+	for k in range(-4, 5):
+		_caixa(pai, "TabuaPonte%d" % (k + 4),
+			Vector3(0.55, 0.12, 7.8),
+			Vector3(cx + float(k) * 0.58, y, 4.0),
+			Color(0.82, 0.72, 0.62), Vector3.ZERO, "tex_madeira")
+	for vi in 2:
+		var s := -1.0 if vi == 0 else 1.0
+		_caixa(pai, "VigaPonte%d" % vi, Vector3(5.4, 0.16, 0.18),
+			Vector3(cx, y - 0.12, 4.0 + s * 1.5),
+			Color(0.85, 0.78, 0.70), Vector3.ZERO,
+			"templo_madeira", Vector3(3, 1, 1))
+	_colisor_caixa(pai, "ColisorPonte", Vector3(5.4, 0.14, 7.8),
+		Vector3(cx, y, 4.0))
+
+
+static func _destrocos(pai: Node3D) -> void:
+	# Destroços do avião na praia sul, junto ao spawn.
+	var base := Vector3(DESTROCOS.x, altura(DESTROCOS.x, DESTROCOS.z),
+		DESTROCOS.z)
+	var raiz := Node3D.new()
+	raiz.name = "Destrocos"
+	raiz.position = base
+	raiz.rotation.y = 0.6
+	pai.add_child(raiz)
+	var fuselagem := MeshInstance3D.new()
+	var cilindro := CylinderMesh.new()
+	cilindro.top_radius = 0.85
+	cilindro.bottom_radius = 1.0
+	cilindro.height = 5.2
+	cilindro.radial_segments = 12
+	fuselagem.mesh = cilindro
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.92, 0.94, 0.96)
+	mat.albedo_texture = load(
+		"res://materiais/texturas/mesa_metal.png")
+	mat.uv1_scale = Vector3(3, 1, 1)
+	mat.metallic = 0.4
+	mat.roughness = 0.55
+	fuselagem.material_override = mat
+	fuselagem.position = Vector3(0, 0.95, 0)
+	fuselagem.rotation.z = PI * 0.5
+	fuselagem.rotation.y = 0.12
+	raiz.add_child(fuselagem)
+	_caixa(raiz, "FaixaDestrocos", Vector3(5.0, 0.35, 0.1),
+		Vector3(0, 1.15, 0.92), Color(0.95, 0.55, 0.25),
+		Vector3.ZERO, "mesa_metal", Vector3(2, 1, 1))
+	_caixa(raiz, "AsaDestrocos", Vector3(3.4, 0.14, 1.5),
+		Vector3(0.4, 0.35, 2.2), Color(0.85, 0.87, 0.90),
+		Vector3(0.15, -0.4, 0.1), "mesa_metal", Vector3(2, 1, 1))
+	_caixa(raiz, "CaudaDestrocos", Vector3(0.14, 1.6, 1.1),
+		Vector3(-2.7, 1.7, 0), Color(0.95, 0.55, 0.25),
+		Vector3(0, 0, 0.35), "mesa_metal", Vector3(2, 1, 1))
+	_colisor_caixa(raiz, "ColisorDestrocos",
+		Vector3(5.4, 1.9, 2.0), Vector3(0, 0.95, 0))
+
+
+
+
+# ---------- APIs de produção ----------
+
+static func posicao_spawn() -> Vector3:
+	return Vector3(SPAWN.x, altura(SPAWN.x, SPAWN.z), SPAWN.z)
+
+
+static func posicao_destrocos() -> Vector3:
+	return Vector3(DESTROCOS.x,
+		altura(DESTROCOS.x, DESTROCOS.z), DESTROCOS.z)
+
+
+static func altura_terreno(x: float, z: float) -> float:
+	return altura(x, z)
+
+
+static func declive(x: float, z: float) -> float:
+	var h := altura(x, z)
+	var d := 0.0
+	for viz in [[0.5, 0.0], [-0.5, 0.0], [0.0, 0.5], [0.0, -0.5]]:
+		d = maxf(d, absf(altura(x + viz[0], z + viz[1]) - h))
+	return d
+
+
+static func area_construivel(centro: Vector2, metade: Vector2) -> bool:
+	# Construção assenta na altura do terreno: pegada dentro
+	# do mapa, seca, suficientemente plana (variação <=0,20 m
+	# em 5x5 amostras) e fora das áreas reservadas (ruínas,
+	# monolito, ponte, destroços). Zonas planas da parte
+	# baixa e praia sul passam; encostas e canal não.
+	if absf(centro.x) + metade.x > 23.0 \
+			or absf(centro.y) + metade.y > 23.0:
+		return false
+	var reservadas := [
+		Rect2(PLATO_RUINAS.position - Vector2(0.5, 0.5),
+			PLATO_RUINAS.size + Vector2.ONE),
+		Rect2(Vector2(OBELISCO_POS.x, OBELISCO_POS.z)
+			- Vector2(3.4, 3.4), Vector2(6.8, 6.8)),
+		Rect2(Vector2(centro_canal(4.0), 4.0)
+			- Vector2(2.9, 1.9), Vector2(5.8, 3.8)),
+		Rect2(Vector2(DESTROCOS.x, DESTROCOS.z)
+			- Vector2(3.0, 2.0), Vector2(6.0, 4.0)),
+	]
+	var pegada := Rect2(centro - metade, metade * 2.0)
+	for r in reservadas:
+		if pegada.intersects(r):
+			return false
+	var h_min := 999.0
+	var h_max := -999.0
+	for iz in 5:
+		for ix in 5:
+			var x := centro.x + lerpf(-metade.x, metade.x,
+				float(ix) / 4.0)
+			var z := centro.y + lerpf(-metade.y, metade.y,
+				float(iz) / 4.0)
+			var h := altura(x, z)
+			h_min = minf(h_min, h)
+			h_max = maxf(h_max, h)
+			if absf(x - centro_canal(z)) < 2.2 \
+					and h < nivel_agua(z) + 0.25:
+				return false
+	return h_max - h_min <= 0.20
+
+
+const SLOTS_MIGRACAO := [
+	Vector2(-9.0, 11.5), Vector2(11.0, 12.0),
+	Vector2(-16.5, 9.5), Vector2(13.0, 8.5),
+	Vector2(-14.0, 17.0), Vector2(14.0, 17.0),
+	Vector2(-18.0, 14.0), Vector2(18.0, 14.0),
+	Vector2(-5.0, 14.5), Vector2(16.0, 18.5),
+	Vector2(-19.0, 18.0), Vector2(5.0, 17.5),
+]
+
+
+static func posicao_migracao_construcao(metade: Vector2,
+		ocupados: Array) -> Vector2:
+	# Save antigo: construções migram para slots planos
+	# seguros, mantendo tipo/rotação (placement.gd), sem
+	# sobrepor as já migradas.
+	for slot in SLOTS_MIGRACAO:
+		if not area_construivel(slot, metade):
+			continue
+		var livre := true
+		for outro in ocupados:
+			var o: Vector2 = outro[0]
+			var om: Vector2 = outro[1]
+			if absf(slot.x - o.x) < metade.x + om.x + 0.3 \
+					and absf(slot.y - o.y) < metade.y + om.y + 0.3:
+				livre = false
+				break
+		if livre:
+			return slot
+	return SLOTS_MIGRACAO[0]
+
+
+static func _candidato_recurso(tipo: String, x: float, z: float,
+		h: float, decl: float) -> float:
+	# Pontuação de preferência (maior = melhor); -999 = fora.
+	if h < 0.75 or h > 5.8:
+		return -999.0
+	if _dist_rect(Vector2(x, z), PLATO_RUINAS) < 1.5 \
+			or _dist_rect(Vector2(x, z), PLATO_OBELISCO) < 1.5:
+		return -999.0
+	if absf(x - centro_canal(z)) < 3.0:
+		return -999.0
+	if _dist_rota(x, z)[0] < 1.7:
+		return -999.0
+	for zona in ZONAS_CONSTRUCAO:
+		if Vector2(x, z).distance_to(zona[0]) \
+				< float(zona[1]) * 0.85:
+			return -999.0
+	if Vector2(x, z).distance_to(Vector2(SPAWN.x, SPAWN.z)) < 2.5:
+		return -999.0
+	if Vector2(x, z).distance_to(
+			Vector2(DESTROCOS.x, DESTROCOS.z)) < 3.2:
+		return -999.0
+	var sul := smoothstep(6.0, 16.0, z)
+	match tipo:
+		"sucata":
+			var d := Vector2(x, z).distance_to(
+				Vector2(DESTROCOS.x, DESTROCOS.z))
+			if z < 8.0 or d > 11.0:
+				return -999.0
+			return 3.0 - d * 0.18 + sul
+		"areia":
+			if z < 13.5 or decl > 0.34:
+				return -999.0
+			return sul * 2.0
+		"palmeira", "coqueiro":
+			if decl > 0.34 or h > 2.6:
+				return -999.0
+			return sul * 2.2 + (1.0 if z > 8.0 else 0.0)
+		"rocha_praia":
+			if z < 11.0 or decl > 0.5:
+				return -999.0
+			return sul * 2.0
+		"rocha":
+			if h < 2.2 or decl > 0.68:
+				return -999.0
+			return h * 0.35
+		"pedra":
+			if decl > 0.68 or h > 4.4:
+				return -999.0
+			return decl + sul * 0.5
+		"pedrinhas":
+			if decl > 0.5:
+				return -999.0
+			return sul * 2.0
+		_: # madeira, folhas, arbusto
+			if decl > 0.5 or h > 3.4:
+				return -999.0
+			return sul * 1.6 + (0.6 if tipo == "arbusto" else 0.0)
+	return 0.0
+
+
+static func posicoes_recursos(defs: Array) -> Array:
+	# Mesmos tipos/índices dos nós de produção (saves de nós
+	# coletados continuam válidos), posições redistribuídas
+	# no terreno novo: sucata junto aos destroços, areia e
+	# rochas da praia a sul, árvores na parte baixa, rocha
+	# dura nas encostas, arbustos novos no lugar de parte
+	# dos montes de folhas (resources.gd decide o tipo).
+	var candidatos: Array = []
+	var gx := -21.0
+	while gx <= 21.0:
+		var gz := -21.0
+		while gz <= 21.0:
+			candidatos.append(Vector2(gx, gz))
+			gz += 1.0
+		gx += 1.0
+	var escolhidos: Array = []
+	var resultado: Array = []
+	var totais := {}
+	var ocorrencias := {}
+	for def in defs:
+		totais[def[0]] = int(totais.get(def[0], 0)) + 1
+	for idx in defs.size():
+		var tipo: String = defs[idx][0]
+		var ocorrencia := int(ocorrencias.get(tipo, 0))
+		ocorrencias[tipo] = ocorrencia + 1
+		# Espalhar pelo mapa: latitude-alvo por ocorrência
+		# (sul primeiro para a primeira noite, depois vale
+		# e encostas), em vez de tudo amontoado na praia.
+		var fracao := float(ocorrencia) / float(maxi(int(totais[tipo]) - 1, 1))
+		var z_alvo := lerpf(16.0, -12.0, fracao)
+		if tipo == "pedrinhas" and ocorrencia < 6:
+			z_alvo = 15.0 # Pedra inicial a mao garantida
+		var pontuados: Array = []
+		for c in candidatos:
+			var h := altura(c.x, c.y)
+			var decl := declive(c.x, c.y)
+			var pontos := _candidato_recurso(tipo, c.x, c.y,
+				h, decl)
+			if pontos <= -900.0:
+				continue
+			pontos += Hibrido.hash2(c.x * 3.7 + idx * 13.1,
+				c.y * 2.9 - idx * 7.3) * 1.4
+			if tipo in ["madeira", "folhas", "arbusto", "pedra",
+					"pedrinhas"]:
+				pontos -= absf(c.y - z_alvo) * 0.22
+			pontuados.append([pontos, c, h])
+		pontuados.sort_custom(func(a, b): return a[0] > b[0])
+		var minimo := 3.0 if tipo in ["palmeira", "coqueiro",
+			"pedra", "rocha", "rocha_praia", "arbusto"] else 1.9
+		var escolhido := Vector3(0, altura(0, 15), 15)
+		for entrada in pontuados:
+			var c: Vector2 = entrada[1]
+			var livre := true
+			for outro in escolhidos:
+				if c.distance_to(outro) < minimo:
+					livre = false
+					break
+			if livre:
+				escolhido = Vector3(c.x, entrada[2], c.y)
+				break
+		escolhidos.append(Vector2(escolhido.x, escolhido.z))
+		resultado.append(escolhido)
+	return resultado
+
+
+static func construir(pai: Node3D) -> Dictionary:
+	var raiz := Node3D.new()
+	raiz.name = "TerrenoMigracao"
+	pai.add_child(raiz)
+	var dados_terreno := dados()
+	var chunks: Array = []
+	for chunk in dados_terreno["chunks"]:
+		var mi := MeshInstance3D.new()
+		var celula: Vector2i = chunk["celula"]
+		mi.name = "Chunk_%d_%d" % [celula.x, celula.y]
+		mi.mesh = chunk["malha"]
+		mi.material_override = Hibrido.material()
+		# LOD/culling: chunk de 8 m só desenha dentro do
+		# alcance da câmara ortográfica (offset ~20 m +
+		# meia-vista ~13 m), com margem de fade.
+		mi.visibility_range_end = 38.0
+		mi.visibility_range_end_margin = 4.0
+		mi.visibility_range_fade_mode = \
+			GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		raiz.add_child(mi)
+		chunks.append(mi)
+	Hibrido.aplicar_estacao("primavera")
+	var agua := MeshInstance3D.new()
+	agua.name = "AguaCanal"
+	agua.mesh = dados_agua()["malha"]
+	agua.material_override = Hibrido.material_agua()
+	agua.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	agua.visibility_range_end = 44.0
+	agua.visibility_range_end_margin = 4.0
+	raiz.add_child(agua)
+	var corpo := StaticBody3D.new()
+	corpo.name = "ColisaoTerreno"
+	var forma := HeightMapShape3D.new()
+	forma.map_width = N + 1
+	forma.map_depth = N + 1
+	var mapa := PackedFloat32Array()
+	for j in N + 1:
+		for i in N + 1:
+			mapa.append(altura(-TAM * 0.5 + float(i) * CEL,
+				-TAM * 0.5 + float(j) * CEL))
+	forma.map_data = mapa
+	var colisor := CollisionShape3D.new()
+	colisor.shape = forma
+	colisor.scale = Vector3(CEL, 1.0, CEL)
+	corpo.add_child(colisor)
+	raiz.add_child(corpo)
+	_ponte(raiz)
+	_destrocos(raiz)
+	var construtor = Monolito.new()
+	var solidos_obelisco: Array = construtor.construir(raiz,
+		OBELISCO_POS)
+	return {"raiz": raiz, "chunks": chunks, "agua": agua,
+		"corpo": corpo, "solidos_obelisco": solidos_obelisco,
+		"dados": dados_terreno}

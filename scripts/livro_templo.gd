@@ -80,6 +80,7 @@ enum Estado {
 const BotaoCircularScene := preload("res://scenes/botao_circular.tscn")
 const IlhaGohud := preload("res://ui/ilha_gohud.gd")
 const Monolito := preload("res://scripts/monolito.gd")
+const Arbusto := preload("res://scripts/arbusto.gd")
 
 # Layout global (chão topo y=1,0; setor com offset +46 X).
 const CRISTAL_SOL := Vector3(42.5, 1.0, 4.5)
@@ -184,13 +185,20 @@ var _prompt: Button
 var _botao_luz: BotaoCircular
 
 
-func setup(nino: CharacterBody3D, canvas: CanvasLayer, recursos: Node, main_node: Node) -> void:
+func setup(nino: CharacterBody3D, canvas: CanvasLayer, recursos: Node, main_node: Node, origem := Vector3.ZERO, com_monolito := true) -> void:
+	# Migração 2026-12-16: o nó inteiro desloca-se para o
+	# platô da montanha; coordenadas internas, feixe,
+	# sólidos e save do bloco ficam locais (intactos).
+	# Interações comparam no espaço local via _nino_local().
+	# O monolito nasce fora daqui, do outro lado do vale.
+	position = origem
 	_nino = nino
 	_canvas = canvas
 	_recursos = recursos
 	_main = main_node
 	_construir_geometria()
-	_construir_monolito()
+	if com_monolito:
+		_construir_monolito()
 	_construir_cristal_sol()
 	_construir_livro()
 	_construir_espelhos()
@@ -199,7 +207,11 @@ func setup(nino: CharacterBody3D, canvas: CanvasLayer, recursos: Node, main_node
 	_construir_feixes_pegadas()
 	_construir_ui()
 	_atualizar_feixes()
-	print("livro_templo: novas ruinas em producao — Cristal do Sol, Tres Espelhos, templo exploravel, livro no altar")
+	print("livro_templo: ruinas no plato da montanha — Cristal do Sol, Tres Espelhos, templo exploravel, livro no altar")
+
+
+func _nino_local() -> Vector3:
+	return to_local(_nino.global_position)
 
 
 # ---------- materiais e malhas simples ----------
@@ -270,7 +282,8 @@ func _cilindro(pai: Node3D, nome: String, raio_topo: float, raio_base: float, al
 # ---------- fusão de peças (cor por vértice) ----------
 
 func _fundir_pecas(pecas: Array, escala_uv: Vector2 = Vector2.ZERO,
-		uv_primitiva: bool = false, cor_unica: Color = Color(0, 0, 0, 0)) -> ArrayMesh:
+		uv_primitiva: bool = false, cor_unica: Color = Color(0, 0, 0, 0),
+		celula_atlas := -1) -> ArrayMesh:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var tangents := PackedFloat32Array()
@@ -314,10 +327,29 @@ func _fundir_pecas(pecas: Array, escala_uv: Vector2 = Vector2.ZERO,
 			uvs.append_array(src[Mesh.ARRAY_TEX_UV])
 		elif uv_primitiva:
 			for uv_src in src[Mesh.ARRAY_TEX_UV]:
-				uvs.append(uv_src * escala_uv)
+				if celula_atlas >= 0:
+					# Célula do atlas do arbusto (folha 0,
+					# galho 1), repetida dentro da célula
+					# com margem anti-sangramento.
+					uvs.append(Vector2(
+						(float(celula_atlas) + 0.006 + fposmod(
+							uv_src.x * escala_uv.x, 1.0) * 0.988) / 3.0,
+						0.006 + fposmod(
+							uv_src.y * escala_uv.y, 1.0) * 0.988))
+				else:
+					uvs.append(uv_src * escala_uv)
 		var idx: PackedInt32Array = src[Mesh.ARRAY_INDEX]
-		for i in range(idx.size()):
+		for i in range(0, idx.size(), 3):
+			# Polos das esferas primitivas geram triângulos
+			# de área zero: fora da malha fundida.
+			var pa: Vector3 = verts[base + idx[i]]
+			var pb: Vector3 = verts[base + idx[i + 1]]
+			var pc: Vector3 = verts[base + idx[i + 2]]
+			if (pb - pa).cross(pc - pa).length() < 0.0000001:
+				continue
 			indices.append(idx[i] + base)
+			indices.append(idx[i + 1] + base)
+			indices.append(idx[i + 2] + base)
 	var arr: Array = []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = verts
@@ -379,7 +411,15 @@ func _malha_fundida(pai: Node3D, nome: String, pecas: Array, emissao: float = 0.
 
 # ---------- templo texturizado (duas imagens) ----------
 
-# etiqueta -> [textura, escala UV, UV primitiva]
+# etiqueta -> [textura, escala UV, UV primitiva, tinta,
+# emissão, célula do atlas do arbusto (-1 = nenhuma),
+# filtro nearest]. Migração 2026-12-16: TODOS os elementos
+# das ruínas levam etiqueta (antes muro/praça/colunas/
+# pedestais/bloco/portão/vinhas fundiam em cor lisa —
+# defeito visto pelo Marcelo). Contínuo no espaço do
+# mundo nas pedras (atravessa peças), folha/galho do
+# atlas do arbusto na vegetação, bronze/metal nos aros.
+# Lisos de propósito: cristais, feixes, barreira, livro.
 const MATERIAIS_TEMPLO := {
 	"tijolo": ["templo_tijolo", Vector2(0.45, 0.45), false],
 	"musgo": ["templo_tijolo_musgo", Vector2(0.45, 0.45), false],
@@ -390,61 +430,158 @@ const MATERIAIS_TEMPLO := {
 	"bronze_placa": ["templo_bronze_placa", Vector2.ONE, true],
 	"bronze_dobradica": ["templo_bronze_dobradica", Vector2.ONE, true],
 	"madeira": ["templo_madeira", Vector2.ONE, true],
+	"praca_piso": ["templo_piso", Vector2(0.5, 0.5), false,
+		Color(0.82, 0.78, 0.68)],
+	"patio_areia": ["rocha_areia", Vector2(0.9, 0.9), false,
+		Color(1.0, 0.97, 0.90)],
+	"muro_tijolo": ["templo_tijolo", Vector2(0.45, 0.45), false,
+		Color(0.92, 0.94, 1.0)],
+	"portao_tijolo": ["templo_tijolo", Vector2(0.45, 0.45), false,
+		Color(0.90, 0.92, 1.0)],
+	"pedra_clara": ["templo_pedra_irregular", Vector2(0.5, 0.5),
+		false, Color(1.0, 1.0, 1.0)],
+	"pedra_escura": ["templo_pedra_irregular", Vector2(0.5, 0.5),
+		false, Color(0.58, 0.60, 0.66)],
+	"musgo_ruinas": ["templo_tijolo_musgo", Vector2(0.45, 0.45),
+		false, Color(1.0, 1.0, 1.0)],
+	"vinha_folha": ["arbusto_atlas", Vector2(2, 2), true,
+		Color(0.96, 1.0, 0.92), 0.0, 0, true],
+	"vinha_galho": ["arbusto_atlas", Vector2(2, 2), true,
+		Color(0.92, 0.88, 0.80), 0.0, 1, true],
+	"bronze": ["templo_bronze_placa", Vector2.ONE, true,
+		Color(1.0, 0.95, 0.80), 0.12],
+	"dourado": ["templo_bronze_placa", Vector2.ONE, true,
+		Color(1.0, 0.82, 0.35), 0.35],
+	"urna_barro": ["templo_madeira", Vector2(1.2, 1.2), false,
+		Color(1.0, 0.72, 0.55)],
+	"cristal_roxo": ["templo_bronze_placa", Vector2.ONE, true,
+		Color(0.62, 0.42, 0.95), 0.55],
+}
+
+# Cor de origem da peça -> etiqueta, para peças sem 6.º
+# elemento. COR_FOLHA (arbustos-esfera) não entra: sai da
+# fusão e vira tufo do arbusto novo (ver _arbustos_templo).
+const ETIQUETA_POR_COR := {
+	Color(0.62, 0.60, 0.55): "praca_piso",
+	Color(0.93, 0.86, 0.68): "patio_areia",
+	Color(0.45, 0.47, 0.52): "muro_tijolo",
+	Color(0.42, 0.44, 0.50): "portao_tijolo",
+	Color(0.58, 0.59, 0.63): "pedra_clara",
+	Color(0.38, 0.39, 0.44): "pedra_escura",
+	Color(0.35, 0.52, 0.22): "musgo_ruinas",
+	Color(0.30, 0.45, 0.18): "vinha_galho",
+	Color(0.38, 0.60, 0.22): "vinha_folha",
+	Color(0.62, 0.45, 0.22): "bronze",
+	Color(1.0, 0.78, 0.28): "dourado",
+	Color(0.55, 0.42, 0.30): "urna_barro",
+	Color(0.62, 0.42, 0.95): "cristal_roxo",
 }
 
 
 func _malha_texturizada(nome: String, pecas: Array, etiqueta: String,
-		desvanece: bool) -> MeshInstance3D:
+		desvanece: bool, pai: Node3D = null) -> MeshInstance3D:
 	var dados: Array = MATERIAIS_TEMPLO[etiqueta]
+	var tinta: Color = dados[3] if dados.size() > 3 else Color.WHITE
 	var mi := MeshInstance3D.new()
 	mi.name = nome
-	mi.mesh = _fundir_pecas(pecas, dados[1], dados[2], Color.WHITE)
+	mi.mesh = _fundir_pecas(pecas, dados[1], dados[2], tinta,
+		int(dados[5]) if dados.size() > 5 else -1)
 	var mat := StandardMaterial3D.new()
 	mat.albedo_texture = load("res://materiais/texturas/" + dados[0] + ".png")
 	mat.vertex_color_use_as_albedo = true
 	mat.roughness = 0.8
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS \
+		if dados.size() > 6 and bool(dados[6]) \
+		else BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	if dados.size() > 4 and float(dados[4]) > 0.0:
+		mat.emission_enabled = true
+		mat.emission = tinta
+		mat.emission_energy_multiplier = float(dados[4])
 	if desvanece:
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_mats_fade_templo.append(mat)
 	mi.material_override = mat
-	add_child(mi)
+	(pai if pai != null else self).add_child(mi)
 	return mi
+
+
+func _mat_textura(textura: String, tinta: Color,
+		uv_escala := Vector3.ONE, metalico := 0.0,
+		rugosidade := 0.8, emissao := 0.0) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = load(
+		"res://materiais/texturas/" + textura + ".png")
+	mat.albedo_color = tinta
+	mat.uv1_scale = uv_escala
+	mat.metallic = metalico
+	mat.roughness = rugosidade
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	if emissao > 0.0:
+		mat.emission_enabled = true
+		mat.emission = tinta
+		mat.emission_energy_multiplier = emissao
+	return mat
 
 
 func _construir_texturas_templo(pecas: Array, frente: Array,
 		este: Array, telhado: Array) -> Array:
-	# Separa as peças etiquetadas do templo (6.º elemento) e
-	# funde por material; devolve as peças de cor por vértice.
-	# Frente/este/telhado desvanecem como antes.
+	# Funde por etiqueta: 6.º elemento da peça ou, sem ele,
+	# ETIQUETA_POR_COR. Nada das ruínas fica em cor lisa,
+	# exceto os intencionais (cristais/feixes/livro, que
+	# nascem fora daqui). Devolve [] — a malha fundida de
+	# cor por vértice fica vazia e nem é criada a sério.
 	var restantes: Array = []
 	var grupos: Dictionary = {}
-	var plantas_fade: Array = []
 	for origem in [[pecas, false], [frente, true], [este, true], [telhado, true]]:
 		for peca in origem[0]:
+			var etiqueta := ""
 			if peca.size() >= 6 and MATERIAIS_TEMPLO.has(peca[5]):
-				var chave: String = peca[5] + ("_fade" if origem[1] else "")
-				if not grupos.has(chave):
-					grupos[chave] = []
-				grupos[chave].append(peca)
-			elif not origem[1]:
+				etiqueta = String(peca[5])
+			elif ETIQUETA_POR_COR.has(peca[4]):
+				etiqueta = String(ETIQUETA_POR_COR[peca[4]])
+			elif peca[4] == COR_FOLHA and not origem[1]:
+				continue # arbusto-esfera: vira tufo
+			if etiqueta == "":
 				restantes.append(peca)
-			else:
-				# Peça de fade sem etiqueta são as vinhas de
-				# geometria (caule + folhas verdes): cor por
-				# vértice com fade, NUNCA tijolo — senão a
-				# planta pendente lê como pedra branca.
-				plantas_fade.append(peca)
+				continue
+			var chave: String = etiqueta + ("_fade" if origem[1] else "")
+			if not grupos.has(chave):
+				grupos[chave] = []
+			grupos[chave].append(peca)
 	for chave in grupos:
 		var desvanece: bool = chave.ends_with("_fade")
 		var etiqueta: String = chave.trim_suffix("_fade")
-		_malha_texturizada("TemploTex_" + chave, grupos[chave], etiqueta, desvanece)
-	if not plantas_fade.is_empty():
-		var plantas := _malha_fundida(self, "TemploPlantasFade",
-			plantas_fade, 0.0, 0.99)
-		_mats_fade_templo.append(plantas.material_override)
+		_malha_texturizada("RuinasTex_" + chave, grupos[chave],
+			etiqueta, desvanece)
+	_arbustos_templo()
 	_construir_trepadeiras_templo()
 	return restantes
+
+
+func _arbustos_templo() -> void:
+	# Os 4 arbustos-esfera lisos viram tufos do arbusto
+	# novo (folha do Marcelo, galhos e frutinhas), mesmas
+	# posições e pegada (~1,27 x 0,88 m), com LOD.
+	var dados: Dictionary = Arbusto.dados(0)
+	var aabb: AABB = dados["aabb"]
+	var posicoes := [Vector3(39.8, 1.0, 0.8),
+		Vector3(55.0, 1.0, 5.8), Vector3(52.8, 1.0, -6.2),
+		Vector3(40.0, 1.0, 6.1)]
+	var rotacoes := [0.4, 2.2, 4.1, 5.5]
+	for i in posicoes.size():
+		var raiz := Node3D.new()
+		raiz.name = "ArbustoTemplo%d" % (i + 1)
+		raiz.position = posicoes[i]
+		raiz.rotation.y = rotacoes[i]
+		raiz.scale = Vector3(0.52, 0.88 / aabb.size.y, 0.52)
+		add_child(raiz)
+		var par := Arbusto.construir_com_lod(raiz, 0)
+		for mi in par:
+			var mat: ShaderMaterial = Arbusto.material().duplicate()
+			# Instância reduzida: compensa o UV para o
+			# pixel da folha manter o tamanho.
+			mat.set_shader_parameter("uv_escala", 0.52)
+			(mi as MeshInstance3D).material_override = mat
 
 
 func _trepadeira_templo(indice: int, pos: Vector3, tamanho: Vector2,
@@ -456,7 +593,7 @@ func _trepadeira_templo(indice: int, pos: Vector3, tamanho: Vector2,
 	mi.mesh = quad
 	var mat := StandardMaterial3D.new()
 	mat.albedo_texture = load(
-		"res://materiais/texturas/templo_trepadeira%d.png" % indice)
+		"res://materiais/texturas/templo_trepadeira%d_previa.png" % indice)
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	# QuadMesh nasce de costas para a câmara do jogo nas
 	# paredes frente/este: sem isto o sprite verde não
@@ -467,7 +604,9 @@ func _trepadeira_templo(indice: int, pos: Vector3, tamanho: Vector2,
 	# tapava-o por completo.
 	mat.render_priority = 1
 	mat.roughness = 0.9
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	# Versões _previa: sem halo branco de extração e com
+	# borda de alfa endurecida (auditoria 2026-12-15).
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 	if desvanece:
 		_mats_fade_templo.append(mat)
 	mi.material_override = mat
@@ -750,7 +889,7 @@ func _construir_geometria() -> void:
 	torus.outer_radius = 0.60
 	torus.rings = 20
 	torus.ring_segments = 8
-	torus.material = _mat(COR_ROCHA_CAVERNA)
+	torus.material = _mat_textura("templo_pedra_irregular", Color(0.72, 0.74, 0.80), Vector3(3, 1, 1))
 	aro.mesh = torus
 	aro.position = Vector3(45.5, 5.68, -6.58)
 	aro.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -775,7 +914,8 @@ func _construir_geometria() -> void:
 		_colisor("Espelho" + String(dados["nome"]), pos + Vector3(0, 0.8, 0), Vector3(1.3, 1.6, 1.3))
 	pecas.append([_cilindro_peca(0.72, 0.78, 0.12), PLACA + Vector3(0, 0.08, 0), Vector3.ZERO, Vector3.ONE, COR_BRONZE])
 	var pecas_vertice := _construir_texturas_templo(pecas, frente, este, telhado)
-	_malha_fundida(self, "RuinasNovasFusao", pecas_vertice, 0.0, 1.0, true)
+	if not pecas_vertice.is_empty():
+		_malha_fundida(self, "RuinasNovasFusao", pecas_vertice, 0.0, 1.0, true)
 	# Luz quente do interior do templo (sem sombra).
 	var luz := OmniLight3D.new()
 	luz.name = "LuzTemplo"
@@ -827,7 +967,7 @@ func _construir_cristal_sol() -> void:
 	torus.outer_radius = 0.74
 	torus.rings = 20
 	torus.ring_segments = 8
-	torus.material = _mat(COR_BRONZE, 0.2)
+	torus.material = _mat_textura("templo_bronze_placa", Color(1.0, 0.90, 0.70), Vector3(4, 1, 1), 0.35, 0.5)
 	aro.mesh = torus
 	aro.position = centro
 	aro.rotation.y = PI * 0.5
@@ -1020,7 +1160,7 @@ func _construir_espelhos() -> void:
 		mesh.bottom_radius = 0.58
 		mesh.height = 0.1
 		mesh.radial_segments = 20
-		mesh.material = _mat(Color(0.82, 0.92, 1.0), 0.55)
+		mesh.material = _mat_textura("mesa_metal", Color(0.82, 0.92, 1.0), Vector3.ONE, 0.65, 0.25, 0.35)
 		disco.mesh = mesh
 		disco.rotation.x = PI * 0.5
 		disco.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1032,7 +1172,7 @@ func _construir_espelhos() -> void:
 		torus.outer_radius = 0.7
 		torus.rings = 20
 		torus.ring_segments = 8
-		torus.material = _mat(COR_BRONZE, 0.15)
+		torus.material = _mat_textura("templo_bronze_placa", Color(1.0, 0.90, 0.70), Vector3(4, 1, 1), 0.35, 0.5)
 		aro.mesh = torus
 		aro.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		pivo.add_child(aro)
@@ -1046,16 +1186,19 @@ func _construir_espelhos() -> void:
 
 func _construir_bloco_placa_portao() -> void:
 	_esfera(self, "PlacaRuna", 0.22, PLACA + Vector3(0, 0.17, 0),
-		_mat(Color(1.0, 0.85, 0.4), 0.7), Vector3(1, 0.35, 1))
+		_mat_textura("templo_bronze_placa", Color(1.0, 0.85, 0.4),
+			Vector3(2, 1, 1), 0.3, 0.45, 0.5), Vector3(1, 0.35, 1))
 	_bloco = Node3D.new()
 	_bloco.name = "BlocoEmpurravel"
 	_bloco.position = _bloco_pos
 	add_child(_bloco)
-	_malha_fundida(_bloco, "Bloco", [
-		[_caixa_peca(Vector3(0.92, 0.92, 0.92)), Vector3(0, 0.48, 0), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CLARA],
-		[_caixa_peca(Vector3(0.98, 0.18, 0.98)), Vector3(0, 0.48, 0), Vector3.ZERO, Vector3.ONE, COR_BRONZE],
-		[_esfera_peca(0.2), Vector3(0, 0.97, 0), Vector3.ZERO, Vector3(1, 0.35, 1), COR_DOURADO],
-	], 0.25, 1.0, true)
+	_malha_texturizada("Bloco", [
+		[_caixa_peca(Vector3(0.92, 0.92, 0.92)), Vector3(0, 0.48, 0), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CLARA, "pedra_clara"],
+	], "pedra_clara", false, _bloco).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_malha_texturizada("BlocoFaixa", [
+		[_caixa_peca(Vector3(0.98, 0.18, 0.98)), Vector3(0, 0.48, 0), Vector3.ZERO, Vector3.ONE, COR_BRONZE, "bronze"],
+		[_esfera_peca(0.2), Vector3(0, 0.97, 0), Vector3.ZERO, Vector3(1, 0.35, 1), COR_DOURADO, "dourado"],
+	], "bronze", false, _bloco)
 	var corpo := StaticBody3D.new()
 	corpo.name = "BlocoCorpo"
 	corpo.position = Vector3(0, 0.48, 0)
@@ -1070,10 +1213,12 @@ func _construir_bloco_placa_portao() -> void:
 	_portao_no.name = "PortaoPedra"
 	_portao_no.position = PORTAO
 	add_child(_portao_no)
-	_malha_fundida(_portao_no, "PortaoLaje", [
-		[_caixa_peca(Vector3(1.9, 2.5, 0.4)), Vector3(0, 1.25, 0), Vector3.ZERO, Vector3.ONE, Color(0.42, 0.44, 0.5)],
-		[_esfera_peca(0.26), Vector3(0, 1.55, 0.24), Vector3.ZERO, Vector3(1, 1, 0.4), COR_DOURADO],
-	], 0.25, 1.0, true)
+	_malha_texturizada("PortaoLaje", [
+		[_caixa_peca(Vector3(1.9, 2.5, 0.4)), Vector3(0, 1.25, 0), Vector3.ZERO, Vector3.ONE, Color(0.42, 0.44, 0.5), "portao_tijolo"],
+	], "portao_tijolo", false, _portao_no).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_malha_texturizada("PortaoMedalhao", [
+		[_esfera_peca(0.26), Vector3(0, 1.55, 0.24), Vector3.ZERO, Vector3(1, 1, 0.4), COR_DOURADO, "dourado"],
+	], "dourado", false, _portao_no)
 	var pcorpo := StaticBody3D.new()
 	pcorpo.name = "PortaoCorpo"
 	pcorpo.position = Vector3(0, 1.25, 0)
@@ -1308,7 +1453,7 @@ func _atualizar_fade_templo() -> void:
 	# Frente/este/telhado desvanecem com o Nino dentro (alfa
 	# 0,15), senão tapam o interior na câmara ortográfica.
 	# Colisores sempre ativos.
-	var pos := _nino.position
+	var pos := _nino_local()
 	var dentro := pos.x > 41.3 and pos.x < 49.7 and pos.z < -7.0 \
 		and pos.z > -13.6 and pos.y > 1.2
 	if dentro != _dentro_templo:
@@ -1339,7 +1484,7 @@ func _atualizar_prompt() -> void:
 	for i in range(3):
 		candidatos.append({"tipo": "espelho", "indice": i, "pos": ESPELHOS[i]["pos"], "raio": 2.4})
 	for c in candidatos:
-		var d := _nino.global_position.distance_to(c["pos"])
+		var d := _nino_local().distance_to(c["pos"])
 		if d < float(c["raio"]) and d < _alvo_dist:
 			_alvo_dist = d
 			_alvo_tipo = String(c["tipo"])
@@ -1435,7 +1580,7 @@ func empurrar_bloco() -> bool:
 	# fora da área ou Nino ocupado cancela sem mover nada.
 	if _a_empurrar:
 		return false
-	var delta := _bloco_pos - _nino.position
+	var delta := _bloco_pos - _nino_local()
 	delta.y = 0.0
 	if delta.length() > 2.1:
 		return false
@@ -1453,9 +1598,9 @@ func empurrar_bloco() -> bool:
 		return false
 	_a_empurrar = true
 	_prompt.visible = false
-	var contato_inicio := _bloco_pos - dir * 1.24
+	var contato_inicio := to_global(_bloco_pos - dir * 1.24)
 	contato_inicio.y = _nino.position.y
-	var contato_fim := destino - dir * 1.24
+	var contato_fim := to_global(destino - dir * 1.24)
 	contato_fim.y = _nino.position.y
 	_bloco_pos = destino
 	var tw := create_tween()
@@ -1517,7 +1662,7 @@ func _resolver_puzzle() -> void:
 	if pilar_mat != null:
 		tw.tween_property(pilar_mat, "albedo_color:a", 0.34, 0.65)
 	tw.chain().tween_callback(func() -> void: _barreira.visible = false)
-	_particulas.global_position = CRISTAL_ALVO
+	_particulas.global_position = to_global(CRISTAL_ALVO)
 	_particulas.restart()
 	_main.call("play_sound", "craft")
 	_toast("O feixe acertou o cristal — a barreira dissolveu-se!")
@@ -1533,7 +1678,8 @@ func _sequencia_coleta() -> void:
 	_sequencia_ativa = true
 	_prompt.visible = false
 	_alvo_tipo = ""
-	var yaw_alvo := atan2(LIVRO_POS.x - _nino.position.x, LIVRO_POS.z - _nino.position.z)
+	var livro_global := to_global(LIVRO_POS)
+	var yaw_alvo := atan2(livro_global.x - _nino.position.x, livro_global.z - _nino.position.z)
 	_nino.call("begin_book_pickup", yaw_alvo)
 	var frente := Vector3(sin(yaw_alvo), 0.0, cos(yaw_alvo))
 	var maos := _nino.position + frente * 0.62 + Vector3(0.0, 1.28, 0.0)
@@ -1565,7 +1711,7 @@ func _sequencia_coleta() -> void:
 	_estado = Estado.PUZZLE_RESOLVIDO if _resolvido else Estado.HABILIDADE_DESBLOQUEADA
 	_particulas.restart()
 	_main.call("play_sound", "craft")
-	_mostrar_feixe(maos, _nino.position + Vector3(0.0, 1.85, 0.0))
+	_mostrar_feixe(to_local(maos), _nino_local() + Vector3(0.0, 1.85, 0.0))
 	var tw_feixe := create_tween()
 	tw_feixe.set_parallel(true)
 	tw_feixe.tween_property(_feixe_mat, "albedo_color:a", 0.90, 0.38)
@@ -1601,7 +1747,7 @@ func _sequencia_coleta() -> void:
 	_luz_livro.light_energy = 0.35
 	var tw_volta := create_tween()
 	tw_volta.set_parallel(true)
-	tw_volta.tween_property(_livro, "global_position", Vector3(LIVRO_POS.x, LIVRO_BASE_Y, LIVRO_POS.z), 0.78).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	tw_volta.tween_property(_livro, "global_position", to_global(Vector3(LIVRO_POS.x, LIVRO_BASE_Y, LIVRO_POS.z)), 0.78).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	tw_volta.tween_property(_livro, "rotation", Vector3(0.0, 0.4, 0.0), 0.78).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	_nino.call("set_book_arms", false)
 	await tw_volta.finished
@@ -1694,7 +1840,7 @@ func alvo_prompt() -> String:
 	return _alvo_tipo
 
 func area_livro_ativa() -> bool:
-	return _nino.global_position.distance_to(LIVRO_POS) < 2.6
+	return _nino_local().distance_to(LIVRO_POS) < 2.6
 
 func pegadas_visiveis() -> bool:
 	return _pegadas.visible
@@ -1723,6 +1869,7 @@ func estado() -> Dictionary:
 		"a_empurrar": _a_empurrar,
 		"monolito": {"pos": MONOLITO_POS, "altura": 6.15,
 			"plataforma": 6.4},
+		"origem": position,
 	}
 
 

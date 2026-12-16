@@ -24,6 +24,7 @@ const Tenda := preload("res://scripts/tenda_improvisada.gd")
 const Caverna := preload("res://scripts/abrigo_caverna.gd")
 const Mesa := preload("res://scripts/mesa_trabalho.gd")
 const Arvore := preload("res://scripts/arvore_colocavel.gd")
+const Terreno := preload("res://scripts/terreno_migracao.gd")
 
 const MAX_EXTRA_FIRES := 2
 # Distância do fantasma ao Nino, por tipo: a cabana nova é
@@ -135,41 +136,28 @@ static func _is_shelter_kind(kind: String) -> bool:
 	return kind == "abrigo" or kind == "tenda" or kind == "caverna"
 
 
-static func _body_y(kind: String) -> float:
-	# Altura do no da construcao: cama/tenda nascem sobre
-	# o terreno (y=1,0, chao local y=0); a caverna GLB
-	# assenta com o topo do piso de pedra (local y=0,06)
-	# rente ao terreno; cabana/fogueira ja trazem o y nas
-	# pecas.
+static func _body_y(kind: String, pos := Vector2.ZERO) -> float:
+	# Altura do nó na altura do terreno (migração
+	# 2026-12-16): cama/tenda/mesa/árvore assentam no
+	# chão local y=0; a caverna GLB com o topo do piso
+	# (local y=0,06) rente; cabana/fogueira já trazem
+	# y≈1 nas peças, por isso h-1.
+	var h := Terreno.altura(pos.x, pos.y)
 	match kind:
 		"cama", "tenda", "mesa", "arvore":
-			# Mesa assenta no chao local y=0; a base
-			# octogonal da arvore fica rente ao terreno.
-			return 1.0
+			return h
 		"caverna":
-			return 0.94
+			return h - 0.06
 		_:
-			return 0.0
+			return h - 1.0
 
 
-# Morrinho a leste (células em y=1): não se constrói em cima.
-# Fase 1 (ilha 60x60): células da produção ×2,5.
-const MOUND_CELLS: Array[Vector2i] = [Vector2i(20, -8), Vector2i(21, -8), Vector2i(20, -7), Vector2i(21, -7)]
-# Adereços fixos [centro, metade]: pedras, arbustos, tábuas e os
-# destroços do avião (retângulo largo, a rotação ignora-se).
-# Fase 1 (ilha 60x60): centros da produção ×2,5 (as metades não
-# mudam — os adereços têm o mesmo tamanho).
+# Obstáculos fixos do terreno novo [centro, metade]:
+# destroços na praia sul e ponte sobre o canal. Platôs
+# das ruínas/obelisco e canal são validados por
+# Terreno.area_construivel (planura, seco, reservado).
 const PROP_RECTS: Array = [
-	[Vector2(-7.5, 5), Vector2(0.6, 0.55)], [Vector2(16.25, -11.25), Vector2(0.5, 0.5)],
-	[Vector2(5, 10), Vector2(0.6, 0.45)], [Vector2(-12.5, -2.5), Vector2(0.45, 0.5)],
-	[Vector2(-20, -12.5), Vector2(0.55, 0.5)], [Vector2(22.5, 15), Vector2(0.6, 0.55)],
-	[Vector2(-2.5, 22.5), Vector2(0.5, 0.5)],
-	[Vector2(-5, -7.5), Vector2(0.45, 0.45)], [Vector2(10, 2.5), Vector2(0.45, 0.45)],
-	[Vector2(2.5, -10), Vector2(0.45, 0.45)], [Vector2(-15, -20), Vector2(0.45, 0.45)],
-	[Vector2(5, -22.5), Vector2(0.45, 0.45)], [Vector2(-22.5, -7.5), Vector2(0.45, 0.45)],
-	[Vector2(-10, 7.5), Vector2(1.0, 0.35)], [Vector2(-16.25, 11.25), Vector2(0.85, 0.35)],
-	[Vector2(-20, -5), Vector2(0.9, 0.35)],
-	[Vector2(-22, 5), Vector2(2.2, 1.6)],
+	[Vector2(-5, 18), Vector2(3.0, 2.0)],
 ]
 
 var _nino: Node3D = null
@@ -271,10 +259,10 @@ func find_wake_spot(bed_pos: Vector3, bed_rot: float) -> Vector3:
 			if bool(spec.get("wake_at_local", false)):
 				# Corredor da tenda/caverna, junto a entrada.
 				var wake_t := sp + _world_offset(spec["wake_local"], srot)
-				return Vector3(wake_t.x, 1.0, wake_t.y)
+				return Vector3(wake_t.x, Terreno.altura(wake_t.x, wake_t.y), wake_t.y)
 			var front := Vector2(sin(deg_to_rad(srot)), cos(deg_to_rad(srot)))
 			var wake := Vector2(bed_pos.x, bed_pos.z) + front * 0.95
-			return Vector3(wake.x, 1.0, wake.y)
+			return Vector3(wake.x, Terreno.altura(wake.x, wake.y), wake.y)
 	var z_side := Vector3(sin(bed_rot), 0.0, cos(bed_rot))
 	var x_side := Vector3(cos(bed_rot), 0.0, -sin(bed_rot))
 	var cands: Array = [
@@ -283,10 +271,13 @@ func find_wake_spot(bed_pos: Vector3, bed_rot: float) -> Vector3:
 	for c in cands:
 		var dir: Vector3 = c[0]
 		var dist: float = c[1]
-		var p := Vector3(bed_pos.x, 1.0, bed_pos.z) + dir * dist
+		var p := Vector3(bed_pos.x, bed_pos.y, bed_pos.z) + dir * dist
+		p.y = Terreno.altura(p.x, p.z)
 		if _spot_free(p, bed_pos):
 			return p
-	return Vector3(bed_pos.x, 1.0, bed_pos.z) + z_side * 1.15
+	var ultimo := Vector3(bed_pos.x, bed_pos.y, bed_pos.z) + z_side * 1.15
+	ultimo.y = Terreno.altura(ultimo.x, ultimo.z)
+	return ultimo
 
 
 func _spot_free(p: Vector3, bed_pos: Vector3) -> bool:
@@ -295,11 +286,9 @@ func _spot_free(p: Vector3, bed_pos: Vector3) -> bool:
 	# dormiu), nó de recurso ativo ou morrinho.
 	var c := Vector2(p.x, p.z)
 	var n := Vector2(0.45, 0.45)
-	if absf(c.x) > 27.5 or absf(c.y) > 27.5:
+	if absf(c.x) > 23.0 or absf(c.y) > 23.0:
 		return false
-	if not _is_land(int(round(c.x)), int(round(c.y))):
-		return false
-	if Vector2i(int(round(c.x)), int(round(c.y))) in MOUND_CELLS:
+	if not Terreno.area_construivel(c, n):
 		return false
 	for r in PROP_RECTS:
 		if _rects_overlap(c, n, r[0], r[1]):
@@ -367,7 +356,7 @@ func clear_placed() -> void:
 	_shelters = kept
 
 
-func apply_save_data(d: Dictionary) -> void:
+func apply_save_data(d: Dictionary, migrar_mapa_antigo := false) -> void:
 	if d.is_empty():
 		return
 	# Originais primeiro (posição/rotação atuais).
@@ -388,11 +377,26 @@ func apply_save_data(d: Dictionary) -> void:
 		if _resources != null and _resources.has_method("set_fire_pos"):
 			_resources.set_fire_pos(Vector3(float(fi[0]), 1.0, float(fi[1])))
 	# Colocadas: apagar as atuais e reconstruir as guardadas.
+	# Save do mapa antigo: cada construção migra para um
+	# slot plano seguro (tipo e rotação mantidos); a cama
+	# dentro de abrigo é recolocada pelo save_game depois.
 	clear_placed()
+	var ocupados: Array = []
 	for entry in (d.get("placed", []) as Array):
 		var e: Array = entry
 		if e.size() >= 4:
-			_build_solid(String(e[0]), Vector2i(int(e[1]), int(e[2])), int(e[3]))
+			var kind := String(e[0])
+			var cell := Vector2i(int(e[1]), int(e[2]))
+			if migrar_mapa_antigo and BUILD_DEFS.has(kind):
+				var metade := _rotated_half(kind, int(e[3]))
+				var slot := Terreno.posicao_migracao_construcao(
+					metade, ocupados)
+				ocupados.append([slot, metade])
+				cell = Vector2i(int(round(slot.x)),
+					int(round(slot.y)))
+				_build_solid(kind, cell, int(e[3]), slot)
+			else:
+				_build_solid(kind, cell, int(e[3]))
 var _ghost_valid := false
 var _placed: Array = []
 var _shelters: Array = []  # {"pos": Vector2, "node": Node3D}
@@ -702,10 +706,10 @@ func _build_solid(kind: String, cell: Vector2i, rot_deg: int = 0, pos_override :
 		# A cama é construída pelo resources.gd (regista a posição
 		# para bed_built() e para o Dormir das missões). Dentro da
 		# Cabana nasce encostada aos fundos (pos fora da grelha).
-		return _resources.add_bed_at(Vector3(pos.x, 1.0, pos.y), deg_to_rad(rot_deg))
+		return _resources.add_bed_at(Vector3(pos.x, Terreno.altura(pos.x, pos.y), pos.y), deg_to_rad(rot_deg))
 	var body := StaticBody3D.new()
 	body.name = "Colocado" + String(BUILD_DEFS[kind]["name"]).replace(" ", "") + str(n)
-	body.position = Vector3(pos.x, _body_y(kind), pos.y)
+	body.position = Vector3(pos.x, _body_y(kind, pos), pos.y)
 	# Rodar o nó INTEIRO (visuais + colisões): a rotação aplica-se
 	# a tudo, não só à malha.
 	body.rotation.y = deg_to_rad(rot_deg)
@@ -835,17 +839,11 @@ func _validate(cell: Vector2i, kind: String, rot_deg: int = 0, resolved: Diction
 				var off := int(_shelter_spec(String(s.get("kind", "abrigo")))["bed_rot_offset"])
 				if (rot_deg - int(s.get("rot", 0)) - off) % 180 != 0:
 					return false
-	# Dentro da ilha (margem ~1 m dentro do raio 30, como 11.0/12.0 antes).
-	if absf(c.x) > 27.5 or absf(c.y) > 27.5:
+	# Terreno novo: dentro do mapa, pegada plana e seca,
+	# fora de ruínas/obelisco/ponte/destroços. Cama dentro
+	# de abrigo já assenta no chão dele (sem revalidar).
+	if inside_shelter == null and not Terreno.area_construivel(c, half):
 		return false
-	# Terra em todos os pontos da pegada (centro + 4 cantos).
-	for p in [c, c + Vector2(-half.x, -half.y), c + Vector2(half.x, -half.y), c + Vector2(-half.x, half.y), c + Vector2(half.x, half.y)]:
-		var cx := int(round(p.x))
-		var cz := int(round(p.y))
-		if not _is_land(cx, cz):
-			return false
-		if Vector2i(cx, cz) in MOUND_CELLS:
-			return false
 	# Adereços fixos e destroços.
 	for r in PROP_RECTS:
 		if _rects_overlap(c, half + Vector2(0.15, 0.15), r[0], r[1]):
@@ -1298,7 +1296,7 @@ func _execute_pending() -> void:
 		# COM a rotação escolhida no fantasma (nó inteiro).
 		var node := _pending_move_node
 		node.position = Vector3(float(cell.x),
-			_body_y(kind), float(cell.y))
+			_body_y(kind, Vector2(cell)), float(cell.y))
 		if not _pending_move_entry.is_empty():
 			_pending_move_entry["cell"] = cell
 			_pending_move_entry["rot"] = _pending_rotation
@@ -1315,12 +1313,12 @@ func _execute_pending() -> void:
 				# mantendo o lugar relativo (encostada aos fundos).
 				var local := _local_offset(Vector2(_pending_move_bed_orig.x, _pending_move_bed_orig.z), Vector2(_pending_move_orig.x, _pending_move_orig.z), int(round(rad_to_deg(_pending_move_orig_rot))))
 				var new2 := Vector2(float(cell.x), float(cell.y)) + _world_offset(local, _pending_rotation)
-				var new_bed := Vector3(new2.x, _pending_move_bed_orig.y, new2.y)
+				var new_bed := Vector3(new2.x, Terreno.altura(new2.x, new2.y), new2.y)
 				_pending_move_bed.position = new_bed
 				_pending_move_bed.rotation.y += deg_to_rad(_pending_rotation) - _pending_move_orig_rot
 				_resources.update_bed_position(_pending_move_bed_orig, new_bed)
 		if kind == "fogueira" and _resources != null and _resources.has_method("set_fire_pos"):
-			_resources.set_fire_pos(Vector3(float(cell.x), 1.0, float(cell.y)))
+			_resources.set_fire_pos(Vector3(float(cell.x), Terreno.altura(cell.x, cell.y), float(cell.y)))
 		if _resources != null:
 			_resources.show_toast("%s movida!" % label)
 	else:
@@ -1333,7 +1331,7 @@ func _execute_pending() -> void:
 			# da Tenda) e alinhada com ele.
 			var spec := _shelter_spec(kind)
 			var bed2 := _pending_pos + _world_offset(spec["bed_local"], _pending_rotation)
-			var new_bed_pos := Vector3(bed2.x, 1.0, bed2.y)
+			var new_bed_pos := Vector3(bed2.x, Terreno.altura(bed2.x, bed2.y), bed2.y)
 			_pending_adopt_bed.position = new_bed_pos
 			_pending_adopt_bed.rotation.y = deg_to_rad(_pending_rotation + int(spec["bed_rot_offset"]))
 			_resources.update_bed_position(_pending_adopt_bed_orig, new_bed_pos)
@@ -1450,7 +1448,7 @@ func _update_ghost() -> void:
 	_ghost_pos = resolved["pos"]
 	_ghost_inside_shelter = resolved.get("inside")
 	_ghost_adopt_bed = resolved.get("adopt")
-	_ghost.position = Vector3(_ghost_pos.x, _body_y(_kind), _ghost_pos.y)
+	_ghost.position = Vector3(_ghost_pos.x, _body_y(_kind, _ghost_pos), _ghost_pos.y)
 	# A rotação aplica-se ao fantasma inteiro (visuais) — a versão
 	# sólida e as colisões rodam da mesma forma ao Confirmar.
 	_ghost.rotation.y = deg_to_rad(_rotation_deg)

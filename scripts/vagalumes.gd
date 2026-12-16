@@ -31,9 +31,9 @@ const SHADER_ABDOMEN := preload("res://shaders/vagalume_abdomen.gdshader")
 # Zonas de voo: [centro, raio_x, raio_z, altura_base, quantidade]
 # praia sul (perto da agua), grama/centro, templo/ruinas.
 const ZONAS: Array = [
-	[Vector3(0, 2.4, 19), 17.0, 4.5, 10],
-	[Vector3(-2, 2.6, -4), 15.0, 11.0, 12],
-	[Vector3(47.5, 2.8, 2), 6.5, 8.0, 8],
+	[Vector3(0, 2.2, 17), 15.0, 4.0, 10],
+	[Vector3(0, 2.8, 2), 12.0, 9.0, 12],
+	[Vector3(-13, 8.6, -8), 6.5, 7.0, 8],
 ]
 
 var _day_night: Node = null
@@ -312,7 +312,7 @@ func _construir() -> void:
 		inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		# As instancias espalham-se pela ilha/setor: sem isto o
 		# culling pela AABB da malha base esconderia o enxame.
-		inst.custom_aabb = AABB(Vector3(-40, -2, -40), Vector3(110, 12, 80))
+		inst.custom_aabb = AABB(Vector3(-26, -2, -26), Vector3(52, 14, 52))
 		add_child(inst)
 		_mm.append(multi)
 

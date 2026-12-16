@@ -28,6 +28,8 @@ const CamaFolhas := preload("res://scripts/cama_folhas.gd")
 const RochaComum := preload("res://scripts/rocha_comum.gd")
 const Coqueiro := preload("res://scripts/coqueiro.gd")
 const Palmeira := preload("res://scripts/palmeira.gd")
+const Arbusto := preload("res://scripts/arbusto.gd")
+const Terreno := preload("res://scripts/terreno_migracao.gd")
 
 const COLLECT_RADIUS := 1.6
 # 6C: FIRE_POS era a fogueira ORIGINAL — que a 6B removeu da
@@ -39,7 +41,7 @@ const FIRE_POS := Vector3(15.0, 1.0, 5.0)
 const WRECKAGE_POS := Vector3(-22.0, 1.0, 5.0)
 const FIRE_MAX_LEVEL := 3
 
-const TYPE_NAMES := {"madeira": "Madeira", "folhas": "Folhas", "pedra": "Pedra", "sucata": "Sucata", "minerio": "Minério", "rocha": "Rocha dura", "areia": "Monte de areia", "palmeira": "Palmeira", "coqueiro": "Coqueiro", "rocha_praia": "Rocha da praia", "pedrinhas": "Pedrinhas"}
+const TYPE_NAMES := {"madeira": "Madeira", "folhas": "Folhas", "pedra": "Pedra", "sucata": "Sucata", "minerio": "Minério", "rocha": "Rocha dura", "areia": "Monte de areia", "palmeira": "Palmeira", "coqueiro": "Coqueiro", "rocha_praia": "Rocha da praia", "pedrinhas": "Pedrinhas", "arbusto": "Arbusto"}
 const TYPE_COLORS := {
 	"madeira": Color(0.58, 0.40, 0.20),
 	"folhas": Color(0.38, 0.68, 0.30),
@@ -71,13 +73,13 @@ const NODE_DEFS: Array = [
 	["madeira", Vector3(-6.5, 1, -22.5)], ["madeira", Vector3(3, 1, -25)],
 	["madeira", Vector3(11.5, 1, -25)], ["madeira", Vector3(-9.5, 1, -20.5)],
 	["folhas", Vector3(-5, 1, -11)], ["folhas", Vector3(10, 1, 6)],
-	["folhas", Vector3(2.5, 1, -14)], ["folhas", Vector3(-15, 1, -16)],
+	["arbusto", Vector3(2.5, 1, -14)], ["arbusto", Vector3(-15, 1, -16)],
 	["folhas", Vector3(5, 1, -19)], ["folhas", Vector3(-22.5, 1, -11)],
-	["folhas", Vector3(0, 1, 7.5)], ["folhas", Vector3(15, 1, -15)],
+	["arbusto", Vector3(0, 1, 7.5)], ["arbusto", Vector3(15, 1, -15)],
 	["folhas", Vector3(4.5, 1, -20.5)], ["folhas", Vector3(8.5, 1, 5.5)],
-	["folhas", Vector3(23, 1, -7.5)], ["folhas", Vector3(4, 1, 6.5)],
+	["arbusto", Vector3(23, 1, -7.5)], ["arbusto", Vector3(4, 1, 6.5)],
 	["folhas", Vector3(-12.5, 1, -18)], ["folhas", Vector3(-1.5, 1, -20)],
-	["folhas", Vector3(-1, 1, -13.5)], ["folhas", Vector3(-14.5, 1, -5.5)],
+	["arbusto", Vector3(-1, 1, -13.5)], ["arbusto", Vector3(-14.5, 1, -5.5)],
 	["folhas", Vector3(-20, 1, -19)], ["folhas", Vector3(-6.5, 1, -15)],
 	["pedra", Vector3(-7.5, 1, 9)], ["pedra", Vector3(15.6, 1, -7.1)],
 	["pedra", Vector3(5, 1, 14)], ["pedra", Vector3(-12.5, 1, -6)],
@@ -200,10 +202,16 @@ func setup(nino: Node3D, canvas: CanvasLayer) -> void:
 	_desmontagem = Desmontagem.new()
 	_desmontagem.name = "Desmontagem"
 	add_child(_desmontagem)
-	for def in NODE_DEFS:
-		_make_node(String(def[0]), def[1])
+	# Migração 2026-12-16: mesmos tipos/índices (save de
+	# coletados válido; parte dos montes de folhas virou
+	# arbusto), posições redistribuídas no terreno 48x48
+	# na altura do terreno.
+	var posicoes := Terreno.posicoes_recursos(NODE_DEFS)
+	for i in NODE_DEFS.size():
+		var def: Array = NODE_DEFS[i]
+		_make_node(String(def[0]), posicoes[i])
 		if String(def[0]) in ["palmeira", "coqueiro", "pedra", "rocha_praia"]:
-			_preaquecer_fila.append([String(def[0]), def[1]])
+			_preaquecer_fila.append([String(def[0]), posicoes[i]])
 	_build_torch()
 	_build_hud(canvas)
 
@@ -466,6 +474,8 @@ func apply_save_data(d: Dictionary) -> void:
 		if String(n["type"]) == "palmeira":
 			n["estagio"] = 0
 			Palmeira.aplicar_estagio(n["visual"], n["pos"], 0)
+		if String(n["type"]) == "arbusto":
+			_aplicar_estagio_arbusto(n, 0)
 	for idx in (d.get("collected", []) as Array):
 		var i: int = int(idx)
 		if i >= 0 and i < _nodes.size():
@@ -493,6 +503,9 @@ func apply_save_data(d: Dictionary) -> void:
 					_nodes[j]["estagio"] = clampi(int(p[1]), 0, 2)
 					Palmeira.aplicar_estagio(_nodes[j]["visual"],
 						_nodes[j]["pos"], clampi(int(p[1]), 0, 2))
+				if String(_nodes[j]["type"]) == "arbusto":
+					_aplicar_estagio_arbusto(_nodes[j],
+						clampi(int(p[1]), 0, 1))
 	# Camas: apagar as atuais e reconstruir as guardadas.
 	clear_beds()
 	for b in (d.get("beds", []) as Array):
@@ -631,6 +644,17 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 			_box(visual, Vector3(0, 0.30, 0), Vector3(0.50, 0.20, 0.50), leaf_light, 0.6)
 			box_shape.size = Vector3(0.75, 0.45, 0.75)
 			shape.position = Vector3(0, 0.22, 0)
+		"arbusto":
+			# Arbusto novo (folha do Marcelo): coleta à
+			# mão em 2 toques, +2 Folhas +1 Madeira
+			# (galhos); estágios cheio -> meio -> galhos.
+			# LOD perto/longe (arbusto.gd).
+			var par := Arbusto.construir_com_lod(visual, 0)
+			for mi in par:
+				(mi as MeshInstance3D).rotation.y = \
+					fposmod(pos.x * 1.7 + pos.z * 2.3, TAU)
+			box_shape.size = Vector3(1.5, 1.6, 1.5)
+			shape.position = Vector3(0, 0.8, 0)
 		"pedra":
 			# Rocha comum (folhas modelo+texturas 2026-12-13):
 			# monte piramidal de blocos em degraus, texturizado
@@ -719,6 +743,13 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 			shape.position = Vector3(0, 1.15, 0)
 	shape.shape = box_shape
 	body.add_child(shape)
+	if rtype in ["palmeira", "coqueiro"]:
+		# LOD de vegetação: copa/tronco só dentro do
+		# alcance da câmara ortográfica + margem.
+		for filho in visual.get_children():
+			if filho is GeometryInstance3D:
+				(filho as GeometryInstance3D).visibility_range_end = 40.0
+				(filho as GeometryInstance3D).visibility_range_end_margin = 4.0
 	_nodes.append({
 		"type": rtype, "pos": pos, "body": body, "visual": visual,
 		"shape": shape, "active": true, "hits": 0,
@@ -1034,6 +1065,20 @@ func _aplicar_estagio_rocha(n: Dictionary, estagio: int) -> void:
 		String(n["type"]) == "rocha_praia", estagio)
 
 
+func _aplicar_estagio_arbusto(n: Dictionary, estagio: int) -> void:
+	n["estagio"] = estagio
+	var visual: Node3D = n["visual"]
+	for filho in visual.get_children():
+		if filho is MeshInstance3D:
+			var longe: bool = String(filho.name).ends_with("Longe")
+			(filho as MeshInstance3D).mesh = \
+				Arbusto.dados(estagio, longe)["malha"]
+
+
+func get_estagio_arbusto(n: Dictionary) -> int:
+	return int(n.get("estagio", 0))
+
+
 func get_estagio_rocha(n: Dictionary) -> int:
 	return int(n.get("estagio", 0))
 
@@ -1079,6 +1124,8 @@ func _hits_needed(rtype: String, tool: String) -> int:
 			return 3
 		"folhas":
 			return 1
+		"arbusto":
+			return 2
 		"pedra", "rocha_praia":
 			# So picareta: 3 golpes, estagios 1 e 2 visiveis.
 			return 3
@@ -1173,6 +1220,9 @@ func collect_nearest() -> bool:
 		if rtype == "palmeira":
 			n["estagio"] = int(n["hits"])
 			Palmeira.aplicar_estagio(visual, n["pos"], int(n["hits"]))
+		if rtype == "arbusto":
+			n["estagio"] = 1
+			_aplicar_estagio_arbusto(n, 1)
 		_show_toast("%s %d/%d" % [String(TYPE_NAMES[rtype]), int(n["hits"]), needed])
 		return true
 	# Nó completo: sem respawn, dá os recursos. Árvores,
@@ -1224,6 +1274,10 @@ func collect_nearest() -> bool:
 				_show_toast("+2 Folhas")
 			else:
 				_show_toast("+1 Folhas")
+		"arbusto":
+			_inventory["folhas"] = int(_inventory["folhas"]) + 2
+			_inventory["madeira"] = int(_inventory["madeira"]) + 1
+			_show_toast("+2 Folhas, +1 Madeira (galhos)")
 		_:
 			_inventory[rtype] = int(_inventory[rtype]) + 1
 			_show_toast("+1 " + String(TYPE_NAMES[rtype]))

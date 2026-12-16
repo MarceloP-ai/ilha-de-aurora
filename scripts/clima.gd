@@ -17,6 +17,9 @@ extends Node3D
 ## trovão atrasado — sem estrobo rápido.
 
 const IlhaGohud := preload("res://ui/ilha_gohud.gd")
+const Terreno := preload("res://scripts/terreno_migracao.gd")
+const Hibrido := preload("res://scripts/terreno_hibrido.gd")
+const ESTACOES_CHAVE: Array[String] = ["primavera", "verao", "outono", "inverno"]
 
 const ESTACOES: Array[String] = ["Primavera", "Verão", "Outono", "Inverno"]
 const DIAS_POR_ESTACAO := 3
@@ -232,6 +235,7 @@ func apply_save_data(d: Dictionary) -> void:
 	if d.has("rng_state"):
 		_rng.state = int(d["rng_state"])
 	_definir_alvos_do_estado()
+	Hibrido.aplicar_estacao(ESTACOES_CHAVE[get_estacao()])
 	if _day_night != null:
 		_hora_anterior = float(_day_night.get_hour())
 	_aplicar_fatores(true)
@@ -240,6 +244,7 @@ func apply_save_data(d: Dictionary) -> void:
 
 func debug_set_dia(dia: int) -> void:
 	_dia = maxi(0, dia)
+	Hibrido.aplicar_estacao(ESTACOES_CHAVE[get_estacao()])
 	_atualizar_hud(true)
 
 
@@ -408,9 +413,11 @@ func _atualizar_dia() -> void:
 	if cruzou_seis and salto < 13.0:
 		var estacao_antes := get_estacao()
 		_dia += 1
-		if get_estacao() != estacao_antes and _resources != null \
-				and _resources.has_method("show_toast"):
-			_resources.show_toast("Nova estação: " + get_estacao_nome())
+		if get_estacao() != estacao_antes:
+			# Tinta de estação do terreno híbrido.
+			Hibrido.aplicar_estacao(ESTACOES_CHAVE[get_estacao()])
+			if _resources != null and _resources.has_method("show_toast"):
+				_resources.show_toast("Nova estação: " + get_estacao_nome())
 		_atualizar_hud(true)
 	_hora_anterior = hora
 
@@ -424,7 +431,7 @@ func _seguir_nino() -> void:
 	if _gotas != null:
 		_gotas.position = centro + Vector3(0, 13.0, 0)
 	if _respingos != null:
-		_respingos.position = centro + Vector3(0, 1.04, 0)
+		_respingos.position = centro + Vector3(0, Terreno.altura(centro.x, centro.z) + 0.04, 0)
 
 
 func _aplicar_fatores(forcar: bool) -> void:
@@ -643,7 +650,7 @@ func _construir_fita_raio() -> void:
 	for i in 10:
 		pontos.append(p)
 		p += Vector3(_rng.randf_range(-0.9, 0.9), -1.95, _rng.randf_range(-0.5, 0.5))
-	pontos.append(Vector3(p.x, 0.8, p.z))
+	pontos.append(Vector3(p.x, Terreno.altura(p.x, p.z) + 0.2, p.z))
 	var verts := PackedVector3Array()
 	var norms := PackedVector3Array()
 	var cols := PackedColorArray()

@@ -29,10 +29,14 @@ const SAVE_PATH := "user://ilha_save.cfg"
 # motivo, camas e construções colocadas NÃO são escaladas: ficam
 # nas coordenadas guardadas, que continuam válidas. Saves v2 já
 # guardam as coordenadas novas e carregam sem migração.
-const SAVE_VERSION := 2
+# Migração 2026-12-16: v3 = terreno híbrido 48x48. Saves
+# v1/v2 (mapa antigo) carregam sem perder nada: inventário,
+# nós coletados (mesmos índices), ferramentas, missões,
+# clima e puzzle (coordenadas locais) intactos; Nino,
+# construções e cama migram para pontos planos seguros.
+const SAVE_VERSION := 3
 const SAVE_VERSION_OLD := 1
-const MIGRATE_SCALE := 2.5
-const MIGRATE_LIMIT := 30.5
+const Terreno := preload("res://scripts/terreno_migracao.gd")
 const AUTOSAVE_SECONDS := 60.0
 
 var _nino: Node3D = null
@@ -121,29 +125,58 @@ func load_game() -> bool:
 	# v1 = ilha 32x32 (migra, ver SAVE_VERSION_OLD); v2 = ilha
 	# 60x60; qualquer outra versão é rejeitada (não se adivinha).
 	var ver := int(cfg.get_value("meta", "version", 0))
-	if ver != SAVE_VERSION and ver != SAVE_VERSION_OLD:
+	if ver < 1 or ver > SAVE_VERSION:
 		return false
-	var migrating := ver == SAVE_VERSION_OLD
+	var migrating := ver < SAVE_VERSION
 	# Ordem: hora primeiro (o calor e as missões dependem dela),
 	# depois recursos (camas e nós), ferramentas, missões,
 	# construções e, por fim, a posição do Nino e o calor.
 	if _day_night != null:
 		_day_night.set_time_of_day(float(cfg.get_value("time", "hour", 8.0)))
+	var camas_antigas: Array = []
 	if _resources != null and _resources.has_method("apply_save_data"):
 		var res_data: Dictionary = cfg.get_value("game", "resources", {})
 		if migrating:
-			# Âncora da fogueira por omissão v1 (6, 2) -> (15, 5);
-			# fogueira colocada (outro valor) fica onde está.
-			var fp: Array = res_data.get("fire_pos", [15.0, 5.0])
-			if fp.size() >= 2 and is_equal_approx(float(fp[0]), 6.0) and is_equal_approx(float(fp[1]), 2.0):
-				res_data["fire_pos"] = [15.0, 5.0]
+			camas_antigas = (res_data.get("beds", []) as Array).duplicate()
+			res_data["beds"] = []
+			res_data["fire_pos"] = [11.0, 12.0]
 		_resources.apply_save_data(res_data)
 	if _tools != null and _tools.has_method("apply_save_data"):
 		_tools.apply_save_data(cfg.get_value("game", "tools", {}))
 	if _missions != null and _missions.has_method("apply_save_data"):
 		_missions.apply_save_data(cfg.get_value("game", "missions", {}))
 	if _placement != null and _placement.has_method("apply_save_data"):
-		_placement.apply_save_data(cfg.get_value("game", "placement", {}))
+		_placement.apply_save_data(
+			cfg.get_value("game", "placement", {}), migrating)
+	if migrating and _resources != null:
+		# Cama antiga: dentro de abrigo migrado volta ao
+		# encaixe dele; fora, vai para slot plano seguro.
+		var abrigos: Array = _placement.get_shelter_infos() \
+			if _placement != null else []
+		for b in camas_antigas:
+			var bp: Array = b
+			if bp.size() < 4:
+				continue
+			var rot_cama := float(bp[3])
+			var posta := false
+			for info in abrigos:
+				var sp: Vector2 = info["pos"]
+				var spec: Dictionary = _placement._shelter_spec(
+					String(info.get("kind", "abrigo")))
+				var local: Vector2 = spec["bed_local"]
+				var srot := int(info.get("rot", 0))
+				var bed2: Vector2 = sp + _placement._world_offset(
+					local, srot)
+				_resources.add_bed_at(Vector3(bed2.x,
+					Terreno.altura(bed2.x, bed2.y), bed2.y),
+					deg_to_rad(srot + int(spec["bed_rot_offset"])))
+				posta = true
+				break
+			if not posta:
+				var slot := Terreno.posicao_migracao_construcao(
+					Vector2(1.4, 0.55), [])
+				_resources.add_bed_at(Vector3(slot.x,
+					Terreno.altura(slot.x, slot.y), slot.y), rot_cama)
 	if _livro != null and _livro.has_method("apply_save_data"):
 		# Saves antigos sem abilities/*: false/0 (livro por ler).
 		# Sem light_mirrors = save do puzzle antigo das tochas:
@@ -164,9 +197,14 @@ func load_game() -> bool:
 		var nx := float(cfg.get_value("nino", "x", 0.0))
 		var nz := float(cfg.get_value("nino", "z", 0.0))
 		if migrating:
-			nx = clampf(nx * MIGRATE_SCALE, -MIGRATE_LIMIT, MIGRATE_LIMIT)
-			nz = clampf(nz * MIGRATE_SCALE, -MIGRATE_LIMIT, MIGRATE_LIMIT)
-		_nino.position = Vector3(nx, 1.0, nz)
+			# Mapa antigo: acorda no spawn da praia sul.
+			var spawn := Terreno.posicao_spawn()
+			nx = spawn.x
+			nz = spawn.z
+		else:
+			nx = clampf(nx, -23.5, 23.5)
+			nz = clampf(nz, -23.5, 23.5)
+		_nino.position = Vector3(nx, Terreno.altura(nx, nz), nz)
 		_nino.rotation.y = float(cfg.get_value("nino", "rot", 0.0))
 	if _clima != null and _clima.has_method("apply_save_data"):
 		# Save antigo sem secção clima: Primavera, dia 0, limpo.

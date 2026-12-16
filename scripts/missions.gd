@@ -17,7 +17,7 @@ const ThemedButtons := preload("res://ui/themed_buttons.gd")
 const IlhaGohud := preload("res://ui/ilha_gohud.gd")
 const BotaoCircularScene := preload("res://scenes/botao_circular.tscn")
 
-const WRECKAGE_POS := Vector3(-22.0, 1.0, 5.0)
+const WRECKAGE_POS := Vector3(-5.0, 0.95, 18.0) # praia sul (migração)
 const WRECKAGE_RADIUS := 2.5
 const BED_RADIUS := 2.0
 const COLLECT_GOAL := 3
@@ -526,7 +526,7 @@ func _process(delta: float) -> void:
 					wake_spot = _placement.find_wake_spot(_sleep_bed_pos, _sleep_bed_rot)
 				else:
 					var side := Vector3(sin(_sleep_bed_rot), 0.0, cos(_sleep_bed_rot))
-					wake_spot = Vector3(_sleep_bed_pos.x, 1.0, _sleep_bed_pos.z) + side * 1.0
+					wake_spot = Vector3(_sleep_bed_pos.x, _sleep_bed_pos.y, _sleep_bed_pos.z) + side * 1.0
 				_nino.wake_up_to(wake_spot)
 		# Nino parado enquanto dorme: o _physics_process do Main
 		# continua a chamar move com o input — anula-se aqui.

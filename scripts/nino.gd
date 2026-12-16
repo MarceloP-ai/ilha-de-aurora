@@ -82,7 +82,7 @@ const JUMP_VELOCITY := 7.5
 # main.gd define island_limit_east = 55,0 em produção; o valor
 # 35,0 da exploração (offset +26) ficou dentro da ilha nova e
 # já não se usa.
-@export var island_limit := 30.5
+@export var island_limit := 23.5
 @export var island_limit_east := -1.0
 
 var move_direction := Vector3.ZERO
@@ -208,7 +208,7 @@ var _wake_has_target := false
 # do tronco (LIE_HIP_Y - 0,006, x escala 1,3) descansa sobre
 # a cama, as pernas ficam logo acima dela e a cabeça sobre
 # o travesseiro.
-const SLEEP_Y := 1.23
+const SLEEP_Y := 0.23 # acima do chão da cama (migração: cama na altura do terreno)
 
 
 func set_torch_equipped(v: bool) -> void:
@@ -340,7 +340,7 @@ func climb_into_bed(bed_pos: Vector3, bed_rot: float) -> bool:
 		return false
 	var bed_x := Vector3(cos(bed_rot), 0.0, -sin(bed_rot))
 	_bed_from = position
-	_bed_to = Vector3(bed_pos.x, SLEEP_Y, bed_pos.z) + bed_x * 0.58
+	_bed_to = Vector3(bed_pos.x, bed_pos.y + SLEEP_Y, bed_pos.z) + bed_x * 0.58
 	_bed_yaw_from = rotation.y
 	_bed_yaw_to = bed_rot + PI * 0.5
 	_bed_t = 0.0
@@ -358,7 +358,7 @@ func lie_down_for_sleep() -> void:
 func wake_up_slow() -> void:
 	# Acordar devagar (dormir ou intro): levantar em ~1,5 s, no
 	# mesmo sítio (a intro acorda na areia, onde já está).
-	wake_up_to(Vector3(position.x, 1.0, position.z))
+	wake_up_to(Vector3(position.x, _chao_y(position.x, position.z), position.z))
 
 
 func wake_up_to(target: Vector3) -> void:
@@ -373,7 +373,7 @@ func wake_up_to(target: Vector3) -> void:
 	_waking = true
 	_wake_t = 0.0
 	_wake_from = position
-	_wake_to = Vector3(target.x, 1.0, target.z)
+	_wake_to = Vector3(target.x, target.y, target.z)
 	_wake_has_target = true
 
 
@@ -415,6 +415,11 @@ func try_jump() -> void:
 @onready var _shadow: MeshInstance3D = $SombraContato
 
 const NinoVisual := preload("res://scripts/nino_visual.gd")
+const Terreno := preload("res://scripts/terreno_migracao.gd")
+
+
+func _chao_y(x: float, z: float) -> float:
+	return Terreno.altura(x, z)
 
 func _ready() -> void:
 	# Visual novo (folha de referência, expressão determinada):
@@ -683,7 +688,7 @@ func move(input_direction: Vector2, delta: float) -> void:
 			_waking = true
 			_wake_t = 0.0
 			_wake_from = position
-			_wake_to = Vector3(position.x, 1.0, position.z)
+			_wake_to = Vector3(position.x, _chao_y(position.x, position.z), position.z)
 			_wake_has_target = true
 		direction = Vector3.ZERO
 	# A acordar (~1,5 s): sem controlo até estar de pé. Desliza do
@@ -695,11 +700,11 @@ func move(input_direction: Vector2, delta: float) -> void:
 		var we := ws * ws * (3.0 - 2.0 * ws)
 		if _wake_has_target:
 			position = _wake_from.lerp(_wake_to, we)
-			position.y = lerpf(_wake_from.y, 1.0, we)
+			position.y = lerpf(_wake_from.y, _wake_to.y, we)
 		if _wake_t >= WAKE_DUR:
 			_waking = false
 			_wake_has_target = false
-			position.y = 1.0
+			position.y = _wake_to.y
 			if _collision != null:
 				_collision.set_deferred("disabled", false)
 		direction = Vector3.ZERO

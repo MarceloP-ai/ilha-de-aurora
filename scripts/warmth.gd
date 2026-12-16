@@ -1,4 +1,5 @@
 extends Node3D
+const Terreno := preload("res://scripts/terreno_migracao.gd")
 ## Sobrevivência leve da noite — Opção B (aprovada pelo Marcelo).
 ## Só à noite (21:00–05:00) e só ACORDADO: um medidor de calor
 ## 0–100 que cai ~100 em 60 s longe do calor e enche em ~10–15 s
@@ -342,7 +343,7 @@ func _faint_wake_spot() -> Vector3:
 						return _placement.find_wake_spot(bpos, float(info["rot"]))
 					var rot: float = float(info["rot"])
 					var side := Vector3(sin(rot), 0.0, cos(rot))
-					return Vector3(bpos.x, 1.0, bpos.z) + side * 1.0
+					return Vector3(bpos.x, bpos.y, bpos.z) + side * 1.0
 	if _placement != null and _placement.has_method("get_shelter_infos"):
 		var best := Vector3.ZERO
 		var best_d := 1.0e9
@@ -351,10 +352,10 @@ func _faint_wake_spot() -> Vector3:
 			var d := Vector2(_nino.position.x - c.x, _nino.position.z - c.y).length()
 			if d < best_d:
 				best_d = d
-				best = Vector3(c.x, 1.0, c.y)
+				best = Vector3(c.x, Terreno.altura(c.x, c.y), c.y)
 		if best_d < 1.0e8:
 			return best
-	return Vector3(0.0, 1.0, 0.0)
+	return Terreno.posicao_spawn()
 
 
 func _update_faint(delta: float) -> void:
