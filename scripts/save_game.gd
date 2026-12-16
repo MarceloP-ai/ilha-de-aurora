@@ -49,10 +49,11 @@ var _warmth: Node = null
 var _main: Node = null
 var _livro: Node = null
 var _clima: Node = null
+var _viking: Node = null
 var _autosave_t := 0.0
 
 
-func setup(nino: Node3D, resources_node: Node, tools_node: Node, missions_node: Node, day_night_node: Node, placement_node: Node, warmth_node: Node, main_node: Node, livro_node: Node = null, clima_node: Node = null) -> void:
+func setup(nino: Node3D, resources_node: Node, tools_node: Node, missions_node: Node, day_night_node: Node, placement_node: Node, warmth_node: Node, main_node: Node, livro_node: Node = null, clima_node: Node = null, viking_node: Node = null) -> void:
 	_nino = nino
 	_resources = resources_node
 	_tools = tools_node
@@ -63,6 +64,7 @@ func setup(nino: Node3D, resources_node: Node, tools_node: Node, missions_node: 
 	_main = main_node
 	_livro = livro_node
 	_clima = clima_node
+	_viking = viking_node
 
 
 func has_save() -> bool:
@@ -98,6 +100,8 @@ func save_game(quiet: bool = false) -> bool:
 		cfg.set_value("abilities", "light_gate_open", bool(ab.get("light_gate_open", false)))
 		cfg.set_value("abilities", "light_block_x", float(ab.get("light_block_x", 45.5)))
 		cfg.set_value("abilities", "light_block_z", float(ab.get("light_block_z", 2.5)))
+	if _viking != null and _viking.has_method("get_save_data"):
+		cfg.set_value("game", "viking", _viking.get_save_data())
 	if _clima != null and _clima.has_method("get_save_data"):
 		var clima: Dictionary = _clima.get_save_data()
 		cfg.set_value("clima", "dia", int(clima.get("dia", 0)))
@@ -217,6 +221,9 @@ func load_game() -> bool:
 			"nuvem": float(cfg.get_value("clima", "nuvem", 0.0)),
 			"vento": float(cfg.get_value("clima", "vento", 0.0)),
 		})
+	if _viking != null and _viking.has_method("apply_save_data"):
+		# Save antigo sem a missão: barco por reparar.
+		_viking.apply_save_data(cfg.get_value("game", "viking", {}))
 	if _warmth != null and _warmth.has_method("debug_set_warmth"):
 		_warmth.debug_set_warmth(float(cfg.get_value("warmth", "value", 100.0)))
 	if _resources != null and _resources.has_method("show_toast"):
@@ -237,6 +244,8 @@ func _busy() -> bool:
 	if _placement != null and _placement.has_method("is_placing") and bool(_placement.is_placing()):
 		return true
 	if _main != null and _main.has_method("is_inventory_open") and bool(_main.is_inventory_open()):
+		return true
+	if _viking != null and _viking.has_method("dialogo_aberto") and bool(_viking.dialogo_aberto()):
 		return true
 	if _main != null and _main.has_method("is_settings_open") and bool(_main.is_settings_open()):
 		return true

@@ -56,6 +56,8 @@ const ITEM_NAMES := {
 	"picareta": "Picareta", "facao": "Facão", "pa": "Pá",
 	"tocha": "Tocha", "fogueira": "Fogueira",
 	"cama": "Cama de folhas",
+	"escudo_viking": "Escudo Viking",
+	"armadura_viking": "Armadura Viking",
 }
 const ITEM_DESCS := {
 	"madeira": "Troncos da floresta, para construir e acender fogo.",
@@ -70,20 +72,26 @@ const ITEM_DESCS := {
 	"tocha": "Luz que acompanha o Nino à noite e aquece.",
 	"fogueira": "Fogueiras colocadas na ilha. Aquecem à noite.",
 	"cama": "Cama de folhas para posicionar. Dormir passa a noite.",
+	"escudo_viking": "Recompensa do viking. Na mão esquerda, corta o vento frio.",
+	"armadura_viking": "Recompensa do viking. No peito, protege do frio e da chuva.",
 }
 const INV_ORDER: Array = ["madeira", "folhas", "pedra", "sucata", "minerio",
-	"machado", "picareta", "facao", "pa", "tocha", "fogueira", "cama"]
+	"machado", "picareta", "facao", "pa", "tocha", "fogueira", "cama",
+	"escudo_viking", "armadura_viking"]
 const TOOL_IDS: Array = ["machado", "picareta", "facao", "pa"]
 const FILTER_RECURSOS: Array = ["madeira", "folhas", "pedra", "sucata",
 	"minerio", "fogueira", "cama"]
-const FILTER_FERRAMENTAS: Array = ["machado", "picareta", "facao", "pa", "tocha"]
-const EQUIPABLE_IDS: Array = ["machado", "picareta", "facao", "pa", "tocha"]
+const FILTER_FERRAMENTAS: Array = ["machado", "picareta", "facao", "pa", "tocha",
+	"escudo_viking", "armadura_viking"]
+const EQUIPABLE_IDS: Array = ["machado", "picareta", "facao", "pa", "tocha",
+	"escudo_viking", "armadura_viking"]
 const EQUIP_SLOTS: Array = ["cabeca", "peito", "mao_esquerda", "mao_direita"]
 
 var _resources: Node = null
 var _placement: Node = null
 var _missions: Node = null
 var _tools: Node = null
+var _viking: Node = null
 var _nino_ref: Node3D = null
 var _open := false
 var _aba := "inventario"
@@ -167,6 +175,12 @@ func setup(canvas: CanvasLayer, resources_node: Node, placement_node: Node,
 func set_tools(t: Node) -> void:
 	_tools = t
 	_last_sig = ""
+
+
+func set_missao_viking(v: Node) -> void:
+	_viking = v
+	_last_sig = ""
+	_vp_sync_key = ""
 
 
 func apply_safe_area(m: Vector4) -> void:
@@ -350,6 +364,8 @@ func _qty_of(key: String) -> int:
 			if _placement != null else 0
 	if key == "cama":
 		return 1 if _resources.bed_built() else 0
+	if key in ["escudo_viking", "armadura_viking"]:
+		return 1 if (_viking != null and _viking.possui_item(key)) else 0
 	return 0
 
 
@@ -366,6 +382,9 @@ func _slot_occupied(key: String) -> bool:
 	if key in TOOL_IDS and _equipped_key() == key:
 		return false
 	if key == "tocha" and _torch_equipped():
+		return false
+	if key in ["escudo_viking", "armadura_viking"] \
+			and item_equipado(key):
 		return false
 	return true
 
@@ -386,6 +405,8 @@ func item_equipado(key: String) -> bool:
 		return _equipped_key() == key
 	if key == "tocha":
 		return _torch_equipped()
+	if key in ["escudo_viking", "armadura_viking"]:
+		return _viking != null and _viking.item_equipado(key)
 	return false
 
 
@@ -406,6 +427,8 @@ func desequipar_item(key: String) -> bool:
 		_tools.unequip()
 	elif key == "tocha":
 		_resources.set_torch_equipped(false)
+	elif key in ["escudo_viking", "armadura_viking"]:
+		_viking.desequipar_item(key)
 	_selected_key = key
 	_set_feedback("%s desequipada — voltou ao inventário" % String(
 		ITEM_NAMES.get(key, key)))
@@ -429,6 +452,9 @@ func equipar_item(key: String) -> bool:
 		if _resources == null or not _resources.has_torch():
 			return false
 		_resources.set_torch_equipped(true)
+	elif key in ["escudo_viking", "armadura_viking"]:
+		if _viking == null or not _viking.equipar_item(key):
+			return false
 	else:
 		return false
 	_selected_key = key
@@ -471,6 +497,10 @@ func _state_signature() -> String:
 		parts.append(str(_resources.get_fire_level()))
 		parts.append("cama" if _resources.bed_built() else "-")
 		parts.append(str(_resources.get_total_collected()))
+	if _viking != null:
+		for k in ["escudo_viking", "armadura_viking"]:
+			parts.append(k if _viking.possui_item(k) else "-")
+			parts.append(k + "_eq" if _viking.item_equipado(k) else "-")
 	if _tools != null:
 		parts.append(String(_tools.get_equipped()))
 		for tid in TOOL_IDS:
@@ -732,25 +762,35 @@ func _refresh_crafts() -> void:
 func _refresh_equipment() -> void:
 	var eq := String(_tools.get_equipped()) if _tools != null else ""
 	var has_torch: bool = _torch_equipped()
-	var key := eq + "|" + ("1" if has_torch else "0")
+	var escudo_eq := item_equipado("escudo_viking")
+	var armadura_eq := item_equipado("armadura_viking")
+	var key := eq + "|" + ("1" if has_torch else "0") \
+		+ ("|esc" if escudo_eq else "") \
+		+ ("|arm" if armadura_eq else "")
 	if key != _equip_icon_key:
 		_equip_icon_key = key
 		_preencher_slot("mao_direita",
 			eq if eq != "" else ("tocha" if has_torch else ""), false)
 		_preencher_slot("mao_esquerda",
-			"tocha" if (eq != "" and has_torch) else "escudo",
-			not (eq != "" and has_torch))
+			"escudo_viking" if escudo_eq else (
+			"tocha" if (eq != "" and has_torch) else "escudo"),
+			not escudo_eq and not (eq != "" and has_torch))
+		_preencher_slot("peito",
+			"armadura_viking" if armadura_eq else "camisa",
+			not armadura_eq)
 	if _equip_labels.has("mao_direita"):
 		(_equip_labels["mao_direita"] as Label).text = \
 			String(_tools.get_tool_name(eq)) if eq != "" else (
 			"Tocha" if has_torch else "Vazio")
 	if _equip_labels.has("mao_esquerda"):
 		(_equip_labels["mao_esquerda"] as Label).text = \
-			"Tocha" if (eq != "" and has_torch) else "Vazio"
+			"Escudo Viking" if escudo_eq else (
+			"Tocha" if (eq != "" and has_torch) else "Vazio")
 	if _equip_labels.has("cabeca"):
 		(_equip_labels["cabeca"] as Label).text = "Vazio"
 	if _equip_labels.has("peito"):
-		(_equip_labels["peito"] as Label).text = "Vazio"
+		(_equip_labels["peito"] as Label).text = \
+			"Armadura Viking" if armadura_eq else "Vazio"
 
 
 func _preencher_slot(key: String, icone: String, apagado: bool) -> void:
@@ -854,6 +894,10 @@ func _refresh_detalhe() -> void:
 				"esquerda" if eq != "" else "direita")
 		elif _selected_key == "tocha" and _resources.has_torch():
 			_det_note.text = "Guardada no inventário · EQUIPAR põe na mão."
+		elif _selected_key in ["escudo_viking", "armadura_viking"]:
+			_det_note.text = ("Equipado · DESEQUIPAR devolve ao inventário."
+				if item_equipado(_selected_key) else
+				"No inventário · EQUIPAR veste no Nino.")
 		else:
 			_det_note.text = "Tens %d." % _qty_of(_selected_key)
 		_det_note.add_theme_color_override("font_color", COL_MUTED)
@@ -982,7 +1026,9 @@ func _sync_viewport() -> void:
 	if _tools != null:
 		eq = String(_tools.get_equipped())
 	has_torch = _torch_equipped()
-	var key := eq + "|" + ("1" if has_torch else "0")
+	var key := eq + "|" + ("1" if has_torch else "0") \
+		+ ("|esc" if item_equipado("escudo_viking") else "") \
+		+ ("|arm" if item_equipado("armadura_viking") else "")
 	if key == _vp_sync_key:
 		return
 	_vp_sync_key = key
@@ -1010,10 +1056,27 @@ func _sync_viewport() -> void:
 			copy_t.rotation.x = 1.0
 			(_vp_nino.get_node(src_arm) as Node3D).add_child(copy_t)
 			_vp_copies["torch"] = copy_t
+	if item_equipado("escudo_viking"):
+		var src_e: Node3D = _vp_main_node(
+			"BracoEsquerdo/EscudoViking")
+		if src_e != null:
+			var copy_e: Node3D = src_e.duplicate() as Node3D
+			copy_e.visible = true
+			(_vp_nino.get_node("BracoEsquerdo") as Node3D).add_child(copy_e)
+			_vp_copies["escudo"] = copy_e
+	if item_equipado("armadura_viking"):
+		var src_a: Node3D = _vp_main_node(
+			"CorpoGrupo/ArmaduraViking")
+		if src_a != null:
+			var copy_a: Node3D = src_a.duplicate() as Node3D
+			copy_a.visible = true
+			(_vp_nino.get_node("CorpoGrupo") as Node3D).add_child(copy_a)
+			_vp_copies["armadura"] = copy_a
 	if _vp_arm_r != null:
 		_vp_arm_r.rotation.x = -1.0 if (eq != "" or has_torch) else 0.0
 	if _vp_arm_l != null:
-		_vp_arm_l.rotation.x = -1.0 if (has_torch and eq != "") else 0.0
+		_vp_arm_l.rotation.x = -1.0 if (has_torch and eq != "") else (
+			-0.35 if item_equipado("escudo_viking") else 0.0)
 
 
 func _on_viewport_input(event: InputEvent) -> void:
@@ -1034,7 +1097,9 @@ func _fits_in_slot(key: String, slot: String) -> bool:
 		"mao_direita":
 			return key in TOOL_IDS or key == "tocha"
 		"mao_esquerda":
-			return key == "tocha"
+			return key == "tocha" or key == "escudo_viking"
+		"peito":
+			return key == "armadura_viking"
 		_:
 			return false
 
@@ -1051,7 +1116,12 @@ func _slot_item_for(slot: String) -> String:
 				return eq
 			return "tocha" if has_torch else ""
 		"mao_esquerda":
+			if item_equipado("escudo_viking"):
+				return "escudo_viking"
 			return "tocha" if (eq != "" and has_torch) else ""
+		"peito":
+			return "armadura_viking" \
+				if item_equipado("armadura_viking") else ""
 	return ""
 
 
@@ -1165,6 +1235,9 @@ func _drop_on_slot(key: String, slot: String) -> void:
 				_set_feedback("%s equipada!" % String(
 					_tools.get_tool_name(key)))
 			_refresh(true)
+		return
+	if key in ["escudo_viking", "armadura_viking"]:
+		equipar_item(key)
 		return
 	if key == "tocha":
 		# Equipa na mão certa pela regra das mãos (direita sem

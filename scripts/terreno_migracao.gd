@@ -621,6 +621,8 @@ static func area_construivel(centro: Vector2, metade: Vector2) -> bool:
 			- Vector2(2.9, 1.9), Vector2(5.8, 3.8)),
 		Rect2(Vector2(DESTROCOS.x, DESTROCOS.z)
 			- Vector2(3.0, 2.0), Vector2(6.0, 4.0)),
+		# Barco viking na praia sul (missao_viking.gd).
+		Rect2(Vector2(8.5, 15.5), Vector2(12.0, 8.0)),
 	]
 	var pegada := Rect2(centro - metade, metade * 2.0)
 	for r in reservadas:
@@ -694,6 +696,9 @@ static func _candidato_recurso(tipo: String, x: float, z: float,
 		return -999.0
 	if Vector2(x, z).distance_to(
 			Vector2(DESTROCOS.x, DESTROCOS.z)) < 3.2:
+		return -999.0
+	# Área do barco viking e da patrulha: sem recursos.
+	if x > 8.0 and x < 21.0 and z > 15.0:
 		return -999.0
 	var sul := smoothstep(6.0, 16.0, z)
 	match tipo:

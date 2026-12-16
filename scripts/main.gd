@@ -120,6 +120,7 @@ var _inventory: Node = null
 var _livro_templo: Node = null
 var _vagalumes: Node = null
 var _clima: Node = null
+var _missao_viking: Node = null
 var _weather_wind := 0.0
 const BotaoCircularScene := preload("res://scenes/botao_circular.tscn")
 
@@ -221,6 +222,10 @@ func get_livro_templo() -> Node:
 
 func get_clima() -> Node:
 	return _clima
+
+
+func get_missao_viking() -> Node:
+	return _missao_viking
 
 
 func set_weather_wind(v: float) -> void:
@@ -367,6 +372,17 @@ func _ready() -> void:
 			_warmth.set_clima(_clima)
 		if _vagalumes != null and _vagalumes.has_method("set_clima"):
 			_vagalumes.set_clima(_clima)
+	# Missão do viking: barco quebrado na praia sul, NPC,
+	# reparos por etapas e recompensa equipável.
+	if not embed_mode:
+		_missao_viking = preload("res://scripts/missao_viking.gd").new()
+		_missao_viking.name = "MissaoViking"
+		add_child(_missao_viking)
+		_missao_viking.setup(nino, $CanvasLayer, _resources,
+			_warmth, self)
+		if _inventory != null and _inventory.has_method(
+				"set_missao_viking"):
+			_inventory.set_missao_viking(_missao_viking)
 	# Guardar / Carregar (save_game.gd): ConfigFile nativo, sem
 	# plugin de save — guarda inventário, nós, ferramentas,
 	# missões, hora, calor, construções e posição do Nino.
@@ -375,7 +391,7 @@ func _ready() -> void:
 		_save_game = preload("res://scripts/save_game.gd").new()
 		_save_game.name = "GuardarJogo"
 		add_child(_save_game)
-		_save_game.setup(nino, _resources, _tools, _missions, _day_night, _placement, _warmth, self, _livro_templo, _clima)
+		_save_game.setup(nino, _resources, _tools, _missions, _day_night, _placement, _warmth, self, _livro_templo, _clima, _missao_viking)
 	# Botões de ação do Nino: Pular (Espaço) e Agachar (segurar,
 	# Q/Ctrl) — no canto inferior direito, por cima do Mover
 	# (-426..-358), sem tapar o joystick (canto inferior esquerdo).

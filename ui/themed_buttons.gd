@@ -63,6 +63,10 @@ static func _textura_para(nome: String) -> Texture2D:
 			ficheiro = "icone_calor.png"
 		"floco":
 			ficheiro = "icone_frio.png"
+		"escudo_viking":
+			ficheiro = "icone_escudo.png"
+		"armadura_viking":
+			ficheiro = "icone_armadura.png"
 		_:
 			ficheiro = "icone_%s.png" % nome
 	var caminho := "res://ui/icons/" + ficheiro
@@ -253,6 +257,15 @@ static func _draw_icon(parent: Control, icon: String, pos: Vector2, size: float)
 			# X vermelho, em areia escura.
 			_r(c, Vector2(8, 8) * u, Vector2(20, 6) * u, Color(0.90, 0.25, 0.20), 0.7)
 			_r(c, Vector2(8, 8) * u, Vector2(20, 6) * u, Color(0.90, 0.25, 0.20), -0.7)
+		"armadura_viking":
+			# Peitoral de couro com placa de ferro e ombreiras,
+			# mesmo sistema de retângulos dos outros ícones.
+			_r(c, Vector2(3, 8) * u, Vector2(9, 7) * u, COL_METAL)
+			_r(c, Vector2(24, 8) * u, Vector2(9, 7) * u, COL_METAL)
+			_r(c, Vector2(10, 6) * u, Vector2(16, 24) * u, Color(0.55, 0.38, 0.22))
+			_r(c, Vector2(14, 10) * u, Vector2(8, 13) * u, COL_METAL)
+			_r(c, Vector2(10, 24) * u, Vector2(16, 4) * u, COL_WOOD_DARK)
+			_r(c, Vector2(16, 13) * u, Vector2(4, 4) * u, Color(0.93, 0.75, 0.30))
 		"mochila":
 			# Mochila de madeira com aba de folha e bolso.
 			_r(c, Vector2(14, 3) * u, Vector2(8, 7) * u, COL_WOOD_DARK)

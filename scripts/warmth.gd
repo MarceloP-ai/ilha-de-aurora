@@ -51,6 +51,7 @@ var _missions: Node = null
 var _placement: Node = null
 var _main: Node = null
 var _clima: Node = null
+var _protecao_frio := 1.0
 
 var _warmth := 100.0
 var _zero_t := 0.0
@@ -92,6 +93,15 @@ func get_warmth() -> float:
 
 func set_clima(clima: Node) -> void:
 	_clima = clima
+
+
+func set_protecao_frio(f: float) -> void:
+	# Armadura/escudo viking: dreno do frio multiplicado.
+	_protecao_frio = clampf(f, 0.3, 1.0)
+
+
+func get_protecao_frio() -> float:
+	return _protecao_frio
 
 
 func _rain_intensity() -> float:
@@ -451,7 +461,7 @@ func _process(delta: float) -> void:
 		if _clima != null and _clima.has_method("get_estacao") \
 				and int(_clima.get_estacao()) == 3:
 			dreno += 0.15
-		_warmth = maxf(0.0, _warmth - DRAIN_PER_SEC * dreno * delta)
+		_warmth = maxf(0.0, _warmth - DRAIN_PER_SEC * dreno * _protecao_frio * delta)
 	if _warmth <= 0.0:
 		_zero_t += delta
 		if _zero_t >= FAINT_DELAY:
