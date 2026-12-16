@@ -206,8 +206,9 @@ func load_game() -> bool:
 			nx = spawn.x
 			nz = spawn.z
 		else:
-			nx = clampf(nx, -23.5, 23.5)
-			nz = clampf(nz, -23.5, 23.5)
+			var limitado := Terreno.limitar_posicao(nx, nz)
+			nx = limitado.x
+			nz = limitado.y
 		_nino.position = Vector3(nx, Terreno.altura(nx, nz), nz)
 		_nino.rotation.y = float(cfg.get_value("nino", "rot", 0.0))
 	if _clima != null and _clima.has_method("apply_save_data"):

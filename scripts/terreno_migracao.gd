@@ -9,7 +9,13 @@ extends RefCounted
 ## colina do outro lado do vale; spawn e destroços na
 ## praia sul; recursos redistribuídos e zonas planas de
 ## construção na parte baixa. Substitui a ilha GridMap
-## 60x60 e o setor +46 X.
+## 60x60 e o setor +46 X. Anexo leste do Pequeno Bosque
+## (opcao B aprovada 2026-12-16): 16x24 m em L
+## (x 24..40, z -24..0), mesmo terreno hibrido em
+## chunks de 8 m (36 + 6 = 42), costura subivel na
+## borda x=24 e entrada a oeste por z~-12, a norte do
+## plato do obelisco. Recursos atuais nao mudam: os
+## candidatos continuam dentro dos 48x48 originais.
 
 const Hibrido := preload("res://scripts/terreno_hibrido.gd")
 const Monolito := preload("res://scripts/monolito.gd")
@@ -17,6 +23,11 @@ const Monolito := preload("res://scripts/monolito.gd")
 const TAM := 48.0
 const CEL := 0.5
 const N := 96
+# Grelha total com anexo: x -24..40 (128 celulas),
+# z -24..24 (96); celulas x>=24 e z>=0 nao existem (L).
+const NX := 128
+const NZ := 96
+const ANEXO_BOSQUE := Rect2(24.0, -24.0, 16.0, 24.0)
 const BASE_Y := -1.6
 const DESTINOS := Hibrido.DESTINOS
 const CONTINUOS := Hibrido.CONTINUOS
@@ -133,7 +144,43 @@ static func _dist_rota(x: float, z: float) -> Array:
 	return [melhor, altura_alvo]
 
 
+static func no_anexo(x: float, z: float) -> bool:
+	return x > 24.0 and x <= 40.0 and z >= -24.0 and z <= 0.0
+
+
+static func limitar_posicao(x: float, z: float) -> Vector2:
+	# Limite em L: mapa original 48x48 mais anexo leste
+	# so na faixa norte (z -24..0). Sudeste novo nao
+	# existe: quem la cair volta a borda sul do anexo.
+	var cx := clampf(x, -23.5, 39.5)
+	var cz := clampf(z, -23.5, 23.5)
+	if cx > 23.5:
+		cz = minf(cz, -0.5)
+	return Vector2(cx, cz)
+
+
 static func altura_bruta(x: float, z: float) -> float:
+	if x > 24.0:
+		if z < -24.0 or z > 0.0 or x > 40.0:
+			return BASE_Y
+		# Anexo do bosque: costura na altura atual da
+		# borda x=24, sobe suave para ~1,7-2,2 m e
+		# desce nas bordas novas (previa B auditada).
+		var alvo := 1.68
+		alvo += 0.48 * exp(-((x - 32.0) * (x - 32.0)
+			+ (z + 16.0) * (z + 16.0)) / 72.0)
+		alvo += 0.26 * exp(-((x - 36.0) * (x - 36.0)
+			+ (z + 7.0) * (z + 7.0)) / 50.0)
+		var borda_anexo := minf(40.0 - x,
+			minf(z + 24.0, -z))
+		alvo = lerpf(0.98, alvo,
+			smoothstep(0.0, 3.2, borda_anexo))
+		return lerpf(_altura_bruta_base(24.0, z), alvo,
+			smoothstep(24.0, 28.0, x))
+	return _altura_bruta_base(x, z)
+
+
+static func _altura_bruta_base(x: float, z: float) -> float:
 	var h := 0.9
 	h += _gauss(x, z, -13.0, -13.0, 6.4, 8.5) # montanha
 	h += _gauss(x, z, -19.0, -4.0, 3.2, 6.0) # crista oeste
@@ -226,8 +273,11 @@ static func altura_bruta(x: float, z: float) -> float:
 
 static func altura(x: float, z: float) -> float:
 	# Degraus voxel de 0,34 m; junto à rota e nos platôs,
-	# degraus finos de 0,085 m para subir a andar.
+	# degraus finos de 0,085 m para subir a andar. Anexo
+	# do bosque em degraus de 0,17 m (costura subivel).
 	var h := altura_bruta(x, z)
+	if x > 24.0:
+		return roundf(h / 0.17) * 0.17
 	var d_rota: float = _dist_rota(x, z)[0]
 	var fino := smoothstep(3.0, 1.4, d_rota)
 	if _dist_rect(Vector2(x, z), PLATO_RUINAS) < 0.6 \
@@ -244,6 +294,13 @@ static func _destino_topo(x: float, z: float, h: float,
 		return "rocha" # piso de pedra da praça das ruínas
 	if _dist_rect(Vector2(x, z), PLATO_OBELISCO) < 0.0:
 		return "terra" # piso do obelisco
+	# Trilha do bosque: entrada a oeste por z~-12
+	# (a norte do obelisco) ate a clareira e eixo
+	# norte-sul por x~32, como na previa B.
+	if absf(z + 12.0) < 0.95 and x >= 19.0 and x < 32.5:
+		return "terra"
+	if absf(x - 32.0) < 0.95 and z > -22.0 and z < -4.0:
+		return "terra"
 	var d_rota: float = _dist_rota(x, z)[0]
 	if d_rota < 0.95:
 		return "terra" # caminho
@@ -291,23 +348,34 @@ static func _ao_topo(alturas: Array, i: int, j: int,
 			var nj: int = cj + dj
 			if ni == i and nj == j:
 				continue
-			if ni >= 0 and ni < N and nj >= 0 and nj < N \
+			if ni >= 0 and ni < NX and nj >= 0 and nj < NZ \
+					and _celula_valida(ni, nj) \
 					and float(alturas[nj][ni]) > h + 0.01:
 				altos += 1
 	return clampf(1.0 - 0.15 * float(altos), 0.55, 1.0)
+
+
+static func _celula_valida(i: int, j: int) -> bool:
+	return i >= 0 and i < NX and j >= 0 and j < NZ \
+		and not (i >= N and j >= N / 2)
 
 
 static func dados() -> Dictionary:
 	if _cache.has("migracao"):
 		return _cache["migracao"]
 	var alturas: Array = []
-	for j in N:
+	for j in NZ:
 		var linha: Array = []
-		for i in N:
-			linha.append(altura(-TAM * 0.5 + (float(i) + 0.5) * CEL,
-				-TAM * 0.5 + (float(j) + 0.5) * CEL))
+		for i in NX:
+			if _celula_valida(i, j):
+				linha.append(altura(
+					-TAM * 0.5 + (float(i) + 0.5) * CEL,
+					-TAM * 0.5 + (float(j) + 0.5) * CEL))
+			else:
+				linha.append(BASE_Y)
 		alturas.append(linha)
-	# Chunks de 8x8 m (16x16 células): 36 malhas com AABB
+	# Chunks de 8x8 m (16x16 células): 42 malhas com AABB
+	# (36 do mapa original + 6 do anexo leste)
 	# próprio para frustum culling + visibility_range, em
 	# vez da superfície única de ~34 mil triângulos que era
 	# desenhada inteira em qualquer ponto do mapa.
@@ -316,8 +384,10 @@ static func dados() -> Dictionary:
 	var expostas := 0
 	var escondidas := 0
 	var faces_continuas := 0
-	for j in N:
-		for i in N:
+	for j in NZ:
+		for i in NX:
+			if not _celula_valida(i, j):
+				continue
 			var x0 := -metade + float(i) * CEL
 			var z0 := -metade + float(j) * CEL
 			var x1 := x0 + CEL
@@ -333,8 +403,7 @@ static func dados() -> Dictionary:
 			var declive := 0.0
 			for viz in [[i - 1, j], [i + 1, j], [i, j - 1],
 					[i, j + 1]]:
-				if viz[0] >= 0 and viz[0] < N \
-						and viz[1] >= 0 and viz[1] < N:
+				if _celula_valida(viz[0], viz[1]):
 					declive = maxf(declive,
 						absf(alturas[viz[1]][viz[0]] - h))
 			var destino_topo := DESTINOS.find(
@@ -370,8 +439,7 @@ static func dados() -> Dictionary:
 				var pa: Vector3 = lado[3]
 				var pb: Vector3 = lado[4]
 				var hb := BASE_Y
-				var dentro := ni >= 0 and ni < N \
-					and nj >= 0 and nj < N
+				var dentro := _celula_valida(ni, nj)
 				if dentro:
 					hb = alturas[nj][ni]
 				if h - hb <= 0.001:
@@ -416,7 +484,9 @@ static func dados() -> Dictionary:
 	var ao_min := 1.0
 	var aabb_total := AABB()
 	for cj in 6:
-		for ci in 6:
+		for ci in 8:
+			if not construtores.has(Vector2i(ci, cj)):
+				continue
 			var cc = construtores[Vector2i(ci, cj)]
 			var malha_chunk: ArrayMesh = cc.malha()
 			chunks.append({"celula": Vector2i(ci, cj),
@@ -648,6 +718,9 @@ static func area_construivel(centro: Vector2, metade: Vector2) -> bool:
 			- Vector2(3.0, 2.0), Vector2(6.0, 4.0)),
 		# Barco viking na praia sul (missao_viking.gd).
 		Rect2(Vector2(8.5, 15.5), Vector2(12.0, 8.0)),
+		# Anexo do bosque reservado: sem construcoes
+		# entre as arvores (com margem na costura).
+		Rect2(Vector2(23.5, -24.5), Vector2(17.0, 25.0)),
 	]
 	var pegada := Rect2(centro - metade, metade * 2.0)
 	for r in reservadas:
@@ -724,6 +797,10 @@ static func _candidato_recurso(tipo: String, x: float, z: float,
 		return -999.0
 	# Área do barco viking e da patrulha: sem recursos.
 	if x > 8.0 and x < 21.0 and z > 15.0:
+		return -999.0
+	# Anexo do bosque: recursos proprios registados em
+	# resources.gd, fora desta redistribuicao.
+	if x > 23.0:
 		return -999.0
 	var sul := smoothstep(6.0, 16.0, z)
 	match tipo:
@@ -875,11 +952,46 @@ static func construir(pai: Node3D) -> Dictionary:
 	colisor.scale = Vector3(CEL, 1.0, CEL)
 	corpo.add_child(colisor)
 	raiz.add_child(corpo)
+	# Colisao propria do anexo (HeightMap 16x24 m
+	# centrado em (32,-12)); a do mapa original fica
+	# intacta e a costura partilha as alturas x=24.
+	var corpo_anexo := StaticBody3D.new()
+	corpo_anexo.name = "ColisaoAnexoBosque"
+	var forma_anexo := HeightMapShape3D.new()
+	forma_anexo.map_width = 33
+	forma_anexo.map_depth = 49
+	var mapa_anexo := PackedFloat32Array()
+	for j in 49:
+		for i in 33:
+			mapa_anexo.append(altura(24.0 + float(i) * CEL,
+				-24.0 + float(j) * CEL))
+	forma_anexo.map_data = mapa_anexo
+	var colisor_anexo := CollisionShape3D.new()
+	colisor_anexo.shape = forma_anexo
+	colisor_anexo.scale = Vector3(CEL, 1.0, CEL)
+	colisor_anexo.position = Vector3(32.0, 0.0, -12.0)
+	corpo_anexo.add_child(colisor_anexo)
+	raiz.add_child(corpo_anexo)
+	# Base da maquete do anexo, alinhada com a atual
+	# (topo a y=-1,6, margem a volta do L).
+	var base_anexo := MeshInstance3D.new()
+	base_anexo.name = "BaseAnexoBosque"
+	var caixa_base := BoxMesh.new()
+	caixa_base.size = Vector3(17.0, 1.0, 25.0)
+	var mat_base := StandardMaterial3D.new()
+	mat_base.albedo_color = Color(0.36, 0.24, 0.16)
+	mat_base.roughness = 0.95
+	caixa_base.material = mat_base
+	base_anexo.mesh = caixa_base
+	base_anexo.position = Vector3(32.0, -2.1, -12.0)
+	raiz.add_child(base_anexo)
 	_ponte(raiz)
 	_destrocos(raiz)
 	var construtor = Monolito.new()
 	var solidos_obelisco: Array = construtor.construir(raiz,
 		OBELISCO_POS)
 	return {"raiz": raiz, "chunks": chunks, "agua": agua,
-		"corpo": corpo, "solidos_obelisco": solidos_obelisco,
+		"corpo": corpo, "corpo_anexo": corpo_anexo,
+		"base_anexo": base_anexo,
+		"solidos_obelisco": solidos_obelisco,
 		"dados": dados_terreno}

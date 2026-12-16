@@ -1,6 +1,7 @@
 extends SceneTree
 ## Auditoria da migração aplicada (2026-12-16): terreno
-## 48x48 em chunks de 8 m, ruínas no topo, obelisco,
+## 48x48 + anexo leste do bosque em L, chunks de 8 m,
+## ruínas no topo, obelisco,
 ## recursos/arbusto, colocação na altura do terreno,
 ## save antigo migrado, Poeira simples, LOD e
 ## desempenho por ponto (triângulos visíveis <= 60 mil).
@@ -81,7 +82,7 @@ func _run() -> void:
 	for filho in terreno.get_children():
 		if String(filho.name).begins_with("Chunk_"):
 			chunks.append(filho)
-	_ok(chunks.size() == 36, "36 chunks de 8m (%d)" % chunks.size())
+	_ok(chunks.size() == 42, "42 chunks de 8m (36+6 anexo) (%d)" % chunks.size())
 	var dados: Dictionary = Terreno.dados()
 	print("TERRENO tris=", dados["tris"], " faces=", dados["faces"],
 		" destinos=", dados["faces_destino"])
@@ -165,7 +166,7 @@ func _run() -> void:
 		"arbustos do templo em tufos")
 	# Recursos.
 	var nos: Array = recursos.get_nodes()
-	_ok(nos.size() == 106, "106 nos de recursos (%d)" % nos.size())
+	_ok(nos.size() == 128, "128 nos (106+22 bosque) (%d)" % nos.size())
 	var por_tipo := {}
 	var sul_mao := {"madeira": 0, "folhas": 0, "arbusto": 0, "pedrinhas": 0}
 	for n in nos:
@@ -174,7 +175,7 @@ func _run() -> void:
 		if p.z > 10.0 and sul_mao.has(n["type"]):
 			sul_mao[n["type"]] += 1
 	print("RECURSOS ", por_tipo, " sul_mao=", sul_mao)
-	_ok(int(por_tipo.get("arbusto", 0)) == 8, "8 arbustos coletaveis")
+	_ok(int(por_tipo.get("arbusto", 0)) == 20, "20 arbustos (8+12 bosque)")
 	_ok(sul_mao["madeira"] >= 3 and sul_mao["folhas"] + sul_mao["arbusto"] >= 3
 		and sul_mao["pedrinhas"] >= 4, "primeira noite sem soft-lock")
 	# LOD arbusto.
@@ -255,6 +256,7 @@ func _run() -> void:
 		"ruinas": Vector3(-13, 7.14, -8),
 		"obelisco": Vector3(15, 4.08, -4),
 		"zona_construcao": Vector3(-9, 1.36, 11.5),
+		"bosque": Vector3(32, 1.9, -14),
 	}
 	for nome_ponto in pontos:
 		var alvo: Vector3 = pontos[nome_ponto]

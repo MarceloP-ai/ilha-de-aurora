@@ -753,9 +753,18 @@ func move(input_direction: Vector2, delta: float) -> void:
 	_was_on_floor = is_on_floor()
 	# Segurança: se por algum motivo sair da ilha, volta para dentro.
 	# island_limit_east >= 0 liberta só o leste (exploração).
-	var limite_leste := island_limit_east if island_limit_east >= 0.0 else island_limit
-	position.x = clamp(position.x, -island_limit, limite_leste)
-	position.z = clamp(position.z, -island_limit, island_limit)
+	if island_limit_east >= 0.0:
+		position.x = clamp(position.x, -island_limit,
+			island_limit_east)
+		position.z = clamp(position.z, -island_limit,
+			island_limit)
+	else:
+		# Mapa em L: 48x48 + anexo leste do bosque
+		# (x ate 39,5 so com z -23,5..-0,5).
+		var limitado := Terreno.limitar_posicao(
+			position.x, position.z)
+		position.x = limitado.x
+		position.z = limitado.y
 	# Virar de frente para a direção do movimento, com giro suave.
 	if direction.length() > 0.1:
 		var target_yaw := atan2(direction.x, direction.z)

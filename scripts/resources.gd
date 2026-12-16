@@ -1,6 +1,8 @@
 extends Node3D
 ## Coleta e crafting simples — Ilha de Aurora.
-## 106 nós de recursos espalhados pela ilha (18 Madeira, 18 Folhas,
+## 106 nós originais + 22 do bosque no anexo leste
+## (10 árvores + 12 arbustos, índices 106+ sem renumerar
+## saves antigos) espalhados pela ilha (18 Madeira, 18 Folhas,
 ## 16 Pedra, 14 Sucata, 4 Rocha dura, 10 Areia, 4 Palmeiras,
 ## 4 Coqueiros, 6 Rochas da praia e 12 Pedrinhas soltas), cada um com colisão e balanço subtil para se
 ## ver que é coletável — SEM nomes flutuantes por cima (imersão) e
@@ -41,7 +43,7 @@ const FIRE_POS := Vector3(15.0, 1.0, 5.0)
 const WRECKAGE_POS := Vector3(-22.0, 1.0, 5.0)
 const FIRE_MAX_LEVEL := 3
 
-const TYPE_NAMES := {"madeira": "Madeira", "folhas": "Folhas", "pedra": "Pedra", "sucata": "Sucata", "minerio": "Minério", "rocha": "Rocha dura", "areia": "Monte de areia", "palmeira": "Palmeira", "coqueiro": "Coqueiro", "rocha_praia": "Rocha da praia", "pedrinhas": "Pedrinhas", "arbusto": "Arbusto"}
+const TYPE_NAMES := {"madeira": "Madeira", "folhas": "Folhas", "pedra": "Pedra", "sucata": "Sucata", "minerio": "Minério", "rocha": "Rocha dura", "areia": "Monte de areia", "palmeira": "Palmeira", "coqueiro": "Coqueiro", "rocha_praia": "Rocha da praia", "pedrinhas": "Pedrinhas", "arbusto": "Arbusto", "arvore_bosque": "Árvore do bosque"}
 const TYPE_COLORS := {
 	"madeira": Color(0.58, 0.40, 0.20),
 	"folhas": Color(0.38, 0.68, 0.30),
@@ -52,6 +54,7 @@ const TYPE_COLORS := {
 	"coqueiro": Color(0.25, 0.55, 0.25),
 	"rocha_praia": Color(0.55, 0.57, 0.62),
 	"pedrinhas": Color(0.62, 0.64, 0.68),
+	"arvore_bosque": Color(0.24, 0.52, 0.24),
 }
 
 # [tipo, posição (x, z)] — todos em terra, fora de adereços e
@@ -216,8 +219,51 @@ func setup(nino: Node3D, canvas: CanvasLayer) -> void:
 		_make_node(String(def[0]), posicoes[i])
 		if String(def[0]) in ["palmeira", "coqueiro", "pedra", "rocha_praia"]:
 			_preaquecer_fila.append([String(def[0]), posicoes[i]])
+	_registar_bosque()
 	_build_torch()
 	_build_hud(canvas)
+
+
+func _bosque() -> Node:
+	var pai := get_parent()
+	return pai.get_node_or_null("Bosque") if pai != null else null
+
+
+func _registar_bosque() -> void:
+	# Arvores/arbustos do bosque como nos coletaveis
+	# ACRESCENTADOS no fim (indices 106+): saves antigos
+	# nao os conhecem e nascem inteiros; saves novos
+	# guardam coletados/golpes pelos mesmos indices.
+	# Visual e colisor sao do bosque (MultiMesh); aqui
+	# fica so um visual vazio para abanao/dying genericos.
+	var bosque := _bosque()
+	if bosque == null or not bosque.has_method("get_info"):
+		return
+	var info: Dictionary = bosque.get_info()
+	for i in (info.get("arvores", []) as Array).size():
+		var item: Dictionary = info["arvores"][i]
+		_acrescentar_no_bosque("arvore_bosque", "arvore", i, item)
+	for i in (info.get("arbustos", []) as Array).size():
+		var item2: Dictionary = info["arbustos"][i]
+		_acrescentar_no_bosque("arbusto", "arbusto", i, item2)
+
+
+func _acrescentar_no_bosque(rtype: String, bosque_tipo: String,
+		indice: int, item: Dictionary) -> void:
+	var body: StaticBody3D = item["body"]
+	body.name = "RecursoBosque" + bosque_tipo.capitalize() \
+		+ str(indice + 1)
+	var visual := Node3D.new()
+	visual.name = "Visual"
+	body.add_child(visual)
+	_nodes.append({
+		"type": rtype, "pos": item["pos"], "body": body,
+		"visual": visual, "shape": item["shape"],
+		"active": true, "hits": 0, "dying": 0.0,
+		"phase": randf() * TAU, "rocha_mi": null,
+		"estagio": 0, "bosque_tipo": bosque_tipo,
+		"bosque_indice": indice,
+	})
 
 
 func set_placement(p: Node) -> void:
@@ -462,6 +508,10 @@ func apply_save_data(d: Dictionary) -> void:
 	_torch_equipped = _has_torch and bool(d.get("torch_equipped", true))
 	_sync_torch_equipped()
 	# Nós: repor os coletados como coletados e os golpes parciais.
+	var bosque_save := _bosque()
+	if bosque_save != null and bosque_save.has_method(
+			"repor_estagios"):
+		bosque_save.repor_estagios()
 	for i in _nodes.size():
 		var n: Dictionary = _nodes[i]
 		n["active"] = true
@@ -480,6 +530,10 @@ func apply_save_data(d: Dictionary) -> void:
 			Palmeira.aplicar_estagio(n["visual"], n["pos"], 0)
 		if String(n["type"]) == "arbusto":
 			_aplicar_estagio_arbusto(n, 0)
+		if String(n.get("bosque_tipo", "")) == "arvore" \
+				and bosque_save != null:
+			bosque_save.aplicar_estagio_arvore(
+				int(n["bosque_indice"]), 0)
 	for idx in (d.get("collected", []) as Array):
 		var i: int = int(idx)
 		if i >= 0 and i < _nodes.size():
@@ -488,6 +542,13 @@ func apply_save_data(d: Dictionary) -> void:
 			n2["dying"] = 0.0
 			(n2["body"] as Node3D).visible = false
 			(n2["shape"] as CollisionShape3D).set_deferred("disabled", true)
+			if bosque_save != null:
+				if String(n2.get("bosque_tipo", "")) == "arvore":
+					bosque_save.aplicar_estagio_arvore(
+						int(n2["bosque_indice"]), 3)
+				elif String(n2.get("bosque_tipo", "")) == "arbusto":
+					bosque_save.aplicar_estagio_arbusto(
+						int(n2["bosque_indice"]), 2)
 	for pair in (d.get("hits", []) as Array):
 		var p: Array = pair
 		if p.size() >= 2:
@@ -510,6 +571,12 @@ func apply_save_data(d: Dictionary) -> void:
 				if String(_nodes[j]["type"]) == "arbusto":
 					_aplicar_estagio_arbusto(_nodes[j],
 						clampi(int(p[1]), 0, 1))
+				if String(_nodes[j].get("bosque_tipo", "")) \
+						== "arvore" and bosque_save != null:
+					_nodes[j]["estagio"] = clampi(int(p[1]), 0, 2)
+					bosque_save.aplicar_estagio_arvore(
+						int(_nodes[j]["bosque_indice"]),
+						clampi(int(p[1]), 0, 2))
 	# Camas: apagar as atuais e reconstruir as guardadas.
 	clear_beds()
 	for b in (d.get("beds", []) as Array):
@@ -1181,6 +1248,12 @@ func _aplicar_estagio_rocha(n: Dictionary, estagio: int) -> void:
 
 func _aplicar_estagio_arbusto(n: Dictionary, estagio: int) -> void:
 	n["estagio"] = estagio
+	if String(n.get("bosque_tipo", "")) == "arbusto":
+		var bosque := _bosque()
+		if bosque != null:
+			bosque.aplicar_estagio_arbusto(
+				int(n["bosque_indice"]), estagio)
+		return
 	var visual: Node3D = n["visual"]
 	for filho in visual.get_children():
 		if filho is MeshInstance3D:
@@ -1217,7 +1290,7 @@ func _required_tool(rtype: String) -> String:
 	# criar e a cadeia da primeira noite quebrava. Rochas
 	# grandes (pedra/rocha da praia/minério) só com PICARETA
 	# (2026-12-13); as pedrinhas soltas dão a Pedra inicial.
-	if rtype == "palmeira" or rtype == "coqueiro":
+	if rtype in ["palmeira", "coqueiro", "arvore_bosque"]:
 		return "machado"
 	if rtype in ["rocha", "pedra", "rocha_praia"]:
 		return "picareta"
@@ -1231,7 +1304,7 @@ func _hits_needed(rtype: String, tool: String) -> int:
 	match rtype:
 		"madeira":
 			return 1 if tool == "machado" else 2
-		"palmeira", "coqueiro":
+		"palmeira", "coqueiro", "arvore_bosque":
 			# Só com machado (ver _required_tool) e com
 			# resistência (2026-12-13): 3 golpes, com abanão e
 			# lascas em cada um; cai e desmonta-se no terceiro.
@@ -1315,7 +1388,7 @@ func collect_nearest() -> bool:
 	if int(n["hits"]) < needed:
 		play_sound("hit")
 		# Lascas do impacto nos nós com resistência.
-		if _desmontagem != null and rtype in ["palmeira", "coqueiro", "rocha", "pedra", "rocha_praia"]:
+		if _desmontagem != null and rtype in ["palmeira", "coqueiro", "arvore_bosque", "rocha", "pedra", "rocha_praia"]:
 			_desmontagem.lascas(n["pos"], rtype,
 				(n["pos"] as Vector3) - _nino.position)
 		# Rocha comum racha a cada golpe de picareta:
@@ -1337,6 +1410,12 @@ func collect_nearest() -> bool:
 		if rtype == "arbusto":
 			n["estagio"] = 1
 			_aplicar_estagio_arbusto(n, 1)
+		if rtype == "arvore_bosque":
+			n["estagio"] = int(n["hits"])
+			var bosque_golpe := _bosque()
+			if bosque_golpe != null:
+				bosque_golpe.aplicar_estagio_arvore(
+					int(n["bosque_indice"]), int(n["hits"]))
 		_show_toast("%s %d/%d" % [String(TYPE_NAMES[rtype]), int(n["hits"]), needed])
 		return true
 	# Nó completo: sem respawn, dá os recursos. Árvores,
@@ -1349,6 +1428,14 @@ func collect_nearest() -> bool:
 	# facão dá +1 folha de 2 em 2 cortes.
 	n["active"] = false
 	(n["shape"] as CollisionShape3D).set_deferred("disabled", true)
+	var bosque_coleta := _bosque()
+	if bosque_coleta != null:
+		if String(n.get("bosque_tipo", "")) == "arvore":
+			bosque_coleta.aplicar_estagio_arvore(
+				int(n["bosque_indice"]), 3)
+		elif String(n.get("bosque_tipo", "")) == "arbusto":
+			bosque_coleta.aplicar_estagio_arbusto(
+				int(n["bosque_indice"]), 2)
 	visual.rotation.z = 0.0
 	var desmonta: bool = rtype in ["palmeira", "coqueiro", "rocha", "pedra", "rocha_praia"] \
 		and _desmontagem != null
@@ -1363,6 +1450,10 @@ func collect_nearest() -> bool:
 			_inventory["madeira"] = int(_inventory["madeira"]) + 2
 			_inventory["folhas"] = int(_inventory["folhas"]) + 2
 			_show_toast("+2 Madeira, +2 Folhas")
+		"arvore_bosque":
+			_inventory["madeira"] = int(_inventory["madeira"]) + 2
+			_inventory["folhas"] = int(_inventory["folhas"]) + 1
+			_show_toast("+2 Madeira, +1 Folhas")
 		"rocha_praia":
 			_inventory["pedra"] = int(_inventory["pedra"]) + 2
 			_show_toast("+2 Pedra")

@@ -547,7 +547,8 @@ func lascas(pos: Vector3, tipo: String, dir_queda: Vector3) -> int:
 	var antes := _pecas.size()
 	var cor := Color(0.36, 0.36, 0.44)
 	var altura_impacto := 0.55
-	if tipo == "palmeira" or tipo == "coqueiro":
+	if tipo == "palmeira" or tipo == "coqueiro" \
+			or tipo == "arvore_bosque":
 		cor = Color(0.30, 0.62, 0.28)
 		altura_impacto = 1.1
 	elif tipo == "rocha":

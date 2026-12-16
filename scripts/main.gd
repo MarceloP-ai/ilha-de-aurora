@@ -31,6 +31,7 @@ const ThemedButtons := preload("res://ui/themed_buttons.gd")
 const IlhaGohud := preload("res://ui/ilha_gohud.gd")
 const Cabana := preload("res://scripts/cabana.gd")
 const Terreno := preload("res://scripts/terreno_migracao.gd")
+const Bosque := preload("res://scripts/bosque.gd")
 
 const ISLAND_HALF := 36
 
@@ -121,6 +122,7 @@ var _livro_templo: Node = null
 var _vagalumes: Node = null
 var _clima: Node = null
 var _missao_viking: Node = null
+var _bosque: Node = null
 var _weather_wind := 0.0
 const BotaoCircularScene := preload("res://scenes/botao_circular.tscn")
 
@@ -228,6 +230,10 @@ func get_missao_viking() -> Node:
 	return _missao_viking
 
 
+func get_bosque() -> Node:
+	return _bosque
+
+
 func set_weather_wind(v: float) -> void:
 	_weather_wind = clampf(v, 0.0, 1.0)
 
@@ -280,7 +286,16 @@ func _ready() -> void:
 		Terreno.construir(self)
 		nino.position = Terreno.posicao_spawn()
 		nino.island_limit = 23.5
+		# Limite em L (anexo do bosque): nino.gd usa
+		# Terreno.limitar_posicao quando east = -1.
 		nino.island_limit_east = -1.0
+		# Pequeno Bosque no anexo leste (opcao B): antes
+		# dos recursos, que registam arvores/arbustos
+		# coletaveis acrescentados no fim da lista.
+		_bosque = Bosque.new()
+		_bosque.name = "Bosque"
+		add_child(_bosque)
+		_bosque.montar()
 	if has_node("BaseIlha"):
 		var bm := ($BaseIlha as MeshInstance3D).mesh as BoxMesh
 		if bm != null:
