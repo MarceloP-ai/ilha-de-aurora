@@ -413,7 +413,8 @@ func _malha_fundida(pai: Node3D, nome: String, pecas: Array, emissao: float = 0.
 
 # etiqueta -> [textura, escala UV, UV primitiva, tinta,
 # emissão, célula do atlas do arbusto (-1 = nenhuma),
-# filtro nearest]. Migração 2026-12-16: TODOS os elementos
+# filtro nearest, metálico, rugosidade, emissão com
+# textura]. Migração 2026-12-16: TODOS os elementos
 # das ruínas levam etiqueta (antes muro/praça/colunas/
 # pedestais/bloco/portão/vinhas fundiam em cor lisa —
 # defeito visto pelo Marcelo). Contínuo no espaço do
@@ -456,6 +457,26 @@ const MATERIAIS_TEMPLO := {
 		Color(1.0, 0.72, 0.55)],
 	"cristal_roxo": ["templo_bronze_placa", Vector2.ONE, true,
 		Color(0.62, 0.42, 0.95), 0.55],
+	# Folhas do Marcelo 2026-12-16 (cristal + espelhos),
+	# aprovadas em prévia e aplicadas nas peças reais:
+	# altar/pedestal/plataforma contínuos no mundo, poste
+	# de aço por UV primitiva, símbolos com emissão.
+	"pedra_altar": ["puzzle_pedra_altar", Vector2(0.7, 0.7),
+		false, Color(0.84, 0.82, 0.78), 0.0, -1, true],
+	"pedestal_espelho": ["puzzle_pedestal_espelho",
+		Vector2(2.0, 1.0), true, Color(0.78, 0.80, 0.84),
+		0.0, -1, true],
+	"aco_suporte": ["puzzle_aco_suporte", Vector2(1.5, 1.5),
+		true, Color.WHITE, 0.0, -1, true, 0.55, 0.45],
+	"plataforma_espelho": ["puzzle_plataforma_espelho",
+		Vector2(0.7, 0.7), false, Color(0.45, 0.58, 0.42),
+		0.0, -1, true],
+	"simbolo_sol": ["puzzle_gema_sol", Vector2(1.2, 1.2),
+		true, Color(1.0, 0.90, 0.45), 0.35, -1, true,
+		0.1, 0.4, true],
+	"simbolo_estrela": ["puzzle_gema_estrela",
+		Vector2(1.2, 1.2), true, Color(0.72, 0.55, 1.0),
+		0.35, -1, true, 0.1, 0.4, true],
 }
 
 # Cor de origem da peça -> etiqueta, para peças sem 6.º
@@ -489,7 +510,8 @@ func _malha_texturizada(nome: String, pecas: Array, etiqueta: String,
 	var mat := StandardMaterial3D.new()
 	mat.albedo_texture = load("res://materiais/texturas/" + dados[0] + ".png")
 	mat.vertex_color_use_as_albedo = true
-	mat.roughness = 0.8
+	mat.metallic = float(dados[7]) if dados.size() > 7 else 0.0
+	mat.roughness = float(dados[8]) if dados.size() > 8 else 0.8
 	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS \
 		if dados.size() > 6 and bool(dados[6]) \
 		else BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
@@ -497,6 +519,8 @@ func _malha_texturizada(nome: String, pecas: Array, etiqueta: String,
 		mat.emission_enabled = true
 		mat.emission = tinta
 		mat.emission_energy_multiplier = float(dados[4])
+		if dados.size() > 9 and bool(dados[9]):
+			mat.emission_texture = mat.albedo_texture
 	if desvanece:
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_mats_fade_templo.append(mat)
@@ -507,7 +531,8 @@ func _malha_texturizada(nome: String, pecas: Array, etiqueta: String,
 
 func _mat_textura(textura: String, tinta: Color,
 		uv_escala := Vector3.ONE, metalico := 0.0,
-		rugosidade := 0.8, emissao := 0.0) -> StandardMaterial3D:
+		rugosidade := 0.8, emissao := 0.0,
+		nearest := false) -> StandardMaterial3D:
 	var mat := StandardMaterial3D.new()
 	mat.albedo_texture = load(
 		"res://materiais/texturas/" + textura + ".png")
@@ -515,11 +540,15 @@ func _mat_textura(textura: String, tinta: Color,
 	mat.uv1_scale = uv_escala
 	mat.metallic = metalico
 	mat.roughness = rugosidade
-	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS \
+		if nearest else \
+		BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	if emissao > 0.0:
 		mat.emission_enabled = true
 		mat.emission = tinta
 		mat.emission_energy_multiplier = emissao
+		if nearest:
+			mat.emission_texture = mat.albedo_texture
 	return mat
 
 
@@ -902,15 +931,18 @@ func _construir_geometria() -> void:
 		Vector3(0.32, 0, 0))
 	feixe_luz.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# Altar do Cristal do Sol + poste.
-	pecas.append([_caixa_peca(Vector3(1.9, 0.55, 1.4)), CRISTAL_SOL + Vector3(0, 0.28, 0), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CLARA])
-	pecas.append([_caixa_peca(Vector3(2.2, 0.22, 1.7)), CRISTAL_SOL + Vector3(0, 0.66, 0), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CLARA])
-	pecas.append([_cilindro_peca(0.16, 0.18, 1.1), Vector3(CRISTAL_SOL.x - 0.75, 1.55, CRISTAL_SOL.z), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CLARA])
+	pecas.append([_caixa_peca(Vector3(1.9, 0.55, 1.4)), CRISTAL_SOL + Vector3(0, 0.28, 0), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CLARA, "pedra_altar"])
+	pecas.append([_caixa_peca(Vector3(2.2, 0.22, 1.7)), CRISTAL_SOL + Vector3(0, 0.66, 0), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CLARA, "pedra_altar"])
+	pecas.append([_cilindro_peca(0.16, 0.18, 1.1), Vector3(CRISTAL_SOL.x - 0.75, 1.55, CRISTAL_SOL.z), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CLARA, "aco_suporte"])
 	_colisor("AltarCristalSol", CRISTAL_SOL + Vector3(0, 0.4, 0), Vector3(2.2, 0.8, 1.7))
 	# Pedestais/postes dos espelhos + placa de pressão.
 	for dados in ESPELHOS:
 		var pos: Vector3 = dados["pos"]
-		pecas.append([_cilindro_peca(0.62, 0.67, 0.5), pos + Vector3(0, 0.25, 0), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CLARA])
-		pecas.append([_cilindro_peca(0.17, 0.19, 1.4), pos + Vector3(0, 0.95, 0), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CLARA])
+		# Plataforma de grama da folha (disco novo sob o
+		# pedestal, sem colisor: 0,09 m, dentro do snap).
+		pecas.append([_cilindro_peca(0.95, 1.0, 0.09), pos + Vector3(0, 0.045, 0), Vector3.ZERO, Vector3.ONE, COR_FOLHA, "plataforma_espelho"])
+		pecas.append([_cilindro_peca(0.62, 0.67, 0.5), pos + Vector3(0, 0.25, 0), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CLARA, "pedestal_espelho"])
+		pecas.append([_cilindro_peca(0.17, 0.19, 1.4), pos + Vector3(0, 0.95, 0), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CLARA, "aco_suporte"])
 		_colisor("Espelho" + String(dados["nome"]), pos + Vector3(0, 0.8, 0), Vector3(1.3, 1.6, 1.3))
 	pecas.append([_cilindro_peca(0.72, 0.78, 0.12), PLACA + Vector3(0, 0.08, 0), Vector3.ZERO, Vector3.ONE, COR_BRONZE])
 	var pecas_vertice := _construir_texturas_templo(pecas, frente, este, telhado)
@@ -958,7 +990,9 @@ func _segmento_luz(de: Vector3, para: Vector3, raio: float, alfa: float) -> Mesh
 
 func _construir_cristal_sol() -> void:
 	var centro := Vector3(CRISTAL_SOL.x - 0.75, FEIXE_Y, CRISTAL_SOL.z)
-	_mat_cristal_sol = _mat(Color(1.0, 0.85, 0.4), 1.2)
+	_mat_cristal_sol = _mat_textura("puzzle_cristal_sol",
+		Color(1.0, 0.88, 0.62), Vector3(1.1, 1.1, 1.1),
+		0.1, 0.35, 0.35, true)
 	_esfera(self, "CristalDoSol", 0.42, centro, _mat_cristal_sol, Vector3(0.75, 1.5, 0.75))
 	var aro := MeshInstance3D.new()
 	aro.name = "AroCristalSol"
@@ -967,7 +1001,7 @@ func _construir_cristal_sol() -> void:
 	torus.outer_radius = 0.74
 	torus.rings = 20
 	torus.ring_segments = 8
-	torus.material = _mat_textura("templo_bronze_placa", Color(1.0, 0.90, 0.70), Vector3(4, 1, 1), 0.35, 0.5)
+	torus.material = _mat_textura("puzzle_aro_bronze", Color.WHITE, Vector3(3, 1, 1), 0.45, 0.45, 0.0, true)
 	aro.mesh = torus
 	aro.position = centro
 	aro.rotation.y = PI * 0.5
@@ -1114,9 +1148,84 @@ func _construir_livro() -> void:
 
 # ---------- espelhos Sol/Lua/Estrela + símbolos ----------
 
+func _malha_crescente_lua() -> ArrayMesh:
+	# Crescente de verdade (prisma fino): arco exterior +
+	# arco interior deslocado. Substitui as duas esferas
+	# (clara + sombra escura) que liam como oval azul-escuro
+	# na prévia das texturas (2026-12-16).
+	var r_ext := 0.24
+	var r_int := 0.20
+	var desloc := 0.11
+	var meia := 0.035
+	var passos := 28
+	var verts := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var cores := PackedColorArray()
+	var indices := PackedInt32Array()
+	# Pontos do contorno: exterior de cima a baixo pela
+	# esquerda, interior de volta (crescente virada à
+	# esquerda, pontas à direita, como na folha).
+	var contorno: Array[Vector2] = []
+	for i in range(passos + 1):
+		var a := lerpf(PI * 0.32, PI * 1.68, float(i) / passos)
+		contorno.append(Vector2(cos(a), sin(a)) * r_ext)
+	for i in range(passos + 1):
+		var a := lerpf(PI * 1.68, PI * 0.32, float(i) / passos)
+		contorno.append(Vector2(desloc, 0) +
+			Vector2(cos(a), sin(a)) * r_int)
+	var n := contorno.size()
+	for lado in [meia, -meia]:
+		var base := verts.size()
+		for ponto in contorno:
+			verts.append(Vector3(ponto.x, ponto.y * 1.12, lado))
+			normals.append(Vector3(0, 0, signf(lado)))
+			uvs.append(Vector2(ponto.x / (r_ext * 2.0) + 0.5,
+				0.5 - ponto.y / (r_ext * 2.0)))
+			cores.append(Color.WHITE)
+		# Leque a partir do ponto médio do arco exterior:
+		# o crescente é côncavo, mas o leque do ponto mais
+		# à esquerda cobre só a faixa da lua.
+		for i in range(1, n - 1):
+			if lado > 0.0:
+				indices.append_array([base, base + i + 1, base + i])
+			else:
+				indices.append_array([base, base + i, base + i + 1])
+	# Parede lateral do prisma.
+	for i in range(n):
+		var j := (i + 1) % n
+		var base := verts.size()
+		var p0: Vector2 = contorno[i]
+		var p1: Vector2 = contorno[j]
+		var dir := (p1 - p0).normalized()
+		var normal := Vector3(dir.y, -dir.x, 0).normalized()
+		for v in [Vector3(p0.x, p0.y * 1.12, meia),
+				Vector3(p1.x, p1.y * 1.12, meia),
+				Vector3(p1.x, p1.y * 1.12, -meia),
+				Vector3(p0.x, p0.y * 1.12, -meia)]:
+			verts.append(v)
+			normals.append(normal)
+			uvs.append(Vector2(v.x / (r_ext * 2.0) + 0.5,
+				0.5 - v.y / (r_ext * 2.0)))
+			cores.append(Color.WHITE)
+		indices.append_array([base, base + 1, base + 2,
+			base, base + 2, base + 3])
+	var arr: Array = []
+	arr.resize(Mesh.ARRAY_MAX)
+	arr[Mesh.ARRAY_VERTEX] = verts
+	arr[Mesh.ARRAY_NORMAL] = normals
+	arr[Mesh.ARRAY_TEX_UV] = uvs
+	arr[Mesh.ARRAY_COLOR] = cores
+	arr[Mesh.ARRAY_INDEX] = indices
+	var malha := ArrayMesh.new()
+	malha.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return malha
+
+
 func _construir_simbolo(indice: int, pos: Vector3) -> Node3D:
-	# Símbolo fundido (1 draw call), revelado pela Luz sobre o
-	# espelho. Nomes/cores Sol/Lua/Estrela mantidos (aprovado).
+	# Símbolo revelado pela Luz sobre o espelho, texturizado
+	# com as gemas da folha (2026-12-16). A Lua é crescente
+	# de geometria, sem esfera de sombra.
 	var nome := String(ESPELHOS[indice]["nome"])
 	var cor: Color = ESPELHOS[indice]["cor"]
 	var raiz := Node3D.new()
@@ -1124,20 +1233,29 @@ func _construir_simbolo(indice: int, pos: Vector3) -> Node3D:
 	raiz.position = pos + Vector3(0.0, 3.55, 0.0)
 	raiz.visible = false
 	add_child(raiz)
+	if nome == "Lua":
+		var mi := MeshInstance3D.new()
+		mi.name = "MalhaSimbolo"
+		mi.mesh = _malha_crescente_lua()
+		var mat := _mat_textura("puzzle_simbolo_lua",
+			cor.lightened(0.2), Vector3.ONE, 0.1, 0.4, 0.35, true)
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mi.material_override = mat
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		raiz.add_child(mi)
+		return raiz
 	var pecas: Array = []
+	var etiqueta := "simbolo_sol" if nome == "Sol" else "simbolo_estrela"
 	if nome == "Sol":
-		pecas.append([_esfera_peca(0.17), Vector3.ZERO, Vector3.ZERO, Vector3(1.0, 1.0, 0.35), COR_DOURADO])
+		pecas.append([_esfera_peca(0.17), Vector3.ZERO, Vector3.ZERO, Vector3(1.0, 1.0, 0.35), COR_DOURADO, etiqueta])
 		for i in range(8):
 			var a := TAU * float(i) / 8.0
-			pecas.append([_caixa_peca(Vector3(0.055, 0.17, 0.045)), Vector3(cos(a) * 0.27, sin(a) * 0.27, 0.0), Vector3(0.0, 0.0, a - PI * 0.5), Vector3.ONE, COR_DOURADO])
-	elif nome == "Lua":
-		pecas.append([_esfera_peca(0.22), Vector3.ZERO, Vector3.ZERO, Vector3(0.82, 1.12, 0.32), cor])
-		pecas.append([_esfera_peca(0.20), Vector3(0.11, 0.035, 0.035), Vector3.ZERO, Vector3(0.82, 1.12, 0.34), COR_CAPA_ESCURA])
+			pecas.append([_caixa_peca(Vector3(0.055, 0.17, 0.045)), Vector3(cos(a) * 0.27, sin(a) * 0.27, 0.0), Vector3(0.0, 0.0, a - PI * 0.5), Vector3.ONE, COR_DOURADO, etiqueta])
 	else:
-		pecas.append([_esfera_peca(0.20), Vector3.ZERO, Vector3.ZERO, Vector3(0.72, 1.35, 0.32), cor])
-		pecas.append([_caixa_peca(Vector3(0.46, 0.075, 0.05)), Vector3.ZERO, Vector3.ZERO, Vector3.ONE, cor])
-		pecas.append([_caixa_peca(Vector3(0.075, 0.58, 0.05)), Vector3.ZERO, Vector3.ZERO, Vector3.ONE, cor])
-	_malha_fundida(raiz, "MalhaSimbolo", pecas, 0.55)
+		pecas.append([_esfera_peca(0.20), Vector3.ZERO, Vector3.ZERO, Vector3(0.72, 1.35, 0.32), cor, etiqueta])
+		pecas.append([_caixa_peca(Vector3(0.46, 0.075, 0.05)), Vector3.ZERO, Vector3.ZERO, Vector3.ONE, cor, etiqueta])
+		pecas.append([_caixa_peca(Vector3(0.075, 0.58, 0.05)), Vector3.ZERO, Vector3.ZERO, Vector3.ONE, cor, etiqueta])
+	_malha_texturizada("MalhaSimbolo", pecas, etiqueta, false, raiz)
 	return raiz
 
 
@@ -1160,7 +1278,7 @@ func _construir_espelhos() -> void:
 		mesh.bottom_radius = 0.58
 		mesh.height = 0.1
 		mesh.radial_segments = 20
-		mesh.material = _mat_textura("mesa_metal", Color(0.82, 0.92, 1.0), Vector3.ONE, 0.65, 0.25, 0.35)
+		mesh.material = _mat_textura("puzzle_disco_espelho", Color.WHITE, Vector3.ONE, 0.65, 0.25, 0.12, true)
 		disco.mesh = mesh
 		disco.rotation.x = PI * 0.5
 		disco.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1172,12 +1290,16 @@ func _construir_espelhos() -> void:
 		torus.outer_radius = 0.7
 		torus.rings = 20
 		torus.ring_segments = 8
-		torus.material = _mat_textura("templo_bronze_placa", Color(1.0, 0.90, 0.70), Vector3(4, 1, 1), 0.35, 0.5)
+		torus.material = _mat_textura("puzzle_aro_bronze", Color.WHITE, Vector3(3, 1, 1), 0.45, 0.45, 0.0, true)
 		aro.mesh = torus
 		aro.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		pivo.add_child(aro)
 		_esfera(raiz, "SimboloCor", 0.24, Vector3(0, 2.7, 0),
-			_mat(dados["cor"], 0.8), Vector3(1, 1, 0.45))
+			_mat_textura("puzzle_gema_" + String(dados["nome"]).to_lower(),
+				Color(0.62, 0.45, 1.0) if String(dados["nome"]) == "Estrela"
+				else (dados["cor"] as Color).lightened(0.15),
+				Vector3.ONE, 0.15, 0.35, 0.28, true),
+			Vector3(1, 1, 0.45))
 		_pivos.append(pivo)
 		_simbolos.append(_construir_simbolo(i, pos))
 
@@ -1442,7 +1564,7 @@ func _atualizar_sol() -> void:
 		_noite = noite
 		for raio in _raios_sol:
 			raio.visible = not noite
-		_mat_cristal_sol.emission_energy_multiplier = 2.2 if noite else 1.2
+		_mat_cristal_sol.emission_energy_multiplier = 0.75 if noite else 0.35
 		_luz_cristal.light_energy = 1.1 if noite else 0.55
 		if noite and not _avisou_noite:
 			_avisou_noite = true

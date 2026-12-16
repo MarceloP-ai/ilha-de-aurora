@@ -1,0 +1,145 @@
+{
+ "puzzle_cristal_sol.png": {
+  "tamanho": [
+   256,
+   256
+  ],
+  "costura": 0.0168,
+  "media": [
+   0.888,
+   0.694,
+   0.333
+  ],
+  "cores": 31388
+ },
+ "puzzle_aro_bronze.png": {
+  "tamanho": [
+   512,
+   128
+  ],
+  "costura": 0.0089,
+  "media": [
+   0.549,
+   0.428,
+   0.264
+  ],
+  "cores": 28780
+ },
+ "puzzle_pedra_altar.png": {
+  "tamanho": [
+   256,
+   256
+  ],
+  "costura": 0.0522,
+  "media": [
+   0.769,
+   0.715,
+   0.61
+  ],
+  "cores": 17273
+ },
+ "puzzle_disco_espelho.png": {
+  "tamanho": [
+   256,
+   256
+  ],
+  "costura": 0.0,
+  "media": [
+   0.756,
+   0.803,
+   0.835
+  ],
+  "cores": 41
+ },
+ "puzzle_pedestal_espelho.png": {
+  "tamanho": [
+   256,
+   256
+  ],
+  "costura": 0.0061,
+  "media": [
+   0.593,
+   0.623,
+   0.652
+  ],
+  "cores": 1147
+ },
+ "puzzle_aco_suporte.png": {
+  "tamanho": [
+   256,
+   256
+  ],
+  "costura": 0.0083,
+  "media": [
+   0.561,
+   0.59,
+   0.614
+  ],
+  "cores": 1817
+ },
+ "puzzle_plataforma_espelho.png": {
+  "tamanho": [
+   256,
+   256
+  ],
+  "costura": 0.0067,
+  "media": [
+   0.622,
+   0.798,
+   0.302
+  ],
+  "cores": 1029
+ },
+ "puzzle_gema_sol.png": {
+  "tamanho": [
+   256,
+   256
+  ],
+  "costura": 0.3213,
+  "media": [
+   0.887,
+   0.744,
+   0.368
+  ],
+  "cores": 332
+ },
+ "puzzle_gema_lua.png": {
+  "tamanho": [
+   256,
+   256
+  ],
+  "costura": 0.1951,
+  "media": [
+   0.804,
+   0.847,
+   0.879
+  ],
+  "cores": 104
+ },
+ "puzzle_gema_estrela.png": {
+  "tamanho": [
+   256,
+   256
+  ],
+  "costura": 0.0495,
+  "media": [
+   0.908,
+   0.92,
+   0.904
+  ],
+  "cores": 157
+ },
+ "puzzle_simbolo_lua.png": {
+  "tamanho": [
+   256,
+   256
+  ],
+  "costura": 0.0844,
+  "media": [
+   0.825,
+   0.864,
+   0.89
+  ],
+  "cores": 150
+ }
+}
