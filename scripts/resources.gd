@@ -280,7 +280,7 @@ func _acrescentar_no_bosque(rtype: String, bosque_tipo: String,
 		"type": rtype, "pos": item["pos"], "body": body,
 		"visual": visual, "shape": item["shape"],
 		"active": true, "hits": 0, "dying": 0.0,
-		"phase": randf() * TAU, "rocha_mi": null, "rocha_indice": -1, "cristais": [],
+		"phase": randf() * TAU, "rocha_mi": null, "rocha_indice": -1,
 		"estagio": 0, "bosque_tipo": bosque_tipo,
 		"bosque_indice": indice,
 	})
@@ -722,7 +722,6 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 	var box_shape := BoxShape3D.new()
 	var rocha_mi: MeshInstance3D = null
 	var rocha_indice := -1
-	var cristais: Array = []
 	match rtype:
 		"madeira":
 			var wood := _mat(Color(0.58, 0.40, 0.20))
@@ -804,11 +803,11 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 			box_shape.size = Vector3(0.65, 0.45, 0.45)
 			shape.position = Vector3(0, 0.22, 0)
 		"rocha":
-			# B mineral angular (2026-12-16): lasca
-			# principal + lateral + cristais roxos
-			# facetados emissivos; 5 golpes de picareta,
-			# dano progressivo no gestor e cristais a
-			# encolher a cada golpe.
+			# B rocha de minerio com geoda (folha do
+			# Marcelo 399618_22_msif.png, 2026-12-16):
+			# corpo+encaixe+aglomerado no gestor
+			# MultiMesh, geoda embutida que encolhe e
+			# afunda a cada um dos 5 golpes de picareta.
 			var apar_min := RochaComum.aparencia(
 				_nodes.size(), rtype)
 			rocha_indice = _rochas_gestor.registar("b", pos,
@@ -816,28 +815,12 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 				float(apar_min["rumo"]),
 				apar_min["inclinacao"],
 				float(apar_min["enterrado"]))
-			for spec in [[Vector3(-0.30, 1.52, 0.20),
-					Vector3(0.50, 0.92, 0.50), Vector3(0.16, 0.5, -0.20)],
-					[Vector3(0.38, 1.38, -0.26),
-					Vector3(0.40, 0.74, 0.40), Vector3(-0.14, -0.4, 0.18)],
-					[Vector3(0.10, 1.70, -0.34),
-					Vector3(0.32, 0.56, 0.32), Vector3(0.10, 0.9, 0.12)]]:
-				var cristal := MeshInstance3D.new()
-				cristal.mesh = RochaComum.malha("cristal", false)
-				cristal.material_override = \
-					RochaComum.material_cristal()
-				cristal.position = spec[0]
-				cristal.scale = spec[1]
-				cristal.rotation = spec[2]
-				cristal.cast_shadow = \
-					GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-				cristal.set_meta("escala_base", spec[1])
-				visual.add_child(cristal)
-				cristais.append(cristal)
-			# Colisor 1,85: meia-largura 0,925 + capsula = 1,25 m
-			# do centro, dentro do raio de coleta de 1,6 m.
-			box_shape.size = Vector3(1.85, 2.10, 1.85)
-			shape.position = Vector3(0, 1.05, 0)
+			# Colisor 2,05: meia-largura 1,025 + capsula
+			# do Nino (0,325) = 1,35 m do centro, dentro
+			# do raio de coleta de 1,6 m; cobre o corpo
+			# 2,14 m e a protrusao da geoda.
+			box_shape.size = Vector3(2.05, 2.0, 2.05)
+			shape.position = Vector3(0, 1.0, 0)
 		"areia":
 			# Monte de areia para escavar: areia mais escura, com
 			# uma marca de pá — só a pá o escava.
@@ -894,7 +877,7 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 		"shape": shape, "active": true, "hits": 0,
 		"dying": 0.0, "phase": randf() * TAU,
 		"rocha_mi": rocha_mi, "rocha_indice": rocha_indice,
-		"cristais": cristais, "estagio": 0,
+		"estagio": 0,
 	})
 
 
@@ -1306,8 +1289,8 @@ func _interacao_bloqueada() -> bool:
 
 func _aplicar_estagio_rocha(n: Dictionary, estagio: int) -> void:
 	# Estagio de dano das rochas coletaveis no gestor
-	# MultiMesh: A 0/1/2, B 0..4 (cristais encolhem com o
-	# dano). Outros nos nao tem rocha_indice.
+	# MultiMesh: A 0/1/2, B 0..4 (geoda encolhe/afunda
+	# no gestor). Outros nos nao tem rocha_indice.
 	var indice := int(n.get("rocha_indice", -1))
 	if indice < 0 or _rochas_gestor == null:
 		return
@@ -1315,11 +1298,6 @@ func _aplicar_estagio_rocha(n: Dictionary, estagio: int) -> void:
 	var e := clampi(estagio, 0, maximo)
 	n["estagio"] = e
 	_rochas_gestor.aplicar_estagio(indice, e)
-	for cristal in (n.get("cristais", []) as Array):
-		var base: Vector3 = cristal.get_meta("escala_base")
-		var f := 1.0 - 0.16 * float(e)
-		cristal.scale = Vector3(base.x * f, base.y * f, base.z * f)
-		cristal.visible = e < 5
 
 
 func _esconder_rocha(n: Dictionary) -> void:

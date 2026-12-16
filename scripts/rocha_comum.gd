@@ -10,9 +10,13 @@ extends RefCounted
 ##     (+2 Pedra, maior), 3 golpes de picareta; cada
 ##     instancia tem variante, escala nao uniforme,
 ##     inclinacao e enterramento proprios (aparencia()).
-##   B mineral angular (lasca principal + lateral, tinta
-##     escura azulada + cristais roxos) -> "rocha"
-##     (minerio: +2 Pedra +1 Minerio), 5 golpes.
+##   B rocha de minerio com GEODA (folha do Marcelo
+##     399618_22_msif.png, aprovada 2026-12-16): corpo
+##     angular com cavidade frontal + encaixe + aglomerado
+##     de 9 lascas roxas embutidas -> "rocha" (minerio:
+##     +2 Pedra +1 Minerio), 5 golpes; a geoda encolhe e
+##     afunda a cada golpe, acompanhando rumo/escala/
+##     inclinacao/enterramento da instancia no gestor.
 ##   C afloramento angular estratificado -> rochas
 ##     decorativas do bosque (MultiMesh em bosque.gd).
 ## Satelites decorativos pequenos (fragmento angular)
@@ -33,14 +37,19 @@ extends RefCounted
 ## em blocos). Malhas/materiais em cache partilhado e
 ## pre-aquecidos: o golpe nunca reconstrui geometria.
 ## Nino ~2,59 m: A1-A3 topos 2,02-2,24 m na escala 1
-## (instancias variam ~1,85-2,45 m visiveis), B ~2,02 m +
-## cristais, C ~2,06 m na escala 1 (bosque usa ~0,55-0,70
+## (instancias variam ~1,85-2,45 m visiveis), B topo
+## 2,0 m x 2,14 x 1,82 m na escala 1, C ~2,06 m na
+## escala 1 (bosque usa ~0,55-0,70
 ## nao uniforme). Colisores e raio de coleta ficam em
 ## resources.gd (meia-largura do colisor + capsula <
 ## raio de coleta de 1,6 m, reconferido na auditoria).
 
 const SHADER := preload("res://shaders/rocha_triplanar.gdshader")
 const ATLAS := preload("res://materiais/texturas/rocha_atlas.png")
+const SHADER_MINERIO := preload(
+	"res://shaders/rocha_minerio_geoda.gdshader")
+const ATLAS_MINERIO := preload(
+	"res://materiais/texturas/rocha_minerio_atlas.png")
 
 # Estagios: A 0 intacta, 1 rachada, 2 muito rachada
 # (final = fragmentos); B 0..4 dano progressivo nos
@@ -49,10 +58,11 @@ const DANO_A := [0.0, 0.55, 1.0]
 const DANO_B := [0.0, 0.25, 0.5, 0.75, 1.0]
 const ABATIMENTO_A := [1.0, 0.97, 0.91]
 const ABATIMENTO_B := [1.0, 0.99, 0.97, 0.95, 0.93]
+# Geoda a cada golpe: encolhe e afunda na cavidade.
+const FATOR_GEODA := [1.0, 0.88, 0.74, 0.58, 0.40]
 
 static var _malha_cache := {}
 static var _mat_cache := {}
-static var _mat_cristal: StandardMaterial3D = null
 
 
 static func escala_de(grande: bool) -> float:
@@ -63,8 +73,8 @@ static func escala_de(grande: bool) -> float:
 
 
 static func escala_minerio() -> float:
-	# B angular tem topo ~2,02 m; 0,98 mantem os cristais
-	# a altura do rosto do Nino sem tapar a silhueta.
+	# Corpo da geoda: topo 2,0 m na escala 1; 0,98 mantem
+	# a rocha a altura do rosto do Nino (2,59 m).
 	return 0.98
 
 
@@ -73,13 +83,14 @@ static func destinos() -> Array:
 	return [
 		["A1/A2/A3 pedra/praia", "face+estratos suaves+musgo",
 			"rachada nos estagios 1/2"],
-		["B minerio", "face+estratos tingidos escuros",
-			"rachada progressiva 0..4, musgo leve"],
+		["B minerio corpo", "pedra mineral azul-cinza+veio+musgo",
+			"rachada progressiva 0..4 (atlas da folha)"],
+		["B geoda+encaixe", "cristal roxo suavizado na cavidade",
+			"encolhe/afunda 1,00..0,40 nos golpes"],
 		["C bosque + satelites", "face+estratos+musgo",
 			"sem dano"],
 		["fragmentos/pedrinhas", "rachada/entulho continuo",
 			"tinta clara ou escura do minerio"],
-		["cristais", "roxo emissivo facetado", "sem textura"],
 	]
 
 
@@ -110,17 +121,23 @@ static func aparencia(indice: int, tipo: String) -> Dictionary:
 			1.00 + _hash_instancia(indice, 5.0) * 0.10,
 			0.96 + _hash_instancia(indice, 6.0) * 0.20)
 	elif tipo == "rocha":
-		# B tem lasca lateral: x/z mais contidos para nao
-		# invadir o corredor do Nino alem do colisor.
+		# Corpo 2,14 x 1,82 m: x/z contidos para a geoda
+		# nao invadir o corredor do Nino alem do colisor.
 		escala = Vector3(
-			0.86 + _hash_instancia(indice, 4.0) * 0.12,
-			0.96 + _hash_instancia(indice, 5.0) * 0.10,
-			0.86 + _hash_instancia(indice, 6.0) * 0.12) \
+			0.90 + _hash_instancia(indice, 4.0) * 0.10,
+			0.97 + _hash_instancia(indice, 5.0) * 0.08,
+			0.92 + _hash_instancia(indice, 6.0) * 0.10) \
 			* escala_minerio()
+	# Minerio: rumo contido para a geoda (face +Z local)
+	# ficar virada para sul/este, lado da camera do jogo;
+	# rumo livre escondia a geoda atras do corpo.
+	var rumo := _hash_instancia(indice, 3.0) * TAU
+	if tipo == "rocha":
+		rumo = 0.25 + _hash_instancia(indice, 3.0) * 1.10
 	return {
 		"variante": variante,
 		"escala": escala,
-		"rumo": _hash_instancia(indice, 3.0) * TAU,
+		"rumo": rumo,
 		"inclinacao": Vector2(
 			(_hash_instancia(indice, 7.0) - 0.5) * 0.14,
 			(_hash_instancia(indice, 8.0) - 0.5) * 0.14),
@@ -134,6 +151,19 @@ static func material(variante: String, estagio := 0) -> ShaderMaterial:
 	if _mat_cache.has(chave):
 		return _mat_cache[chave]
 	var m := ShaderMaterial.new()
+	if variante in ["b", "b_encaixe", "b_geoda",
+			"fragmento_minerio"]:
+		# Atlas/shader proprios da folha da geoda.
+		m.shader = SHADER_MINERIO
+		m.set_shader_parameter("atlas", ATLAS_MINERIO)
+		m.set_shader_parameter("modo",
+			1.0 if variante == "b_geoda" else
+			2.0 if variante == "b_encaixe" else 0.0)
+		m.set_shader_parameter("dano",
+			1.0 if variante == "fragmento_minerio" else
+			DANO_B[clampi(estagio, 0, 4)])
+		_mat_cache[chave] = m
+		return m
 	m.shader = SHADER
 	m.set_shader_parameter("atlas", ATLAS)
 	match variante:
@@ -147,13 +177,6 @@ static func material(variante: String, estagio := 0) -> ShaderMaterial:
 			# 1,38, lavava as faces grandes planas).
 			m.set_shader_parameter("tinta",
 				Vector3(0.99, 1.00, 0.98))
-		"b":
-			m.set_shader_parameter("dano",
-				DANO_B[clampi(estagio, 0, 4)])
-			m.set_shader_parameter("musgo_forca", 0.18)
-			m.set_shader_parameter("estratos_forca", 0.72)
-			m.set_shader_parameter("tinta",
-				Vector3(0.73, 0.76, 0.88))
 		"c":
 			m.set_shader_parameter("dano", 0.0)
 			m.set_shader_parameter("musgo_forca", 0.60)
@@ -167,13 +190,6 @@ static func material(variante: String, estagio := 0) -> ShaderMaterial:
 			m.set_shader_parameter("escala", 1.15)
 			m.set_shader_parameter("tinta",
 				Vector3(1.12, 1.12, 1.10))
-		"fragmento_minerio":
-			m.set_shader_parameter("dano", 1.0)
-			m.set_shader_parameter("musgo_forca", 0.10)
-			m.set_shader_parameter("estratos_forca", 0.65)
-			m.set_shader_parameter("escala", 1.15)
-			m.set_shader_parameter("tinta",
-				Vector3(0.72, 0.75, 0.90))
 		"pedrinha":
 			m.set_shader_parameter("dano", 0.35)
 			m.set_shader_parameter("musgo_forca", 0.30)
@@ -198,15 +214,31 @@ static func material_fragmento(minerio := false) -> ShaderMaterial:
 	return material("fragmento_minerio" if minerio else "fragmento", 0)
 
 
-static func material_cristal() -> StandardMaterial3D:
-	if _mat_cristal == null:
-		_mat_cristal = StandardMaterial3D.new()
-		_mat_cristal.albedo_color = Color(0.55, 0.30, 0.80)
-		_mat_cristal.roughness = 0.35
-		_mat_cristal.emission_enabled = true
-		_mat_cristal.emission = Color(0.55, 0.30, 0.80)
-		_mat_cristal.emission_energy_multiplier = 0.9
-	return _mat_cristal
+static func material_cristal() -> ShaderMaterial:
+	# Lascas da desmontagem: mesmo cristal roxo
+	# suavizado da geoda, sem o roxo saturado antigo.
+	return material("b_geoda", 0)
+
+
+static func transform_parte_minerio(base: Transform3D,
+		parte: String, estagio: int) -> Transform3D:
+	# Encaixe/geoda acompanham a instancia (rumo, escala
+	# nao uniforme, inclinacao, enterramento, abatimento
+	# ja estao em base); a cada golpe o conjunto encolhe
+	# e afunda para dentro da cavidade.
+	var e := clampi(estagio, 0, 4)
+	var f: float = FATOR_GEODA[e]
+	var ancora := Vector3(0.0, 0.84, 0.68) \
+		- Vector3(0, 0.12, 1.0).normalized() * (1.0 - f) * 0.22
+	var grupo := Transform3D(
+		Basis(Vector3.RIGHT, -0.10).scaled(Vector3.ONE * f),
+		ancora)
+	var extra := Transform3D(
+		Basis.IDENTITY.scaled(Vector3(1.08, 1.08, 1.0)),
+		Vector3.ZERO) if parte == "b_encaixe" else Transform3D(
+		Basis.IDENTITY.scaled(Vector3.ONE * 1.55),
+		Vector3(0, -0.06, 0.02))
+	return base * grupo * extra
 
 
 # ---------- malhas (cache partilhado) ----------
@@ -235,20 +267,12 @@ static func malha(variante: String, longe := false) -> ArrayMesh:
 				[-0.25, 1.05, 0.0, 0.0], [0.60, 1.02, 0.03, -0.03],
 				[1.30, 0.78, 0.10, 0.02], [1.86, 0.44, 0.16, 0.0],
 			], Vector3(0.10, 2.24, 0.06), 0.82)])
-		"b": # mineral: lasca principal + lasca lateral
-			var principal := _poliedro(21.4,
-				7 if longe else 8, [
-				[-0.25, 1.05, 0.0, 0.0], [0.50, 1.08, 0.04, 0.0],
-				[1.15, 0.82, 0.14, -0.04], [1.66, 0.48, 0.26, -0.08],
-			], Vector3(0.40, 2.02, -0.14), 0.88)
-			var lateral := _deslocar(_poliedro(27.1,
-				6 if longe else 7, [
-				[-0.25, 0.62, 0.0, 0.0], [0.38, 0.60, 0.02, 0.0],
-				[0.86, 0.40, 0.08, -0.02],
-			], Vector3(0.16, 1.22, -0.05), 0.9),
-				Transform3D(Basis(Vector3.UP, 0.7),
-					Vector3(0.92, 0, 0.48)))
-			resultado = _fundir([principal, lateral])
+		"b": # corpo com cavidade frontal da geoda
+			resultado = _corpo_minerio(longe)
+		"b_encaixe":
+			resultado = _encaixe_minerio(longe)
+		"b_geoda":
+			resultado = _aglomerado_minerio(longe)
 		"c": # afloramento angular estratificado
 			resultado = _fundir([_poliedro(33.8,
 				8 if longe else 9, [
@@ -336,9 +360,10 @@ static func preaquecer(_pos: Vector3, _grande: bool) -> Node3D:
 	var holder := Node3D.new()
 	holder.name = "AquecimentoRocha"
 	holder.position = Vector3(0, -60.0, 0)
-	for variante in ["a1", "a2", "a3", "b", "c"]:
+	for variante in ["a1", "a2", "a3", "b", "b_encaixe",
+			"b_geoda", "c"]:
 		for longe in [false, true]:
-			for estagio in range(5 if variante == "b" else 3):
+			for estagio in range(5 if variante.begins_with("b") else 3):
 				if variante == "c" and estagio > 0:
 					continue
 				var mi := MeshInstance3D.new()
@@ -462,10 +487,195 @@ static func _deslocar(parte: Dictionary,
 	var basis_n := t.basis.inverse().transposed()
 	for normal in parte["normals"]:
 		normals.append((basis_n * normal).normalized())
-	return {"verts": verts, "normals": normals,
+	var resultado := {"verts": verts, "normals": normals,
 		"indices": parte["indices"]}
+	if parte.has("colors"):
+		resultado["colors"] = parte["colors"]
+	return resultado
 
 
+static func _tri_cor(v: PackedVector3Array,
+		n: PackedVector3Array, c: PackedColorArray,
+		idx: PackedInt32Array, a: Vector3, b: Vector3,
+		d: Vector3, cor: Color) -> void:
+	var normal := (d - a).cross(b - a)
+	if normal.length() < 0.000001:
+		return
+	normal = normal.normalized()
+	var base := v.size()
+	v.append_array([a, b, d])
+	n.append_array([normal, normal, normal])
+	c.append_array([cor, cor, cor])
+	idx.append_array([base, base + 1, base + 2])
+
+
+static func _corpo_minerio(longe := false) -> ArrayMesh:
+	# Volume unico angular 2,0 x ~2,2 x ~1,9 m. Aneis de
+	# 9 lados (7 longe), jitter forte, crista deslocada.
+	# A face +Z e empurrada para dentro a volta do centro
+	# da geoda (0; 0,98): cavidade real na silhueta, nao
+	# aglomerado colado sobre pedra convexa.
+	var lados := 7 if longe else 9
+	var niveis := [
+		[-0.28, 1.00, 0.0, 0.0], [0.22, 1.10, 0.02, 0.0],
+		[0.58, 1.02, -0.03, 0.01], [0.94, 0.94, 0.07, -0.02],
+		[1.30, 0.76, 0.13, -0.05], [1.62, 0.52, 0.20, -0.08],
+	]
+	var angulos: Array = []
+	for i in lados:
+		angulos.append(TAU * float(i) / float(lados)
+			+ (_hash_vertice(61.0, float(i)) - 0.5) * 0.40)
+	var grelha: Array = []
+	for j in niveis.size():
+		var nv: Array = niveis[j]
+		var linha: Array = []
+		for i in lados:
+			var ang: float = angulos[i] \
+				+ (_hash_vertice(61.0 + float(j) * 7.0, float(i)) - 0.5) * 0.15
+			var raio: float = float(nv[1]) * (0.76
+				+ _hash_vertice(61.0 + float(i) * 3.0, float(j) * 11.0) * 0.44)
+			var p := Vector3(float(nv[2]) + cos(ang) * raio,
+				float(nv[0]) + (_hash_vertice(92.0, float(i * 5 + j)) - 0.5) * 0.13,
+				float(nv[3]) + sin(ang) * raio * 0.88)
+			# Cavidade da geoda na face frontal (+Z).
+			if p.z > 0.15:
+				var d := Vector2(p.x, p.y - 0.92).length()
+				var cav := exp(-d * d / 0.34) * 0.34
+				p.z -= cav * clampf(p.z, 0.0, 1.0)
+			linha.append(p)
+		grelha.append(linha)
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c := PackedColorArray()
+	var idx := PackedInt32Array()
+	for j in range(niveis.size() - 1):
+		for i in lados:
+			var i2 := (i + 1) % lados
+			var f := 0.72 + _hash_vertice(77.0, float(i * 3 + j)) * 0.50
+			var cor := Color(f, f, f * 1.02)
+			var a: Vector3 = grelha[j][i]
+			var b: Vector3 = grelha[j][i2]
+			var d2: Vector3 = grelha[j + 1][i]
+			var e: Vector3 = grelha[j + 1][i2]
+			if (i + j) % 2 == 0:
+				_tri_cor(v, n, c, idx, a, b, d2, cor)
+				_tri_cor(v, n, c, idx, b, e, d2, cor)
+			else:
+				_tri_cor(v, n, c, idx, a, e, d2, cor)
+				_tri_cor(v, n, c, idx, a, b, e, cor)
+	var topo: Array = grelha[grelha.size() - 1]
+	var crista := Vector3(0.28, 2.0, -0.14)
+	for i in lados:
+		_tri_cor(v, n, c, idx, topo[i], topo[(i + 1) % lados],
+			crista, Color(1.02, 1.02, 1.04))
+	var fundo := Vector3(0, -0.38, 0)
+	for i in lados:
+		_tri_cor(v, n, c, idx, fundo, grelha[0][i],
+			grelha[0][(i + 1) % lados], Color(0.8, 0.8, 0.82))
+	return _fundir([{"verts": v, "normals": n, "colors": c,
+		"indices": idx}])
+
+static func _encaixe_minerio(longe := false) -> ArrayMesh:
+	# Cratera escura no fundo da cavidade: aro irregular,
+	# centro recuado, costas enterradas no corpo.
+	var lados := 8 if longe else 10
+	var aneis := [
+		[0.66, 0.52, -0.24], [0.68, 0.54, 0.0],
+		[0.48, 0.38, 0.07], [0.28, 0.22, 0.0],
+	]
+	var grelha: Array = []
+	for j in aneis.size():
+		var linha: Array = []
+		for i in lados:
+			var ang := TAU * float(i) / float(lados) + 0.16 \
+				+ (_hash_vertice(101.0 + float(j) * 7.0, float(i)) - 0.5) * 0.2
+			var f := 0.86 + _hash_vertice(107.0 + float(i) * 3.0, float(j)) * 0.26
+			linha.append(Vector3(cos(ang) * float(aneis[j][0]) * f,
+				sin(ang) * float(aneis[j][1]) * f,
+				float(aneis[j][2])))
+		grelha.append(linha)
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c := PackedColorArray()
+	var idx := PackedInt32Array()
+	for j in range(aneis.size() - 1):
+		for i in lados:
+			var i2 := (i + 1) % lados
+			var cor := Color(0.78, 0.80, 0.86).lerp(
+				Color(0.96, 0.94, 1.0), float(j) / 3.0)
+			_tri_cor(v, n, c, idx, grelha[j][i], grelha[j + 1][i],
+				grelha[j][i2], cor)
+			_tri_cor(v, n, c, idx, grelha[j][i2], grelha[j + 1][i],
+				grelha[j + 1][i2], cor)
+	for i in lados:
+		_tri_cor(v, n, c, idx, Vector3(0, 0, -0.02),
+			grelha[3][(i + 1) % lados], grelha[3][i],
+			Color(0.66, 0.66, 0.74))
+	return _fundir([{"verts": v, "normals": n, "colors": c,
+		"indices": idx}])
+
+static func _lasca_minerio(seed: float) -> Dictionary:
+	# Lasca irregular de 6 lados, origem na base, altura 1.
+	# Prisma alongado como a folha, nao caco achatado.
+	var lados := 6
+	var aneis := [[0.0, 0.46], [0.42, 0.40], [0.74, 0.27]]
+	var grelha: Array = []
+	for j in aneis.size():
+		var linha: Array = []
+		for i in lados:
+			var ang := TAU * float(i) / float(lados) + seed \
+				+ (_hash_vertice(seed + float(j) * 7.0, float(i)) - 0.5) * 0.36
+			var raio := float(aneis[j][1]) * (0.74
+				+ _hash_vertice(seed + float(i) * 3.0, float(j) * 11.0) * 0.48)
+			linha.append(Vector3(cos(ang) * raio,
+				float(aneis[j][0]), sin(ang) * raio * 0.82))
+		grelha.append(linha)
+	var v := PackedVector3Array()
+	var n := PackedVector3Array()
+	var c := PackedColorArray()
+	var idx := PackedInt32Array()
+	for j in range(aneis.size() - 1):
+		for i in lados:
+			var i2 := (i + 1) % lados
+			var f := 0.80 + _hash_vertice(seed + 19.0, float(i * 3 + j)) * 0.38
+			var cor := Color(f, f * 0.94, f * 1.05)
+			_tri_cor(v, n, c, idx, grelha[j][i], grelha[j][i2],
+				grelha[j + 1][i], cor)
+			_tri_cor(v, n, c, idx, grelha[j][i2], grelha[j + 1][i2],
+				grelha[j + 1][i], cor)
+	var ponta := Vector3((_hash_vertice(seed, 31.0) - 0.5) * 0.2, 1.0,
+		(_hash_vertice(seed, 37.0) - 0.5) * 0.16)
+	for i in lados:
+		var f := 0.92 + _hash_vertice(seed + 23.0, float(i)) * 0.26
+		_tri_cor(v, n, c, idx, grelha[2][i], grelha[2][(i + 1) % lados],
+			ponta, Color(f, f * 0.96, f * 1.06))
+	return {"verts": v, "normals": n, "colors": c, "indices": idx}
+
+static func _aglomerado_minerio(longe := false) -> ArrayMesh:
+	# 9 lascas (5 longe) fundidas; bases atras do plano do
+	# encaixe (z<0 local), pontas para fora e para cima,
+	# como a folha: geoda na face, nao no topo.
+	var specs := [
+		[Vector3(0.00, -0.10, -0.06), Vector3(0.42, 0.78, 0.38), Vector3(0.36, 0.2, -0.08), 3.1],
+		[Vector3(-0.30, -0.22, -0.04), Vector3(0.32, 0.58, 0.30), Vector3(0.28, -0.4, 0.30), 7.7],
+		[Vector3(0.29, -0.20, -0.04), Vector3(0.30, 0.54, 0.28), Vector3(0.32, 0.7, -0.32), 11.3],
+		[Vector3(-0.17, 0.16, -0.06), Vector3(0.24, 0.46, 0.23), Vector3(0.24, 1.1, 0.18), 15.9],
+		[Vector3(0.18, 0.15, -0.06), Vector3(0.22, 0.41, 0.21), Vector3(0.28, -0.9, -0.20), 19.4],
+		[Vector3(-0.45, -0.02, -0.02), Vector3(0.20, 0.36, 0.19), Vector3(0.20, 0.4, 0.54), 23.8],
+		[Vector3(0.45, -0.04, -0.02), Vector3(0.19, 0.33, 0.18), Vector3(0.22, -0.2, -0.58), 27.2],
+		[Vector3(-0.08, -0.34, -0.02), Vector3(0.20, 0.34, 0.19), Vector3(0.40, 0.9, 0.22), 31.6],
+		[Vector3(0.12, -0.33, -0.02), Vector3(0.18, 0.30, 0.17), Vector3(0.38, -0.6, -0.26), 35.9],
+	]
+	var indices := [0, 1, 2, 5, 6] if longe else range(specs.size())
+	var partes: Array = []
+	for k in indices:
+		var spec: Array = specs[k]
+		var basis := Basis.from_euler(spec[2]).scaled(spec[1])
+		partes.append(_deslocar(_lasca_minerio(float(spec[3])),
+			Transform3D(basis, spec[0])))
+	return _fundir(partes)
+
+# ---------- construcao ----------
 static func _cristal() -> ArrayMesh:
 	# Cristal hexagonal facetado: prisma afunilado + ponta,
 	# origem na base, altura 1, raio 0,5. Escala por peca.
@@ -512,17 +722,24 @@ static func _tri(verts: PackedVector3Array, normals: PackedVector3Array,
 static func _fundir(partes: Array) -> ArrayMesh:
 	var verts := PackedVector3Array()
 	var normals := PackedVector3Array()
+	var colors := PackedColorArray()
 	var indices := PackedInt32Array()
 	for parte in partes:
 		var base := verts.size()
 		verts.append_array(parte["verts"])
 		normals.append_array(parte["normals"])
+		if parte.has("colors"):
+			colors.append_array(parte["colors"])
+		else:
+			for i in parte["verts"].size():
+				colors.append(Color.WHITE)
 		for idx in parte["indices"]:
 			indices.append(int(idx) + base)
 	var arr: Array = []
 	arr.resize(Mesh.ARRAY_MAX)
 	arr[Mesh.ARRAY_VERTEX] = verts
 	arr[Mesh.ARRAY_NORMAL] = normals
+	arr[Mesh.ARRAY_COLOR] = colors
 	arr[Mesh.ARRAY_INDEX] = indices
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)

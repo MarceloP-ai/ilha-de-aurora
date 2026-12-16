@@ -412,9 +412,9 @@ func quebrar_palmeira(pos: Vector3, dir_queda: Vector3) -> int:
 # ---------- minério: rocha dura ----------
 
 func quebrar_minerio(pos: Vector3, dir_queda: Vector3) -> int:
-	# Variante B desmonta em fragmentos facetados escuros
-	# (mesma familia triplanar) + cristais facetados que
-	# saltam e brilham antes de encolher.
+	# Variante B (geoda) desmonta em fragmentos facetados
+	# escuros + lascas do cristal roxo suavizado da folha,
+	# que saltam antes de encolher.
 	_rng.seed = int(absf(sin(pos.x * 7.13 + pos.z * 3.71) * 24634.63) * 100000.0) + 11
 	var chao := pos.y
 	var antes := _pecas.size()

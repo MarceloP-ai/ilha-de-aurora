@@ -2,7 +2,8 @@ extends SceneTree
 ## Auditoria de producao das rochas ANGULARES
 ## (2026-12-16, previa aprovada apos rejeicao do aspecto
 ## redondo): A1/A2/A3 poliedros (pedra/praia), B mineral
-## angular (minerio + cristais), C afloramento angular
+## angular, B rocha de minerio com geoda embutida
+## (folha 399618_22_msif.png), C afloramento angular
 ## decorativo do bosque, satelites decorativos e
 ## distribuicao natural fora da grelha (sem fileiras).
 ## Geometria/winding/normais, destinos de textura
@@ -77,7 +78,8 @@ func _captura(camera: Camera3D, alvo: Vector3, tamanho: float,
 	print("CAPTURA ", PASTA + nome, " ", img.get_size())
 
 
-func _auditar_malha(nome: String, malha: ArrayMesh) -> void:
+func _auditar_malha(nome: String, malha: ArrayMesh,
+		radial_ok := true) -> void:
 	var arr := malha.surface_get_arrays(0)
 	var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
@@ -123,8 +125,12 @@ func _auditar_malha(nome: String, malha: ArrayMesh) -> void:
 			radiais_neg += 1
 	# Normais para FORA (radial positivo maioritario):
 	# com cull_back, casca oca leria invertida.
-	_ok(radiais_pos >= int((radiais_pos + radiais_neg) * 0.72),
-		nome + " normais para fora (sem casca oca)")
+	# Aglomerado de lascas: centro global nao serve (a
+	# previa mediu a lasca no proprio eixo, 1,0); o
+	# winding/normais coerentes acima guarda a casca.
+	if radial_ok:
+		_ok(radiais_pos >= int((radiais_pos + radiais_neg) * 0.72),
+			nome + " normais para fora (sem casca oca)")
 	_ok(normais_ruins == 0, nome + " normais unitarias")
 	_ok(malha.get_surface_count() == 1,
 		nome + " uma superficie (1 draw call por grupo)")
@@ -297,15 +303,46 @@ func _run() -> void:
 			variante + " leve (<220 tris, faces grandes)")
 	_auditar_malha("fragmento", Rocha.malha("fragmento", false))
 	_auditar_malha("cristal", Rocha.malha("cristal", false))
+	for parte_b in ["b_encaixe", "b_geoda"]:
+		for longe_b in [false, true]:
+			_auditar_malha(parte_b + (" longe" if longe_b
+				else " perto"), Rocha.malha(parte_b, longe_b),
+				parte_b != "b_geoda")
+		_ok(Rocha.tris(Rocha.malha(parte_b, true))
+			< Rocha.tris(Rocha.malha(parte_b, false)),
+			"LOD " + parte_b + " mais leve")
+	var tris_b := Rocha.tris(Rocha.malha("b", false)) \
+		+ Rocha.tris(Rocha.malha("b_encaixe", false)) \
+		+ Rocha.tris(Rocha.malha("b_geoda", false))
+	var tris_b_longe := Rocha.tris(Rocha.malha("b", true)) \
+		+ Rocha.tris(Rocha.malha("b_encaixe", true)) \
+		+ Rocha.tris(Rocha.malha("b_geoda", true))
+	print("MINERIO_GEODA tris perto=", tris_b,
+		" longe=", tris_b_longe)
+	_ok(tris_b < 700 and tris_b_longe < tris_b,
+		"minerio geoda leve e LOD mais leve")
+	var caixa_geoda := Rocha.malha("b_geoda", false).get_aabb()
+	_ok(caixa_geoda.position.z < -0.03
+		and caixa_geoda.end.z < 0.62,
+		"geoda bases enterradas, protrusao contida")
+	_ok(Rocha.FATOR_GEODA == [1.0, 0.88, 0.74, 0.58, 0.40],
+		"geoda encolhe/afunda 1,00..0,40")
 	_ok(Rocha.destinos().size() == 5,
 		"5 destinos de textura registados")
-	for variante2 in ["a1", "a2", "a3", "b", "c", "fragmento",
-			"fragmento_minerio", "pedrinha"]:
+	for variante2 in ["a1", "a2", "a3", "c", "fragmento",
+			"pedrinha"]:
 		var mat := Rocha.material(variante2, 0)
 		_ok(mat.shader.resource_path
 			== "res://shaders/rocha_triplanar.gdshader"
 			and mat.get_shader_parameter("atlas") != null,
 			"material triplanar " + variante2)
+	for variante_b in ["b", "b_encaixe", "b_geoda",
+			"fragmento_minerio"]:
+		var mat_b := Rocha.material(variante_b, 0)
+		_ok(mat_b.shader.resource_path
+			== "res://shaders/rocha_minerio_geoda.gdshader"
+			and mat_b.get_shader_parameter("atlas") != null,
+			"material geoda da folha " + variante_b)
 	_ok(float(Rocha.material("a1", 1)
 		.get_shader_parameter("dano")) > 0.4
 		and float(Rocha.material("a2", 2)
@@ -313,9 +350,11 @@ func _run() -> void:
 		"A rachadura progressiva nos materiais")
 	_ok(float(Rocha.material("b", 4)
 		.get_shader_parameter("dano")) > 0.9
-		and (Rocha.material("b", 0)
-		.get_shader_parameter("tinta") as Vector3).z > 0.6,
-		"B dano progressivo e tinta escura azulada")
+		and float(Rocha.material("b_geoda", 0)
+		.get_shader_parameter("modo")) == 1.0
+		and float(Rocha.material("b_encaixe", 0)
+		.get_shader_parameter("modo")) == 2.0,
+		"B dano progressivo, geoda/encaixe nos modos certos")
 	# --- cena de producao ---
 	root.size = Vector2i(1280, 720)
 	var cena: Node = load("res://scenes/main.tscn").instantiate()
@@ -342,8 +381,8 @@ func _run() -> void:
 	_ok(gestor.total() == 26,
 		"26 rochas coletaveis no gestor (%d)" % gestor.total())
 	var grupos: Dictionary = gestor.grupos()
-	_ok(grupos.size() == 120,
-		"120 grupos variante+estagio+LOD+quadrante (%d)"
+	_ok(grupos.size() == 200,
+		"200 grupos variante+estagio+LOD+quadrante (%d)"
 		% grupos.size())
 	var soma_a0 := 0
 	var soma_b0 := 0
@@ -371,8 +410,10 @@ func _run() -> void:
 					soma_a0 += g.multimesh.visible_instance_count
 				elif String(g.get_meta("variante")) == "b":
 					soma_b0 += g.multimesh.visible_instance_count
-	_ok(soma_a0 == 22 and soma_b0 == 4,
-		"instancias intactas A=22 B=4")
+	_ok(soma_a0 == 22 and soma_b0 == 4
+		and _soma_grupo(gestor, "b_encaixe", 0) == 4
+		and _soma_grupo(gestor, "b_geoda", 0) == 4,
+		"instancias intactas A=22 B=4 corpo+encaixe+geoda")
 	_ok(lod_ok, "LOD perto/longe nas rochas coletaveis")
 	_ok(malhas_cache, "grupos usam malhas angulares do cache")
 	# Bosque: variante C decorativa.
@@ -402,7 +443,7 @@ func _run() -> void:
 	var i_minerio := _indice_tipo(nos, "rocha")
 	var i_pedrinhas := _indice_tipo(nos, "pedrinhas")
 	for par in [[i_pedra, 2.10], [i_praia, 2.30],
-			[i_minerio, 1.85]]:
+			[i_minerio, 2.05]]:
 		var forma: CollisionShape3D = nos[int(par[0])]["shape"]
 		var caixa := forma.shape as BoxShape3D
 		_ok(absf(caixa.size.x - float(par[1])) < 0.01,
@@ -644,8 +685,8 @@ func _run() -> void:
 	_ok(_soma_grupo(gestor, "satelite", 0)
 		== gestor.total_satelites(),
 		"satelites visiveis no MultiMesh")
-	_ok((nos[i_minerio]["cristais"] as Array).size() == 3,
-		"minerio com 3 cristais facetados")
+	_ok(not nos[i_minerio].has("cristais"),
+		"sem cristais fixos antigos (geoda no gestor)")
 	# --- capturas de contexto (antes de coletar) ---
 	if capturas:
 		var hud := cena.get_node_or_null("CanvasLayer") as CanvasLayer
@@ -704,7 +745,9 @@ func _run() -> void:
 				String(specs[i][0]), int(specs[i][1]))
 			var esc := 0.82 if String(specs[i][0]) != "c" else 0.62
 			mi.scale = Vector3(esc, esc, esc * 0.94)
-			mi.rotation = Vector3(0.03, float(i) * 0.83, -0.04)
+			mi.rotation = Vector3(0.03,
+				0.65 if String(specs[i][0]) == "b"
+				else float(i) * 0.83, -0.04)
 			var ponto_e: Vector2 = centro_clareira + deslocamentos[i]
 			mi.position = Vector3(ponto_e.x,
 				Terreno.altura(ponto_e.x, ponto_e.y), ponto_e.y)
@@ -725,6 +768,21 @@ func _run() -> void:
 			mi.cast_shadow = \
 				GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			linha.add_child(mi)
+			if String(specs[i][0]) == "b":
+				var base_e := Transform3D(
+					Basis.from_euler(mi.rotation).scaled(
+						mi.scale), mi.position)
+				for parte_e in ["b_encaixe", "b_geoda"]:
+					var mi_p := MeshInstance3D.new()
+					mi_p.mesh = Rocha.malha(parte_e, false)
+					mi_p.material_override = Rocha.material(
+						parte_e, int(specs[i][1]))
+					mi_p.transform = \
+						Rocha.transform_parte_minerio(
+							base_e, parte_e, int(specs[i][1]))
+					mi_p.cast_shadow = \
+						GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+					linha.add_child(mi_p)
 			var rotulo := Label3D.new()
 			rotulo.text = String(specs[i][0]).to_upper() \
 				+ " " + str(specs[i][1])
@@ -811,8 +869,6 @@ func _run() -> void:
 	_ok(int(inv2["pedra"]) - int(inv1["pedra"]) == 2,
 		"rocha da praia +2 Pedra")
 	# Minerio: 5 golpes, dano progressivo, +2 +1.
-	var escala_cristal0: Vector3 = (nos[i_minerio]["cristais"][0]
-		as MeshInstance3D).scale
 	var pos_min2: Vector3 = nos[i_minerio]["pos"]
 	_ok(await _posicionar_perto(nino, recursos, nos, i_minerio, 1.4),
 		"aproximacao livre do minerio")
@@ -820,9 +876,10 @@ func _run() -> void:
 	_ok(int(gestor.estado(
 		int(nos[i_minerio]["rocha_indice"]))["estagio"]) == 2,
 		"minerio estagio 2 apos 2 golpes")
-	_ok((nos[i_minerio]["cristais"][0] as MeshInstance3D)
-		.scale.y < escala_cristal0.y,
-		"cristais encolhem com o dano")
+	_ok(_soma_grupo(gestor, "b_geoda", 2) == 1
+		and _soma_grupo(gestor, "b_geoda", 0) == 3
+		and _soma_grupo(gestor, "b_encaixe", 2) == 1,
+		"geoda/encaixe acompanham estagio 2 no gestor")
 	_ok(await _golpear(recursos, 3), "5 golpes no minerio")
 	var inv3: Dictionary = recursos.get_inventory()
 	_ok(int(inv3["pedra"]) - int(inv2["pedra"]) == 2
@@ -864,8 +921,9 @@ func _run() -> void:
 		"beds": []})
 	await _frames(3)
 	_ok(_soma_grupo(gestor, "a", 0) == 22
-		and _soma_grupo(gestor, "b", 0) == 4,
-		"reset repoe todas as instancias")
+		and _soma_grupo(gestor, "b", 0) == 4
+		and _soma_grupo(gestor, "b_geoda", 0) == 4,
+		"reset repoe todas as instancias e geodas")
 	# --- desempenho por setor ---
 	var dia_noite2: Node = cena.get_node("CicloDiaNoite")
 	dia_noite2.set_time_of_day(10.0)

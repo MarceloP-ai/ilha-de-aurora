@@ -2,7 +2,8 @@ extends Node3D
 ## Gestor MultiMesh das rochas coletaveis ANGULARES
 ## (2026-12-16): variantes A1/A2/A3 (pedra/rocha da
 ## praia) e B (minerio) em grupos por
-## variante+estagio+LOD+quadrante, 1 draw
+## variante+estagio+LOD+quadrante (B tem corpo+encaixe+
+## geoda da folha do Marcelo), 1 draw
 ## call por grupo nao vazio (quadrantes dao culling e
 ## LOD reais sem a AABB da ilha inteira)
 ## nao vazio. Grupos pre-criados com capacidade fixa e
@@ -19,7 +20,7 @@ const Rocha := preload("res://scripts/rocha_comum.gd")
 
 const CAPACIDADE := 40
 const ESTAGIOS := {"a1": 3, "a2": 3, "a3": 3, "b": 5,
-	"satelite": 1}
+	"b_encaixe": 5, "b_geoda": 5, "satelite": 1}
 
 var _rochas: Array = []  # {variante,familia,pos,escala(Vector3),rumo,inclinacao,enterrado,estagio,ativa,abanao}
 var _satelites: Array = []  # {dono,pos,escala,rumo,inclinacao} decorativos
@@ -243,17 +244,29 @@ func _reconstruir_grupos() -> void:
 			sin((r["pos"] as Vector3).x * 7.31
 				+ (r["pos"] as Vector3).z * 3.97) * 43758.5453,
 			1.0)
-		for longe in [false, true]:
-			var chave := _chave(variante, estagio, longe,
-				_quadrante(r["pos"]))
-			var mmi: MultiMeshInstance3D = _grupos[chave]
-			var i := int(contagens[chave])
-			if i >= CAPACIDADE:
-				continue
-			mmi.multimesh.set_instance_transform(i, transform)
-			mmi.multimesh.set_instance_color(i,
-				Color(tom, tom, tom * 1.01))
-			contagens[chave] = i + 1
+		# B: corpo + encaixe + geoda, todos da mesma
+		# instancia (a geoda acompanha rumo/escala/
+		# inclinacao/enterramento e encolhe/afunda).
+		var partes := [variante]
+		if variante == "b":
+			partes.append_array(["b_encaixe", "b_geoda"])
+		for parte in partes:
+			var transform_parte := transform \
+				if parte == variante else \
+				Rocha.transform_parte_minerio(
+					transform, parte, estagio)
+			for longe in [false, true]:
+				var chave := _chave(parte, estagio, longe,
+					_quadrante(r["pos"]))
+				var mmi: MultiMeshInstance3D = _grupos[chave]
+				var i := int(contagens[chave])
+				if i >= CAPACIDADE:
+					continue
+				mmi.multimesh.set_instance_transform(
+					i, transform_parte)
+				mmi.multimesh.set_instance_color(i,
+					Color(tom, tom, tom * 1.01))
+				contagens[chave] = i + 1
 	for sat in _satelites:
 		var dono := int(sat["dono"])
 		if dono < 0 or dono >= _rochas.size() \
