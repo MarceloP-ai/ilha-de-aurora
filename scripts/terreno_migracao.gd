@@ -848,19 +848,52 @@ static func _hash_rocha(indice: int, sal: float) -> float:
 	return v - floor(v)
 
 
+static func _folga_recurso(tipo_outro: String) -> float:
+	# Folga centro-a-centro para a rocha (raio ~1,1 m)
+	# nao nascer dentro da vegetacao nem de outro no:
+	# arbusto tem copa ~1,0 m de raio, palmeira/coqueiro
+	# tronco + copa baixa, folhas/madeira sao montes
+	# largos. A versao anterior usava 1,45-1,75 m para
+	# tudo e punha rocha encostada/dentro do arbusto.
+	match tipo_outro:
+		"arbusto":
+			return 2.45
+		"palmeira", "coqueiro":
+			return 2.25
+		"folhas":
+			return 2.05
+		"madeira":
+			return 1.95
+		"areia", "sucata":
+			return 1.75
+		"pedrinhas":
+			return 1.55
+	return 1.60
+
+
 static func _rocha_candidato_livre(tipo: String, x: float,
 		z: float, defs: Array, posicoes: Array, indice: int,
-		min_rocha: float, min_outro: float) -> bool:
-	# Validacao completa do jitter natural: limites,
+		min_rocha: float, min_outro: float,
+		colocadas: Array = []) -> bool:
+	# Validacao completa da distribuicao natural: limites,
 	# declive/altura e regras por tipo (_candidato_recurso
 	# cobre rota, canal, platôs, spawn, destrocos, barco
-	# viking e zonas), mais margens reforcadas e distancia
-	# a todos os outros recursos.
-	if absf(x) > 22.4 or absf(z) > 22.4:
+	# viking e zonas), mais margens reforcadas, folga da
+	# vegetacao e distancia as rochas ja colocadas
+	# (colocadas = [[indice, Vector2], ...]; as rochas
+	# ainda nao colocadas nao contam, senao o jitter
+	# antigo prendia a distribuicao nova as fileiras).
+	if absf(x) > 21.6 or absf(z) > 21.6:
 		return false
 	var h := altura(x, z)
 	if _candidato_recurso(tipo, x, z, h, declive(x, z)) \
 			<= -900.0:
+		return false
+	# Rocha coletavel em declive suave: em encosta forte
+	# o Nino escorrega ao bater e o golpe perde o alvo
+	# (auditoria apanhou minerio assim).
+	if tipo in ["pedra", "rocha", "rocha_praia"] \
+			and declive(x, z) > 0.52:
 		return false
 	if _dist_rota(x, z)[0] < 2.0:
 		return false
@@ -873,105 +906,306 @@ static func _rocha_candidato_livre(tipo: String, x: float,
 	# Trilha de entrada do bosque (a norte do obelisco).
 	if x > 19.0 and z > -14.5 and z < -9.5:
 		return false
+	var ponto := Vector2(x, z)
 	for j in defs.size():
 		if j == indice:
 			continue
-		var outro: Vector3 = posicoes[j]
-		var d := Vector2(x, z).distance_to(
-			Vector2(outro.x, outro.z))
 		var tipo_outro := String(defs[j][0])
 		if tipo_outro in ["pedra", "rocha", "rocha_praia"]:
-			if d < min_rocha:
-				return false
-		elif d < min_outro:
+			continue # so contam as ja colocadas (abaixo)
+		var outro: Vector3 = posicoes[j]
+		if ponto.distance_to(Vector2(outro.x, outro.z)) \
+				< maxf(min_outro, _folga_recurso(tipo_outro)):
+			return false
+	for colocada in colocadas:
+		if int(colocada[0]) == indice:
+			continue
+		if ponto.distance_to(colocada[1]) < min_rocha:
 			return false
 	return true
 
 
+static func _penalidade_alinhamento(ponto: Vector2,
+		colocadas: Array) -> float:
+	# Anti-fileira: penaliza candidato quase colinear com
+	# duas rochas ja colocadas (trios em linha liam como
+	# fila mesmo fora da grelha) e candidato a partilhar
+	# a mesma banda x/z de duas ou mais rochas.
+	var penalidade := 0.0
+	var banda_x := 0
+	var banda_z := 0
+	for colocada in colocadas:
+		var outro: Vector2 = colocada[1]
+		if absf(ponto.x - outro.x) < 0.35:
+			banda_x += 1
+		if absf(ponto.y - outro.y) < 0.35:
+			banda_z += 1
+	if banda_x >= 2:
+		penalidade += 2.6 + 0.6 * float(banda_x - 2)
+	if banda_z >= 2:
+		penalidade += 2.6 + 0.6 * float(banda_z - 2)
+	for a in colocadas.size():
+		var pa: Vector2 = colocadas[a][1]
+		var da := ponto.distance_to(pa)
+		if da > 10.0:
+			continue
+		for b in range(a + 1, colocadas.size()):
+			var pb: Vector2 = colocadas[b][1]
+			if ponto.distance_to(pb) > 10.0 \
+					or pa.distance_to(pb) > 10.0:
+				continue
+			var area2 := absf((pa - ponto).cross(pb - ponto))
+			var base := pa.distance_to(pb)
+			if base > 0.1 and area2 / base < 0.45:
+				penalidade += 4.2
+	return penalidade
+
+
+
+static func _contar_alinhamentos(pontos: Array) -> int:
+	# Trios quase colineares (<10 m) + rochas em banda
+	# x/z partilhada com 2+ outras: a metrica da queixa
+	# "em fila assim nao e natural".
+	var total := 0
+	for a in pontos.size():
+		var pa: Vector2 = pontos[a]
+		var banda_x := 0
+		var banda_z := 0
+		for b in pontos.size():
+			if b == a:
+				continue
+			if absf(pa.x - pontos[b].x) < 0.35:
+				banda_x += 1
+			if absf(pa.y - pontos[b].y) < 0.35:
+				banda_z += 1
+		if banda_x >= 2 or banda_z >= 2:
+			total += 1
+		for b in range(a + 1, pontos.size()):
+			for c in range(b + 1, pontos.size()):
+				var pb: Vector2 = pontos[b]
+				var pc: Vector2 = pontos[c]
+				var maior := maxf(pa.distance_to(pb),
+					maxf(pa.distance_to(pc),
+						pb.distance_to(pc)))
+				if maior > 10.0:
+					continue
+				if absf((pb - pa).cross(pc - pa)) / maior < 0.45:
+					total += 1
+	return total
+
+
 static func _naturalizar_rochas(defs: Array,
 		posicoes: Array) -> void:
-	# Rochas angulares (2026-12-16): as posicoes da grelha
-	# inteira de 1 m liam como fileiras/bandas. Cada rocha
-	# coletavel sai da grelha com jitter continuo
-	# deterministico (0,4-2,3 m), validado contra rota,
-	# canal, barco, zonas de construcao, declive, limites
-	# e todos os outros recursos. Indices/tipos intactos
-	# (save valido); so a posicao muda.
-	for i in defs.size():
+	# Reespalhamento natural (2026-12-16, apos o Marcelo
+	# ver pedra dentro do arbusto e fileiras na imagem
+	# B0): em vez de jitter curto a volta da grelha com
+	# distancia maxima (que cria rede regular e bandas),
+	# cada rocha e colocada de novo no habitat dela, por
+	# ordem de escassez (minerio, praia, pedra), com
+	# alvo de espacamento PROPRIO: umas em aglomerado
+	# (vizinho a 2,6-3,4 m), outras isoladas (4-6 m),
+	# penalidade anti-alinhamento/anti-banda e folga
+	# dura da vegetacao. Indices/tipos intactos (save
+	# valido); so a posicao muda.
+	var ordem: Array = []
+	for tipo_ordem in ["rocha", "rocha_praia", "pedra"]:
+		for i in defs.size():
+			if String(defs[i][0]) == tipo_ordem:
+				ordem.append(i)
+	var colocadas: Array = []
+	for i in ordem:
 		var tipo := String(defs[i][0])
-		if tipo not in ["pedra", "rocha", "rocha_praia"]:
-			continue
 		var base: Vector3 = posicoes[i]
+		# Dominio de procura por habitat.
+		var x_min := -22.2
+		var x_max := 22.2
+		var z_min := -22.2
+		var z_max := 20.5
+		if tipo == "rocha":
+			z_max = 8.0
+		elif tipo == "rocha_praia":
+			z_min = 10.5
+			z_max = 22.2
+		# Alvo de vizinho mais proximo: aglomerado ou
+		# isolada, deterministico pelo indice.
+		var aglomerado := _hash_rocha(i, 301.0) < 0.42
+		var alvo := 2.65 + _hash_rocha(i, 302.0) * 0.75 \
+			if aglomerado else 4.0 + _hash_rocha(i, 302.0) * 2.1
 		var escolhido := base
-		# Relaxos: distancia minima desce e o raio de
-		# procura sobe (rocha encurralada entre zona de
-		# construcao e vizinha precisa de sair mais longe
-		# em vez de ficar na posicao da grelha).
-		for relaxo in [[2.55, 1.75, 2.3], [2.30, 1.60, 2.9],
-				[2.05, 1.45, 3.6]]:
+		for relaxo in [[2.45, 1.60], [2.32, 1.50],
+				[2.20, 1.42]]:
 			var melhor := -999.0
-			for tentativa in range(120):
-				var ang := _hash_rocha(i,
-					10.0 + float(tentativa)) * TAU
-				var raio := 0.4 + _hash_rocha(i,
-					20.0 + float(tentativa)) \
-					* (float(relaxo[2]) - 0.4)
-				var x := base.x + cos(ang) * raio
-				var z := base.z + sin(ang) * raio
+			for tentativa in range(1400):
+				var x := lerpf(x_min, x_max,
+					_hash_rocha(i, 310.0 + float(tentativa)))
+				var z := lerpf(z_min, z_max,
+					_hash_rocha(i, 1110.0 + float(tentativa)))
 				if not _rocha_candidato_livre(tipo, x, z,
 						defs, posicoes, i,
-						float(relaxo[0]), float(relaxo[1])):
+						float(relaxo[0]), float(relaxo[1]),
+						colocadas):
 					continue
-				var dist_min := 99.0
-				for j in defs.size():
-					if j == i or String(defs[j][0]) not in \
-							["pedra", "rocha", "rocha_praia"]:
-						continue
-					var outro: Vector3 = posicoes[j]
-					dist_min = minf(dist_min, Vector2(x, z)
-						.distance_to(Vector2(outro.x, outro.z)))
-				var fora_grelha := minf(
-					absf(x - roundf(x)), absf(z - roundf(z)))
-				var pontos := minf(dist_min, 5.0) \
-					+ fora_grelha * 2.2 - raio * 0.22
+				var ponto := Vector2(x, z)
+				var vizinho := 99.0
+				var densidade := 0.0
+				for colocada in colocadas:
+					var d_colocada := ponto.distance_to(
+						colocada[1])
+					vizinho = minf(vizinho, d_colocada)
+					# Sem enxame: aglomerado e 2-3 rochas,
+					# nao um canto do mapa cheio delas.
+					densidade += maxf(0.0, 7.5 - d_colocada)
+				var habitat := _candidato_recurso(tipo, x, z,
+					altura(x, z), declive(x, z))
+				var pontos := habitat * 0.18 \
+					+ _hash_rocha(i, 2110.0 + float(tentativa)) * 0.45 \
+					- _penalidade_alinhamento(ponto, colocadas)
+				if vizinho < 90.0:
+					pontos -= absf(minf(vizinho, 7.0) - alvo) * 0.85
+				pontos -= densidade * (0.10 if aglomerado else 0.20)
+				# Equilibrio por setor 12x12 e longe da
+				# borda da maquete (rocha encostada ao
+				# limite lia como fila na margem).
+				var mesmo_setor := 0
+				for colocada in colocadas:
+					var outra: Vector2 = colocada[1]
+					if int(floor((ponto.x + 24.0) / 12.0)) \
+							== int(floor((outra.x + 24.0) / 12.0)) \
+							and int(floor((ponto.y + 24.0) / 12.0)) \
+							== int(floor((outra.y + 24.0) / 12.0)):
+						mesmo_setor += 1
+				pontos -= float(maxi(mesmo_setor - 1, 0)) * 0.55
+				pontos -= maxf(0.0, absf(ponto.x) - 19.0) * 0.35
+				pontos -= maxf(0.0, absf(ponto.y) - 19.0) * 0.35
+				# Leve preferencia pela regiao original
+				# (bioma/equilibrio da primeira noite),
+				# sem prender a rocha a fileira antiga.
+				pontos -= ponto.distance_to(
+					Vector2(base.x, base.z)) * 0.012
 				if pontos > melhor:
 					melhor = pontos
 					escolhido = Vector3(x, altura(x, z), z)
 			if melhor > -900.0:
 				break
 		posicoes[i] = escolhido
+		colocadas.append([i, Vector2(escolhido.x, escolhido.z)])
 
+	# Reparacao anti-fila: a colocacao sequencial nao
+	# ve os trios/bandas que so aparecem no fim; quem
+	# estiver num alinhamento e recolocado (mesmas
+	# validacoes) so se o total de alinhamentos baixar.
+	for rodada in range(4):
+		var pontos_atuais: Array = []
+		for colocada in colocadas:
+			pontos_atuais.append(colocada[1])
+		var alinhamentos := _contar_alinhamentos(pontos_atuais)
+		if alinhamentos == 0:
+			break
+		var melhorou := false
+		for ci in colocadas.size():
+			var i_r := int(colocadas[ci][0])
+			var tipo_r := String(defs[i_r][0])
+			var atual_r: Vector2 = colocadas[ci][1]
+			var outras: Array = []
+			var pontos_outras: Array = []
+			for cj in colocadas.size():
+				if cj != ci:
+					outras.append(colocadas[cj])
+					pontos_outras.append(colocadas[cj][1])
+			var z_min_r := -22.2
+			var z_max_r := 20.5
+			if tipo_r == "rocha":
+				z_max_r = 8.0
+			elif tipo_r == "rocha_praia":
+				z_min_r = 10.5
+				z_max_r = 22.2
+			var melhor_r := -999.0
+			var escolhido_r := atual_r
+			for tentativa in range(900):
+				var x_r := lerpf(-22.2, 22.2, _hash_rocha(
+					i_r, 3100.0 + float(rodada * 977 + tentativa)))
+				var z_r := lerpf(z_min_r, z_max_r, _hash_rocha(
+					i_r, 4100.0 + float(rodada * 977 + tentativa)))
+				if not _rocha_candidato_livre(tipo_r, x_r, z_r,
+						defs, posicoes, i_r, 2.45, 1.60, outras):
+					continue
+				var ponto_r := Vector2(x_r, z_r)
+				var novo_total := _contar_alinhamentos(
+					pontos_outras + [ponto_r])
+				if novo_total >= alinhamentos:
+					continue
+				var vizinho_r := 99.0
+				for outra in pontos_outras:
+					vizinho_r = minf(vizinho_r,
+						ponto_r.distance_to(outra))
+				var pontos_r := -float(novo_total) * 12.0 \
+					- _penalidade_alinhamento(ponto_r, outras) * 1.5 \
+					+ _candidato_recurso(tipo_r, x_r, z_r,
+						altura(x_r, z_r), declive(x_r, z_r)) * 0.18 \
+					- absf(minf(vizinho_r, 7.0) - 3.6) * 0.5 \
+					- ponto_r.distance_to(atual_r) * 0.05 \
+					+ _hash_rocha(i_r,
+						5100.0 + float(tentativa)) * 0.3
+				if pontos_r > melhor_r:
+					melhor_r = pontos_r
+					escolhido_r = ponto_r
+			if melhor_r > -900.0:
+				posicoes[i_r] = Vector3(escolhido_r.x,
+					altura(escolhido_r.x, escolhido_r.y),
+					escolhido_r.y)
+				colocadas[ci] = [i_r, escolhido_r]
+				melhorou = true
+				break
+		if not melhorou:
+			break
 
-	# Pedrinhas tambem fora da grelha (fileira z=15/16 na
-	# praia lia artificial), jitter curto validado e as
-	# 6 iniciais sempre na praia sul.
+	# Pedrinhas tambem reespalhadas (a faixa z=15/16 da
+	# praia lia como fila): alvo de espacamento proprio,
+	# folga da vegetacao/rochas e as 6 iniciais sempre
+	# na praia sul, mas espalhadas ao longo dela.
+	var colocadas_p: Array = []
 	var ocorrencia_pedrinha := 0
 	for i in defs.size():
 		if String(defs[i][0]) != "pedrinhas":
 			continue
 		var base_p: Vector3 = posicoes[i]
+		var alvo_p := 2.3 + _hash_rocha(i, 401.0) * 2.4
 		var escolhido_p := base_p
 		var melhor_p := -999.0
-		for tentativa in range(72):
-			var ang_p := _hash_rocha(i,
-				110.0 + float(tentativa)) * TAU
-			var raio_p := 0.3 + _hash_rocha(i,
-				120.0 + float(tentativa)) * 0.85
-			var x_p := base_p.x + cos(ang_p) * raio_p
-			var z_p := base_p.z + sin(ang_p) * raio_p
-			if ocorrencia_pedrinha < 6 and z_p < 10.5:
-				continue
+		for tentativa in range(420):
+			var x_p := lerpf(-22.2, 22.2,
+				_hash_rocha(i, 410.0 + float(tentativa)))
+			var z_p := lerpf(10.5, 22.2,
+				_hash_rocha(i, 810.0 + float(tentativa))) \
+				if ocorrencia_pedrinha < 6 else lerpf(-20.0, 20.5,
+				_hash_rocha(i, 810.0 + float(tentativa)))
 			if not _rocha_candidato_livre("pedrinhas",
-					x_p, z_p, defs, posicoes, i, 1.5, 1.15):
+					x_p, z_p, defs, posicoes, i, 1.55, 1.25,
+					colocadas + colocadas_p):
 				continue
-			var fora_p := minf(absf(x_p - roundf(x_p)),
-				absf(z_p - roundf(z_p)))
-			if fora_p > melhor_p:
-				melhor_p = fora_p
+			var ponto_p := Vector2(x_p, z_p)
+			var vizinho_p := 99.0
+			for colocada in colocadas_p:
+				vizinho_p = minf(vizinho_p,
+					ponto_p.distance_to(colocada[1]))
+			var pontos_p := _hash_rocha(i,
+				1210.0 + float(tentativa)) * 0.4 \
+				- _penalidade_alinhamento(ponto_p,
+					colocadas + colocadas_p) * 0.6
+			if vizinho_p < 90.0:
+				pontos_p -= absf(minf(vizinho_p, 6.0)
+					- alvo_p) * 0.8
+			pontos_p -= ponto_p.distance_to(
+				Vector2(base_p.x, base_p.z)) * 0.01
+			if pontos_p > melhor_p:
+				melhor_p = pontos_p
 				escolhido_p = Vector3(x_p,
 					altura(x_p, z_p), z_p)
 		posicoes[i] = escolhido_p
+		colocadas_p.append([i,
+			Vector2(escolhido_p.x, escolhido_p.z)])
 		ocorrencia_pedrinha += 1
+
 
 static func satelites_rochas(defs: Array,
 		posicoes: Array) -> Array:
@@ -1030,12 +1264,19 @@ static func satelites_rochas(defs: Array,
 					var outro: Vector3 = posicoes[j]
 					var d := Vector2(x, z).distance_to(
 						Vector2(outro.x, outro.z))
-					var minimo := 1.05
+					var minimo := 1.30
 					if j == i:
-						minimo = 1.18
+						minimo = 1.22
 					elif String(defs[j][0]) in \
 							["pedra", "rocha", "rocha_praia"]:
-						minimo = 1.35
+						minimo = 1.40
+					elif String(defs[j][0]) in \
+							["arbusto", "palmeira", "coqueiro",
+								"folhas", "madeira"]:
+						# Satelite fora da copa/monte:
+						# a folga antiga punha fragmento
+						# dentro do arbusto.
+						minimo = 1.55
 					if d < minimo:
 						livre = false
 						break

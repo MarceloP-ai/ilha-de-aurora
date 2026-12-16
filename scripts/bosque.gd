@@ -72,12 +72,18 @@ const FLORES := [
 #  fator_escala_y, enterrado] — posicoes irregulares,
 # sem cantos simetricos nem fileiras.
 const ROCHAS := [
-	[-6.35, -8.70, 0.92, 0.5, 0.04, -0.03, 1.02, 0.08],
-	[6.55, -8.15, 0.78, 1.9, -0.05, 0.04, 0.94, 0.12],
-	[-6.15, 6.85, 0.86, 2.8, 0.03, 0.06, 1.06, 0.05],
-	[6.35, 7.65, 0.72, 0.1, -0.04, -0.05, 0.90, 0.14],
-	[-3.75, -4.65, 0.58, 1.2, 0.06, -0.02, 0.96, 0.10],
-	[3.45, 1.65, 0.52, 2.4, -0.03, 0.07, 1.04, 0.07],
+	# Reespalhadas 2026-12-16: a anterior punha uma C a
+	# 1,15 m de um arbusto (dentro da copa) e as outras
+	# em cantos quase simetricos. Agora folga >=2,28 m
+	# de arvores, >=2,42 m de arbustos, >=1,6 m de
+	# flores/troncos, fora da clareira e da trilha,
+	# espacamento entre si muito variado (7-14 m).
+	[-6.30, -10.20, 0.92, 0.5, 0.04, -0.03, 1.02, 0.08],
+	[6.70, -10.60, 0.78, 1.9, -0.05, 0.04, 0.94, 0.12],
+	[-6.50, 5.20, 0.86, 2.8, 0.03, 0.06, 1.06, 0.05],
+	[6.60, 9.80, 0.72, 0.1, -0.04, -0.05, 0.90, 0.14],
+	[-3.90, -3.60, 0.58, 1.2, 0.06, -0.02, 0.96, 0.10],
+	[2.70, 1.10, 0.52, 2.4, -0.03, 0.07, 1.04, 0.07],
 ]
 const TRONCOS_CAIDOS := [[-3.8, -0.4, 0.5], [4.0, -2.2, 2.4]]
 const COGUMELOS := [
@@ -745,10 +751,11 @@ static func _transforms_satelites_rochas(
 	for lista in [ARVORES_REDONDAS, PINHEIROS]:
 		for item in lista:
 			ocupados.append([centro + Vector2(item[0],
-				item[1]), 1.25])
+				item[1]), 1.45])
 	for item in ARBUSTOS:
+		# Fragmento fora da copa do arbusto (raio ~1,0).
 		ocupados.append([centro + Vector2(item[0],
-			item[1]), 1.05])
+			item[1]), 1.40])
 	for item in ROCHAS:
 		ocupados.append([centro + Vector2(item[0],
 			item[1]), 0.95])

@@ -509,6 +509,106 @@ func _run() -> void:
 		"rochas longe dos outros recursos >=1,4 m")
 	_ok(violacoes == 0,
 		"sem violacoes rota/canal/zonas/barco/declive")
+	# Sem pedra dentro do arbusto (queixa do Marcelo na
+	# imagem B0) nem encostada a palmeira/coqueiro/folhas:
+	# folga centro-a-centro por tipo de vegetacao.
+	var folga_veg := {"arbusto": 99.0, "palmeira": 99.0,
+		"coqueiro": 99.0, "folhas": 99.0, "madeira": 99.0}
+	for i in nos.size():
+		if String(nos[i]["type"]) not in \
+				["pedra", "rocha_praia", "rocha"]:
+			continue
+		var p_veg: Vector3 = nos[i]["pos"]
+		for j in nos.size():
+			var tipo_veg := String(nos[j]["type"])
+			if not folga_veg.has(tipo_veg):
+				continue
+			var outro_veg: Vector3 = nos[j]["pos"]
+			folga_veg[tipo_veg] = minf(
+				float(folga_veg[tipo_veg]),
+				Vector2(p_veg.x, p_veg.z).distance_to(
+					Vector2(outro_veg.x, outro_veg.z)))
+	print("FOLGA_VEGETACAO ", folga_veg)
+	_ok(float(folga_veg["arbusto"]) >= 2.40,
+		"nenhuma rocha dentro de arbusto (folga >=2,40 m)")
+	_ok(float(folga_veg["palmeira"]) >= 2.20
+		and float(folga_veg["coqueiro"]) >= 2.20,
+		"rochas longe de palmeiras/coqueiros >=2,20 m")
+	_ok(float(folga_veg["folhas"]) >= 2.00
+		and float(folga_veg["madeira"]) >= 1.90,
+		"rochas longe de folhas/madeira")
+	# Sem fileiras: nenhum trio quase colinear a menos
+	# de 10 m, nenhuma banda x/z partilhada por 3+ rochas
+	# e espacamento do vizinho mais proximo bem variado
+	# (aglomerados e isoladas, nao rede regular).
+	var trios_colineares := 0
+	var vizinhos: Array = []
+	for a in pos_rochas.size():
+		var pa: Vector3 = pos_rochas[a]
+		var vizinho_a := 99.0
+		for b in pos_rochas.size():
+			if b != a:
+				vizinho_a = minf(vizinho_a,
+					Vector2(pa.x, pa.z).distance_to(
+						Vector2(pos_rochas[b].x,
+							pos_rochas[b].z)))
+		vizinhos.append(vizinho_a)
+		for b in range(a + 1, pos_rochas.size()):
+			for c in range(b + 1, pos_rochas.size()):
+				var pb: Vector3 = pos_rochas[b]
+				var pc: Vector3 = pos_rochas[c]
+				var maior := maxf(
+					Vector2(pa.x, pa.z).distance_to(
+						Vector2(pb.x, pb.z)),
+					maxf(Vector2(pa.x, pa.z).distance_to(
+						Vector2(pc.x, pc.z)),
+						Vector2(pb.x, pb.z).distance_to(
+							Vector2(pc.x, pc.z))))
+				if maior > 10.0:
+					continue
+				var altura_trio := absf(
+					(pb.x - pa.x) * (pc.z - pa.z)
+					- (pb.z - pa.z) * (pc.x - pa.x)) / maior
+				if altura_trio < 0.45:
+					trios_colineares += 1
+	vizinhos.sort()
+	var bandas := 0
+	for a in pos_rochas.size():
+		var banda_x := 0
+		var banda_z := 0
+		for b in pos_rochas.size():
+			if b == a:
+				continue
+			if absf(pos_rochas[a].x - pos_rochas[b].x) < 0.35:
+				banda_x += 1
+			if absf(pos_rochas[a].z - pos_rochas[b].z) < 0.35:
+				banda_z += 1
+		if banda_x >= 2 or banda_z >= 2:
+			bandas += 1
+	print("FILEIRAS trios_colineares=", trios_colineares,
+		" bandas=", bandas, " vizinho_min=", vizinhos[0],
+		" vizinho_med=", vizinhos[vizinhos.size() / 2],
+		" vizinho_max=", vizinhos[vizinhos.size() - 1])
+	_ok(trios_colineares == 0,
+		"nenhum trio de rochas em fila (colinear <10 m)")
+	_ok(bandas == 0,
+		"nenhuma banda x/z com 3+ rochas")
+	_ok(float(vizinhos[0]) >= 2.40
+		and float(vizinhos[vizinhos.size() - 1]) >= 5.0,
+		"espacamento variado: aglomerados e isoladas")
+	# Bosque C: folga de arvores/arbustos/flores/troncos.
+	var folga_bosque_min := 99.0
+	for item in Bosque.ROCHAS:
+		var rp := Bosque.CENTRO + Vector2(item[0], item[1])
+		for lista in [Bosque.ARVORES_REDONDAS,
+				Bosque.PINHEIROS, Bosque.ARBUSTOS]:
+			for veg in lista:
+				folga_bosque_min = minf(folga_bosque_min,
+					rp.distance_to(Bosque.CENTRO
+						+ Vector2(veg[0], veg[1])))
+	print("FOLGA_BOSQUE_C ", folga_bosque_min)
+	_ok(folga_bosque_min >= 2.25,
+		"rochas C longe de arvores/arbustos do bosque")
 	var variantes_contagem := {}
 	var escalas_distintas := {}
 	var rumos_distintos := {}
@@ -571,31 +671,57 @@ func _run() -> void:
 		await _captura(camera, Vector3(25.2,
 			Terreno.altura(25.2, -21.4) + 0.7, -21.4),
 			8.0, "rochas-c-bosque.png")
-		# Linha de estagios temporaria na praia sul, toda
-		# dentro do mapa (a versao anterior punha A0 com
-		# centro em z=25,05, fora do limite z=24, e A1
-		# pendurada na borda: parecia rocha fora do mapa).
+		# Mapa da distribuicao (topo iso largo): rochas
+		# espalhadas sem fileiras nem bandas.
+		nino.position = Vector3(6.0,
+			Terreno.altura(6.0, -2.0), -2.0)
+		await _captura(camera, Vector3(6.0, 1.0, -2.0),
+			34.0, "rochas-mapa.png")
+		# Especimes de estagio ESPALHADOS numa zona plana
+		# aberta (a fila diagonal anterior atravessava
+		# arbustos existentes: B0/C0 dentro da copa, queixa
+		# do Marcelo; na clareira do bosque as arvores
+		# tapavam os especimes). Posicoes irregulares
+		# validadas contra todos os recursos e entre si;
+		# temporarios, apagados a seguir.
 		var linha := Node3D.new()
-		linha.name = "LinhaEstagiosAuditoria"
+		linha.name = "EspecimesEstagiosAuditoria"
 		cena.add_child(linha)
-		var base_y := Terreno.altura(-10.0, 17.5)
 		var specs := [["a1", 0], ["a2", 1], ["a3", 2],
 			["b", 0], ["b", 2], ["b", 4], ["c", 0]]
-		var fila_fora := 0
+		var deslocamentos := [Vector2(-1.0, 0.0),
+			Vector2(3.4, -1.1), Vector2(1.8, 3.1),
+			Vector2(0.4, -3.5), Vector2(-1.6, 3.2),
+			Vector2(-2.4, -2.6), Vector2(-3.4, 1.1)]
+		var centro_clareira := Vector2(11.0, 12.0)
+		var especimes_fora := 0
+		var especimes_sobrepostos := 0
+		var pos_especimes: Array = []
 		for i in specs.size():
 			var mi := MeshInstance3D.new()
 			mi.mesh = Rocha.malha(String(specs[i][0]), false)
 			mi.material_override = Rocha.material(
 				String(specs[i][0]), int(specs[i][1]))
-			var esc := 1.0 if String(specs[i][0]) != "c" else 0.72
+			var esc := 0.82 if String(specs[i][0]) != "c" else 0.62
 			mi.scale = Vector3(esc, esc, esc * 0.94)
 			mi.rotation = Vector3(0.03, float(i) * 0.83, -0.04)
-			var px := -16.0 + float(i) * 2.0
-			var pz := 20.5 - float(i) * 1.0
-			mi.position = Vector3(px, Terreno.altura(px, pz), pz)
+			var ponto_e: Vector2 = centro_clareira + deslocamentos[i]
+			mi.position = Vector3(ponto_e.x,
+				Terreno.altura(ponto_e.x, ponto_e.y), ponto_e.y)
+			pos_especimes.append(ponto_e)
 			if not _caixa_dentro_l(mi.position,
 					_meia_rocha(String(specs[i][0]), esc)):
-				fila_fora += 1
+				especimes_fora += 1
+			# Folga de todos os recursos: especime nunca
+			# dentro de arbusto nem encostado a outro no.
+			for n_e in nos:
+				var pos_e: Vector3 = n_e["pos"]
+				var minimo_e := 2.15 if String(n_e["type"]) in \
+					["arbusto", "palmeira", "coqueiro",
+						"folhas", "madeira"] else 1.75
+				if ponto_e.distance_to(
+						Vector2(pos_e.x, pos_e.z)) < minimo_e:
+					especimes_sobrepostos += 1
 			mi.cast_shadow = \
 				GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			linha.add_child(mi)
@@ -609,17 +735,25 @@ func _run() -> void:
 			rotulo.modulate = Color(0.08, 0.10, 0.12)
 			rotulo.outline_size = 10
 			rotulo.outline_modulate = Color(1, 1, 1, 0.92)
-			rotulo.position = mi.position + Vector3(0, 3.0, 0)
+			rotulo.position = mi.position + Vector3(0, 2.6, 0)
 			linha.add_child(rotulo)
-		_ok(fila_fora == 0,
-			"fila de estagios da auditoria dentro do mapa")
-		# Camera segue o Nino: ele fica no centro da fila,
-		# deslocado para o lado da camera, senao B4/C0
-		# saem do enquadramento.
-		nino.position = Vector3(-8.4,
-			Terreno.altura(-8.4, 20.7), 20.7)
-		await _captura(camera, Vector3(-10.0, base_y + 1.0, 17.5),
-			15.5, "rochas-estagios.png")
+		var especimes_juntos := 0
+		for a in pos_especimes.size():
+			for b in range(a + 1, pos_especimes.size()):
+				if pos_especimes[a].distance_to(
+						pos_especimes[b]) < 2.05:
+					especimes_juntos += 1
+		_ok(especimes_fora == 0,
+			"especimes de estagio dentro do mapa")
+		_ok(especimes_sobrepostos == 0,
+			"especimes fora de arbustos/arvores/flores (B0 livre)")
+		_ok(especimes_juntos == 0,
+			"especimes espalhados, sem fila nem sobreposicao")
+		nino.position = Vector3(11.0,
+			Terreno.altura(11.0, 12.0), 12.0)
+		await _captura(camera, Vector3(11.0,
+			Terreno.altura(11.0, 12.0) + 0.8, 12.0),
+			12.5, "rochas-estagios.png")
 		linha.queue_free()
 		await _frames(3)
 	# --- coleta: pedra so com picareta, 3 golpes, +1 ---
