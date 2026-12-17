@@ -508,7 +508,7 @@ func _state_signature() -> String:
 				if _tools.has_tool(tid) else "-")
 	if _placement != null:
 		for kind in ["fogueira", "abrigo", "tenda", "caverna",
-				"mesa", "arvore", "cama"]:
+				"mesa", "arvore", "poco", "cama"]:
 			parts.append(str(_placement.get_placed_count(kind)))
 	return "|".join(parts)
 

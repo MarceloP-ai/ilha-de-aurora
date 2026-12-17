@@ -24,6 +24,7 @@ const Tenda := preload("res://scripts/tenda_improvisada.gd")
 const Caverna := preload("res://scripts/abrigo_caverna.gd")
 const Mesa := preload("res://scripts/mesa_trabalho.gd")
 const Arvore := preload("res://scripts/arvore_colocavel.gd")
+const Poco := preload("res://scripts/poco.gd")
 const Terreno := preload("res://scripts/terreno_migracao.gd")
 const Cruzeiro := preload("res://scripts/cruzeiro.gd")
 
@@ -46,6 +47,8 @@ const GHOST_DIST_MESA := 2.6
 # Arvore: base octogonal 4,80 x 4,80 -- fantasma a 3,4,
 # como a caverna (a copa larga fica por cima do Nino).
 const GHOST_DIST_ARVORE := 3.4
+# Poco: anel O 2,40 + telhado 2,85 de largura -- fantasma a 3,0.
+const GHOST_DIST_POCO := 3.0
 # Raio (centro da mesa) para a gaveta abrir e para os
 # crafts avancados destravarem (resources.gd pergunta).
 const MESA_RAIO_USO := 3.5
@@ -105,6 +108,11 @@ const BUILD_DEFS := {
 	# Arvore colocavel GLB (2026-12-14): decoracao com
 	# lanternas; pegada = base octogonal da folha.
 	"arvore": {"name": "Árvore", "cost": {"madeira": 4, "folhas": 6}, "half": Vector2(2.40, 2.40), "valid_half": Vector2(2.15, 2.15)},
+	# Poco (2026-12-17, folha do Marcelo, metodo menos
+	# quadrados): anel O 2,40 x 1,15, telhado 2,85 de
+	# largura, manivela no +X. Interagir enche o balde
+	# (visual + aviso; sem mecanica de sede).
+	"poco": {"name": "Poço", "cost": {"pedra": 8, "madeira": 4, "sucata": 1}, "half": Vector2(1.50, 1.35), "valid_half": Vector2(1.35, 1.25)},
 }
 
 static func _shelter_spec(kind: String) -> Dictionary:
@@ -161,7 +169,7 @@ static func _body_y(kind: String, pos := Vector2.ZERO) -> float:
 	# y≈1 nas peças, por isso h-1.
 	var h := Terreno.altura(pos.x, pos.y)
 	match kind:
-		"cama", "tenda", "mesa", "arvore":
+		"cama", "tenda", "mesa", "arvore", "poco":
 			return h
 		"caverna":
 			return h - 0.06
@@ -359,7 +367,15 @@ func get_save_data() -> Dictionary:
 	var placed: Array = []
 	for p in _placed:
 		var cell: Vector2i = p["cell"]
-		placed.append([String(p["kind"]), int(cell.x), int(cell.y), int(p.get("rot", 0))])
+		var entrada := [String(p["kind"]), int(cell.x),
+			int(cell.y), int(p.get("rot", 0))]
+		if String(p["kind"]) == "poco":
+			# 5o elemento (so poco): balde cheio no save.
+			var refs_p: Dictionary = p.get("refs", {})
+			var modelo_p: Node = refs_p.get("modelo")
+			entrada.append(1 if modelo_p != null \
+				and bool(modelo_p.get("cheio")) else 0)
+		placed.append(entrada)
 	var abrigo: Node3D = _main.get_node_or_null("Abrigo") as Node3D
 	var fogueira: Node3D = _main.get_node_or_null("Fogueira") as Node3D
 	return {
@@ -423,9 +439,12 @@ func apply_save_data(d: Dictionary, migrar_mapa_antigo := false) -> void:
 				ocupados.append([slot, metade])
 				cell = Vector2i(int(round(slot.x)),
 					int(round(slot.y)))
-				_build_solid(kind, cell, int(e[3]), slot)
+				_build_solid(kind, cell, int(e[3]), slot,
+					e.size() >= 5 and int(e[4]) == 1)
 			else:
-				_build_solid(kind, cell, int(e[3]))
+				_build_solid(kind, cell, int(e[3]),
+					Vector2.INF,
+					e.size() >= 5 and int(e[4]) == 1)
 var _ghost_valid := false
 var _placed: Array = []
 var _shelters: Array = []  # {"pos": Vector2, "node": Node3D}
@@ -452,6 +471,7 @@ var _cancel_btn: BotaoCircular = null
 var _rotate_btn: BotaoCircular = null
 var _move_btn: Button = null
 var _remove_btn: Button = null
+var _encher_btn: Button = null
 # Opções Mover/Remover DENTRO do botão de interação
 # (2026-12-17, captura do Marcelo no S24): as pílulas antigas
 # projetavam-se junto à construção e tapavam o centro da tela,
@@ -668,6 +688,14 @@ func _build_arvore_parts(parent: Node, ghost: bool) -> Dictionary:
 	return Arvore.construir(parent, _ghost_mat if ghost else null)
 
 
+func _build_poco_parts(parent: Node, ghost: bool) -> Dictionary:
+	# Poco aprovado (2026-12-17): interior oco com agua
+	# 0,79 m abaixo da borda, baldes ocos de tabuas largas
+	# (scripts/poco.gd); devolve o modelo para animar
+	# manivela/balde e guardar o estado cheio.
+	return Poco.construir(parent, _ghost_mat if ghost else null)
+
+
 func _build_campfire_parts(parent: Node, ghost: bool) -> Array:
 	# Nova fogueira das folhas do Marcelo (2026-12-14): anel de
 	# pedras, troncos cruzados, brasas, chama pixel e faiscas/
@@ -725,6 +753,8 @@ func _build_ghost(kind: String) -> Node3D:
 			_build_mesa_parts(g, true)
 		"arvore":
 			_build_arvore_parts(g, true)
+		"poco":
+			_build_poco_parts(g, true)
 		"fogueira":
 			_build_campfire_parts(g, true)
 		"cama":
@@ -754,7 +784,7 @@ func _validation_half(kind: String, rot_deg: int) -> Vector2:
 	return h
 
 
-func _build_solid(kind: String, cell: Vector2i, rot_deg: int = 0, pos_override := Vector2.INF) -> Node3D:
+func _build_solid(kind: String, cell: Vector2i, rot_deg: int = 0, pos_override := Vector2.INF, balde_cheio := false) -> Node3D:
 	if not BUILD_DEFS.has(kind):
 		return null
 	var n := get_placed_count(kind) + 1
@@ -780,9 +810,14 @@ func _build_solid(kind: String, cell: Vector2i, rot_deg: int = 0, pos_override :
 	elif kind == "caverna":
 		_build_cave_parts(body, false)
 		_shelters.append({"pos": pos, "node": body, "rot": rot_deg, "kind": kind})
-	elif kind == "mesa" or kind == "arvore":
+	elif kind == "mesa" or kind == "arvore" or kind == "poco":
 		var refs := _build_mesa_parts(body, false) \
-				if kind == "mesa" else _build_arvore_parts(body, false)
+				if kind == "mesa" else _build_arvore_parts(body, false) \
+				if kind == "arvore" else _build_poco_parts(body, false)
+		if kind == "poco" and balde_cheio:
+			# Estado do save aplicado quando o modelo
+			# entrar na arvore (_ready le "cheio").
+			(refs["modelo"] as Node).set("cheio", true)
 		_placed.append({"kind": kind, "body": body, "cell": cell,
 			"rot": rot_deg, "refs": refs,
 			"phase": float(n) * 1.37})
@@ -1062,7 +1097,7 @@ func _build_ui(canvas: CanvasLayer) -> void:
 	_menu_opcoes.offset_left = -332.0
 	_menu_opcoes.offset_right = -72.0
 	_menu_opcoes.z_index = 40
-	_menu_opcoes.offset_top = -222.0
+	_menu_opcoes.offset_top = -274.0
 	_menu_opcoes.offset_bottom = -110.0
 	var menu_estilo := IlhaGohud.hud_panel_style(18, 0.94)
 	menu_estilo.content_margin_left = 8.0
@@ -1094,6 +1129,19 @@ func _build_ui(canvas: CanvasLayer) -> void:
 	ThemedButtons.style_pill(_remove_btn, "cancelar")
 	_remove_btn.pressed.connect(_on_remove_pressed)
 	menu_coluna.add_child(_remove_btn)
+	# Encher balde: so no Poco, por cima de Mover/Remover
+	# no mesmo menu dentro do botao de interacao.
+	_encher_btn = Button.new()
+	_encher_btn.name = "BotaoEncherBalde"
+	_encher_btn.text = "Encher balde"
+	_encher_btn.custom_minimum_size = Vector2(244, 44)
+	_encher_btn.add_theme_font_size_override("font_size", 19)
+	_encher_btn.focus_mode = Control.FOCUS_NONE
+	ThemedButtons.style_pill(_encher_btn, "coletar")
+	_encher_btn.pressed.connect(_on_encher_pressed)
+	_encher_btn.visible = false
+	menu_coluna.add_child(_encher_btn)
+	menu_coluna.move_child(_encher_btn, 0)
 	if _botao_interagir != null:
 		_botao_interagir.add_child(_menu_opcoes)
 	else:
@@ -1278,8 +1326,46 @@ func _abrir_opcoes_construcao(entry: Dictionary) -> void:
 		# só se movem), como nas pílulas antigas.
 		_remove_btn.visible = entry.has("entry")
 		ThemedButtons.set_text(_remove_btn, "Remover %s" % nome)
+	if _encher_btn != null:
+		var eh_poco := String(entry["kind"]) == "poco" \
+			and entry.has("entry")
+		_encher_btn.visible = eh_poco
+		if eh_poco:
+			var refs_e: Dictionary = \
+				(entry["entry"] as Dictionary).get("refs", {})
+			var modelo_e: Node = refs_e.get("modelo")
+			var cheio_e: bool = modelo_e != null \
+				and bool(modelo_e.get("cheio"))
+			ThemedButtons.set_text(_encher_btn,
+				"Balde já cheio" if cheio_e else "Encher balde")
 	if _menu_opcoes != null:
 		_menu_opcoes.visible = true
+
+
+func _on_encher_pressed() -> void:
+	# Interagir com o Poco: manivela gira, balde desce ate
+	# a agua, enche e sobe (animacao em _process). Efeito
+	# atual: balde cheio visual + aviso; sem sede.
+	var entry := _menu_entry if not _menu_entry.is_empty() \
+		else _nearest_movable()
+	if entry.is_empty() or String(entry.get("kind", "")) != "poco" \
+			or not entry.has("entry"):
+		return
+	var refs: Dictionary = (entry["entry"] as Dictionary).get(
+		"refs", {})
+	var modelo: Node = refs.get("modelo")
+	if modelo == null or bool(refs.get("animando", false)):
+		return
+	fechar_opcoes_construcao()
+	if bool(modelo.get("cheio")):
+		if _resources != null:
+			_resources.show_toast("O balde já está cheio.")
+		return
+	refs["animando"] = true
+	refs["t"] = 0.0
+	refs["som_agua"] = false
+	if _resources != null:
+		_resources.play_sound("madeira")
 
 
 func _alternar_opcoes_construcao() -> void:
@@ -1509,7 +1595,7 @@ func _execute_pending() -> void:
 			_resources.update_bed_position(_pending_adopt_bed_orig, new_bed_pos)
 		if _resources != null:
 			_resources.play_sound("craft")
-			_resources.show_toast("%s construída!" % label)
+			_resources.show_toast("%s construído!" % label if kind == "poco" else "%s construída!" % label)
 	_pending_active = false
 	_pending_kind = ""
 	_pending_move_node = null
@@ -1595,6 +1681,8 @@ func _update_ghost() -> void:
 		dist = GHOST_DIST_MESA
 	elif _kind == "arvore":
 		dist = GHOST_DIST_ARVORE
+	elif _kind == "poco":
+		dist = GHOST_DIST_POCO
 	var target := _nino.position + fwd * dist
 	var cell := Vector2i(int(round(target.x)), int(round(target.z)))
 	_ghost_cell = cell
@@ -1734,7 +1822,7 @@ func _process(delta: float) -> void:
 	# lanternas; luz ambar forte a noite, tenue de dia.
 	for p in _placed:
 		var pkind := String(p["kind"])
-		if pkind != "mesa" and pkind != "arvore":
+		if pkind != "mesa" and pkind != "arvore" and pkind != "poco":
 			continue
 		var pbody: Node3D = p["body"]
 		var refs: Dictionary = p.get("refs", {})
@@ -1762,6 +1850,34 @@ func _process(delta: float) -> void:
 			if bolsa != null:
 				bolsa.rotation.x = sin(_time * 1.7 + fase) * 0.06
 				bolsa.rotation.z = sin(_time * 1.3 + fase) * 0.04
+		elif pkind == "poco":
+			var modelo: Node = refs.get("modelo")
+			if modelo != null and bool(refs.get("animando", false)):
+				# 2,6 s: desce (0-1,1), enche na agua
+				# (1,1-1,5), sobe (1,5-2,6).
+				var t := float(refs.get("t", 0.0)) + delta
+				refs["t"] = t
+				var fase_p := 0.0
+				if t < 1.1:
+					fase_p = t / 1.1
+				elif t < 1.5:
+					fase_p = 1.0
+					if not bool(refs.get("som_agua", false)):
+						refs["som_agua"] = true
+						modelo.call("set_cheio", true)
+						if _resources != null:
+							_resources.play_sound("agua")
+				elif t < 2.6:
+					fase_p = 1.0 - (t - 1.5) / 1.1
+				else:
+					fase_p = 0.0
+					refs["animando"] = false
+					if _resources != null:
+						_resources.play_sound("madeira")
+						_resources.show_toast(
+							"Balde cheio de água!")
+				modelo.call("set_fase",
+					smoothstep(0.0, 1.0, clampf(fase_p, 0.0, 1.0)))
 		else:
 			var copa: Node3D = refs.get("copa")
 			if copa != null:

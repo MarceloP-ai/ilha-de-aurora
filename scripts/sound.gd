@@ -32,6 +32,8 @@ func _ready() -> void:
 		"faint": _make_tone([400.0, 300.0, 180.0], 0.55, 0.32),
 		"break": _make_noise(0.20, 0.34),
 		"empurrar": _make_tone([95.0, 75.0], 0.45, 0.20),
+		"madeira": _make_tone([180.0, 140.0, 190.0], 0.30, 0.26),
+		"agua": _make_noise(0.35, 0.22),
 		"trovao": _make_thunder(),
 	}
 	_rain_player = AudioStreamPlayer.new()

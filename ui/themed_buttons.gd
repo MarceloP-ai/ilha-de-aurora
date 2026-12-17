@@ -281,6 +281,25 @@ static func _draw_icon(parent: Control, icon: String, pos: Vector2, size: float)
 			_r(c, Vector2(22, 28) * u, Vector2(9, 6) * u, COL_METAL)
 			_r(c, Vector2(13, 12) * u, Vector2(10, 18) * u, COL_FLAME)
 			_r(c, Vector2(15, 18) * u, Vector2(6, 12) * u, COL_MOON)
+		"poco":
+			# Poco: telhado terracota, postes, anel de
+			# pedra e agua turquesa (mesmo sistema).
+			_r(c, Vector2(4, 5) * u, Vector2(28, 6) * u,
+				Color(0.72, 0.38, 0.24), 0.0)
+			_r(c, Vector2(8, 2) * u, Vector2(20, 5) * u,
+				Color(0.80, 0.50, 0.33), 0.0)
+			_r(c, Vector2(7, 11) * u, Vector2(4, 13) * u,
+				COL_WOOD_DARK)
+			_r(c, Vector2(25, 11) * u, Vector2(4, 13) * u,
+				COL_WOOD_DARK)
+			_r(c, Vector2(11, 13) * u, Vector2(14, 3) * u,
+				COL_WOOD)
+			_r(c, Vector2(16, 16) * u, Vector2(4, 5) * u,
+				Color(0.72, 0.58, 0.38))
+			_r(c, Vector2(4, 23) * u, Vector2(28, 9) * u,
+				Color(0.55, 0.57, 0.55))
+			_r(c, Vector2(9, 23) * u, Vector2(18, 4) * u,
+				Color(0.16, 0.72, 0.78))
 		"cama":
 			_r(c, Vector2(3, 22) * u, Vector2(30, 8) * u, COL_LEAF)
 			_r(c, Vector2(5, 15) * u, Vector2(11, 7) * u, Color(0.55, 0.75, 0.40))
