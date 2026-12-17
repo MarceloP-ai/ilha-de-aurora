@@ -256,6 +256,10 @@ func _correr() -> void:
 	var corredor_max := -1.0
 	var corredor_passou := false
 	var quadros_vistos := {}
+	var rotacao_min := 99.0
+	var rotacao_max := -99.0
+	var balanco_min := 9999.0
+	var balanco_max := -9999.0
 	var limite := Time.get_ticks_msec() + 60000
 	while not loading.is_terminado() \
 			and Time.get_ticks_msec() < limite:
@@ -271,6 +275,10 @@ func _correr() -> void:
 		if corredor != null and corredor.texture is AtlasTexture:
 			quadros_vistos[
 				(corredor.texture as AtlasTexture).region.position] = true
+			rotacao_min = minf(rotacao_min, corredor.rotation)
+			rotacao_max = maxf(rotacao_max, corredor.rotation)
+			balanco_min = minf(balanco_min, corredor.position.y)
+			balanco_max = maxf(balanco_max, corredor.position.y)
 		var rotulo: Label = loading.get_node_or_null(
 			"CamadaLoading/OverlayLoading/PainelLoading/RotuloEtapa")
 		if rotulo != null:
@@ -312,6 +320,16 @@ func _correr() -> void:
 	_ok(quadros_vistos.size() >= 4,
 		"ciclo de corrida anima (%d quadros vistos)"
 		% quadros_vistos.size())
+	# Relato do Marcelo (2026-12-17): a corrida nao se
+	# via no telemovel. Silhueta maior, poses extremas,
+	# inclinacao e balanco medidos durante o loading.
+	_ok(corredor != null and corredor.size.x >= 112.0
+		and rotacao_max - rotacao_min > 0.05
+		and balanco_max - balanco_min > 3.0,
+		"corrida legivel: silhueta %.0f px, inclinacao %.3f rad, balanco %.1f px"
+		% [corredor.size.x if corredor != null else 0.0,
+			rotacao_max - rotacao_min,
+			balanco_max - balanco_min])
 	_ok(tocou and joystick_valor < 0.05,
 		"toque no joystick bloqueado durante o loading (valor %.3f)"
 		% joystick_valor)

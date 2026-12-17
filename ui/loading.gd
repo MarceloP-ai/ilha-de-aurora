@@ -73,6 +73,9 @@ var _jogo: Node = null
 
 
 func _ready() -> void:
+	# A animacao da barra corre sempre, mesmo se a
+	# arvore pausar atras do overlay.
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	_inicio_msec = Time.get_ticks_msec()
 	IlhaGohud.apply_theme()
 	_construir_ui()
@@ -106,7 +109,7 @@ func _construir_ui() -> void:
 	fundo_painel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	fundo_painel.offset_left = -364.0 + margens.x
 	fundo_painel.offset_right = 364.0 - margens.z
-	fundo_painel.offset_top = -242.0 - margens.w
+	fundo_painel.offset_top = -272.0 - margens.w
 	fundo_painel.offset_bottom = -20.0 - margens.w
 	fundo_painel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var estilo_painel := StyleBoxFlat.new()
@@ -124,7 +127,7 @@ func _construir_ui() -> void:
 	painel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	painel.offset_left = -340.0 + margens.x
 	painel.offset_right = 340.0 - margens.z
-	painel.offset_top = -226.0 - margens.w
+	painel.offset_top = -256.0 - margens.w
 	painel.offset_bottom = -36.0 - margens.w
 	painel.add_theme_constant_override("separation", 8)
 	painel.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -139,7 +142,7 @@ func _construir_ui() -> void:
 	# barra), nunca uma percentagem inventada.
 	_pista = Control.new()
 	_pista.name = "PistaCorredor"
-	_pista.custom_minimum_size = Vector2(680, 76)
+	_pista.custom_minimum_size = Vector2(680, 106)
 	_pista.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	painel.add_child(_pista)
 	_brilho = Panel.new()
@@ -158,7 +161,9 @@ func _construir_ui() -> void:
 	_corredor.texture = _corredor_atlas
 	_corredor.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_corredor.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	_corredor.size = Vector2(84, 84)
+	_corredor.custom_minimum_size = Vector2(112, 112)
+	_corredor.size = Vector2(112, 112)
+	_corredor.pivot_offset = Vector2(56, 56)
 	_corredor.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pista.add_child(_corredor)
 	_barra_fundo = Panel.new()
@@ -270,11 +275,16 @@ func _process(delta: float) -> void:
 	if _mostrado < _alvo:
 		_mostrado = minf(_alvo, _mostrado + delta * 0.9)
 		_atualizar_barra()
-	# Ciclo de corrida da silhueta: 8 quadros, balanço
-	# vertical sincronizado; para no fade de saída.
+	# Ciclo de corrida da silhueta: 8 quadros em ordem
+	# de poses extremas (0,2,4,6,1,3,5,7) para as
+	# pernas alternarem de forma legivel no telemovel;
+	# balanco, inclinacao e squash sincronizados em
+	# _atualizar_barra. Para no fade de saida.
 	if not _terminado and _corredor_atlas != null:
 		_corredor_tempo += delta
-		var quadro := int(_corredor_tempo / 0.09) % 8
+		const ORDEM := [0, 2, 4, 6, 1, 3, 5, 7]
+		var passo := int(_corredor_tempo / 0.08) % 8
+		var quadro: int = ORDEM[passo]
 		if quadro != _corredor_quadro:
 			_corredor_quadro = quadro
 			_corredor_atlas.region = Rect2(
@@ -302,11 +312,15 @@ func _atualizar_barra() -> void:
 		var pista_largura := _pista.size.x
 		if pista_largura <= 0.0:
 			pista_largura = largura
-		var balanco := -absf(sin(_corredor_tempo * 17.5)) * 4.0
+		var fase := _corredor_tempo * 9.82
+		var balanco := -absf(sin(fase * 2.0)) * 7.0
 		_corredor.position = Vector2(
 			(pista_largura - _corredor.size.x) * _mostrado,
-			_pista.size.y - 78.0 + balanco)
-		var chama := _corredor.position + Vector2(66, 12)
+			_pista.size.y - 108.0 + balanco)
+		_corredor.rotation = sin(fase) * 0.06
+		var squash := sin(fase * 2.0) * 0.035
+		_corredor.scale = Vector2(1.0 + squash, 1.0 - squash)
+		var chama := _corredor.position + Vector2(88, 16)
 		if _brilho != null:
 			_brilho.size = Vector2(60, 60)
 			_brilho.position = chama - Vector2(30, 30)

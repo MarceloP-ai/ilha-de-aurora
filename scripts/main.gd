@@ -339,7 +339,14 @@ func _montar_por_etapas() -> void:
 				desligados.append(filho)
 		etapa_carregamento.emit(float(etapa[0]),
 			String(etapa[1]))
-		await get_tree().process_frame
+		# Respiro entre etapas sincronas: sem estes
+		# quadros a silhueta do Nino no loading fica
+		# congelada durante cada bloco de montagem e
+		# so salta de pose entre etapas (relato do
+		# Marcelo, 2026-12-17). Quatro quadros por
+		# etapa dao tempo ao ciclo de corrida.
+		for _respiro in 4:
+			await get_tree().process_frame
 	# Aquecimento atras do loading (2026-12-16, leve
 	# travada apos o loading relatada pelo Marcelo): a
 	# fila de pre-aquecimento das arvores so drenava no
