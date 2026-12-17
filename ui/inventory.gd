@@ -63,7 +63,7 @@ const ITEM_DESCS := {
 	"madeira": "Troncos da floresta, para construir e acender fogo.",
 	"folhas": "Dos arbustos e palmeiras, para a cama e para a tocha.",
 	"pedra": "Pedras da praia, para a fogueira e ferramentas.",
-	"sucata": "Metal dos destroços do avião, resto do acidente.",
+	"sucata": "Metal dos destroços do cruzeiro, resto do naufrágio.",
 	"minerio": "Cristais roxos da rocha dura, para reparar ferramentas.",
 	"machado": "Derruba palmeiras e coqueiros em 3 golpes.",
 	"picareta": "Parte pedra e rocha dura (5 golpes). Sem ela, a rocha não cede.",

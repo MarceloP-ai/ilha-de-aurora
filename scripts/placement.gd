@@ -8,7 +8,7 @@ extends Node3D
 ## sólida (colisão real, luz/chamas na fogueira); Cancelar não
 ## gasta nada. Também dá para MOVER o abrigo e a fogueira originais
 ## — o mesmo fantasma, sem custo, e a cama move-se com o abrigo.
-## Os destroços do avião não se movem nem se constroem.
+## O bote e os destroços do cruzeiro não se movem nem se constroem.
 ## Regras: máx. 2 fogueiras extra (3 luzes omni no total, original
 ## + 2 — o Mobile agradece), 1 cama (a da missão), sem combate,
 ## sem Puff. A cama colocada conta para bed_built() e para o
@@ -25,6 +25,7 @@ const Caverna := preload("res://scripts/abrigo_caverna.gd")
 const Mesa := preload("res://scripts/mesa_trabalho.gd")
 const Arvore := preload("res://scripts/arvore_colocavel.gd")
 const Terreno := preload("res://scripts/terreno_migracao.gd")
+const Cruzeiro := preload("res://scripts/cruzeiro.gd")
 
 const MAX_EXTRA_FIRES := 2
 # Distância do fantasma ao Nino, por tipo: a cabana nova é
@@ -153,12 +154,10 @@ static func _body_y(kind: String, pos := Vector2.ZERO) -> float:
 
 
 # Obstáculos fixos do terreno novo [centro, metade]:
-# destroços na praia sul e ponte sobre o canal. Platôs
-# das ruínas/obelisco e canal são validados por
-# Terreno.area_construivel (planura, seco, reservado).
-const PROP_RECTS: Array = [
-	[Vector2(-5, 18), Vector2(3.0, 2.0)],
-]
+# bote e destroços do cruzeiro (scripts/cruzeiro.gd).
+# Platôs das ruínas/obelisco, canal e ponte são validados
+# por Terreno.area_construivel (planura, seco, reservado).
+const PROP_RECTS: Array = Cruzeiro.RESERVADAS
 
 var _nino: Node3D = null
 var _resources: Node = null

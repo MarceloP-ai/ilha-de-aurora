@@ -6,7 +6,7 @@ extends RefCounted
 ## templo no platô do topo da montanha (livro_templo.gd
 ## com origem deslocada para o platô, coordenadas locais
 ## e save do bloco preservados); obelisco/monolito na
-## colina do outro lado do vale; spawn e destroços na
+## colina do outro lado do vale; spawn no bote salva-vidas e destroços do cruzeiro na
 ## praia sul; recursos redistribuídos e zonas planas de
 ## construção na parte baixa. Substitui a ilha GridMap
 ## 60x60 e o setor +46 X. Anexo leste do Pequeno Bosque
@@ -21,6 +21,7 @@ const Hibrido := preload("res://scripts/terreno_hibrido.gd")
 const Monolito := preload("res://scripts/monolito.gd")
 const TabelaPosicoes := preload(
 	"res://scripts/posicoes_recursos_tabela.gd")
+const Cruzeiro := preload("res://scripts/cruzeiro.gd")
 
 const TAM := 48.0
 const CEL := 0.5
@@ -55,7 +56,7 @@ const PLATO_OBELISCO_Y := 4.08
 const OBELISCO_POS := Vector3(15.0, PLATO_OBELISCO_Y, -4.0)
 
 const SPAWN := Vector3(-2.5, 0.0, 19.0) # margem oeste do canal
-const DESTROCOS := Vector3(-5.0, 0.0, 18.0)
+const DESTROCOS := Vector3(-6.5, 0.0, 19.0) # casco do cruzeiro
 # Zonas planas de construção na parte baixa (centro, raio).
 const ZONAS_CONSTRUCAO := [
 	[Vector2(-9.0, 11.5), 4.5, 1.36], [Vector2(11.0, 12.0), 4.5, 1.36],
@@ -264,7 +265,8 @@ static func _altura_bruta_base(x: float, z: float) -> float:
 	h += _gauss(x, z, 17.0, 13.0, 1.9, 6.0) # colina sudeste
 	h += _gauss(x, z, -17.0, 13.0, 1.7, 6.0) # colina sudoeste
 	h += _gauss(x, z, 2.0, -20.0, 1.6, 7.0) # fundo norte
-	# Praia sul plana para spawn, destroços e construção.
+	# Praia sul plana para spawn (bote), destroços do
+# cruzeiro e construção.
 	h = lerpf(h, 0.95, smoothstep(13.5, 17.0, z) * 0.85)
 	# Canal sinuoso escavado no vale.
 	var d_canal := absf(x - centro_canal(z))
@@ -734,45 +736,13 @@ static func _ponte(pai: Node3D) -> void:
 
 
 static func _destrocos(pai: Node3D) -> void:
-	# Destroços do avião na praia sul, junto ao spawn.
-	var base := Vector3(DESTROCOS.x, altura(DESTROCOS.x, DESTROCOS.z),
-		DESTROCOS.z)
-	var raiz := Node3D.new()
-	raiz.name = "Destrocos"
-	raiz.position = base
-	raiz.rotation.y = 0.6
-	pai.add_child(raiz)
-	var fuselagem := MeshInstance3D.new()
-	var cilindro := CylinderMesh.new()
-	cilindro.top_radius = 0.85
-	cilindro.bottom_radius = 1.0
-	cilindro.height = 5.2
-	cilindro.radial_segments = 12
-	fuselagem.mesh = cilindro
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.92, 0.94, 0.96)
-	mat.albedo_texture = load(
-		"res://materiais/texturas/mesa_metal.png")
-	mat.uv1_scale = Vector3(3, 1, 1)
-	mat.metallic = 0.4
-	mat.roughness = 0.55
-	fuselagem.material_override = mat
-	fuselagem.position = Vector3(0, 0.95, 0)
-	fuselagem.rotation.z = PI * 0.5
-	fuselagem.rotation.y = 0.12
-	raiz.add_child(fuselagem)
-	_caixa(raiz, "FaixaDestrocos", Vector3(5.0, 0.35, 0.1),
-		Vector3(0, 1.15, 0.92), Color(0.95, 0.55, 0.25),
-		Vector3.ZERO, "mesa_metal", Vector3(2, 1, 1))
-	_caixa(raiz, "AsaDestrocos", Vector3(3.4, 0.14, 1.5),
-		Vector3(0.4, 0.35, 2.2), Color(0.85, 0.87, 0.90),
-		Vector3(0.15, -0.4, 0.1), "mesa_metal", Vector3(2, 1, 1))
-	_caixa(raiz, "CaudaDestrocos", Vector3(0.14, 1.6, 1.1),
-		Vector3(-2.7, 1.7, 0), Color(0.95, 0.55, 0.25),
-		Vector3(0, 0, 0.35), "mesa_metal", Vector3(2, 1, 1))
-	_colisor_caixa(raiz, "ColisorDestrocos",
-		Vector3(5.4, 1.9, 2.0), Vector3(0, 0.95, 0))
-
+	# Bote salva-vidas no spawn e destrocos do cruzeiro
+	# espalhados pela ilha (scripts/cruzeiro.gd); alturas
+	# daqui para nao haver preload circular.
+	var alturas: Array = []
+	for c in Cruzeiro.COLOCACOES:
+		alturas.append(altura(float(c[1]), float(c[2])))
+	Cruzeiro.construir(pai, alturas)
 
 
 
@@ -815,14 +785,16 @@ static func area_construivel(centro: Vector2, metade: Vector2) -> bool:
 			- Vector2(3.4, 3.4), Vector2(6.8, 6.8)),
 		Rect2(Vector2(centro_canal(4.0), 4.0)
 			- Vector2(2.9, 1.9), Vector2(5.8, 3.8)),
-		Rect2(Vector2(DESTROCOS.x, DESTROCOS.z)
-			- Vector2(3.0, 2.0), Vector2(6.0, 4.0)),
 		# Barco viking na praia sul (missao_viking.gd).
 		Rect2(Vector2(8.5, 15.5), Vector2(12.0, 8.0)),
 		# Anexo do bosque reservado: sem construcoes
 		# entre as arvores (com margem na costura).
 		Rect2(Vector2(23.5, -24.5), Vector2(17.0, 25.0)),
 	]
+	for r_cruzeiro in Cruzeiro.RESERVADAS:
+		reservadas.append(Rect2(
+			(r_cruzeiro[0] as Vector2) - (r_cruzeiro[1] as Vector2),
+			(r_cruzeiro[1] as Vector2) * 2.0))
 	var pegada := Rect2(centro - metade, metade * 2.0)
 	for r in reservadas:
 		if pegada.intersects(r):

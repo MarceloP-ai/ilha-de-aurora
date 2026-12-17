@@ -1,7 +1,7 @@
 extends Node3D
 ## Missões — "A primeira noite" (prioridade 2).
 ## Cadeia de 5 passos, um de cada vez, só com o que já existe:
-## destroços, coleta acumulada, tocha, cama e dormir na cama
+## destroços do cruzeiro, coleta acumulada, tocha, cama e dormir na cama
 ## (Opção C: o jogador escolhe a duração — até de manhã, 2h ou
 ## 4h — e o tempo passa depressa a 10x, com o Nino deitado).
 ## HUD: uma linha discreta por baixo dos contadores de recursos.
@@ -17,8 +17,8 @@ const ThemedButtons := preload("res://ui/themed_buttons.gd")
 const IlhaGohud := preload("res://ui/ilha_gohud.gd")
 const BotaoCircularScene := preload("res://scenes/botao_circular.tscn")
 
-const WRECKAGE_POS := Vector3(-5.0, 0.95, 18.0) # praia sul (migração)
-const WRECKAGE_RADIUS := 2.5
+const WRECKAGE_POS := Vector3(-6.5, 1.02, 19.0) # casco do cruzeiro, praia sul
+const WRECKAGE_RADIUS := 3.2
 const BED_RADIUS := 2.0
 const COLLECT_GOAL := 3
 const SLEEP_HOUR := 6.0
@@ -26,7 +26,7 @@ const FADE_OUT := 1.0
 const FADE_IN := 1.2
 
 const STEPS: Array = [
-	{"id": "destrocos", "text": "Chegar aos destroços do avião"},
+	{"id": "destrocos", "text": "Chegar aos destroços do cruzeiro"},
 	{"id": "coletar", "text": "Coletar 3 recursos"},
 	{"id": "tocha", "text": "Criar uma tocha no Livro de Sobrevivência"},
 	{"id": "cama", "text": "Preparar a cabana — criar a cama de folhas"},

@@ -226,8 +226,11 @@ func _run() -> void:
 		" velocidade=", _nino.get("SPEED"),
 		" salto=", _nino.get("JUMP_VELOCITY"))
 	_amostrar_rota()
-	# Arrancar exatamente do spawn, assentar no chão.
-	_nino.global_position = Terreno.posicao_spawn() + Vector3(0, 0.25, 0)
+	# Arrancar ao lado do bote (fim da intro do cruzeiro:
+	# o spawn e dentro do bote salva-vidas), assentar no chão.
+	_nino.set("_intro_lying", false)
+	_nino.global_position = Vector3(-0.7,
+		Terreno.altura_terreno(-0.7, 17.6) + 0.25, 17.6)
 	_nino.velocity = Vector3.ZERO
 	await _fisica(20)
 	_y_anterior = _nino.global_position.y

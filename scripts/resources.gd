@@ -62,7 +62,7 @@ const TYPE_COLORS := {
 # [tipo, posição (x, z)] — todos em terra, fora de adereços e
 # construções, a 1.5 de um adereço vizinho quando há relação
 # (folhas junto a arbustos, pedra junto a pedras, sucata junto
-# aos destroços do avião, madeira na floresta/praia).
+# aos destroços do cruzeiro, madeira na floresta/praia).
 # Fase 1 (ilha 60x60): os 38 nós da produção ×2,5 (a rocha dura
 # foi para as 4 posições novas do plano) + 42 novos nas zonas
 # externas — 80 no total. O nó de pedra (9, 7.5) ×2,5 caía fora

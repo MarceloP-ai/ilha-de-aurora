@@ -22,6 +22,8 @@ const CENA_JOGO := "res://scenes/main.tscn"
 const TEMPO_MINIMO := 0.9
 const TEMPO_FADE := 0.35
 const DICAS: Array[String] = [
+	"Explore a ilha para achar destroços do cruzeiro.",
+	"Sucata dos destroços ajuda a fazer ferramentas.",
 	"Use o Machado para cortar árvores.",
 	"Use a Picareta para quebrar pedras e minério.",
 	"Pedrinhas soltas podem ser pegas com a mão.",

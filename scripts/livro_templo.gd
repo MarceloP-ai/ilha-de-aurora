@@ -423,11 +423,21 @@ const MATERIAIS_TEMPLO := {
 	"tijolo": ["templo_tijolo", Vector2(0.45, 0.45), false],
 	"musgo": ["templo_tijolo_musgo", Vector2(0.45, 0.45), false],
 	"piso": ["templo_piso", Vector2(0.5, 0.5), false],
+	# Terraço/plataforma/escada exteriores com a tinta da
+	# praça: sem ela desenhavam um retângulo claro encostado
+	# às lajes da praça (varredura 2026-12-16). Interior e
+	# tampo do altar mantêm "piso" branco.
+	"terraco_piso": ["templo_piso", Vector2(0.5, 0.5), false,
+		Color(0.82, 0.78, 0.68)],
 	"irregular": ["templo_pedra_irregular", Vector2(0.5, 0.5), false],
 	"coluna": ["templo_coluna", Vector2.ONE, true],
 	"friso": ["templo_friso", Vector2(0.35, 2.4), false],
 	"bronze_placa": ["templo_bronze_placa", Vector2.ONE, true],
 	"bronze_dobradica": ["templo_bronze_dobradica", Vector2.ONE, true],
+	# Filetes finos da porta: UV de mundo repetido, sem
+	# esmagar o motivo da dobradiça numa linha (21:1).
+	"bronze_filete": ["templo_bronze_placa", Vector2(2.0, 2.0),
+		false, Color(1.0, 0.92, 0.72)],
 	"madeira": ["templo_madeira", Vector2.ONE, true],
 	"praca_piso": ["templo_piso", Vector2(0.5, 0.5), false,
 		Color(0.82, 0.78, 0.68)],
@@ -460,18 +470,24 @@ const MATERIAIS_TEMPLO := {
 		false, Color(0.58, 0.60, 0.66)],
 	"musgo_ruinas": ["templo_tijolo_musgo", Vector2(0.45, 0.45),
 		false, Color(1.0, 1.0, 1.0)],
-	"vinha_folha": ["arbusto_atlas", Vector2(2, 2), true,
+	"vinha_folha": ["arbusto_atlas", Vector2(1, 1), true,
 		Color(0.96, 1.0, 0.92), 0.0, 0, true],
-	"vinha_galho": ["arbusto_atlas", Vector2(2, 2), true,
+	"vinha_galho": ["arbusto_atlas", Vector2(2, 8), true,
 		Color(0.92, 0.88, 0.80), 0.0, 1, true],
 	"bronze": ["templo_bronze_placa", Vector2.ONE, true,
 		Color(1.0, 0.95, 0.80), 0.12],
 	"dourado": ["templo_bronze_placa", Vector2.ONE, true,
 		Color(1.0, 0.82, 0.35), 0.35],
-	"urna_barro": ["templo_madeira", Vector2(1.2, 1.2), false,
-		Color(1.0, 0.72, 0.55)],
-	"cristal_roxo": ["templo_bronze_placa", Vector2.ONE, true,
-		Color(0.62, 0.42, 0.95), 0.55],
+	# Urna de barro: pedra irregular tingida de terracota,
+	# UV primitiva a envolver o cilindro (madeira lia barril).
+	"urna_barro": ["templo_pedra_irregular", Vector2(2, 1), true,
+		Color(0.92, 0.56, 0.38)],
+	# Cristais interiores na família das gemas facetadas,
+	# não na placa de bronze com rebites.
+	"cristal_roxo": ["puzzle_gema_estrela", Vector2(1.2, 1.2), true,
+		Color(0.78, 0.55, 1.0), 0.55, -1, true, 0.1, 0.35, true],
+	# Tampa do baú sem esmagar o painel na vertical.
+	"madeira_tampa": ["templo_madeira", Vector2(1, 0.4), true],
 	# Folhas do Marcelo 2026-12-16 (cristal + espelhos),
 	# aprovadas em prévia e aplicadas nas peças reais:
 	# altar/pedestal/plataforma contínuos no mundo, poste
@@ -770,13 +786,13 @@ func _construir_geometria() -> void:
 	_colisor("MuroNorteEste", Vector3(52.0, 1.75, -1.5), Vector3(6.8, 1.5, 0.55))
 	# Arco do portão: colunas + lintel (vão 2,0 x 2,6 m).
 	for cx in [46.3, 48.7]:
-		pecas.append([_cilindro_peca(0.34, 0.37, 2.9), Vector3(cx, 2.45, -1.5), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CLARA])
+		pecas.append([_cilindro_peca(0.34, 0.37, 2.9), Vector3(cx, 2.45, -1.5), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CLARA, "coluna"])
 		_colisor("ColunaPortao", Vector3(cx, 2.45, -1.5), Vector3(0.74, 2.9, 0.74))
 	pecas.append([_caixa_peca(Vector3(3.2, 0.5, 0.7)), Vector3(47.5, 4.1, -1.5), Vector3.ZERO, Vector3.ONE, COR_ROCHA])
 	_colisor("LintelPortao", Vector3(47.5, 4.1, -1.5), Vector3(3.2, 0.5, 0.7))
 	# Colunas-marco nos cantos (landmarks afastados).
 	for dados in [[40.2, 6.0, 2.6], [54.8, 6.0, 1.7], [54.8, -5.6, 2.6], [40.2, -1.2, 1.4]]:
-		pecas.append([_cilindro_peca(0.36, 0.39, dados[2]), Vector3(dados[0], 1.0 + dados[2] * 0.5, dados[1]), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CLARA])
+		pecas.append([_cilindro_peca(0.36, 0.39, dados[2]), Vector3(dados[0], 1.0 + dados[2] * 0.5, dados[1]), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CLARA, "coluna"])
 		_colisor("ColunaMarco", Vector3(dados[0], 1.0 + dados[2] * 0.5, dados[1]), Vector3(0.78, dados[2], 0.78))
 	# Paredes quebradas baixas no perímetro, com vãos.
 	pecas.append([_caixa_peca(Vector3(4.2, 0.9, 0.5)), Vector3(44.0, 1.45, 6.3), Vector3.ZERO, Vector3.ONE, COR_ROCHA])
@@ -805,16 +821,16 @@ func _construir_geometria() -> void:
 	var este: Array = []
 	var telhado: Array = []
 	# Terraço de pedra + plataforma em degraus (topo y=1,45).
-	pecas.append([_caixa_peca(Vector3(13.4, 0.1, 11.0)), Vector3(45.5, 1.0, -10.3), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CAVERNA, "piso"])
+	pecas.append([_caixa_peca(Vector3(13.4, 0.1, 11.0)), Vector3(45.5, 1.0, -10.3), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CAVERNA, "terraco_piso"])
 	pecas.append([_caixa_peca(Vector3(11.4, 0.28, 9.2)), Vector3(45.5, 1.14, -10.6), Vector3.ZERO, Vector3.ONE, COR_PEDRA_TEMPLO, "musgo"])
-	pecas.append([_caixa_peca(Vector3(10.6, 0.45, 8.4)), Vector3(45.5, 1.225, -10.7), Vector3.ZERO, Vector3.ONE, COR_PEDRA_CLARA, "piso"])
+	pecas.append([_caixa_peca(Vector3(10.6, 0.45, 8.4)), Vector3(45.5, 1.225, -10.7), Vector3.ZERO, Vector3.ONE, COR_PEDRA_CLARA, "terraco_piso"])
 	_colisor("PlataformaBase", Vector3(45.5, 1.14, -10.6), Vector3(11.4, 0.28, 9.2))
 	_colisor("Plataforma", Vector3(45.5, 1.225, -10.7), Vector3(10.6, 0.45, 8.4))
 	# Escada sul: 3 degraus visuais + rampa de colisão (o Nino
 	# não sobe degraus verticais), rente ao chão e à plataforma.
 	for i in range(3):
-		pecas.append([_caixa_peca(Vector3(2.6, 0.15, 0.47)), Vector3(45.5, 1.075 + i * 0.15, -5.32 - i * 0.47), Vector3.ZERO, Vector3.ONE, COR_PEDRA_CLARA, "piso"])
-	pecas.append([_caixa_peca(Vector3(2.6, 0.3, 1.66)), Vector3(45.5, 1.07, -5.7), Vector3(0.274, 0, 0), Vector3.ONE, COR_PEDRA_TEMPLO, "piso"])
+		pecas.append([_caixa_peca(Vector3(2.6, 0.15, 0.47)), Vector3(45.5, 1.075 + i * 0.15, -5.32 - i * 0.47), Vector3.ZERO, Vector3.ONE, COR_PEDRA_CLARA, "terraco_piso"])
+	pecas.append([_caixa_peca(Vector3(2.6, 0.3, 1.66)), Vector3(45.5, 1.07, -5.7), Vector3(0.274, 0, 0), Vector3.ONE, COR_PEDRA_TEMPLO, "terraco_piso"])
 	_colisor_rot("RampaEscada", Vector3(45.5, 1.07, -5.7), Vector3(2.6, 0.3, 1.66), Vector3(0.274, 0, 0))
 	# Guardiões de pedra a ladear a escada.
 	for gx in [43.7, 47.3]:
@@ -822,12 +838,10 @@ func _construir_geometria() -> void:
 		pecas.append([_esfera_peca(0.34), Vector3(gx, 1.78, -5.55), Vector3.ZERO, Vector3(1, 0.9, 1), COR_PEDRA_CLARA, "irregular"])
 		pecas.append([_caixa_peca(Vector3(0.36, 0.24, 0.3)), Vector3(gx, 1.66, -5.22), Vector3.ZERO, Vector3.ONE, COR_PEDRA_TEMPLO, "irregular"])
 		_colisor("Guardiao", Vector3(gx, 1.4, -5.55), Vector3(0.68, 0.9, 0.68))
-	# Chão interior em lajes com juntas escuras.
+	# Chão interior em lajes (juntas da própria textura).
 	pecas.append([_caixa_peca(Vector3(8.3, 0.06, 6.2)), Vector3(45.5, 1.48, -10.45), Vector3.ZERO, Vector3.ONE, COR_PEDRA_CLARA, "piso"])
-	for i in range(7):
-		pecas.append([_caixa_peca(Vector3(0.05, 0.02, 6.2)), Vector3(42.4 + i * 1.04, 1.52, -10.45), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CAVERNA])
-	for i in range(5):
-		pecas.append([_caixa_peca(Vector3(8.3, 0.02, 0.05)), Vector3(45.5, 1.52, -12.7 + i * 1.15), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CAVERNA])
+	# Sem tiras escuras sobre as lajes: desenhavam uma
+	# grelha dupla sobre as juntas da própria textura.
 	# Paredes (altura livre 3,45 m). Frente com porta 1,8 m.
 	pecas.append([_caixa_peca(Vector3(9.7, 3.45, 0.7)), Vector3(45.5, 3.175, -13.9), Vector3.ZERO, Vector3.ONE, COR_PEDRA_TEMPLO, "tijolo"])
 	pecas.append([_caixa_peca(Vector3(0.7, 3.45, 6.9)), Vector3(41.0, 3.175, -10.45), Vector3.ZERO, Vector3.ONE, COR_PEDRA_TEMPLO, "tijolo"])
@@ -856,8 +870,8 @@ func _construir_geometria() -> void:
 	for mx in [42.8, 48.2]:
 		frente.append([_caixa_peca(Vector3(3.6, 0.62, 0.08)), Vector3(mx, 1.76, -6.61), Vector3.ZERO, Vector3.ONE, COR_MUSGO, "musgo"])
 	for bx in [44.24, 46.76]:
-		frente.append([_caixa_peca(Vector3(0.14, 3.0, 0.08)), Vector3(bx, 2.95, -6.52), Vector3.ZERO, Vector3.ONE, COR_BRONZE, "bronze_dobradica"])
-	frente.append([_caixa_peca(Vector3(2.66, 0.2, 0.08)), Vector3(45.5, 4.52, -6.52), Vector3.ZERO, Vector3.ONE, COR_BRONZE, "bronze_dobradica"])
+		frente.append([_caixa_peca(Vector3(0.14, 3.0, 0.08)), Vector3(bx, 2.95, -6.52), Vector3.ZERO, Vector3.ONE, COR_BRONZE, "bronze_filete"])
+	frente.append([_caixa_peca(Vector3(2.66, 0.2, 0.08)), Vector3(45.5, 4.52, -6.52), Vector3.ZERO, Vector3.ONE, COR_BRONZE, "bronze_filete"])
 	# Pilastras interiores encostadas às paredes + capitéis.
 	for px in [41.5, 49.5]:
 		for pz in [-8.8, -10.8, -12.8]:
@@ -884,6 +898,21 @@ func _construir_geometria() -> void:
 	for seg in [[42.7, 3.8], [48.3, 3.8]]:
 		frente.append([_caixa_peca(Vector3(seg[1], 0.42, 0.95)), Vector3(seg[0], 5.11, -7.0), Vector3.ZERO, Vector3.ONE, COR_PEDRA_TEMPLO, "friso"])
 		_colisor("EntabFrente", Vector3(seg[0], 5.11, -7.0), Vector3(seg[1], 0.42, 0.95))
+	# Tampas de tijolo sobre o friso: a face de topo do
+	# friso (UV anisotrópico) esticava o padrão grego no
+	# isométrico; a tampa fina lê como laje do entablamento.
+	for tampa in [[Vector3(10.2, 0.05, 0.95), Vector3(45.5, 5.345, -13.9)],
+			[Vector3(0.95, 0.05, 7.4), Vector3(41.0, 5.345, -10.45)],
+			[Vector3(3.6, 0.05, 0.8), Vector3(42.6, 5.305, -6.15)],
+			[Vector3(3.6, 0.05, 0.8), Vector3(48.4, 5.305, -6.15)]]:
+		pecas.append([_caixa_peca(tampa[0]), tampa[1],
+			Vector3.ZERO, Vector3.ONE, COR_PEDRA_TEMPLO, "tijolo"])
+	for tampa_e in [[Vector3(0.95, 0.05, 7.4), Vector3(50.0, 5.345, -10.45)],
+			[Vector3(3.8, 0.05, 0.95), Vector3(42.7, 5.345, -7.0)],
+			[Vector3(3.8, 0.05, 0.95), Vector3(48.3, 5.345, -7.0)]]:
+		var destino_tampa: Array = este if tampa_e[1].x > 49.5 else frente
+		destino_tampa.append([_caixa_peca(tampa_e[0]), tampa_e[1],
+			Vector3.ZERO, Vector3.ONE, COR_PEDRA_TEMPLO, "tijolo"])
 	# Frontão em degraus com janela redonda ao centro (linhas
 	# baixas partidas para a janela; cristal-alvo nela).
 	var linhas := [[9.0, 5.5], [7.2, 5.85], [5.0, 6.2], [2.8, 6.55]]
@@ -925,7 +954,7 @@ func _construir_geometria() -> void:
 	pecas.append([_esfera_peca(0.34), Vector3(45.5, 2.95, -13.42), Vector3.ZERO, Vector3(1, 1, 0.3), COR_DOURADO])
 	# Baú da recompensa (noroeste interior) + cristais.
 	pecas.append([_caixa_peca(Vector3(1.05, 0.62, 0.72)), BAU_POS + Vector3(0, 0.31, 0), Vector3.ZERO, Vector3.ONE, COR_MADEIRA, "madeira"])
-	pecas.append([_caixa_peca(Vector3(1.12, 0.24, 0.78)), BAU_POS + Vector3(0, 0.74, 0), Vector3.ZERO, Vector3.ONE, COR_MADEIRA_ESCURA, "madeira"])
+	pecas.append([_caixa_peca(Vector3(1.12, 0.24, 0.78)), BAU_POS + Vector3(0, 0.74, 0), Vector3.ZERO, Vector3.ONE, COR_MADEIRA_ESCURA, "madeira_tampa"])
 	pecas.append([_caixa_peca(Vector3(0.22, 0.3, 0.1)), BAU_POS + Vector3(0, 0.55, 0.4), Vector3.ZERO, Vector3.ONE, COR_DOURADO, "bronze_dobradica"])
 	_colisor("BauRecompensa", BAU_POS + Vector3(0, 0.45, 0), Vector3(1.12, 0.9, 0.78))
 	for pos in [Vector3(49.0, 1.85, -12.9), Vector3(49.1, 1.75, -8.1), Vector3(42.0, 1.8, -12.95)]:
@@ -949,9 +978,17 @@ func _construir_geometria() -> void:
 		var vpos: Vector3 = vinha[1]
 		var comp: float = vinha[2]
 		destino.append([_caixa_peca(Vector3(0.07, comp, 0.07)), vpos + Vector3(0, -comp * 0.5, 0), Vector3.ZERO, Vector3.ONE, Color(0.30, 0.45, 0.18)])
-		for i in range(4):
-			var t := float(i + 1) / 5.0
-			destino.append([_esfera_peca(0.16), vpos + Vector3(0.12 if i % 2 == 0 else -0.12, -comp * t, 0.05), Vector3.ZERO, Vector3(1.1, 0.55, 0.5), Color(0.38, 0.60, 0.22)])
+		for i in range(5):
+			# Folhas variadas em tamanho/posição/rotação:
+			# iguais e alinhadas liam discos verdes em coluna.
+			var t := float(i + 1) / 6.0
+			var lado := 1.0 if i % 2 == 0 else -1.0
+			var raio := 0.13 + 0.035 * float((i * 7) % 3)
+			destino.append([_esfera_peca(raio),
+				vpos + Vector3(lado * (0.10 + 0.05 * float(i % 3)),
+					-comp * t, 0.04 + 0.03 * float((i + 1) % 2)),
+				Vector3(0.25 * lado, 0.6 * float(i), 0.35 * lado),
+				Vector3(1.25, 0.5, 0.65), Color(0.38, 0.60, 0.22)])
 	# Frente/este/telhado fundem por material texturizado com
 	# fade (ver _construir_texturas_templo no fim da geometria).
 	# Janela redonda (aro) + cristal-alvo do feixe final.
@@ -965,6 +1002,7 @@ func _construir_geometria() -> void:
 	torus.material = _mat_textura("templo_pedra_irregular", Color(0.72, 0.74, 0.80), Vector3(3, 1, 1))
 	aro.mesh = torus
 	aro.position = Vector3(45.5, 5.68, -6.58)
+	aro.rotation.x = PI * 0.5 # aro no plano do frontão
 	aro.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(aro)
 	_esfera(self, "CristalJanela", 0.34, CRISTAL_ALVO,
@@ -1336,6 +1374,7 @@ func _construir_espelhos() -> void:
 		torus.ring_segments = 8
 		torus.material = _mat_textura("puzzle_aro_bronze", Color.WHITE, Vector3(3, 1, 1), 0.45, 0.45, 0.0, true)
 		aro.mesh = torus
+		aro.rotation.x = PI * 0.5 # aro no plano do disco
 		aro.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		pivo.add_child(aro)
 		_esfera(raiz, "SimboloCor", 0.24, Vector3(0, 2.7, 0),

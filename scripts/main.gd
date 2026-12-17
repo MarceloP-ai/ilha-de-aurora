@@ -353,11 +353,18 @@ func _etapa_terreno() -> void:
 	# 48x48 em chunks de 8 m substitui a ilha GridMap
 	# 60x60 e o setor +46 X (removidos da cena). Ruínas e
 	# templo no platô da montanha, obelisco do outro lado
-	# do vale, spawn/destroços na praia sul.
+	# do vale, spawn no bote e destroços do cruzeiro na praia sul.
 	_embed_mode = bool(ProjectSettings.get_setting("ilha_de_aurora/embed_mode", false))
 	if not _embed_mode:
 		Terreno.construir(self)
-		nino.position = Terreno.posicao_spawn()
+		# Cruzeiro (2026-12-16): Nino acorda deitado dentro
+		# do bote salva-vidas encalhado na praia sul e, ao
+		# levantar, desliza para a areia ao lado do bote.
+		var spawn := Terreno.posicao_spawn()
+		nino.position = spawn + Vector3(-0.09, 0.34, -0.24)
+		nino.rotation.y = 0.35
+		nino.intro_wake_to = Vector3(-0.7,
+			Terreno.altura_terreno(-0.7, 17.6), 17.6)
 		nino.island_limit = 23.5
 		# Limite em L (anexo do bosque): nino.gd usa
 		# Terreno.limitar_posicao quando east = -1.

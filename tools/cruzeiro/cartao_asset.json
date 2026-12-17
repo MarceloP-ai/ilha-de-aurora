@@ -1,0 +1,248 @@
+{
+ "conjunto": "Bote salva-vidas e destrocos do cruzeiro",
+ "nino_m": 2.59,
+ "pecas": [
+  {
+   "ficheiro": "bote_salva_vidas.glb",
+   "classificacao": "organico (Blender por script)",
+   "medidas_alvo_m": [
+    1.6,
+    3.2,
+    0.9
+   ],
+   "dimensoes_m": {
+    "largura_x": 1.64,
+    "profundidade_y": 3.2,
+    "altura_z": 0.902
+   },
+   "base_z": 0.01,
+   "triangulos": 740,
+   "orcamento_tris": 900,
+   "tris_por_parte": {
+    "TuboInflavel": 224,
+    "FundoBote": 24,
+    "Bancos": 72,
+    "CordaEPegas": 212,
+    "Remo": 40,
+    "ColeteECorda": 168
+   },
+   "destinos": {
+    "TuboInflavel": [
+     "BoteLaranja",
+     "CascoBranco"
+    ],
+    "FundoBote": [
+     "BoteLaranja",
+     "AreiaMolhada"
+    ],
+    "Bancos": [
+     "MadeiraClara"
+    ],
+    "CordaEPegas": [
+     "Corda",
+     "InteriorEscuro"
+    ],
+    "Remo": [
+     "MadeiraClara"
+    ],
+    "ColeteECorda": [
+     "ColeteLaranja",
+     "InteriorEscuro",
+     "Corda"
+    ]
+   },
+   "colisor_proposto": "caixa 1,45 x 0,75 x 3,0 m (Godot), interior livre para o Nino deitado",
+   "bytes": 87832
+  },
+  {
+   "ficheiro": "casco_cruzeiro.glb",
+   "classificacao": "organico (Blender por script)",
+   "medidas_alvo_m": [
+    4.8,
+    1.8,
+    3.4
+   ],
+   "dimensoes_m": {
+    "largura_x": 4.933,
+    "profundidade_y": 1.737,
+    "altura_z": 3.427
+   },
+   "base_z": 0.0059,
+   "triangulos": 1072,
+   "orcamento_tris": 1400,
+   "tris_por_parte": {
+    "Casco": 384,
+    "Vigias": 468,
+    "GuardaCorpo": 160,
+    "MusgoBase": 60
+   },
+   "destinos": {
+    "Casco": [
+     "CascoBranco",
+     "CascoAzul",
+     "InteriorEscuro"
+    ],
+    "Vigias": [
+     "MetalEnferrujado",
+     "VigiaQuebrada"
+    ],
+    "GuardaCorpo": [
+     "MetalEnferrujado"
+    ],
+    "MusgoBase": [
+     "Musgo"
+    ]
+   },
+   "colisor_proposto": "caixa 4,7 x 3,2 x 1,6 m (Godot)",
+   "bytes": 109836
+  },
+  {
+   "ficheiro": "conteiner.glb",
+   "classificacao": "reto/montavel (codigo parte a parte)",
+   "medidas_alvo_m": [
+    2.4,
+    2.4,
+    2.6
+   ],
+   "dimensoes_m": {
+    "largura_x": 2.52,
+    "profundidade_y": 2.558,
+    "altura_z": 2.61
+   },
+   "base_z": 0.0,
+   "triangulos": 660,
+   "orcamento_tris": 900,
+   "tris_por_parte": {
+    "Conteiner": 564,
+    "PortaConteiner": 96
+   },
+   "destinos": {
+    "Conteiner": [
+     "CascoAzul",
+     "MetalEnferrujado",
+     "InteriorEscuro"
+    ],
+    "PortaConteiner": [
+     "CascoAzul",
+     "MetalEnferrujado"
+    ]
+   },
+   "colisor_proposto": "caixa 2,4 x 2,6 x 2,4 m (Godot); porta com pivo na dobradica",
+   "bytes": 67700
+  },
+  {
+   "ficheiro": "caixa_suprimentos.glb",
+   "classificacao": "reto/montavel (codigo parte a parte)",
+   "medidas_alvo_m": [
+    1.1,
+    1.1,
+    1.1
+   ],
+   "dimensoes_m": {
+    "largura_x": 1.21,
+    "profundidade_y": 1.21,
+    "altura_z": 1.1
+   },
+   "base_z": 0.0,
+   "triangulos": 276,
+   "orcamento_tris": 400,
+   "tris_por_parte": {
+    "CaixaSuprimentos": 276
+   },
+   "destinos": {
+    "CaixaSuprimentos": [
+     "MadeiraClara",
+     "MetalEnferrujado"
+    ]
+   },
+   "colisor_proposto": "caixa 1,1 m",
+   "bytes": 28784
+  },
+  {
+   "ficheiro": "barril.glb",
+   "classificacao": "reto/montavel (codigo parte a parte)",
+   "medidas_alvo_m": [
+    0.72,
+    0.72,
+    0.95
+   ],
+   "dimensoes_m": {
+    "largura_x": 0.737,
+    "profundidade_y": 0.756,
+    "altura_z": 0.99
+   },
+   "base_z": 0.0,
+   "triangulos": 172,
+   "orcamento_tris": 300,
+   "tris_por_parte": {
+    "Barril": 172
+   },
+   "destinos": {
+    "Barril": [
+     "MetalEnferrujado"
+    ]
+   },
+   "colisor_proposto": "cilindro r=0,36 m, h=0,95 m",
+   "bytes": 17052
+  },
+  {
+   "ficheiro": "boia.glb",
+   "classificacao": "prop (Blender por script)",
+   "medidas_alvo_m": [
+    1.16,
+    1.16,
+    0.32
+   ],
+   "dimensoes_m": {
+    "largura_x": 1.214,
+    "profundidade_y": 1.214,
+    "altura_z": 0.277
+   },
+   "base_z": 0.0214,
+   "triangulos": 240,
+   "orcamento_tris": 300,
+   "tris_por_parte": {
+    "Boia": 240
+   },
+   "destinos": {
+    "Boia": [
+     "ColeteLaranja",
+     "CascoBranco",
+     "Corda"
+    ]
+   },
+   "colisor_proposto": "caixa 1,1 x 0,35 x 1,1 m deitada na areia",
+   "bytes": 25564
+  },
+  {
+   "ficheiro": "ancora.glb",
+   "classificacao": "prop (Blender por script)",
+   "medidas_alvo_m": [
+    1.1,
+    0.3,
+    1.25
+   ],
+   "dimensoes_m": {
+    "largura_x": 1.406,
+    "profundidade_y": 0.235,
+    "altura_z": 1.192
+   },
+   "base_z": 0.0134,
+   "triangulos": 468,
+   "orcamento_tris": 500,
+   "tris_por_parte": {
+    "Ancora": 468
+   },
+   "destinos": {
+    "Ancora": [
+     "MetalEnferrujado",
+     "Corda"
+    ]
+   },
+   "colisor_proposto": "caixa 1,05 x 1,2 x 0,3 m",
+   "bytes": 45672
+  }
+ ],
+ "triangulos_conjunto": 3628,
+ "producao": "modelos/cruzeiro/*.glb sem texturas embutidas; atlas materiais/texturas/cruzeiro_atlas.png"
+}

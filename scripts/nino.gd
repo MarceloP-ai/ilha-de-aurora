@@ -20,7 +20,7 @@ extends CharacterBody3D
 ## golpe (ver play_swing), que parte da pose de segurar e volta a ela.
 ## Animações novas (todas por interpolação de rotação/escala/
 ## posição dos pivôs que já existiam, sem assets novos):
-## - ACORDAR (intro): começa deitado na areia a cada sessão nova;
+## - ACORDAR (intro): começa deitado no bote salva-vidas a cada sessão nova;
 ##   ao mexer o joystick/teclado levanta-se devagar (~1,5 s).
 ## - PEGAR: ao Coletar, inclina-se para a frente e estende os
 ##   braços para baixo (~0,6 s); o nó some no ponto mais baixo.
@@ -148,6 +148,10 @@ const LIE_HIP_Y := 0.19
 # Estados: deitado na intro, a acordar, a dormir na cama,
 # a pegar, a colocar, agachado, a pedir salto, squash ao aterrar.
 var _intro_lying := true
+# Intro do cruzeiro: Nino acorda deitado dentro do bote
+# salva-vidas e, ao levantar, desliza para este alvo livre
+# ao lado do bote (main.gd define; ZERO = levantar no sitio).
+var intro_wake_to := Vector3.ZERO
 var _waking := false
 var _wake_t := 0.0
 var _sleeping := false
@@ -357,7 +361,7 @@ func lie_down_for_sleep() -> void:
 
 func wake_up_slow() -> void:
 	# Acordar devagar (dormir ou intro): levantar em ~1,5 s, no
-	# mesmo sítio (a intro acorda na areia, onde já está).
+	# mesmo sítio (a intro sai do bote pelo alvo do main.gd).
 	wake_up_to(Vector3(position.x, _chao_y(position.x, position.z), position.z))
 
 
@@ -444,8 +448,8 @@ func _ready() -> void:
 	# forma recursiva e não só nos filhos diretos.
 	_disable_gi(self)
 	# INTRO: começa deitado — aplica a pose deitado logo no _ready,
-	# sem lerp, para a primeira imagem já ser o Nino deitado na
-	# areia (antes, o tronco começava de pé e rodava para baixo
+	# sem lerp, para a primeira imagem já ser o Nino deitado no
+	# bote (antes, o tronco começava de pé e rodava para baixo
 	# nos primeiros quadros, com os braços a ficarem para trás).
 	if _intro_lying:
 		body_group.rotation.x = -LIE_ROT
@@ -690,7 +694,7 @@ func move(input_direction: Vector2, delta: float) -> void:
 			lie_down_for_sleep()
 		_animate(delta)
 		return
-	# INTRO — acordar na praia: deitado até o jogador mexer o
+	# INTRO — acordar no bote: deitado até o jogador mexer o
 	# analógico/teclado. Não há temporizador — só o input acorda.
 	if _intro_lying:
 		if direction.length() > 0.05:
@@ -698,8 +702,15 @@ func move(input_direction: Vector2, delta: float) -> void:
 			_waking = true
 			_wake_t = 0.0
 			_wake_from = position
-			_wake_to = Vector3(position.x, _chao_y(position.x, position.z), position.z)
+			_wake_to = intro_wake_to if intro_wake_to != Vector3.ZERO else Vector3(position.x, _chao_y(position.x, position.z), position.z)
 			_wake_has_target = true
+		else:
+			# Deitado no bote: sem gravidade, senao afundava
+			# atraves do fundo ate a areia.
+			move_direction = Vector3.ZERO
+			velocity = Vector3.ZERO
+			_animate(delta)
+			return
 		direction = Vector3.ZERO
 	# A acordar (~1,5 s): sem controlo até estar de pé. Desliza do
 	# lugar de dormir até ao lado da cama e desce para o chão —
