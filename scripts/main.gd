@@ -374,8 +374,11 @@ func _montar_por_etapas() -> void:
 	# ainda desligados, aponta-se a câmara a cada uma
 	# por alguns quadros; câmara e estados repõem-se
 	# antes de religar.
+	var rotina_viking: Node = _missao_viking.get_rotina() \
+		if _missao_viking != null else null
 	if camera != null and (_aura_monolito != null \
-			or _cachoeira_sul != null):
+			or _cachoeira_sul != null \
+			or rotina_viking != null):
 		var transformacao_camara := camera.global_transform
 		var tamanho_camara := camera.size
 		if _aura_monolito != null:
@@ -399,6 +402,20 @@ func _montar_por_etapas() -> void:
 			for i in 3:
 				await get_tree().process_frame
 			_cachoeira_sul.terminar_aquecimento()
+		if rotina_viking != null:
+			# Save já no dia 5: props/partículas da
+			# rotina do viking aquecem atrás do
+			# loading, como aura e cachoeira.
+			etapa_carregamento.emit(0.985,
+				"A preparar o viking…")
+			camera.position = Vector3(13.5, 2.0, 17.0) \
+				+ CAMERA_OFFSET
+			camera.look_at(Vector3(13.5, 2.0, 17.0),
+				Vector3.UP)
+			rotina_viking.preparar_aquecimento()
+			for i in 3:
+				await get_tree().process_frame
+			rotina_viking.terminar_aquecimento()
 		camera.global_transform = transformacao_camara
 		camera.size = tamanho_camara
 		etapa_carregamento.emit(0.985,
@@ -584,7 +601,7 @@ func _etapa_clima() -> void:
 		_missao_viking.name = "MissaoViking"
 		add_child(_missao_viking)
 		_missao_viking.setup(nino, $CanvasLayer, _resources,
-			_warmth, self, _clima)
+			_warmth, self, _clima, _day_night)
 		if _inventory != null and _inventory.has_method(
 				"set_missao_viking"):
 			_inventory.set_missao_viking(_missao_viking)

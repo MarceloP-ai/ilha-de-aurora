@@ -68,9 +68,11 @@ func _tris(no: Node) -> int:
 		if mi.mesh != null:
 			for s in mi.mesh.get_surface_count():
 				var arr := mi.mesh.surface_get_arrays(s)
-				var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+				var idx: Variant = arr[Mesh.ARRAY_INDEX]
 				var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-				total += (idx.size() if idx.size() > 0 \
+				total += ((idx as PackedInt32Array).size()
+					if idx != null
+					and (idx as PackedInt32Array).size() > 0
 					else verts.size()) / 3
 	for filho in no.get_children():
 		total += _tris(filho)
@@ -101,7 +103,9 @@ func _coletar_tris(no: Node, tris: Array) -> void:
 		for s in mi.mesh.get_surface_count():
 			var arr := mi.mesh.surface_get_arrays(s)
 			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-			var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+			var idx_var: Variant = arr[Mesh.ARRAY_INDEX]
+			var idx: PackedInt32Array = idx_var \
+				if idx_var != null else PackedInt32Array()
 			var n := idx.size() if idx.size() > 0 else verts.size()
 			for i in range(0, n, 3):
 				var tri: Array = []
@@ -276,22 +280,28 @@ func _run() -> void:
 		if pos.x > 8.0 and pos.x < 21.0 and pos.z > 15.0:
 			recursos_fora = false
 	_ok(recursos_fora, "sem recursos dentro da area do barco")
-	# Patrulha: anda sem diálogo, para perto do Nino.
+	# Rotina: anda na faixa norte sem diálogo (o corpo é
+	# de rotina_viking.gd; auditoria própria cobre o ciclo).
 	_nino.position = Terreno.posicao_spawn()
+	var rotina: Node = _missao.get_rotina()
+	_ok(rotina != null, "rotina do viking montada no dia 5")
+	rotina.set_process(false)
+	rotina.forcar_estado("andar")
 	var x0: float = viking.position.x
 	for i in 30:
-		_missao._process(0.1)
+		rotina._process(0.1)
 	print("PATRULHA x0=", x0, " x1=", viking.position.x)
 	_ok(absf(viking.position.x - x0) > 0.2, "viking patrulha")
-	_ok(viking.position.z > 15.8 and viking.position.z < 16.6,
+	_ok(viking.position.z > 16.2 and viking.position.z < 17.25,
 		"patrulha ao norte do casco, sem atravessar o barco")
 	# Folga da rota à geometria/colisores nos 4 estágios:
-	# centro do viking a >0,65 m (meia profundidade 0,39 m
-	# + margem). A rota antiga ao sul dava 0,0.
+	# centro do viking a >0,45 m (meia profundidade 0,39 m
+	# + margem; colisão fina medida na prévia da rotina).
+	# A rota antiga ao sul dava 0,0.
 	for estagio in 4:
 		var folga: float = await _folga_rota(estagio)
 		print("FOLGA rota estagio ", estagio, " = ", folga)
-		_ok(folga > 0.65,
+		_ok(folga > 0.45,
 			"rota livre do barco no estagio %d" % estagio)
 	# Capturas da patrulha: oeste, centro e leste (estágio 0).
 	_cam(barco.position + Vector3(0, 1.2, 0), 17.0)

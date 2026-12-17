@@ -221,6 +221,11 @@ func _run() -> void:
 	_missao._process(0.016)
 	_ok(_missao.chegou(), "viking chega no dia 5")
 	var viking: Node3D = _missao.get_node("Viking")
+	# Rotina desligada neste trecho: o teste teleporta o
+	# viking para a arbitragem e ele não pode andar de volta.
+	var rotina: Node = _missao.get_rotina()
+	if rotina != null:
+		rotina.set_process(false)
 	# Sem recurso a competir neste trecho (a arbitragem tem o
 	# seu próprio teste abaixo): desativa nós junto ao viking.
 	for n in _recursos._nodes:

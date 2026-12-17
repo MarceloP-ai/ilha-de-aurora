@@ -6,7 +6,10 @@ extends Node3D
 ## nenhuma construção ficar debaixo do barco quando ele
 ## aparecer. Depois da chegada: patrulha curta, diálogo e
 ## 3 entregas
-## de recursos com estágios visíveis de reparo. Recompensa:
+## de recursos com estágios visíveis de reparo. Desde
+## 2026-12-17 ele tem rotina viva (rotina_viking.gd):
+## anda, inspeciona, martela a tábua em cavalete, senta
+## na caixa de carga e levanta para conversar. Recompensa:
 ## escudo e armadura viking equipáveis na Mochila (Mão
 ## Esquerda / Peito), com visual no Nino e proteção ao
 ## frio/chuva (sem combate). O barco completo fica pronto
@@ -18,17 +21,18 @@ extends Node3D
 
 const Barco := preload("res://scripts/barco_viking_modelo.gd")
 const Viking := preload("res://scripts/viking_modelo.gd")
+const Rotina := preload("res://scripts/rotina_viking.gd")
 const Terreno := preload("res://scripts/terreno_migracao.gd")
 const ThemedButtons := preload("res://ui/themed_buttons.gd")
 const IlhaGohud := preload("res://ui/ilha_gohud.gd")
 
 const BARCO_POS := Vector2(14.5, 20.0)
 const BARCO_ROT := -0.16
-# Patrulha ao norte do casco: ao sul, remos, caixa e
-# destroços ocupam a praia até z~24,3 no estágio 0 e o
-# viking atravessava o barco. Em z=16,2 a folga mínima
-# para a geometria é 0,76 m nos 4 estágios (auditoria).
-const PATRULHA := [Vector2(11.2, 16.2), Vector2(17.8, 16.2)]
+# Patrulha da rotina na faixa livre ao norte do casco
+# (z=16,67): pés fora do degrau da palmeira e longe da
+# caixa/tábua da rotina; folgas medidas no teste de
+# colisão da prévia (casco >= 0,61 m nos 4 estágios).
+const PATRULHA := [Vector2(12.75, 16.67), Vector2(17.05, 16.67)]
 const RAIO_DIALOGO := 3.2
 const DIA_CHEGADA := 5  # manhã do dia 5 (clima._dia = 4)
 const TEXTO_AVISO_CHEGADA := "Algo mudou na praia sul"
@@ -49,6 +53,8 @@ var _resources: Node = null
 var _warmth: Node = null
 var _main: Node = null
 var _clima: Node = null
+var _dia_noite: Node = null
+var _rotina: Node3D = null
 var _chegou := false
 var _aviso_mostrado := false
 var _aviso_pendente := false
@@ -63,7 +69,6 @@ var _equipado := {"escudo_viking": false, "armadura_viking": false}
 var _visual_escudo: Node3D = null
 var _visual_armadura: Node3D = null
 var _tempo := 0.0
-var _patrulha_t := -0.25  # t=0: extremo oeste, sem salto inicial
 var _dialogo_aberto := false
 var _painel: Control = null
 var _texto: Label = null
@@ -77,12 +82,14 @@ var _aviso_label: Label = null
 
 func setup(nino: Node3D, canvas: CanvasLayer, resources_node: Node,
 		warmth_node: Node, main_node: Node,
-		clima_node: Node = null) -> void:
+		clima_node: Node = null,
+		dia_noite_node: Node = null) -> void:
 	_nino = nino
 	_resources = resources_node
 	_warmth = warmth_node
 	_main = main_node
 	_clima = clima_node
+	_dia_noite = dia_noite_node
 	_construir_visuais_nino()
 	_construir_hud(canvas)
 	# Jogo novo começa no dia 1: nada é montado. Se um
@@ -99,6 +106,10 @@ func _pos_chao(p: Vector2) -> Vector3:
 
 func chegou() -> bool:
 	return _chegou
+
+
+func get_rotina() -> Node3D:
+	return _rotina
 
 
 func dia_atual() -> int:
@@ -129,11 +140,22 @@ func _montar_chegada() -> void:
 	if _viking == null:
 		_viking = Viking.construir(self, _pos_chao(PATRULHA[0]))
 		Viking.aplicar_pose(_viking, "parado")
+	if _rotina == null:
+		# Rotina + props (caixa, cavalete, martelo) só
+		# existem depois da chegada, como barco/viking.
+		_rotina = Rotina.new()
+		_rotina.name = "RotinaViking"
+		add_child(_rotina)
+		_rotina.setup(_main, self, _nino, _dia_noite)
 	_atualizar_objetivo()
 
 
 func _desmontar_chegada() -> void:
 	fechar_dialogo()
+	if _rotina != null:
+		remove_child(_rotina)
+		_rotina.free()
+		_rotina = null
 	if _barco != null:
 		remove_child(_barco)
 		_barco.free()
@@ -720,43 +742,8 @@ func _process(delta: float) -> void:
 	_atualizar_aviso(delta)
 	if not _chegou or _viking == null or _nino == null:
 		return
-	var perto := perto_do_viking()
-	# Objetivo atualiza contagens ao coletar.
+	# Objetivo atualiza contagens ao coletar. O corpo
+	# do viking é da rotina (rotina_viking.gd): andar,
+	# inspecionar, martelar, sentar e conversar.
 	if _aceita and _estagio < ETAPAS.size():
 		_atualizar_objetivo()
-	# Patrulha curta ao longo da praia; para e olha para o
-	# Nino quando ele está perto ou em diálogo.
-	var a := _pos_chao(PATRULHA[0])
-	var b := _pos_chao(PATRULHA[1])
-	if perto or _dialogo_aberto:
-		var alvo := Vector2(_nino.position.x, _nino.position.z)
-		var atual := Vector2(_viking.position.x, _viking.position.z)
-		if atual.distance_to(alvo) > 0.05:
-			_viking.rotation.y = lerp_angle(_viking.rotation.y,
-				atan2(alvo.x - atual.x, alvo.y - atual.y), delta * 6.0)
-		Viking.aplicar_pose(_viking, "parado")
-		var braco := _viking.get_node_or_null("BracoDireito") as Node3D
-		if braco != null:
-			braco.rotation.x = 0.08 + sin(_tempo * 2.2) * 0.06
-	else:
-		_patrulha_t += delta * 0.055
-		var t := 0.5 + 0.5 * sin(_patrulha_t * TAU)
-		var pos := a.lerp(b, t)
-		pos.y = Terreno.altura(pos.x, pos.z)
-		var dir := 1.0 if cos(_patrulha_t * TAU) >= 0.0 else -1.0
-		_viking.position = pos
-		_viking.rotation.y = lerp_angle(_viking.rotation.y,
-			atan2(dir, 0.0), delta * 4.0)
-		var passo := sin(_tempo * 5.2)
-		var pe := _viking.get_node_or_null("PernaEsquerda") as Node3D
-		var pd := _viking.get_node_or_null("PernaDireita") as Node3D
-		var be := _viking.get_node_or_null("BracoEsquerdo") as Node3D
-		var bd := _viking.get_node_or_null("BracoDireito") as Node3D
-		if pe != null:
-			pe.rotation.x = passo * 0.5
-		if pd != null:
-			pd.rotation.x = -passo * 0.5
-		if be != null:
-			be.rotation.x = -passo * 0.4
-		if bd != null:
-			bd.rotation.x = passo * 0.4

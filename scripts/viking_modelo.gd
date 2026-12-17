@@ -244,18 +244,25 @@ static func construir(pai: Node3D, pos := Vector3.ZERO) -> Node3D:
 			Basis.IDENTITY, PLANO)
 		_no_parte(braco, nome + "Malha", p)
 
-	# --- Pernas: calça castanha + bota com cano ---
+	# --- Pernas articuladas: coxa + canela/bota ---
+	# Divididas no joelho para a rotina (sentar na caixa,
+	# IK por pé); mesmas medidas/texturas de antes, coxa
+	# um pouco menos funda para não entrar no tampo.
 	for lado in [-1.0, 1.0]:
 		var nome := "PernaEsquerda" if lado < 0 else "PernaDireita"
 		var perna := _pivo(raiz, nome, Vector3(lado * 0.24, 1.08, 0))
-		var p := Parte.new()
-		_caixa(p, Vector3(0, -0.30, 0), Vector3(0.31, 0.60, 0.35),
+		var coxa := Parte.new()
+		_caixa(coxa, Vector3(0, -0.30, -0.02),
+			Vector3(0.31, 0.60, 0.30),
 			"couro", Basis.IDENTITY, PLANO_ESCURO)
-		_caixa(p, Vector3(0, -0.72, 0), Vector3(0.35, 0.26, 0.39),
+		_no_parte(perna, "Coxa", coxa)
+		var canela := _pivo(perna, "Canela", Vector3(0, -0.60, 0))
+		var pe := Parte.new()
+		_caixa(pe, Vector3(0, -0.12, 0), Vector3(0.35, 0.26, 0.39),
 			"bota", Basis.IDENTITY, PLANO)
-		_caixa(p, Vector3(0, -0.96, 0.06), Vector3(0.33, 0.24, 0.52),
+		_caixa(pe, Vector3(0, -0.36, 0.06), Vector3(0.33, 0.24, 0.52),
 			"bota", Basis.IDENTITY, PLANO_ESCURO)
-		_no_parte(perna, nome + "Malha", p)
+		_no_parte(canela, "Pe", pe)
 
 	# --- Espada na mão direita ---
 	var espada := _pivo(raiz.get_node("BracoDireito"), "Espada",
