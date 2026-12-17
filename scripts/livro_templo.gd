@@ -442,6 +442,17 @@ const MATERIAIS_TEMPLO := {
 		Color(0.90, 0.92, 1.0)],
 	"pedra_clara": ["templo_pedra_irregular", Vector2(0.5, 0.5),
 		false, Color(1.0, 1.0, 1.0)],
+	# Bloco empurrável na mesma família dos muros/portão:
+	# templo_tijolo contínuo de mundo. Antes usava
+	# pedra_irregular (juntas terrosas de calçamento), que
+	# lia como textura de outro objeto no meio da praça
+	# (relato do Marcelo, 2026-12-16). Escala 0,75 (perto
+	# do 0,7 do altar/pedestais do puzzle): a 0,45 dos
+	# muros a face de 0,92 m caía num recorte pálido da
+	# amostra e lia como laje lisa; a 0,75 as juntas do
+	# tijolo leem na peça móvel, com a faixa de bronze.
+	"bloco_puzzle": ["templo_tijolo", Vector2(0.75, 0.75),
+		false, Color(0.90, 0.92, 0.96)],
 	"pedra_escura": ["templo_pedra_irregular", Vector2(0.5, 0.5),
 		false, Color(0.58, 0.60, 0.66)],
 	"musgo_ruinas": ["templo_tijolo_musgo", Vector2(0.45, 0.45),
@@ -1345,12 +1356,16 @@ func _construir_bloco_placa_portao() -> void:
 	_bloco.position = _bloco_pos
 	add_child(_bloco)
 	_malha_texturizada("Bloco", [
-		[_caixa_peca(Vector3(0.92, 0.92, 0.92)), Vector3(0, 0.48, 0), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CLARA, "pedra_clara"],
-	], "pedra_clara", false, _bloco).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		[_caixa_peca(Vector3(0.92, 0.92, 0.92)), Vector3(0, 0.48, 0), Vector3.ZERO, Vector3.ONE, COR_ROCHA_CLARA, "bloco_puzzle"],
+	], "bloco_puzzle", false, _bloco).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	# Faixa e medalhão em malhas próprias: fundidos, a
+	# tinta única do bronze apagava o dourado do medalhão.
 	_malha_texturizada("BlocoFaixa", [
 		[_caixa_peca(Vector3(0.98, 0.18, 0.98)), Vector3(0, 0.48, 0), Vector3.ZERO, Vector3.ONE, COR_BRONZE, "bronze"],
-		[_esfera_peca(0.2), Vector3(0, 0.97, 0), Vector3.ZERO, Vector3(1, 0.35, 1), COR_DOURADO, "dourado"],
 	], "bronze", false, _bloco)
+	_malha_texturizada("BlocoMedalhao", [
+		[_esfera_peca(0.2), Vector3(0, 0.97, 0), Vector3.ZERO, Vector3(1, 0.35, 1), COR_DOURADO, "dourado"],
+	], "dourado", false, _bloco)
 	var corpo := StaticBody3D.new()
 	corpo.name = "BlocoCorpo"
 	corpo.position = Vector3(0, 0.48, 0)
