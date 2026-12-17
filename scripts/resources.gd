@@ -461,6 +461,25 @@ func show_toast(text: String) -> void:
 	_show_toast(text)
 
 
+func hide_toast_if(text: String) -> void:
+	# Apaga ja um aviso especifico (ex.: "Local invalido"
+	# do posicionamento quando o fantasma volta a valido),
+	# sem tocar noutro aviso que entretanto o substituiu.
+	if _toast != null and _toast.text == text:
+		_toast_timer = 0.0
+		if _toast_panel != null:
+			_toast_panel.modulate = Color(1, 1, 1, 0)
+
+
+func get_toast_text() -> String:
+	return _toast.text if _toast != null else ""
+
+
+func is_toast_visible() -> bool:
+	return _toast_panel != null \
+		and _toast_panel.modulate.a > 0.05
+
+
 func play_sound(sound_name: String) -> void:
 	# Atalho de som para os outros sistemas (ferramentas,
 	# missões, calor): o som vive no Main (sound.gd).

@@ -91,6 +91,30 @@ func _cor_fantasma() -> Color:
 	return m.albedo_color
 
 
+func _textos_concordam(nome: String, valido: bool) -> void:
+	# Fantasma, dica do topo e aviso de baixo dizem o
+	# mesmo (residuo 2026-12-17: verde + "local valido"
+	# com o aviso velho "Local invalido" ainda visivel).
+	var cor := _cor_fantasma()
+	var dica: String = (_placement.get("_hint_label")
+		as Label).text
+	var aviso: String = _resources.get_toast_text()
+	var aviso_visivel: bool = _resources.is_toast_visible()
+	print("TEXTOS ", nome, " valido=", valido,
+		" dica=", dica, " aviso=", aviso,
+		" aviso_visivel=", aviso_visivel)
+	if valido:
+		_ok(cor.g > cor.r and "local válido" in dica
+			and not (aviso_visivel
+				and "Local inválido" in aviso),
+			nome + ": verde, dica valida e sem aviso velho")
+	else:
+		_ok(cor.r > cor.g and "local inválido" in dica
+			and aviso_visivel
+			and "Local inválido" in aviso,
+			nome + ": vermelho, dica e aviso invalidos")
+
+
 func _centro_valido(tipo: String,
 		excluir := Vector2.INF) -> Vector2:
 	# Varre as zonas de construcao e depois a grelha toda
@@ -206,6 +230,31 @@ func _run() -> void:
 			and _resources.get_inventory() == antes
 			and _placement.is_placing(),
 			nome + ": confirmar invalido recusado sem cobrar")
+		if tipo in ["tenda", "fogueira"]:
+			# Transicoes no MESMO posicionamento:
+			# invalido -> valido -> invalido, com os
+			# tres sinais sempre a concordar.
+			_textos_concordam(nome + " invalido inicial",
+				false)
+			var centro_trans := _centro_valido(tipo)
+			_nino_para_centro(centro_trans, tipo)
+			_placement._update_ghost()
+			_ok(_placement.get_ghost_valid(),
+				nome + ": transicao para valido")
+			_textos_concordam(nome + " valido", true)
+			if tipo == "tenda":
+				_camera_para(Vector3(centro_trans.x,
+					Terreno.altura(centro_trans.x,
+						centro_trans.y) + 1.4,
+					centro_trans.y), 11.0)
+				await _captura(
+					"tenda-fantasma-verde.png")
+			_nino_para_centro(Vector2(-13, -11), tipo)
+			_placement._update_ghost()
+			_ok(not _placement.get_ghost_valid(),
+				nome + ": transicao de volta a invalido")
+			_textos_concordam(nome + " invalido final",
+				false)
 		if tipo == "tenda":
 			_camera_para(Vector3(-13, 8.0, -11), 12.5)
 			await _captura("tenda-fantasma-vermelho.png")

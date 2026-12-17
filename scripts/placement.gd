@@ -50,6 +50,8 @@ const GHOST_DIST_ARVORE := 3.4
 # crafts avancados destravarem (resources.gd pergunta).
 const MESA_RAIO_USO := 3.5
 const MOVE_RADIUS := 3.0
+const AVISO_LOCAL_INVALIDO := \
+	"Local inválido — escolhe outro lugar"
 # Cama DENTRO da Cabana: a cama mede 2,7 x 1,0 (o Nino tem
 # ~2,5 m). A cabana nova da folha do Marcelo (2026-12-14) tem
 # interior livre de 3,48 x 2,88 (faces internas a x=+-1,74,
@@ -443,6 +445,10 @@ var _hint: PanelContainer = null
 var _hint_label: Label = null
 var _hint_rot := -1
 var _hint_valid := -1
+# Ultimo estado de validacao anunciado no aviso de baixo
+# (-1 nenhum, 0 invalido, 1 valido): o aviso segue sempre
+# a validacao atual, sem ficar o texto do estado anterior.
+var _aviso_estado := -1
 # Margens da área segura (Gohud): guardadas para a pílula Mover,
 # cuja posição é recalculada a cada quadro a partir da projeção 3D.
 var _safe_m := Vector4.ZERO
@@ -1103,10 +1109,30 @@ func _update_hint() -> void:
 	_hint_valid = 1 if _ghost_valid else 0
 
 
+func _sincronizar_aviso(valid: bool) -> void:
+	# O aviso de baixo segue a validacao ATUAL (residuo
+	# 2026-12-17: fantasma verde e dica "local valido" com
+	# o aviso velho "Local invalido" ainda no ecra). Ao
+	# passar a valido o aviso de invalido some ja; ao
+	# passar a invalido aparece o motivo. So nas
+	# transicoes, para nao renovar o temporizador a cada
+	# quadro nem apagar avisos de outros sistemas.
+	if _resources == null:
+		return
+	var estado := 1 if valid else 0
+	if valid:
+		if _resources.has_method("hide_toast_if"):
+			_resources.hide_toast_if(AVISO_LOCAL_INVALIDO)
+	elif estado != _aviso_estado:
+		_resources.show_toast(AVISO_LOCAL_INVALIDO)
+	_aviso_estado = estado
+
+
 func _show_place_ui(kind: String, moving: bool) -> void:
 	_hint.visible = true
 	_hint_rot = -1
 	_hint_valid = -1
+	_aviso_estado = -1
 	_update_hint()
 	_confirm_btn.visible = true
 	_cancel_btn.visible = true
@@ -1117,6 +1143,12 @@ func _show_place_ui(kind: String, moving: bool) -> void:
 
 
 func _hide_place_ui() -> void:
+	# Sair do posicionamento (confirmar/cancelar) tambem
+	# limpa o aviso de invalido: nao fica texto velho.
+	if _resources != null \
+			and _resources.has_method("hide_toast_if"):
+		_resources.hide_toast_if(AVISO_LOCAL_INVALIDO)
+	_aviso_estado = -1
 	_hint.visible = false
 	_confirm_btn.visible = false
 	_cancel_btn.visible = false
@@ -1383,7 +1415,8 @@ func confirm_placement() -> bool:
 		return false
 	if not _ghost_valid:
 		if _resources != null:
-			_resources.show_toast("Local inválido — escolhe outro lugar")
+			_resources.show_toast(AVISO_LOCAL_INVALIDO)
+			_aviso_estado = 0
 		return false
 	var cell := _ghost_cell
 	var kind := _kind
@@ -1491,6 +1524,7 @@ func _update_ghost() -> void:
 	# fantasma verde com o Confirmar desativado.
 	_ghost_valid = valid
 	_set_ghost_tint(valid)
+	_sincronizar_aviso(valid)
 	_confirm_btn.disabled = not valid
 	if _hint_rot != _rotation_deg \
 			or _hint_valid != (1 if valid else 0):
