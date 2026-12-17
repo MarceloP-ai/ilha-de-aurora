@@ -348,7 +348,7 @@ func _correr() -> void:
 	for sistema in ["TerrenoMigracao", "Bosque", "Recursos",
 			"Ferramentas", "Missoes", "Posicionamento",
 			"CalorNoite", "Inventario", "LivroTemplo",
-			"Vagalumes", "Clima", "MissaoViking",
+			"Vagalumes", "Clima", "AuraMonolito", "MissaoViking",
 			"GuardarJogo", "HudNovo", "EditarHud"]:
 		_ok(jogo != null and jogo.has_node(sistema),
 			"sistema presente: " + sistema)
@@ -370,6 +370,20 @@ func _correr() -> void:
 	_ok(nino != null and Vector2(nino.position.x, nino.position.z)
 		.distance_to(Vector2(spawn.x, spawn.z)) < 0.6,
 		"Nino no spawn da praia sul")
+	# Aura do monolito: aquecida atrás do overlay (câmara
+	# apontada ao monolito por alguns quadros) e reposta
+	# antes do fade — nem forçada acesa nem câmara perdida.
+	var aura: Node = jogo.get_node_or_null("AuraMonolito") \
+		if jogo != null else null
+	_ok(aura != null and aura.has_method("em_aquecimento")
+			and not bool(aura.em_aquecimento()),
+		"aura do monolito aquecida e reposta atras do loading")
+	var camara: Camera3D = jogo.get_node_or_null("Camera3D") \
+		if jogo != null else null
+	_ok(camara != null and nino != null
+			and camara.position.distance_to(
+				nino.position + Vector3(10.0, 14.14, 10.0)) < 2.0,
+		"camara reposta junto ao Nino apos o aquecimento")
 	print("TEMPOS VM: tabela %d ms, loading->terminado %d ms, "
 		% [ms_tabela, ms_terminado]
 		+ "primeiro frame jogavel %d ms" % ms_jogavel)

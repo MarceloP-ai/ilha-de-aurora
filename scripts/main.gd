@@ -121,6 +121,7 @@ var _inventory: Node = null
 var _livro_templo: Node = null
 var _vagalumes: Node = null
 var _clima: Node = null
+var _aura_monolito: Node3D = null
 var _missao_viking: Node = null
 var _bosque: Node = null
 var _weather_wind := 0.0
@@ -239,6 +240,9 @@ func get_livro_templo() -> Node:
 func get_clima() -> Node:
 	return _clima
 
+func get_aura_monolito() -> Node3D:
+	return _aura_monolito
+
 
 func get_missao_viking() -> Node:
 	return _missao_viking
@@ -356,6 +360,29 @@ func _montar_por_etapas() -> void:
 			await get_tree().process_frame
 			pendente = int(_resources.aquecimento_pendente())
 		etapa_carregamento.emit(0.985, "A aquecer a luz do sol…")
+	# Aura do monolito: de dia nasce escondida, por isso o
+	# shader aditivo e as partículas só compilaríam na
+	# primeira noite. Com o overlay opaco a tapar e os
+	# sistemas ainda desligados, aponta-se a câmara ao
+	# monolito por alguns quadros com a aura forçada
+	# acesa; câmara e aura repõem-se antes de religar.
+	if _aura_monolito != null and camera != null:
+		etapa_carregamento.emit(0.985,
+			"A acender o mistério do monolito…")
+		var transformacao_camara := camera.global_transform
+		var tamanho_camara := camera.size
+		var alvo_aura := Terreno.OBELISCO_POS \
+			+ Vector3(0, 3.1, 0)
+		camera.position = alvo_aura + CAMERA_OFFSET
+		camera.look_at(alvo_aura, Vector3.UP)
+		_aura_monolito.preparar_aquecimento()
+		for i in 3:
+			await get_tree().process_frame
+		_aura_monolito.terminar_aquecimento()
+		camera.global_transform = transformacao_camara
+		camera.size = tamanho_camara
+		etapa_carregamento.emit(0.985,
+			"A aquecer a luz do sol…")
 	for filho in desligados:
 		if is_instance_valid(filho):
 			filho.process_mode = Node.PROCESS_MODE_INHERIT
@@ -507,6 +534,18 @@ func _etapa_clima() -> void:
 			_warmth.set_clima(_clima)
 		if _vagalumes != null and _vagalumes.has_method("set_clima"):
 			_vagalumes.set_clima(_clima)
+	# Aura azul do monolito (aprovada 2026-12-17): mistério
+	# visual noturno sobre o obelisco, sem missão/interação/
+	# colisão/save. Segue a hora do day_night (nasce no
+	# entardecer, apaga ao amanhecer, de dia escondida) e a
+	# chuva do clima vela-a sem a apagar.
+	if not _embed_mode:
+		_aura_monolito = preload(
+			"res://scripts/aura_monolito.gd").new()
+		_aura_monolito.name = "AuraMonolito"
+		_aura_monolito.position = Terreno.OBELISCO_POS
+		add_child(_aura_monolito)
+		_aura_monolito.setup(_day_night, _clima)
 	# Missão do viking: barco quebrado e NPC só chegam na
 	# manhã do dia 5; reparos por etapas e recompensa.
 	if not _embed_mode:
