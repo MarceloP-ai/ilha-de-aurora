@@ -1,7 +1,9 @@
 extends Node
 ## Tela de loading (opção B aprovada pelo Marcelo,
 ## 2026-12-16): cena principal nova, leve, que mostra o
-## splash da ilha-diorama enquanto carrega a cena do
+## arte principal aprovada (ui/arte_principal.png, título
+## composto em código em placa de madeira) enquanto
+## carrega a cena do
 ## jogo em thread (ResourceLoader) e a monta por etapas
 ## com progresso REAL (sinais etapa_carregamento do
 ## main.gd) — nada de percentagem inventada. A causa da
@@ -61,16 +63,66 @@ func _construir_ui() -> void:
 	camada.add_child(_overlay)
 	var fundo := TextureRect.new()
 	fundo.name = "Splash"
-	fundo.texture = preload("res://ui/splash_ilha.png")
+	fundo.texture = preload("res://ui/arte_principal.png")
 	fundo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	fundo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	fundo.set_anchors_preset(Control.PRESET_FULL_RECT)
 	fundo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overlay.add_child(fundo)
+	var margens := IlhaGohud.margins_for(get_viewport())
+	# Título composto em código em placa de madeira, na
+	# mesma geometria do boot splash (tools/gerar_splash.py:
+	# centro x=740, y 24..104 em 1280x720) para a transição
+	# splash -> loading não saltar. Ancorado ao topo com
+	# deslocamento para a direita do Nino; área segura
+	# respeitada nas margens.
+	var placa := Panel.new()
+	placa.name = "PlacaTitulo"
+	placa.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	placa.offset_left = -170.0 + margens.x
+	placa.offset_right = 370.0 - margens.z
+	placa.offset_top = 24.0 + margens.y
+	placa.offset_bottom = 104.0 + margens.y
+	placa.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var estilo_placa := StyleBoxFlat.new()
+	estilo_placa.bg_color = Color(0.42, 0.29, 0.17, 0.95)
+	estilo_placa.border_color = Color(0.93, 0.86, 0.68)
+	estilo_placa.set_border_width_all(5)
+	estilo_placa.set_corner_radius_all(22)
+	estilo_placa.shadow_color = Color(0.12, 0.07, 0.03, 0.45)
+	estilo_placa.shadow_size = 8
+	estilo_placa.shadow_offset = Vector2(0, 5)
+	placa.add_theme_stylebox_override("panel", estilo_placa)
+	_overlay.add_child(placa)
+	var titulo := _etiqueta("Ilha de Aurora", 54)
+	titulo.name = "TituloJogo"
+	titulo.set_anchors_preset(Control.PRESET_FULL_RECT)
+	titulo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	titulo.add_theme_color_override("font_outline_color",
+		Color(0.17, 0.10, 0.05))
+	titulo.add_theme_constant_override("outline_size", 6)
+	placa.add_child(titulo)
+	# Fundo escuro translúcido atrás do painel inferior:
+	# a arte tem areia e água claras em baixo, e a etapa,
+	# a barra e a dica precisam de contraste garantido.
+	var fundo_painel := Panel.new()
+	fundo_painel.name = "FundoPainelLoading"
+	fundo_painel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	fundo_painel.offset_left = -364.0 + margens.x
+	fundo_painel.offset_right = 364.0 - margens.z
+	fundo_painel.offset_top = -184.0 - margens.w
+	fundo_painel.offset_bottom = -20.0 - margens.w
+	fundo_painel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var estilo_painel := StyleBoxFlat.new()
+	estilo_painel.bg_color = Color(0.16, 0.11, 0.06, 0.62)
+	estilo_painel.border_color = Color(0.93, 0.86, 0.68, 0.55)
+	estilo_painel.set_border_width_all(2)
+	estilo_painel.set_corner_radius_all(20)
+	fundo_painel.add_theme_stylebox_override("panel", estilo_painel)
+	_overlay.add_child(fundo_painel)
 	# Painel inferior dentro da área segura: etapa, barra
 	# e dica. Ancorado em baixo ao centro, largura fixa
 	# que cabe em 1280x720 e em ecrãs mais largos.
-	var margens := IlhaGohud.margins_for(get_viewport())
 	var painel := VBoxContainer.new()
 	painel.name = "PainelLoading"
 	painel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)

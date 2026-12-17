@@ -123,6 +123,51 @@ func _correr() -> void:
 	_ok(camada != null and camada.layer >= 100,
 		"overlay acima do HUD (layer %d)"
 		% (camada.layer if camada != null else -1))
+	# Arte principal + título composto em código.
+	var fundo: TextureRect = loading.get_node_or_null(
+		"CamadaLoading/OverlayLoading/Splash")
+	_ok(fundo != null and fundo.texture != null
+		and fundo.texture.resource_path
+			== "res://ui/arte_principal.png"
+		and fundo.texture.get_width() >= 1280
+		and fundo.texture.get_height() >= 720,
+		"fundo do loading e a arte principal (%dx%d)"
+		% [fundo.texture.get_width() if fundo != null
+				and fundo.texture != null else -1,
+			fundo.texture.get_height() if fundo != null
+				and fundo.texture != null else -1])
+	var splash_tex := load("res://ui/splash_ilha.png") as Texture2D
+	_ok(splash_tex != null and splash_tex.get_width() == 1280
+		and splash_tex.get_height() == 720,
+		"boot splash 1280x720 com arte e titulo")
+	var placa: Panel = loading.get_node_or_null(
+		"CamadaLoading/OverlayLoading/PlacaTitulo")
+	var titulo: Label = loading.get_node_or_null(
+		"CamadaLoading/OverlayLoading/PlacaTitulo/TituloJogo")
+	var vista := root.get_visible_rect().size
+	_ok(titulo != null and titulo.text == "Ilha de Aurora"
+		and titulo.get_theme_font_size("font_size") >= 48,
+		"titulo composto em codigo (%s, %d px)"
+		% [titulo.text if titulo != null else "?",
+			titulo.get_theme_font_size("font_size")
+				if titulo != null else -1])
+	_ok(placa != null and placa.position.x >= 0.0
+		and placa.position.y >= 0.0
+		and placa.position.x + placa.size.x <= vista.x
+		and placa.position.y + placa.size.y <= vista.y * 0.25,
+		"placa do titulo dentro da area segura (%.0f,%.0f %.0fx%.0f de %.0fx%.0f)"
+		% [placa.position.x if placa != null else -1.0,
+			placa.position.y if placa != null else -1.0,
+			placa.size.x if placa != null else -1.0,
+			placa.size.y if placa != null else -1.0,
+			vista.x, vista.y])
+	var fundo_painel: Panel = loading.get_node_or_null(
+		"CamadaLoading/OverlayLoading/FundoPainelLoading")
+	_ok(fundo_painel != null
+		and fundo_painel.position.y + fundo_painel.size.y
+			<= vista.y
+		and fundo_painel.size.x >= 680.0,
+		"fundo de contraste do painel de progresso")
 	# Progresso monótono + toque bloqueado a meio.
 	var ultimo := -1.0
 	var monotono := true
