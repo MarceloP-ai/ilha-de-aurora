@@ -321,7 +321,15 @@ func _update_hud() -> void:
 			_warm_label.text = str(int(round(_warmth)))
 
 
-func _start_faint() -> void:
+func start_faint_lobo() -> void:
+	# Captura do lobo noturno: mesmo desmaio leve, acordar
+	# de manhã sem perder itens (lobo_noturno.gd).
+	if _faint_state != 0:
+		return
+	_start_faint("O lobo alcançou o Nino…")
+
+
+func _start_faint(mensagem: String = "O Nino desmaiou de frio…") -> void:
 	# Opção B: calor 0 por ~10 s — desmaio leve. O Nino deita-se
 	# devagar onde caiu (reutiliza o deitar do sono), o ecrã
 	# escurece e ele acorda no abrigo às 06:00. Nada se perde.
@@ -333,7 +341,7 @@ func _start_faint() -> void:
 	if _resources != null:
 		_resources.play_sound("faint")
 		_resources.vibrate(150)
-		_resources.show_toast("O Nino desmaiou de frio…")
+		_resources.show_toast(mensagem)
 
 
 func _faint_wake_spot() -> Vector3:

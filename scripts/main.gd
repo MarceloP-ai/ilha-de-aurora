@@ -124,6 +124,7 @@ var _clima: Node = null
 var _aura_monolito: Node3D = null
 var _cachoeira_sul: Node3D = null
 var _missao_viking: Node = null
+var _lobo_noturno: Node = null
 var _bosque: Node = null
 var _weather_wind := 0.0
 const BotaoCircularScene := preload("res://scenes/botao_circular.tscn")
@@ -255,6 +256,10 @@ func get_missao_viking() -> Node:
 
 func get_bosque() -> Node:
 	return _bosque
+
+
+func get_lobo_noturno() -> Node:
+	return _lobo_noturno
 
 
 func set_weather_wind(v: float) -> void:
@@ -612,6 +617,16 @@ func _etapa_clima() -> void:
 		if _inventory != null and _inventory.has_method(
 				"set_missao_viking"):
 			_inventory.set_missao_viking(_missao_viking)
+	# Lobo noturno (aprovado 2026-12-17): ronda no escuro,
+	# recua de fogo/tocha/abrigo, captura o Nino exposto
+	# com desmaio leve e deixa pegadas de manhã.
+	if not _embed_mode:
+		_lobo_noturno = preload(
+			"res://scripts/lobo_noturno.gd").new()
+		_lobo_noturno.name = "LoboNoturnoSistema"
+		add_child(_lobo_noturno)
+		_lobo_noturno.setup(nino, _day_night, _placement,
+			_resources, _warmth, _missions, self, camera)
 
 
 func _etapa_hud() -> void:
@@ -623,7 +638,7 @@ func _etapa_hud() -> void:
 		_save_game = preload("res://scripts/save_game.gd").new()
 		_save_game.name = "GuardarJogo"
 		add_child(_save_game)
-		_save_game.setup(nino, _resources, _tools, _missions, _day_night, _placement, _warmth, self, _livro_templo, _clima, _missao_viking)
+		_save_game.setup(nino, _resources, _tools, _missions, _day_night, _placement, _warmth, self, _livro_templo, _clima, _missao_viking, _lobo_noturno)
 	# Botões de ação do Nino: Pular (Espaço) e Agachar (segurar,
 	# Q/Ctrl) — no canto inferior direito, por cima do Mover
 	# (-426..-358), sem tapar o joystick (canto inferior esquerdo).

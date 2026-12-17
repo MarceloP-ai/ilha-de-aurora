@@ -50,10 +50,11 @@ var _main: Node = null
 var _livro: Node = null
 var _clima: Node = null
 var _viking: Node = null
+var _lobo: Node = null
 var _autosave_t := 0.0
 
 
-func setup(nino: Node3D, resources_node: Node, tools_node: Node, missions_node: Node, day_night_node: Node, placement_node: Node, warmth_node: Node, main_node: Node, livro_node: Node = null, clima_node: Node = null, viking_node: Node = null) -> void:
+func setup(nino: Node3D, resources_node: Node, tools_node: Node, missions_node: Node, day_night_node: Node, placement_node: Node, warmth_node: Node, main_node: Node, livro_node: Node = null, clima_node: Node = null, viking_node: Node = null, lobo_node: Node = null) -> void:
 	_nino = nino
 	_resources = resources_node
 	_tools = tools_node
@@ -65,6 +66,7 @@ func setup(nino: Node3D, resources_node: Node, tools_node: Node, missions_node: 
 	_livro = livro_node
 	_clima = clima_node
 	_viking = viking_node
+	_lobo = lobo_node
 
 
 func has_save() -> bool:
@@ -102,6 +104,8 @@ func save_game(quiet: bool = false) -> bool:
 		cfg.set_value("abilities", "light_block_z", float(ab.get("light_block_z", 2.5)))
 	if _viking != null and _viking.has_method("get_save_data"):
 		cfg.set_value("game", "viking", _viking.get_save_data())
+	if _lobo != null and _lobo.has_method("get_save_data"):
+		cfg.set_value("game", "lobo", _lobo.get_save_data())
 	if _clima != null and _clima.has_method("get_save_data"):
 		var clima: Dictionary = _clima.get_save_data()
 		cfg.set_value("clima", "dia", int(clima.get("dia", 0)))
@@ -225,6 +229,10 @@ func load_game() -> bool:
 	if _viking != null and _viking.has_method("apply_save_data"):
 		# Save antigo sem a missão: barco por reparar.
 		_viking.apply_save_data(cfg.get_value("game", "viking", {}))
+	if _lobo != null and _lobo.has_method("apply_save_data"):
+		# Save antigo sem lobo: primeira noite por ver,
+		# sem pegadas.
+		_lobo.apply_save_data(cfg.get_value("game", "lobo", {}))
 	if _warmth != null and _warmth.has_method("debug_set_warmth"):
 		_warmth.debug_set_warmth(float(cfg.get_value("warmth", "value", 100.0)))
 	if _resources != null and _resources.has_method("show_toast"):

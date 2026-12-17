@@ -238,6 +238,19 @@ func has_mesa_near(pos: Vector3, radius: float = MESA_RAIO_USO) -> bool:
 	return false
 
 
+func get_obstacle_rects() -> Array:
+	# Pegadas das construções colocadas [centro, metade]
+	# para o lobo noturno contornar sem atravessar.
+	var out: Array = []
+	for pl in _placed:
+		var body: Node3D = pl["body"]
+		if body == null:
+			continue
+		out.append([Vector2(body.position.x, body.position.z),
+			_rotated_half(String(pl["kind"]), int(pl.get("rot", 0)))])
+	return out
+
+
 func get_shelter_infos() -> Array:
 	# Abrigos REAIS (colocados): {"pos": Vector2, "node", "rot"}
 	# — o calor da noite (warmth.gd) usa-os para o "dentro do
