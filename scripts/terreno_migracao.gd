@@ -785,7 +785,9 @@ static func area_construivel(centro: Vector2, metade: Vector2) -> bool:
 			- Vector2(3.4, 3.4), Vector2(6.8, 6.8)),
 		Rect2(Vector2(centro_canal(4.0), 4.0)
 			- Vector2(2.9, 1.9), Vector2(5.8, 3.8)),
-		# Barco viking na praia sul (missao_viking.gd).
+		# Barco viking na praia sul (missao_viking.gd):
+		# reservado desde o dia 1, embora só chegue no
+		# dia 5, para nenhuma construção ficar sob ele.
 		Rect2(Vector2(8.5, 15.5), Vector2(12.0, 8.0)),
 		# Anexo do bosque reservado: sem construcoes
 		# entre as arvores (com margem na costura).
@@ -869,7 +871,8 @@ static func _candidato_recurso(tipo: String, x: float, z: float,
 	if Vector2(x, z).distance_to(
 			Vector2(DESTROCOS.x, DESTROCOS.z)) < 3.2:
 		return -999.0
-	# Área do barco viking e da patrulha: sem recursos.
+	# Área do barco viking e da patrulha: sem recursos,
+	# mesmo antes da chegada no dia 5.
 	if x > 8.0 and x < 21.0 and z > 15.0:
 		return -999.0
 	# Anexo do bosque: recursos proprios registados em

@@ -212,6 +212,14 @@ func _run() -> void:
 		"toque real coleta/golpeia o recurso")
 
 	# --- Viking: falar, entregar, diálogo bloqueia o botão ---
+	# Ele só chega na manhã do dia 5; a auditoria avança o
+	# calendário antes de testar o contexto dele.
+	_ok(not _missao.chegou()
+		and _missao.get_node_or_null("Viking") == null,
+		"viking ausente antes do dia 5")
+	_main.get_node("Clima").debug_set_dia(4)
+	_missao._process(0.016)
+	_ok(_missao.chegou(), "viking chega no dia 5")
 	var viking: Node3D = _missao.get_node("Viking")
 	# Sem recurso a competir neste trecho (a arbitragem tem o
 	# seu próprio teste abaixo): desativa nós junto ao viking.

@@ -1,9 +1,10 @@
 extends Node
 ## Tela de loading (opção B aprovada pelo Marcelo,
-## 2026-12-16): cena principal nova, leve, que mostra o
-## arte principal aprovada (ui/arte_principal.png, título
-## composto em código em placa de madeira) enquanto
-## carrega a cena do
+## 2026-12-16): cena principal nova, leve, que mostra a
+## arte da fogueira aprovada pelo Marcelo
+## (ui/loading_fogueira.png, Nino sentado à beira da
+## fogueira com a cabana atrás, título composto em
+## código em placa de madeira) enquanto carrega a cena do
 ## jogo em thread (ResourceLoader) e a monta por etapas
 ## com progresso REAL (sinais etapa_carregamento do
 ## main.gd) — nada de percentagem inventada. A causa da
@@ -13,7 +14,12 @@ extends Node
 ## cobre o restante (terreno, bosque, ruínas, HUD).
 ## Input bloqueado pelo overlay até ao fade de saída;
 ## tempo mínimo de exibição para não piscar; dicas do
-## jogo a rodar se a espera passar de ~2,5 s. O jogo
+## jogo a rodar se a espera passar de ~2,5 s. Sobre a
+## barra, a silhueta do Nino a correr com uma tocha
+## (ui/nino_correndo.png, 8 quadros extraídos da mesma
+## arte por tools/extrair_loading_fogueira.py) avança
+## com o progresso real mostrado, com balanço, ciclo de
+## corrida e rastro de luz atrás da chama. O jogo
 ## fica filho desta cena: "Reiniciar" nas Configurações
 ## (reload_current_scene) volta a passar pelo loading.
 
@@ -53,6 +59,13 @@ var _rotulo: Label = null
 var _dica: Label = null
 var _barra_fundo: Panel = null
 var _barra: Panel = null
+var _pista: Control = null
+var _rastro: Panel = null
+var _brilho: Panel = null
+var _corredor: TextureRect = null
+var _corredor_atlas: AtlasTexture = null
+var _corredor_tempo := 0.0
+var _corredor_quadro := 0
 var _overlay: Control = null
 var _dica_indice := 0
 var _dica_tempo := 0.0
@@ -79,7 +92,7 @@ func _construir_ui() -> void:
 	camada.add_child(_overlay)
 	var fundo := TextureRect.new()
 	fundo.name = "Splash"
-	fundo.texture = preload("res://ui/arte_principal.png")
+	fundo.texture = preload("res://ui/loading_fogueira.png")
 	fundo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	fundo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	fundo.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -88,15 +101,15 @@ func _construir_ui() -> void:
 	var margens := IlhaGohud.margins_for(get_viewport())
 	# Título composto em código em placa de madeira, na
 	# mesma geometria do boot splash (tools/gerar_splash.py:
-	# centro x=740, y 24..104 em 1280x720) para a transição
-	# splash -> loading não saltar. Ancorado ao topo com
-	# deslocamento para a direita do Nino; área segura
-	# respeitada nas margens.
+	# centro x=600, y 24..104 em 1280x720) para a transição
+	# splash -> loading não saltar. Centrado sobre o céu
+	# entre as ruínas e a cabana; área segura respeitada
+	# nas margens.
 	var placa := Panel.new()
 	placa.name = "PlacaTitulo"
 	placa.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	placa.offset_left = -170.0 + margens.x
-	placa.offset_right = 370.0 - margens.z
+	placa.offset_left = -310.0 + margens.x
+	placa.offset_right = 230.0 - margens.z
 	placa.offset_top = 24.0 + margens.y
 	placa.offset_bottom = 104.0 + margens.y
 	placa.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -119,14 +132,14 @@ func _construir_ui() -> void:
 	titulo.add_theme_constant_override("outline_size", 6)
 	placa.add_child(titulo)
 	# Fundo escuro translúcido atrás do painel inferior:
-	# a arte tem areia e água claras em baixo, e a etapa,
-	# a barra e a dica precisam de contraste garantido.
+	# a etapa, o Nino a correr, a barra e a dica precisam
+	# de contraste garantido sobre a arte.
 	var fundo_painel := Panel.new()
 	fundo_painel.name = "FundoPainelLoading"
 	fundo_painel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	fundo_painel.offset_left = -364.0 + margens.x
 	fundo_painel.offset_right = 364.0 - margens.z
-	fundo_painel.offset_top = -184.0 - margens.w
+	fundo_painel.offset_top = -242.0 - margens.w
 	fundo_painel.offset_bottom = -20.0 - margens.w
 	fundo_painel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var estilo_painel := StyleBoxFlat.new()
@@ -144,14 +157,50 @@ func _construir_ui() -> void:
 	painel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 	painel.offset_left = -340.0 + margens.x
 	painel.offset_right = 340.0 - margens.z
-	painel.offset_top = -168.0 - margens.w
+	painel.offset_top = -226.0 - margens.w
 	painel.offset_bottom = -36.0 - margens.w
-	painel.add_theme_constant_override("separation", 10)
+	painel.add_theme_constant_override("separation", 8)
 	painel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overlay.add_child(painel)
 	_rotulo = _etiqueta("A preparar a ilha…", 30)
 	_rotulo.name = "RotuloEtapa"
 	painel.add_child(_rotulo)
+	# Pista do Nino a correr sobre a barra: rastro de luz
+	# atrás, brilho quente da chama e a silhueta animada.
+	# A posição segue o progresso mostrado (o mesmo da
+	# barra), nunca uma percentagem inventada.
+	_pista = Control.new()
+	_pista.name = "PistaCorredor"
+	_pista.custom_minimum_size = Vector2(680, 76)
+	_pista.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	painel.add_child(_pista)
+	_rastro = Panel.new()
+	_rastro.name = "RastroLuz"
+	_rastro.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var estilo_rastro := StyleBoxFlat.new()
+	estilo_rastro.bg_color = Color(1.0, 0.62, 0.20, 0.50)
+	estilo_rastro.set_corner_radius_all(4)
+	_rastro.add_theme_stylebox_override("panel", estilo_rastro)
+	_pista.add_child(_rastro)
+	_brilho = Panel.new()
+	_brilho.name = "BrilhoTocha"
+	_brilho.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var estilo_brilho := StyleBoxFlat.new()
+	estilo_brilho.bg_color = Color(1.0, 0.66, 0.22, 0.28)
+	estilo_brilho.set_corner_radius_all(26)
+	_brilho.add_theme_stylebox_override("panel", estilo_brilho)
+	_pista.add_child(_brilho)
+	_corredor_atlas = AtlasTexture.new()
+	_corredor_atlas.atlas = preload("res://ui/nino_correndo.png")
+	_corredor_atlas.region = Rect2(0, 0, 256, 256)
+	_corredor = TextureRect.new()
+	_corredor.name = "NinoCorrendo"
+	_corredor.texture = _corredor_atlas
+	_corredor.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_corredor.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	_corredor.size = Vector2(84, 84)
+	_corredor.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pista.add_child(_corredor)
 	_barra_fundo = Panel.new()
 	_barra_fundo.custom_minimum_size = Vector2(680, 30)
 	_barra_fundo.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -261,6 +310,16 @@ func _process(delta: float) -> void:
 	if _mostrado < _alvo:
 		_mostrado = minf(_alvo, _mostrado + delta * 0.9)
 		_atualizar_barra()
+	# Ciclo de corrida da silhueta: 8 quadros, balanço
+	# vertical sincronizado; para no fade de saída.
+	if not _terminado and _corredor_atlas != null:
+		_corredor_tempo += delta
+		var quadro := int(_corredor_tempo / 0.09) % 8
+		if quadro != _corredor_quadro:
+			_corredor_quadro = quadro
+			_corredor_atlas.region = Rect2(
+				(quadro % 4) * 256, (quadro / 4) * 256, 256, 256)
+		_atualizar_barra()
 	_dica_tempo += delta
 	if _dica_tempo >= 2.5 and not _terminado:
 		_dica_tempo = 0.0
@@ -277,10 +336,37 @@ func _atualizar_barra() -> void:
 		largura = 680.0
 	_barra.position = Vector2(4, 4)
 	_barra.size = Vector2(maxf(0.0, (largura - 8.0) * _mostrado), 22)
+	# Nino a correr: pés sobre a barra, x pelo progresso
+	# mostrado, balanço do ciclo e rastro até à chama.
+	if _corredor != null and _pista != null:
+		var pista_largura := _pista.size.x
+		if pista_largura <= 0.0:
+			pista_largura = largura
+		var balanco := -absf(sin(_corredor_tempo * 17.5)) * 4.0
+		_corredor.position = Vector2(
+			(pista_largura - _corredor.size.x) * _mostrado,
+			_pista.size.y - 78.0 + balanco)
+		var chama := _corredor.position + Vector2(66, 12)
+		if _rastro != null:
+			_rastro.position = Vector2(2, _pista.size.y - 8)
+			_rastro.size = Vector2(maxf(0.0, chama.x - 2.0), 8)
+		if _brilho != null:
+			_brilho.size = Vector2(60, 60)
+			_brilho.position = chama - Vector2(30, 30)
 
 
 func get_progresso() -> float:
 	return _alvo
+
+
+func get_corredor_fracao() -> float:
+	# Posição do Nino a correr como fração da pista
+	# (0 = início da barra, 1 = fim), para auditoria.
+	if _corredor == null or _pista == null \
+			or _pista.size.x <= _corredor.size.x:
+		return -1.0
+	return _corredor.position.x \
+		/ (_pista.size.x - _corredor.size.x)
 
 
 func get_jogo() -> Node:

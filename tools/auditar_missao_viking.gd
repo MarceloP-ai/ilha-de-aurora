@@ -1,6 +1,7 @@
 extends SceneTree
 ## Auditoria da missão do viking em produção (2026-12-16):
-## barco na praia sul sem sobrepor destroços/rota/recursos,
+## ausente nos dias 1-4 e chegada na manhã do dia 5 com
+## aviso, barco na praia sul sem sobrepor destroços/rota/recursos,
 ## diálogo, 3 entregas com custos exatos e sem desconto
 ## quando falta, estágios visíveis, recompensa equipável
 ## na Mochila com visual no Nino, proteção ao frio, save
@@ -22,6 +23,8 @@ var _missao: Node
 var _recursos: Node
 var _inventario: Node
 var _calor: Node
+var _clima: Node
+var _dia_noite: Node
 var _nino: Node3D
 var _capturas := false
 
@@ -176,12 +179,78 @@ func _run() -> void:
 	_recursos = _main.get_node("Recursos")
 	_inventario = _main.get_node("Inventario")
 	_calor = _main.get_node("CalorNoite")
+	_clima = _main.get_node("Clima")
+	_dia_noite = _main.get_node("CicloDiaNoite")
 	_nino = _main.get_node("Nino")
 	_ok(_missao != null, "missao do viking na cena")
 	_main.set_process(false)
 	(_main.get_node("CicloDiaNoite") as Node).set_process(false)
 	(_main.get_node("Clima") as Node).set_process(false)
 	_missao.set_process(false)
+	# Dias 1-4: sem barco, viking, colisores ou objetivo.
+	# A área continua reservada para nada ficar sob o barco.
+	_ok(_clima.get_dia() == 0 and not _missao.chegou(),
+		"dia 1 sem chegada do viking")
+	_ok(_missao.get_node_or_null("BarcoViking") == null
+		and _missao.get_node_or_null("Viking") == null,
+		"dias 1-4 sem barco nem viking")
+	_ok(_missao.texto_objetivo() == ""
+		and not _main.get_node("CanvasLayer/ObjetivoViking").visible,
+		"sem objetivo do viking antes do dia 5")
+	_nino.position = Vector3(Missao.PATRULHA[0].x,
+		Terreno.altura(Missao.PATRULHA[0].x,
+			Missao.PATRULHA[0].y), Missao.PATRULHA[0].y)
+	_ok(_missao.contexto_interacao().is_empty()
+		and not _missao.abrir_dialogo(),
+		"sem interacao com viking ausente")
+	_ok(not Terreno.area_construivel(Missao.BARCO_POS,
+		Vector2(2, 2)),
+		"area reservada antes da chegada")
+	var recursos_fora_antes := true
+	for n in _recursos._nodes:
+		var pos_antes: Vector3 = n["pos"]
+		if pos_antes.x > 8.0 and pos_antes.x < 21.0 \
+				and pos_antes.z > 15.0:
+			recursos_fora_antes = false
+	_ok(recursos_fora_antes,
+		"sem recursos na area antes da chegada")
+	for dia in [1, 2, 3]:
+		_clima.debug_set_dia(dia)
+		_missao._process(0.016)
+		_ok(not _missao.chegou()
+			and _missao.get_node_or_null("BarcoViking") == null,
+			"dia %d ainda sem viking" % (dia + 1))
+	_cam(Vector3(Missao.BARCO_POS.x,
+		Terreno.altura(Missao.BARCO_POS.x,
+			Missao.BARCO_POS.y) + 1.2,
+		Missao.BARCO_POS.y), 17.0)
+	await _captura("dia4-praia-sem-viking.png")
+	# Manhã do dia 5: o relógio cruza as 06:00 (como a
+	# dormir com avanço rápido), o clima muda o dia e a
+	# missão monta barco quebrado + patrulha + aviso.
+	_clima.debug_set_dia(3)
+	_nino.position = Vector3(Missao.BARCO_POS.x,
+		Terreno.altura(Missao.BARCO_POS.x,
+			Missao.BARCO_POS.y), Missao.BARCO_POS.y)
+	_dia_noite.set_time_of_day(5.9)
+	_clima._hora_anterior = 5.9
+	_dia_noite._process(10.0)
+	_clima._process(0.016)
+	_ok(_clima.get_dia() == 4 and _dia_noite.get_hour() >= 6.0,
+		"amanhecer do dia 5 no relogio e no clima")
+	_missao._process(0.016)
+	var aviso: Control = _main.get_node(
+		"CanvasLayer/AvisoViking")
+	var aviso_texto: Label = _main.get_node(
+		"CanvasLayer/AvisoViking/TextoAvisoViking")
+	_ok(_missao.chegou() and aviso.visible
+		and aviso_texto.text == "Algo mudou na praia sul",
+		"aviso simples na chegada do dia 5")
+	_ok(_missao.texto_objetivo().contains("Falar com o viking"),
+		"objetivo do viking so depois da chegada")
+	_ok(_nino.position.z < 16.8,
+		"Nino afastado do casco na chegada")
+	await _captura("dia5-chegada-aviso.png")
 	var barco: Node3D = _missao.get_node_or_null("BarcoViking")
 	var viking: Node3D = _missao.get_node_or_null("Viking")
 	_ok(barco != null and viking != null, "barco e viking presentes")
@@ -332,19 +401,37 @@ func _run() -> void:
 	_ok(_inventario.equipar_item("armadura_viking"),
 		"reequipar armadura")
 	_inventario.close_inventory(true)
-	# Save: ida e volta + save antigo sem a missão.
+	# Save: ida e volta, saves antigos e chegada guardada.
 	var dados: Dictionary = _missao.get_save_data()
+	_ok(bool(dados.get("chegou", false))
+		and bool(dados.get("aviso_mostrado", false)),
+		"save guarda chegada e aviso mostrado")
+	_clima.debug_set_dia(0)
 	_missao.apply_save_data({})
 	_ok(_missao.get_estagio() == 0 and not _missao.missao_aceita()
-		and not _missao.possui_item("escudo_viking"),
-		"save antigo sem missao carrega limpo")
+		and not _missao.possui_item("escudo_viking")
+		and not _missao.chegou()
+		and _missao.get_node_or_null("BarcoViking") == null,
+		"save antigo sem missao no dia 1 carrega ausente")
+	_missao.apply_save_data({"aceita": true, "estagio": 1})
+	_ok(_missao.chegou() and _missao.get_estagio() == 1
+		and _missao.get_node_or_null("BarcoViking") != null,
+		"save antigo aceite preservado antes do dia 5")
 	_missao.apply_save_data(dados)
 	_ok(_missao.get_estagio() == 3 and _missao.recompensa_recebida()
-		and _missao.item_equipado("armadura_viking"),
-		"save da missao restaura estado")
+		and _missao.item_equipado("armadura_viking")
+		and _missao.chegou(),
+		"save concluido preservado antes do dia 5")
 	barco = _missao.get_node("BarcoViking")
 	_ok(int(barco.get_meta("estagio")) == 3,
 		"barco completo apos load")
+	_clima.debug_set_dia(4)
+	_missao.apply_save_data({})
+	_missao._process(0.016)
+	_ok(_missao.chegou()
+		and _missao.get_node_or_null("BarcoViking") != null
+		and aviso.visible,
+		"save antigo sem progresso no dia 5 chega com aviso")
 	# Rota principal continua livre (pontos longe do barco).
 	var rota_livre := true
 	for ponto in Terreno.ROTA:

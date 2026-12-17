@@ -123,15 +123,15 @@ func _correr() -> void:
 	_ok(camada != null and camada.layer >= 100,
 		"overlay acima do HUD (layer %d)"
 		% (camada.layer if camada != null else -1))
-	# Arte principal + título composto em código.
+	# Arte da fogueira + título composto em código.
 	var fundo: TextureRect = loading.get_node_or_null(
 		"CamadaLoading/OverlayLoading/Splash")
 	_ok(fundo != null and fundo.texture != null
 		and fundo.texture.resource_path
-			== "res://ui/arte_principal.png"
+			== "res://ui/loading_fogueira.png"
 		and fundo.texture.get_width() >= 1280
 		and fundo.texture.get_height() >= 720,
-		"fundo do loading e a arte principal (%dx%d)"
+		"fundo do loading e a arte da fogueira (%dx%d)"
 		% [fundo.texture.get_width() if fundo != null
 				and fundo.texture != null else -1,
 			fundo.texture.get_height() if fundo != null
@@ -168,6 +168,42 @@ func _correr() -> void:
 			<= vista.y
 		and fundo_painel.size.x >= 680.0,
 		"fundo de contraste do painel de progresso")
+	# Silhueta do Nino a correr sobre a barra: folha de
+	# sprites transparente (sem o quadriculado da arte),
+	# 8 quadros e no dentro da pista.
+	var corredor: TextureRect = loading.get_node_or_null(
+		"CamadaLoading/OverlayLoading/PainelLoading/PistaCorredor/NinoCorrendo")
+	_ok(corredor != null and corredor.texture != null
+		and corredor.texture is AtlasTexture
+		and (corredor.texture as AtlasTexture).atlas != null
+		and (corredor.texture as AtlasTexture).atlas.resource_path
+			== "res://ui/nino_correndo.png"
+		and (corredor.texture as AtlasTexture).region.size
+			== Vector2(256, 256),
+		"Nino a correr com atlas de 8 quadros sobre a barra")
+	var sprite_tex := load("res://ui/nino_correndo.png") as Texture2D
+	var sprite_img := sprite_tex.get_image() \
+		if sprite_tex != null else null
+	var opacos := 0
+	var transparentes := 0
+	if sprite_img != null:
+		for y in range(0, sprite_img.get_height(), 4):
+			for x in range(0, sprite_img.get_width(), 4):
+				var a := sprite_img.get_pixel(x, y).a
+				if a > 0.8:
+					opacos += 1
+				elif a < 0.05:
+					transparentes += 1
+	var amostras := opacos + transparentes
+	_ok(sprite_img != null
+		and sprite_img.get_width() == 1024
+		and sprite_img.get_height() == 512
+		and sprite_img.get_pixel(2, 2).a < 0.05
+		and amostras > 0
+		and float(transparentes) / float(amostras) > 0.55
+		and float(opacos) / float(amostras) > 0.15,
+		"sprite transparente sem quadriculado (%.0f%% transparente)"
+		% (100.0 * float(transparentes) / float(maxi(amostras, 1))))
 	# Dicas simples: quantidade, temas, sem repetir e
 	# largura legível dentro do painel de 680 px.
 	var dicas: Array = loading.get("DICAS")
@@ -214,6 +250,9 @@ func _correr() -> void:
 	var rotulos := {}
 	var tocou := false
 	var joystick_valor := 0.0
+	var corredor_max := -1.0
+	var corredor_passou := false
+	var quadros_vistos := {}
 	var limite := Time.get_ticks_msec() + 60000
 	while not loading.is_terminado() \
 			and Time.get_ticks_msec() < limite:
@@ -221,6 +260,14 @@ func _correr() -> void:
 		if p < ultimo - 0.0001:
 			monotono = false
 		ultimo = maxf(ultimo, p)
+		var fracao: float = loading.get_corredor_fracao()
+		if fracao >= 0.0:
+			corredor_max = maxf(corredor_max, fracao)
+			if fracao > p + 0.02:
+				corredor_passou = true
+		if corredor != null and corredor.texture is AtlasTexture:
+			quadros_vistos[
+				(corredor.texture as AtlasTexture).region.position] = true
 		var rotulo: Label = loading.get_node_or_null(
 			"CamadaLoading/OverlayLoading/PainelLoading/RotuloEtapa")
 		if rotulo != null:
@@ -256,6 +303,12 @@ func _correr() -> void:
 		"progresso real monotono ate %.2f" % ultimo)
 	_ok(rotulos.size() >= 4,
 		"rotulos de etapa vistos: %s" % str(rotulos.keys()))
+	_ok(corredor_max > 0.5 and not corredor_passou,
+		"Nino a correr acompanha a barra sem a passar (max %.2f)"
+		% corredor_max)
+	_ok(quadros_vistos.size() >= 4,
+		"ciclo de corrida anima (%d quadros vistos)"
+		% quadros_vistos.size())
 	_ok(tocou and joystick_valor < 0.05,
 		"toque no joystick bloqueado durante o loading (valor %.3f)"
 		% joystick_valor)

@@ -297,7 +297,7 @@ func _etapas() -> Array:
 		[0.56, "A preparar as ferramentas…", Callable(self, "_etapa_ferramentas")],
 		[0.66, "A arrumar a mochila…", Callable(self, "_etapa_mochila")],
 		[0.78, "A erguer as ruínas…", Callable(self, "_etapa_ruinas")],
-		[0.86, "A chamar o vento e o viking…", Callable(self, "_etapa_clima")],
+		[0.86, "A chamar o vento da ilha…", Callable(self, "_etapa_clima")],
 		[0.93, "A desenhar o HUD…", Callable(self, "_etapa_hud")],
 		[0.97, "Quase lá…", Callable(self, "_etapa_final")],
 	]
@@ -482,14 +482,14 @@ func _etapa_clima() -> void:
 			_warmth.set_clima(_clima)
 		if _vagalumes != null and _vagalumes.has_method("set_clima"):
 			_vagalumes.set_clima(_clima)
-	# Missão do viking: barco quebrado na praia sul, NPC,
-	# reparos por etapas e recompensa equipável.
+	# Missão do viking: barco quebrado e NPC só chegam na
+	# manhã do dia 5; reparos por etapas e recompensa.
 	if not _embed_mode:
 		_missao_viking = preload("res://scripts/missao_viking.gd").new()
 		_missao_viking.name = "MissaoViking"
 		add_child(_missao_viking)
 		_missao_viking.setup(nino, $CanvasLayer, _resources,
-			_warmth, self)
+			_warmth, self, _clima)
 		if _inventory != null and _inventory.has_method(
 				"set_missao_viking"):
 			_inventory.set_missao_viking(_missao_viking)

@@ -1,6 +1,11 @@
 extends Node3D
-## Missão do viking (2026-12-16): barco quebrado na praia
-## sul, viking NPC em patrulha curta, diálogo e 3 entregas
+## Missão do viking (2026-12-16): barco quebrado e viking
+## só chegam à praia sul na manhã do dia 5 (decisão do
+## Marcelo); antes disso não há barco, NPC, colisores nem
+## objetivo. A área fica reservada desde o início para
+## nenhuma construção ficar debaixo do barco quando ele
+## aparecer. Depois da chegada: patrulha curta, diálogo e
+## 3 entregas
 ## de recursos com estágios visíveis de reparo. Recompensa:
 ## escudo e armadura viking equipáveis na Mochila (Mão
 ## Esquerda / Peito), com visual no Nino e proteção ao
@@ -25,6 +30,8 @@ const BARCO_ROT := -0.16
 # para a geometria é 0,76 m nos 4 estágios (auditoria).
 const PATRULHA := [Vector2(11.2, 16.2), Vector2(17.8, 16.2)]
 const RAIO_DIALOGO := 3.2
+const DIA_CHEGADA := 5  # manhã do dia 5 (clima._dia = 4)
+const TEXTO_AVISO_CHEGADA := "Algo mudou na praia sul"
 
 const ETAPAS: Array = [
 	{"nome": "Casco", "custo": {"madeira": 8},
@@ -41,6 +48,11 @@ var _nino: Node3D = null
 var _resources: Node = null
 var _warmth: Node = null
 var _main: Node = null
+var _clima: Node = null
+var _chegou := false
+var _aviso_mostrado := false
+var _aviso_pendente := false
+var _aviso_timer := 0.0
 var _barco: Node3D = null
 var _viking: Node3D = null
 var _estagio := 0
@@ -59,25 +71,100 @@ var _custo_label: Label = null
 var _botao_acao: Button = null
 var _objetivo: PanelContainer = null
 var _objetivo_label: Label = null
+var _aviso: PanelContainer = null
+var _aviso_label: Label = null
 
 
 func setup(nino: Node3D, canvas: CanvasLayer, resources_node: Node,
-		warmth_node: Node, main_node: Node) -> void:
+		warmth_node: Node, main_node: Node,
+		clima_node: Node = null) -> void:
 	_nino = nino
 	_resources = resources_node
 	_warmth = warmth_node
 	_main = main_node
-	_reconstruir_barco()
-	_viking = Viking.construir(self, _pos_chao(PATRULHA[0]))
-	Viking.aplicar_pose(_viking, "parado")
+	_clima = clima_node
 	_construir_visuais_nino()
 	_construir_hud(canvas)
+	# Jogo novo começa no dia 1: nada é montado. Se um
+	# arranque/auditoria já estiver no dia 5, a chegada
+	# acontece aqui, com o aviso simples.
+	_verificar_chegada()
 	_atualizar_objetivo()
 	_aplicar_protecao()
 
 
 func _pos_chao(p: Vector2) -> Vector3:
 	return Vector3(p.x, Terreno.altura(p.x, p.y), p.y)
+
+
+func chegou() -> bool:
+	return _chegou
+
+
+func dia_atual() -> int:
+	# clima._dia é 0-based: 0 = dia 1, 4 = manhã do dia 5.
+	if _clima != null and _clima.has_method("get_dia"):
+		return int(_clima.get_dia()) + 1
+	return 1
+
+
+func _tem_progresso() -> bool:
+	return _aceita or _estagio > 0 or _recompensa \
+		or bool(_possui.get("escudo_viking", false)) \
+		or bool(_possui.get("armadura_viking", false))
+
+
+func _montar_chegada() -> void:
+	# Se o Nino estiver parado onde o casco vai aparecer,
+	# afasta-o para a faixa livre ao norte antes de montar
+	# (a área já é reservada a construções desde o dia 1).
+	if _nino != null and _nino.position.x > 8.8 \
+			and _nino.position.x < 20.2 \
+			and _nino.position.z > 16.8 \
+			and _nino.position.z < 23.8:
+		var x := clampf(_nino.position.x, 10.0, 19.0)
+		_nino.position = Vector3(x, Terreno.altura(x, 15.7), 15.7)
+	if _barco == null:
+		_reconstruir_barco()
+	if _viking == null:
+		_viking = Viking.construir(self, _pos_chao(PATRULHA[0]))
+		Viking.aplicar_pose(_viking, "parado")
+	_atualizar_objetivo()
+
+
+func _desmontar_chegada() -> void:
+	fechar_dialogo()
+	if _barco != null:
+		remove_child(_barco)
+		_barco.free()
+		_barco = null
+	if _viking != null:
+		remove_child(_viking)
+		_viking.free()
+		_viking = null
+	_aviso_pendente = false
+	_aviso_timer = 0.0
+	if _aviso != null:
+		_aviso.visible = false
+	_atualizar_objetivo()
+
+
+func _aplicar_presenca() -> void:
+	if _chegou:
+		_montar_chegada()
+	else:
+		_desmontar_chegada()
+
+
+func _verificar_chegada() -> bool:
+	if _chegou or dia_atual() < DIA_CHEGADA:
+		return false
+	_chegou = true
+	_montar_chegada()
+	if not _aviso_mostrado:
+		_aviso_pendente = true
+	_atualizar_objetivo()
+	return true
 
 
 func _reconstruir_barco() -> void:
@@ -150,7 +237,7 @@ func custo_atual() -> Dictionary:
 
 
 func texto_objetivo() -> String:
-	if _recompensa:
+	if not _chegou or _recompensa:
 		return ""
 	if not _aceita:
 		return "Falar com o viking na praia sul"
@@ -171,7 +258,7 @@ func _texto_custo(custo: Dictionary) -> String:
 
 
 func distancia_viking() -> float:
-	if _nino == null or _viking == null:
+	if not _chegou or _nino == null or _viking == null:
 		return 999.0
 	return Vector2(_nino.position.x - _viking.position.x,
 		_nino.position.z - _viking.position.z).length()
@@ -217,6 +304,8 @@ func contexto_interacao() -> Dictionary:
 ## Ação principal do diálogo: aceitar, entregar etapa ou
 ## receber a recompensa. Sem recursos: nada é descontado.
 func acao_dialogo() -> bool:
+	if not _chegou:
+		return false
 	if not _aceita:
 		_aceita = true
 		_atualizar_objetivo()
@@ -267,7 +356,9 @@ func acao_dialogo() -> bool:
 
 
 func get_save_data() -> Dictionary:
-	return {"estagio": _estagio, "aceita": _aceita,
+	return {"chegou": _chegou,
+		"aviso_mostrado": _aviso_mostrado,
+		"estagio": _estagio, "aceita": _aceita,
 		"recompensa": _recompensa,
 		"possui": _possui.duplicate(),
 		"equipado": _equipado.duplicate()}
@@ -275,6 +366,9 @@ func get_save_data() -> Dictionary:
 
 func apply_save_data(d: Dictionary) -> void:
 	# Save antigo sem a missão: tudo por fazer, sem erro.
+	# Save antigo já aceite/em curso/concluído continua
+	# presente mesmo antes do dia 5; sem progresso, só
+	# aparece se o dia guardado já for o dia 5 ou depois.
 	_estagio = clampi(int(d.get("estagio", 0)), 0, ETAPAS.size())
 	_aceita = bool(d.get("aceita", false))
 	_recompensa = bool(d.get("recompensa", false))
@@ -283,7 +377,20 @@ func apply_save_data(d: Dictionary) -> void:
 	for k in _possui:
 		_possui[k] = bool(possui.get(k, _recompensa))
 		_equipado[k] = _possui[k] and bool(equipado.get(k, false))
-	_reconstruir_barco()
+	var progresso := _tem_progresso()
+	if d.has("chegou"):
+		_chegou = bool(d.get("chegou", false)) or progresso
+	else:
+		_chegou = progresso or dia_atual() >= DIA_CHEGADA
+	_aviso_mostrado = bool(d.get(
+		"aviso_mostrado", _chegou and progresso))
+	_aviso_pendente = _chegou and not _aviso_mostrado
+	_aviso_timer = 0.0
+	if _aviso != null:
+		_aviso.visible = false
+	if _chegou and _barco != null:
+		_reconstruir_barco()
+	_aplicar_presenca()
 	_sincronizar_visuais()
 	_aplicar_protecao()
 	_atualizar_objetivo()
@@ -420,6 +527,33 @@ func _construir_hud(canvas: CanvasLayer) -> void:
 	_objetivo_label.text_overrun_behavior = \
 		TextServer.OVERRUN_TRIM_ELLIPSIS
 	_objetivo.add_child(_objetivo_label)
+	# Aviso simples da chegada, painel próprio para não
+	# ser apagado por outro toast (dormir/carregar save).
+	_aviso = PanelContainer.new()
+	_aviso.name = "AvisoViking"
+	var estilo_aviso := IlhaGohud.hud_panel_style(18, 0.92)
+	estilo_aviso.content_margin_left = 22.0
+	estilo_aviso.content_margin_right = 22.0
+	estilo_aviso.content_margin_top = 10.0
+	estilo_aviso.content_margin_bottom = 10.0
+	_aviso.add_theme_stylebox_override("panel", estilo_aviso)
+	_aviso.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_aviso.offset_left = -240.0
+	_aviso.offset_right = 240.0
+	_aviso.offset_top = 226.0
+	_aviso.offset_bottom = 278.0
+	_aviso.z_index = 40
+	_aviso.visible = false
+	canvas.add_child(_aviso)
+	_aviso_label = Label.new()
+	_aviso_label.name = "TextoAvisoViking"
+	_aviso_label.text = TEXTO_AVISO_CHEGADA
+	_aviso_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_aviso_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_aviso_label.add_theme_font_size_override("font_size", 22)
+	_aviso_label.add_theme_color_override("font_color",
+		Color(1, 1, 1))
+	_aviso.add_child(_aviso_label)
 	# Sem botão Falar próprio: falar/entregar/receber usam o
 	# botão único de Interação (resources.gd), com o rótulo
 	# deste contexto quando o viking é o alvo válido mais perto.
@@ -482,6 +616,36 @@ func _construir_hud(canvas: CanvasLayer) -> void:
 	fechar.pressed.connect(fechar_dialogo)
 	linha.add_child(fechar)
 	ThemedButtons.set_text(fechar, "Fechar")
+
+
+func _pode_mostrar_aviso() -> bool:
+	if _main != null:
+		var missoes: Node = _main.get_node_or_null("Missoes")
+		if missoes != null and missoes.has_method("is_sleeping") \
+				and bool(missoes.is_sleeping()):
+			return false
+		for metodo in ["is_inventory_open", "is_settings_open",
+				"is_fainting"]:
+			if _main.has_method(metodo) \
+					and bool(_main.call(metodo)):
+				return false
+	return not _dialogo_aberto
+
+
+func _atualizar_aviso(delta: float) -> void:
+	if _aviso_timer > 0.0:
+		_aviso_timer -= delta
+		if _aviso_timer <= 0.0 and _aviso != null:
+			_aviso.visible = false
+		return
+	if not _aviso_pendente or not _chegou \
+			or not _pode_mostrar_aviso():
+		return
+	_aviso_pendente = false
+	_aviso_mostrado = true
+	_aviso_timer = 6.0
+	if _aviso != null:
+		_aviso.visible = true
 
 
 func _atualizar_objetivo() -> void:
@@ -549,7 +713,12 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
 	_tempo += delta
-	if _viking == null or _nino == null:
+	# O clima muda o dia às 06:00 (também a dormir, com o
+	# avanço rápido); na manhã do dia 5 o barco e o viking
+	# aparecem e o objetivo passa a existir.
+	_verificar_chegada()
+	_atualizar_aviso(delta)
+	if not _chegou or _viking == null or _nino == null:
 		return
 	var perto := perto_do_viking()
 	# Objetivo atualiza contagens ao coletar.
