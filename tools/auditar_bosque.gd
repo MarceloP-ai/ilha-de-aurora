@@ -348,7 +348,7 @@ func _run() -> void:
 		Vector2(1, 1)), "entrada do bosque reservada")
 	# Recursos: 106 originais + 22 do bosque.
 	var nos: Array = recursos.get_nodes()
-	_ok(nos.size() == 128, "128 nos (106 + 22 bosque) (%d)"
+	_ok(nos.size() == 140, "140 nos (106 + 22 bosque + 12 tabuas) (%d)"
 		% nos.size())
 	var originais_fora := 0
 	for i in 106:

@@ -283,8 +283,8 @@ func _run() -> void:
 	_ok(sucata_total == 14 and sucata_perto >= 6,
 		"sucata junto aos destrocos (%d de %d)"
 		% [sucata_perto, sucata_total])
-	_ok(recursos.get_nodes().size() == 128,
-		"128 nos de recursos intactos")
+	_ok(recursos.get_nodes().size() == 140,
+		"140 nos de recursos intactos")
 
 	# Dicas do loading com o cruzeiro, linguagem simples.
 	var loading_script: Script = load("res://ui/loading.gd")

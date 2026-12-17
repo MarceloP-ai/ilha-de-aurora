@@ -2,7 +2,9 @@ extends Node3D
 ## Coleta e crafting simples — Ilha de Aurora.
 ## 106 nós originais + 22 do bosque no anexo leste
 ## (10 árvores + 12 arbustos, índices 106+ sem renumerar
-## saves antigos) espalhados pela ilha (18 Madeira, 18 Folhas,
+## saves antigos) + 12 tábuas da praia (índices 128+,
+## 2026-12-17; saves antigos nascem com elas inteiras)
+## espalhados pela ilha (18 Madeira, 18 Folhas,
 ## 16 Pedra, 14 Sucata, 4 Rocha dura, 10 Areia, 4 Palmeiras,
 ## 4 Coqueiros, 6 Rochas da praia e 12 Pedrinhas soltas), cada um com colisão e balanço subtil para se
 ## ver que é coletável — SEM nomes flutuantes por cima (imersão) e
@@ -33,6 +35,7 @@ const AmontoadosGestor := preload("res://scripts/amontoados_gestor.gd")
 const Coqueiro := preload("res://scripts/coqueiro.gd")
 const Palmeira := preload("res://scripts/palmeira.gd")
 const Arbusto := preload("res://scripts/arbusto.gd")
+const TabuasModelo := preload("res://scripts/tabuas_modelo.gd")
 const Terreno := preload("res://scripts/terreno_migracao.gd")
 
 const COLLECT_RADIUS := 1.6
@@ -45,7 +48,7 @@ const FIRE_POS := Vector3(15.0, 1.0, 5.0)
 const WRECKAGE_POS := Vector3(-22.0, 1.0, 5.0)
 const FIRE_MAX_LEVEL := 3
 
-const TYPE_NAMES := {"madeira": "Madeira", "folhas": "Folhas", "pedra": "Pedra", "sucata": "Sucata", "minerio": "Minério", "rocha": "Rocha dura", "areia": "Monte de areia", "palmeira": "Palmeira", "coqueiro": "Coqueiro", "rocha_praia": "Rocha da praia", "pedrinhas": "Pedrinhas", "arbusto": "Arbusto", "arvore_bosque": "Árvore do bosque"}
+const TYPE_NAMES := {"madeira": "Madeira", "folhas": "Folhas", "pedra": "Pedra", "sucata": "Sucata", "minerio": "Minério", "rocha": "Rocha dura", "areia": "Monte de areia", "palmeira": "Palmeira", "coqueiro": "Coqueiro", "rocha_praia": "Rocha da praia", "pedrinhas": "Pedrinhas", "arbusto": "Arbusto", "arvore_bosque": "Árvore do bosque", "tabuas": "Tábuas"}
 const TYPE_COLORS := {
 	"madeira": Color(0.58, 0.40, 0.20),
 	"folhas": Color(0.38, 0.68, 0.30),
@@ -57,6 +60,7 @@ const TYPE_COLORS := {
 	"rocha_praia": Color(0.55, 0.57, 0.62),
 	"pedrinhas": Color(0.62, 0.64, 0.68),
 	"arvore_bosque": Color(0.24, 0.52, 0.24),
+	"tabuas": Color(0.42, 0.31, 0.19),
 }
 
 # [tipo, posição (x, z)] — todos em terra, fora de adereços e
@@ -143,6 +147,24 @@ const NODE_DEFS: Array = [
 	["pedrinhas", Vector3(24, 1, 18)], ["pedrinhas", Vector3(-21, 1, 16)],
 	["pedrinhas", Vector3(-4, 1, 7)], ["pedrinhas", Vector3(8, 1, -1)],
 	["pedrinhas", Vector3(-10, 1, -3)], ["pedrinhas", Vector3(18, 1, 5)],
+]
+
+# Tabuas coletaveis da praia (2026-12-17, folha
+# 408980_25_cnri.png): [variante, x, z, rumo]. 1=unica
+# (+1 Madeira), 2=cruzadas (+2), 3=pilha (+3), a mao.
+# Distribuidas pela praia sul junto aos destrocos do
+# cruzeiro, costa oeste, canto sudeste e praia norte,
+# fora de spawn/destrocos/barco viking/zonas de
+# construcao/rota/canal e sem sobrepor nos vizinhos
+# (auditoria tools/auditar_tabuas.gd). Indices 128+:
+# saves antigos nao as conhecem e nascem inteiras.
+const TABUAS_DEFS: Array = [
+	[3, -4.8, 16.0, 0.6], [2, -10.5, 22.0, -0.4],
+	[1, -13.8, 22.6, 0.9], [1, -8.6, 22.4, 0.15],
+	[3, -21.3, 21.8, 0.2], [2, -20.8, 8.5, -0.7],
+	[1, 22.2, 22.3, -0.7], [2, 21.9, 13.8, 0.45],
+	[3, 14.0, -22.0, -0.3], [1, 17.5, -22.3, 0.8],
+	[2, 7.0, -22.3, 0.1], [1, 21.5, -19.0, -1.1],
 ]
 
 const RECIPES: Array = [
@@ -232,6 +254,7 @@ func setup(nino: Node3D, canvas: CanvasLayer) -> void:
 			_preaquecer_fila.append([String(def[0]), posicoes[i]])
 	_registar_satelites_rochas(posicoes)
 	_registar_bosque()
+	_registar_tabuas()
 	_build_torch()
 	_build_hud(canvas)
 
@@ -291,6 +314,19 @@ func _acrescentar_no_bosque(rtype: String, bosque_tipo: String,
 		"estagio": 0, "bosque_tipo": bosque_tipo,
 		"bosque_indice": indice,
 	})
+
+
+func _registar_tabuas() -> void:
+	# Tabuas da praia como nos coletaveis ACRESCENTADOS
+	# no fim (indices 128+), pousadas na altura do
+	# terreno; visual MultiMesh partilhado por variacao
+	# (tabuas_modelo.gd), colisor baixo sobre as tabuas.
+	for def in TABUAS_DEFS:
+		var x := float(def[1])
+		var z := float(def[2])
+		_make_node("tabuas",
+			Vector3(x, Terreno.altura(x, z), z),
+			int(def[0]), float(def[3]))
 
 
 func set_placement(p: Node) -> void:
@@ -738,7 +774,8 @@ func _box(parent: Node, pos: Vector3, size: Vector3, mat: Material, rot_y: float
 	return mesh
 
 
-func _make_node(rtype: String, pos: Vector3) -> void:
+func _make_node(rtype: String, pos: Vector3,
+		variante: int = 1, rumo: float = 0.0) -> void:
 	# Corpo estático com colisão (o Nino não atravessa o nó antes
 	# de o coletar) + visual (balança, exceto pedras/minérios,
 	# que são estáticos). Sem etiqueta flutuante:
@@ -909,6 +946,21 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 			# centro < raio de coleta 1,6 m).
 			box_shape.size = Vector3(2.30, 2.30, 2.30)
 			shape.position = Vector3(0, 1.15, 0)
+		"tabuas":
+			# Tabuas de destroco na areia: modelo de
+			# poucas caixas grandes fundidas (MultiMesh
+			# partilhado por variacao), pousado e
+			# estatico (sem balanco, ver _update_nodes).
+			# Colisor baixo 1,90x0,35x1,30 rodado com
+			# o rumo; face a ~1,28 m do centro com a
+			# capsula, dentro do raio de coleta 1,6 m.
+			var modelo := TabuasModelo.new()
+			modelo.variante = variante
+			visual.add_child(modelo)
+			visual.rotation.y = rumo
+			box_shape.size = Vector3(1.90, 0.35, 1.30)
+			shape.position = Vector3(0, 0.17, 0)
+			shape.rotation.y = rumo
 	shape.shape = box_shape
 	body.add_child(shape)
 	if rtype in ["palmeira", "coqueiro"]:
@@ -924,7 +976,7 @@ func _make_node(rtype: String, pos: Vector3) -> void:
 		"dying": 0.0, "phase": randf() * TAU,
 		"rocha_mi": rocha_mi, "rocha_indice": rocha_indice,
 		"amontoado_indice": amontoado_indice,
-		"estagio": 0,
+		"estagio": 0, "variante": variante,
 	})
 
 
@@ -1455,6 +1507,9 @@ func _hits_needed(rtype: String, tool: String) -> int:
 			return 3
 		"pedrinhas":
 			return 1
+		"tabuas":
+			# A mao, um toque (rendimento por variacao).
+			return 1
 		"sucata":
 			return 2 if tool == "picareta" else 3
 		"rocha":
@@ -1485,6 +1540,10 @@ func collect_nearest() -> bool:
 		return false
 	var rtype: String = n["type"]
 	var tool := get_equipped_tool()
+	if rtype == "tabuas":
+		# Pegar tabuas e sempre a mao: sem golpe de
+		# ferramenta nem gasto de durabilidade.
+		tool = ""
 	# Nós que exigem ferramenta específica: sem ela equipada,
 	# nem um golpe — avisa e não desconta nada. O botão Interagir
 	# continua a aparecer junto ao nó; o toque dá este aviso.
@@ -1621,6 +1680,11 @@ func collect_nearest() -> bool:
 		"pedrinhas":
 			_inventory["pedra"] = int(_inventory["pedra"]) + 1
 			_show_toast("+1 Pedra")
+		"tabuas":
+			var rendimento := int(n.get("variante", 1))
+			_inventory["madeira"] = \
+				int(_inventory["madeira"]) + rendimento
+			_show_toast("+%d Madeira (tábuas)" % rendimento)
 		"rocha":
 			_inventory["pedra"] = int(_inventory["pedra"]) + 2
 			_inventory["minerio"] = int(_inventory["minerio"]) + 1
@@ -1650,7 +1714,8 @@ func collect_nearest() -> bool:
 	_total_collected += 1
 	# Quebra a sério nos nós que se desmontam; coleta normal
 	# nos outros.
-	play_sound("break" if desmonta else "collect")
+	play_sound("break" if desmonta else
+		("madeira" if rtype == "tabuas" else "collect"))
 	vibrate(80 if desmonta else 50)
 	_update_counters()
 	return true
@@ -1968,7 +2033,7 @@ func _update_nodes(delta: float) -> void:
 			# pulsar. Os outros nós balançam para se lerem
 			# coletáveis. O abanão do golpe (rotation.z abaixo)
 			# é feedback de interação e mantém-se.
-			if String(n["type"]) in ["pedra", "rocha_praia", "rocha", "pedrinhas", "folhas"]:
+			if String(n["type"]) in ["pedra", "rocha_praia", "rocha", "pedrinhas", "folhas", "tabuas"]:
 				visual.position.y = 0.0
 				visual.scale = Vector3.ONE
 			else:

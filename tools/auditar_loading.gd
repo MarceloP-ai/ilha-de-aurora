@@ -380,8 +380,8 @@ func _correr() -> void:
 		var nos = recursos.get("_nodes")
 		if nos is Array:
 			total_nos = (nos as Array).size()
-	_ok(total_nos == 128,
-		"128 nos de recursos (106 + 22 bosque), medidos %d"
+	_ok(total_nos == 140,
+		"140 nos de recursos (106 + 22 bosque + 12 tabuas), medidos %d"
 		% total_nos)
 	var nino: Node3D = jogo.get_node_or_null("Nino") \
 		if jogo != null else null

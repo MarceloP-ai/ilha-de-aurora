@@ -166,7 +166,7 @@ func _run() -> void:
 		"arbustos do templo em tufos")
 	# Recursos.
 	var nos: Array = recursos.get_nodes()
-	_ok(nos.size() == 128, "128 nos (106+22 bosque) (%d)" % nos.size())
+	_ok(nos.size() == 140, "140 nos (106+22 bosque+12 tabuas) (%d)" % nos.size())
 	var por_tipo := {}
 	var sul_mao := {"madeira": 0, "folhas": 0, "arbusto": 0, "pedrinhas": 0}
 	for n in nos:
