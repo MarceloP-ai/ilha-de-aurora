@@ -26,6 +26,13 @@ uniform vec3 tinta_musgo = vec3(0.9696, 1.0023, 0.8243);
 uniform float roughness = 0.96;
 uniform float specular = 0.14;
 uniform float rocha_escala = 0.52;
+// Pacote noite+HUD (aprovado 2026-12-17): 0 reproduz o dia.
+// À noite dessatura só o terreno (14%) e separa topo/face
+// vertical dos degraus, sem tocar emissivos funcionais
+// (aura, vaga-lume e olhos do lobo não são terreno).
+uniform float fator_noite : hint_range(0.0, 1.0) = 0.0;
+uniform float dessaturacao_noite : hint_range(0.0, 0.5) = 0.14;
+uniform float realce_bordas_noite : hint_range(0.0, 1.0) = 1.0;
 
 const vec2 ATLAS_BLOCO = vec2(640.0, 960.0);
 const float CELULA = 160.0;
@@ -132,11 +139,30 @@ vec3 cor_rocha_continua(float celula, vec4 cor_vertice) {
 void fragment() {
 	float destino = floor(UV2.x + 0.5);
 	float codigo = floor(UV2.y + 0.5);
+	vec3 cor;
 	if ((destino > 1.5 && destino < 2.5) || destino > 4.5) {
-		ALBEDO = cor_rocha_continua(destino, COLOR);
+		cor = cor_rocha_continua(destino, COLOR);
 	} else {
-		ALBEDO = cor_por_face(destino, codigo, UV, COLOR);
+		cor = cor_por_face(destino, codigo, UV, COLOR);
 	}
+	if (fator_noite > 0.001) {
+		float luminancia = dot(cor, vec3(0.2126, 0.7152, 0.0722));
+		cor = mix(cor, vec3(luminancia),
+			dessaturacao_noite * fator_noite);
+		// Leitura dos degraus: topo recebe um véu azulado
+		// claro; face vertical esfria e escurece um pouco.
+		// A diferença topo/face cresce sem criar linhas.
+		float topo = smoothstep(0.62, 0.92, mundo_normal.y);
+		float face = 1.0 - smoothstep(0.18, 0.62,
+			abs(mundo_normal.y));
+		float forca = realce_bordas_noite * fator_noite;
+		cor *= 1.0 + topo * 0.10 * forca;
+		cor = mix(cor, cor * vec3(0.82, 0.90, 1.08),
+			face * 0.42 * forca);
+		cor = mix(cor, vec3(0.36, 0.50, 0.78),
+			topo * 0.040 * forca);
+	}
+	ALBEDO = cor;
 	ROUGHNESS = roughness;
 	SPECULAR = specular;
 }

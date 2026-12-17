@@ -25,12 +25,22 @@ const SLEEP_HOUR := 6.0
 const FADE_OUT := 1.0
 const FADE_IN := 1.2
 
+# "text" é o texto completo (faixa de detalhe do HUD);
+# "curto" é o da pílula da barra superior — pacote
+# noite+HUD aprovado em 2026-12-17: os cinco cabem nos
+# 308 px da pílula sem reticências (medidos na prévia:
+# 199–265 px num rótulo de 274 px).
 const STEPS: Array = [
-	{"id": "destrocos", "text": "Chegar aos destroços do cruzeiro"},
-	{"id": "coletar", "text": "Coletar 3 recursos"},
-	{"id": "tocha", "text": "Criar uma tocha no Livro de Sobrevivência"},
-	{"id": "cama", "text": "Preparar a cabana — criar a cama de folhas"},
-	{"id": "dormir", "text": "Passar a primeira noite — dormir na cama"},
+	{"id": "destrocos", "text": "Chegar aos destroços do cruzeiro",
+		"curto": "Chegar aos destroços"},
+	{"id": "coletar", "text": "Coletar 3 recursos",
+		"curto": "Coletar 3 recursos"},
+	{"id": "tocha", "text": "Criar uma tocha no Livro de Sobrevivência",
+		"curto": "Criar uma tocha no Livro"},
+	{"id": "cama", "text": "Preparar a cabana — criar a cama de folhas",
+		"curto": "Criar a cama de folhas"},
+	{"id": "dormir", "text": "Passar a primeira noite — dormir na cama",
+		"curto": "Dormir na cama"},
 ]
 
 var _nino: Node3D = null
@@ -127,6 +137,16 @@ func get_step_text() -> String:
 		return "Primeira noite passada!"
 	if _step >= 0 and _step < STEPS.size():
 		return String(STEPS[_step]["text"])
+	return ""
+
+
+func get_step_text_curto() -> String:
+	# Texto da pílula da barra (curto, sem reticências);
+	# o completo continua em get_step_text (faixa detalhe).
+	if _done:
+		return "Primeira noite passada!"
+	if _step >= 0 and _step < STEPS.size():
+		return String(STEPS[_step].get("curto", STEPS[_step]["text"]))
 	return ""
 
 
@@ -287,7 +307,9 @@ func _build_hud(canvas: CanvasLayer) -> void:
 	_hud_label.custom_minimum_size = Vector2(0, 0)
 	_hud_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_hud_label.clip_contents = true
-	_hud_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	# Sem reticências: o texto curto cabe (ver STEPS); se um
+	# dia não couber, corta sem "..." (prévia noite+HUD).
+	_hud_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_CHAR
 	_hud_label.add_theme_color_override("font_color", Color(1, 1, 1))
 	obj_row.add_child(_hud_label)
 	_update_hud()
@@ -411,7 +433,7 @@ func _update_hud() -> void:
 		var total: int = _resources.get_total_collected() if _resources != null else 0
 		_hud_label.text = "Objetivo: Coletar 3 recursos (%d/%d)" % [mini(total, COLLECT_GOAL), COLLECT_GOAL]
 	else:
-		_hud_label.text = "Objetivo: " + get_step_text()
+		_hud_label.text = "Objetivo: " + get_step_text_curto()
 
 
 func _complete_step() -> void:

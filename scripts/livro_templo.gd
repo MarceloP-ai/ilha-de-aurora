@@ -1701,9 +1701,16 @@ func contexto_interacao() -> Dictionary:
 		var d := _nino_local().distance_to(c["pos"])
 		if d < float(c["raio"]) and (melhor.is_empty()
 				or d < float(melhor["dist"])):
+			var no_destaque: Node3D = _livro
+			if String(c["tipo"]) == "bloco":
+				no_destaque = _bloco
+			elif String(c["tipo"]) == "espelho" \
+					and int(c["indice"]) >= 0 \
+					and int(c["indice"]) < _pivos.size():
+				no_destaque = _pivos[int(c["indice"])]
 			melhor = {"origem": "ruinas", "tipo": c["tipo"],
 				"indice": c["indice"], "dist": d,
-				"rotulo": c["rotulo"]}
+				"rotulo": c["rotulo"], "destaque": no_destaque}
 	return melhor
 
 

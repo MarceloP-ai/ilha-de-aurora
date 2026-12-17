@@ -23,6 +23,26 @@ extends Node3D
 const SkyboxShader := preload("res://shaders/skybox_diorama.gdshader")
 const IlhaGohud := preload("res://ui/ilha_gohud.gd")
 const ThemedButtons := preload("res://ui/themed_buttons.gd")
+const TerrenoHibrido := preload("res://scripts/terreno_hibrido.gd")
+
+# Pacote noite+HUD (prévia aprovada pelo Marcelo em
+# 2026-12-17, intensidade exata da prévia às 22:00):
+# piso de ambiente azulado sem preto quase puro, luar frio,
+# sombra mais suave, névoa fria e glow um pouco maior.
+# Entra pelo fator pacote = night_factor^2: de dia é 0 e o
+# dia fica praticamente igual; ao entardecer entra devagar
+# para não lavar o pôr-do-sol quente; noite funda = 1 e os
+# valores são exatamente os da prévia. Chuva/nuvens/clarão
+# continuam a aplicar-se por cima, como antes.
+const NOITE_AMBIENTE_COR := Color(0.50, 0.58, 0.80)
+const NOITE_AMBIENTE_ENERGIA := 0.255
+const NOITE_LUAR_COR := Color(0.62, 0.72, 0.96)
+const NOITE_LUAR_ENERGIA := 0.175
+const NOITE_SOMBRA_OPACIDADE := 0.70
+const NOITE_SOMBRA_BLUR := 1.9
+const NOITE_NEVOA_COR := Color(0.23, 0.28, 0.42)
+const NOITE_NEVOA_ENERGIA := 0.15
+const NOITE_GLOW := 0.82
 
 const CYCLE_LENGTH := 900.0
 const DAY_SECONDS := 600.0
@@ -76,6 +96,8 @@ var _clock_rays: Array = []
 var _clock_tex: TextureRect = null
 var _time := 0.0
 var _night_factor := 0.0
+var _fator_pacote_noite := 0.0
+var _fator_terreno_enviado := -1.0
 var _fire_level := 0
 # Escala de tempo (dormir): 1.0 = normal, 10.0 = avanço rápido
 # visível — o sol/lua e o céu movem-se depressa, sem salto.
@@ -236,6 +258,12 @@ func get_night_factor() -> float:
 	return _night_factor
 
 
+func get_fator_pacote_noite() -> float:
+	# 0 de dia, 1 na noite funda: alimenta o pacote
+	# noite+HUD (ambiente/luar/terreno/rim do destaque).
+	return _fator_pacote_noite
+
+
 func get_phase_name() -> String:
 	var h: float = fmod(_hour, 24.0)
 	if h >= 5.0 and h < 7.0:
@@ -300,13 +328,39 @@ func apply_time(hour: float) -> void:
 		var mh: float = h + 24.0 if h < 18.0 else h
 		az_deg = lerpf(-70.0, 70.0, clampf((mh - 18.0) / 12.0, 0.0, 1.0))
 		_sun.rotation = Vector3(deg_to_rad(-elev_deg), deg_to_rad(az_deg + 180.0), 0.0)
+	# Fator noite: 0 com o sol alto, 1 com o sol bem abaixo do horizonte.
+	_night_factor = clampf((0.12 - daylight) / 0.30, 0.0, 1.0)
+	_night_factor = _night_factor * _night_factor * (3.0 - 2.0 * _night_factor)
+	_fator_pacote_noite = _night_factor * _night_factor
+	# Pacote noite+HUD: mistura os keyframes para os valores
+	# da prévia aprovada; o clima aplica-se depois, por cima.
+	if _fator_pacote_noite > 0.001:
+		var pacote := _fator_pacote_noite
+		sun_energy = lerpf(sun_energy, NOITE_LUAR_ENERGIA, pacote)
+		sun_color = sun_color.lerp(NOITE_LUAR_COR, pacote)
+		ambient = lerpf(ambient, NOITE_AMBIENTE_ENERGIA, pacote)
+		ambient_color = ambient_color.lerp(NOITE_AMBIENTE_COR, pacote)
+		fog_color = fog_color.lerp(NOITE_NEVOA_COR, pacote)
+		fog_energy = lerpf(fog_energy, NOITE_NEVOA_ENERGIA, pacote)
 	# Chuva sazonal: sol velado pelas nuvens; o clarão do raio
 	# soma um brilho breve e suave, sem estrobo.
 	_sun.light_energy = sun_energy * (1.0 - _weather_cloud * 0.68) + _weather_flash * 1.6
 	_sun.light_color = sun_color.lerp(Color(0.62, 0.70, 0.84), _weather_cloud * 0.72)
-	# Fator noite: 0 com o sol alto, 1 com o sol bem abaixo do horizonte.
-	_night_factor = clampf((0.12 - daylight) / 0.30, 0.0, 1.0)
-	_night_factor = _night_factor * _night_factor * (3.0 - 2.0 * _night_factor)
+	_sun.shadow_opacity = lerpf(0.85, NOITE_SOMBRA_OPACIDADE,
+		_fator_pacote_noite)
+	_sun.shadow_blur = lerpf(1.5, NOITE_SOMBRA_BLUR,
+		_fator_pacote_noite)
+	# Terreno: dessaturação 14% só à noite + bordas dos
+	# degraus (shader terreno_hibrido, fator_noite).
+	if absf(_fator_pacote_noite - _fator_terreno_enviado) > 0.002:
+		_fator_terreno_enviado = _fator_pacote_noite
+		var mat_terreno := TerrenoHibrido.material()
+		mat_terreno.set_shader_parameter(
+			"fator_noite", _fator_pacote_noite)
+		mat_terreno.set_shader_parameter(
+			"dessaturacao_noite", 0.14)
+		mat_terreno.set_shader_parameter(
+			"realce_bordas_noite", 1.0)
 	# Céu, ambiente e névoa.
 	var cinzento := Color(0.42, 0.50, 0.62).lerp(Color(0.10, 0.13, 0.24), _night_factor)
 	sky_top = sky_top.lerp(cinzento, _weather_cloud * 0.78)
@@ -348,7 +402,8 @@ func apply_time(hour: float) -> void:
 		_env.ambient_light_energy = ambient * (1.0 - _weather_cloud * 0.38) + _weather_flash * 0.8
 		_env.fog_light_color = fog_color
 		_env.fog_light_energy = fog_energy + _weather_cloud * 0.30
-		_env.glow_intensity = lerpf(0.65, 0.8, _night_factor)
+		_env.glow_intensity = lerpf(0.65, NOITE_GLOW,
+			_fator_pacote_noite)
 	# Nuvens em bloco escurecem à noite (não ficam brancas a brilhar no escuro).
 	for m in _cloud_mats:
 		var cor_nuvem := Color(1, 1, 1, 0.92).lerp(Color(0.15, 0.18, 0.30, 0.35), _night_factor)

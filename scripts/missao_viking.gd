@@ -320,7 +320,7 @@ func contexto_interacao() -> Dictionary:
 	elif _aceita and not _recompensa:
 		rotulo = "Receber recompensa"
 	return {"origem": "viking", "dist": distancia_viking(),
-		"rotulo": rotulo}
+		"rotulo": rotulo, "destaque": _viking}
 
 
 ## Ação principal do diálogo: aceitar, entregar etapa ou
@@ -546,8 +546,10 @@ func _construir_hud(canvas: CanvasLayer) -> void:
 	_objetivo_label.add_theme_color_override("font_color",
 		Color(1, 1, 1))
 	_objetivo_label.clip_contents = true
+	# Sem reticências (pacote noite+HUD): os textos do
+	# objetivo viking cabem na pílula de 664 px.
 	_objetivo_label.text_overrun_behavior = \
-		TextServer.OVERRUN_TRIM_ELLIPSIS
+		TextServer.OVERRUN_TRIM_CHAR
 	_objetivo.add_child(_objetivo_label)
 	# Aviso simples da chegada, painel próprio para não
 	# ser apagado por outro toast (dormir/carregar save).

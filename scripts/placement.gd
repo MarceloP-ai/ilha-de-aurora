@@ -1300,7 +1300,8 @@ func contexto_interacao() -> Dictionary:
 	return {"origem": "construcao",
 		"dist": maxf(0.0, d - maxf(half.x, half.y)),
 		"rotulo": String(
-			BUILD_DEFS[String(entry["kind"])]["name"])}
+			BUILD_DEFS[String(entry["kind"])]["name"]),
+		"destaque": node}
 
 
 func opcoes_construcao_abertas() -> bool:

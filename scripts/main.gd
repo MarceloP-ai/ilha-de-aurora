@@ -125,6 +125,7 @@ var _aura_monolito: Node3D = null
 var _cachoeira_sul: Node3D = null
 var _missao_viking: Node = null
 var _lobo_noturno: Node = null
+var _destaque_noite: Node = null
 var _bosque: Node = null
 var _weather_wind := 0.0
 const BotaoCircularScene := preload("res://scenes/botao_circular.tscn")
@@ -697,6 +698,18 @@ func _etapa_hud() -> void:
 
 
 func _etapa_final() -> void:
+	# Destaque noturno (pacote noite+HUD aprovado
+	# 2026-12-17): rim no Nino, no lobo e no interagível
+	# atual, sem luzes novas. Depois de recursos/lobo
+	# existirem; o _process dele corre depois do dos
+	# recursos (ordem da árvore), já com o contexto pronto.
+	if not _embed_mode:
+		_destaque_noite = preload(
+			"res://scripts/destaque_noite.gd").new()
+		_destaque_noite.name = "DestaqueNoite"
+		add_child(_destaque_noite)
+		_destaque_noite.setup(nino, _day_night, _resources,
+			_lobo_noturno)
 	# Novo HUD (layout do protótipo do laboratório, aprovado):
 	# barra superior única com as pílulas existentes e faixa de
 	# detalhe ao toque. Corre depois de todos os donos das

@@ -23,9 +23,11 @@ extends Node
 ## - Calor: o protótipo mostrava-o sempre (demonstração); fica a
 ##   regra aprovada — só à noite e abaixo de 100 — dentro da
 ##   barra, com o lugar reservado para a barra não saltar.
-## - FPS: idem, lugar reservado quando desligado nas
-##   Configurações; o texto da barra encurta para "N FPS · X ms"
-##   e o "pior" vive na faixa de detalhe.
+## - FPS: continua opção das Configurações; desligado, o
+##   lugar colapsa e a barra encolhe de 784 para 608 px
+##   (pacote noite+HUD aprovado em 2026-12-17). Ligado, o
+##   texto encurta para "N FPS · X ms" e o "pior" vive na
+##   faixa de detalhe.
 ## - Objetivo 308 px (protótipo 360) com elipse: o texto
 ##   completo vive na faixa de detalhe.
 ## - Barra limpa 784x56 encostada à esquerda (2026-12-12): sem
@@ -67,6 +69,8 @@ var _detalhe_painel: PanelContainer = null
 var _detalhe_rotulo: Label = null
 var _detalhe_aberto := ""
 var _margens := Vector4.ZERO
+var _fps_ligado := true
+var _lugar_fps: Control = null
 
 
 func setup(main_node: Node, canvas: CanvasLayer, missions_node: Node, day_night_node: Node, warmth_node: Node, clima_node: Node = null) -> void:
@@ -76,8 +80,11 @@ func setup(main_node: Node, canvas: CanvasLayer, missions_node: Node, day_night_
 	_day_night = day_night_node
 	_warmth = warmth_node
 	_clima = clima_node
+	if _main != null and _main.has_method("is_fps_on"):
+		_fps_ligado = bool(_main.call("is_fps_on"))
 	_construir_barra()
 	_construir_detalhe()
+	_aplicar_fps()
 
 
 # ---------- barra superior única ----------
@@ -88,10 +95,11 @@ func _construir_barra() -> void:
 	# Barra limpa (2026-12-12): largura do conteúdo, encostada
 	# à esquerda — objetivo 308 + relógio 104 + calor 148 +
 	# FPS 164 + 3 gaps de 12 + margens de 12 = 784x56.
+	# Sem FPS (Configurações): 608x56 (noite+HUD 2026-12-17).
 	_barra.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	_barra.offset_left = 12.0
 	_barra.offset_top = 12.0
-	_barra.offset_right = 796.0
+	_barra.offset_right = 12.0 + _largura_barra()
 	_barra.offset_bottom = 68.0
 	_barra.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var estilo := IlhaGohud.hud_panel_style(20, 0.88)
@@ -125,6 +133,7 @@ func _construir_barra() -> void:
 	_mover_pilula("Relogio", fila, Vector2(104, 44), "relogio", false)
 	_mover_pilula("CalorHUD", fila, Vector2(148, 44), "calor", true)
 	_mover_pilula("MonitorFPS", fila, Vector2(164, 44), "fps", true)
+	_lugar_fps = fila.get_node_or_null("LugarMonitorFPS") as Control
 	# Título flutuante sai (não existe no protótipo).
 	var titulo := _canvas.get_node_or_null("Titulo") as Control
 	if titulo != null:
@@ -175,6 +184,35 @@ func _ignorar_filhos(no: Node) -> void:
 		if filho is Control:
 			(filho as Control).mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_ignorar_filhos(filho)
+
+
+func _largura_barra() -> float:
+	# 784 com FPS, 608 sem (objetivo+relógio+calor+gaps+
+	# margens). O calor mantém o lugar reservado (a barra
+	# não salta entre dia/noite); só o FPS colapsa.
+	return 784.0 if _fps_ligado else 608.0
+
+
+func _aplicar_fps() -> void:
+	if _lugar_fps != null:
+		_lugar_fps.visible = _fps_ligado
+	_escalar_conteudo_barra()
+	if _barra != null:
+		if _barra_personalizada:
+			_barra.offset_right = _barra.offset_left \
+				+ _largura_barra() * _escala_barra
+		else:
+			_aplicar_margens()
+
+
+func _process(_delta: float) -> void:
+	# O interruptor do FPS vive nas Configurações (main);
+	# aqui só se acompanha a mudança para a barra encolher.
+	if _main != null and _main.has_method("is_fps_on"):
+		var ligado := bool(_main.call("is_fps_on"))
+		if ligado != _fps_ligado:
+			_fps_ligado = ligado
+			_aplicar_fps()
 
 
 # ---------- faixa de detalhe ----------
@@ -258,7 +296,8 @@ func _aplicar_margens() -> void:
 		# encostada à esquerda com as margens da área segura.
 		_barra.offset_left = 12.0 + m.x
 		_barra.offset_top = 12.0 + m.y
-		_barra.offset_right = 12.0 + m.x + 784.0 * _escala_barra
+		_barra.offset_right = 12.0 + m.x \
+			+ _largura_barra() * _escala_barra
 		_barra.offset_bottom = 12.0 + m.y + 56.0 * _escala_barra
 	_posicionar_detalhe()
 
@@ -318,9 +357,12 @@ func _escalar_conteudo_barra() -> void:
 		var estilo := _barra.get_theme_stylebox("panel") as StyleBoxFlat
 		if estilo != null:
 			# Margem lateral compensa o arredondamento inteiro
-			# da separação: largura total = 784 * s exata.
+			# da separação: largura total exata (784 ou 608
+			# sem FPS) vezes a escala.
 			var sep := int(round(12.0 * s))
-			var margem := maxf(4.0, (60.0 * s - 3.0 * sep) * 0.5)
+			var resto := 60.0 * s - 3.0 * sep if _fps_ligado \
+				else 48.0 * s - 2.0 * sep
+			var margem := maxf(4.0, resto * 0.5)
 			estilo.content_margin_left = margem
 			estilo.content_margin_right = margem
 			estilo.content_margin_top = 6.0 * s
@@ -367,6 +409,8 @@ func set_detalhe_visivel(v: bool) -> void:
 func get_resumo() -> Dictionary:
 	return {
 		"barra": _barra.get_global_rect() if _barra != null else Rect2(),
+		"fps_ligado": _fps_ligado,
+		"largura_barra": _largura_barra(),
 		"detalhe_aberto": _detalhe_aberto,
 		"detalhe_visivel": _detalhe_painel.visible if _detalhe_painel != null else false,
 	}

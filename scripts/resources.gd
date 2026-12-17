@@ -1335,7 +1335,7 @@ func _contexto_recurso() -> Dictionary:
 			_hits_needed(rtype, get_equipped_tool())]
 	return {"origem": "recurso",
 		"dist": _horizontal_dist(_nino.position, n["pos"]),
-		"rotulo": rotulo}
+		"rotulo": rotulo, "destaque": n["visual"]}
 
 
 ## Contexto único de interação: junta recurso, ruínas/templo
@@ -1362,6 +1362,13 @@ func contexto_interacao_atual() -> Dictionary:
 		if melhor.is_empty() or float(c["dist"]) < float(melhor["dist"]):
 			melhor = c
 	return melhor
+
+
+func get_contexto_atual() -> Dictionary:
+	# Contexto já filtrado pelo bloqueio (posicionar, mochila,
+	# dormir...), o mesmo que mostra o botão de Interação.
+	# O destaque noturno (rim do interagível) lê daqui.
+	return _contexto_atual
 
 
 func _interacao_bloqueada() -> bool:
