@@ -1296,7 +1296,7 @@ func contexto_interacao_atual() -> Dictionary:
 	var candidatos: Array = []
 	var pai := get_parent()
 	if pai != null:
-		for nome_no in ["LivroTemplo", "MissaoViking"]:
+		for nome_no in ["LivroTemplo", "MissaoViking", "Posicionamento"]:
 			var no := pai.get_node_or_null(nome_no)
 			if no != null and no.has_method("contexto_interacao"):
 				var c: Dictionary = no.call("contexto_interacao")

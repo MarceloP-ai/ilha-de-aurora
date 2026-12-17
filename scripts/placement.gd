@@ -439,6 +439,18 @@ var _cancel_btn: BotaoCircular = null
 var _rotate_btn: BotaoCircular = null
 var _move_btn: Button = null
 var _remove_btn: Button = null
+# Opções Mover/Remover DENTRO do botão de interação
+# (2026-12-17, captura do Marcelo no S24): as pílulas antigas
+# projetavam-se junto à construção e tapavam o centro da tela,
+# o Nino e a própria construção. Agora a construção perto só
+# acende o BotaoInteragir com o nome dela; tocar nele abre
+# este menu compacto ancorado ao botão (canto inferior
+# direito, filho dele — acompanha o editor de HUD).
+var _menu_opcoes: PanelContainer = null
+var _botao_interagir: Button = null
+var _menu_aberto := false
+var _menu_entry: Dictionary = {}
+var _confirmar_remocao := false
 var _move_entry: Dictionary = {}
 var _pending_move_entry: Dictionary = {}
 var _hint: PanelContainer = null
@@ -1022,43 +1034,57 @@ func _build_ui(canvas: CanvasLayer) -> void:
 	_rotate_btn.offset_bottom = -220.0
 	_rotate_btn.visible = false
 	canvas.add_child(_rotate_btn)
-	# Mover (por cima do Dormir, que fica em -344..-276).
-	# Pílula contextual "Mover Fogueira / Mover Cabana": NÃO fica
-	# fixa no canto — aparece junto à construção quando o Nino
-	# está perto dela (a posição é posta a cada quadro em _process,
-	# por projeção da posição 3D da construção para o ecrã).
+	# Mover/Remover DENTRO do botão de interação: menu
+	# compacto filho do BotaoInteragir (resources.gd já o
+	# criou neste canvas), ancorado por cima do rótulo do
+	# contexto, com a borda direita alinhada à do botão.
+	# Nunca no centro, nunca sobre o Nino/construção, e
+	# acompanha o botão se o editor de HUD o mover.
+	_botao_interagir = canvas.get_node_or_null(
+		"BotaoInteragir") as Button
+	_menu_opcoes = PanelContainer.new()
+	_menu_opcoes.name = "OpcoesConstrucao"
+	_menu_opcoes.mouse_filter = Control.MOUSE_FILTER_STOP
+	_menu_opcoes.set_anchors_preset(Control.PRESET_CENTER)
+	_menu_opcoes.offset_left = -332.0
+	_menu_opcoes.offset_right = -72.0
+	_menu_opcoes.z_index = 40
+	_menu_opcoes.offset_top = -222.0
+	_menu_opcoes.offset_bottom = -110.0
+	var menu_estilo := IlhaGohud.hud_panel_style(18, 0.94)
+	menu_estilo.content_margin_left = 8.0
+	menu_estilo.content_margin_right = 8.0
+	menu_estilo.content_margin_top = 8.0
+	menu_estilo.content_margin_bottom = 8.0
+	_menu_opcoes.add_theme_stylebox_override(
+		"panel", menu_estilo)
+	_menu_opcoes.visible = false
+	var menu_coluna := VBoxContainer.new()
+	menu_coluna.name = "ColunaOpcoes"
+	menu_coluna.add_theme_constant_override("separation", 8)
+	_menu_opcoes.add_child(menu_coluna)
 	_move_btn = Button.new()
 	_move_btn.name = "BotaoMover"
 	_move_btn.text = "Mover"
-	_move_btn.custom_minimum_size = Vector2(310, 48)
-	_move_btn.add_theme_font_size_override("font_size", 20)
-	_move_btn.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_move_btn.offset_left = 0.0
-	_move_btn.offset_top = 0.0
-	_move_btn.offset_right = 310.0
-	_move_btn.offset_bottom = 48.0
-	_move_btn.visible = false
-	# Pílula do guia (raio 18, margens 14/6, madeira + rebordo
-	# dourado): continua a ser um botão com texto, não um
-	# círculo — por isso mantém o sinal "pressed".
+	_move_btn.custom_minimum_size = Vector2(244, 44)
+	_move_btn.add_theme_font_size_override("font_size", 19)
+	_move_btn.focus_mode = Control.FOCUS_NONE
 	ThemedButtons.style_pill(_move_btn, "mover")
 	_move_btn.pressed.connect(_on_move_pressed)
-	canvas.add_child(_move_btn)
-	# Remover (pilula gemea, por baixo da Mover): so para
-	# construcoes colocadas pelo jogador, com reembolso de
-	# metade do custo.
+	menu_coluna.add_child(_move_btn)
 	_remove_btn = Button.new()
 	_remove_btn.name = "BotaoRemover"
 	_remove_btn.text = "Remover"
-	_remove_btn.custom_minimum_size = Vector2(310, 48)
-	_remove_btn.add_theme_font_size_override("font_size", 20)
-	_remove_btn.set_anchors_preset(Control.PRESET_TOP_LEFT)
-	_remove_btn.offset_right = 310.0
-	_remove_btn.offset_bottom = 48.0
-	_remove_btn.visible = false
+	_remove_btn.custom_minimum_size = Vector2(244, 44)
+	_remove_btn.add_theme_font_size_override("font_size", 19)
+	_remove_btn.focus_mode = Control.FOCUS_NONE
 	ThemedButtons.style_pill(_remove_btn, "cancelar")
 	_remove_btn.pressed.connect(_on_remove_pressed)
-	canvas.add_child(_remove_btn)
+	menu_coluna.add_child(_remove_btn)
+	if _botao_interagir != null:
+		_botao_interagir.add_child(_menu_opcoes)
+	else:
+		canvas.add_child(_menu_opcoes)
 	# Dica durante o posicionamento (topo, ao centro) — esta é a
 	# ÚNICA dica que fica (grupo 1): só aparece enquanto se
 	# posiciona. Pílula de madeira escura com rebordo dourado,
@@ -1137,9 +1163,7 @@ func _show_place_ui(kind: String, moving: bool) -> void:
 	_confirm_btn.visible = true
 	_cancel_btn.visible = true
 	_rotate_btn.visible = true
-	_move_btn.visible = false
-	if _remove_btn != null:
-		_remove_btn.visible = false
+	fechar_opcoes_construcao()
 
 
 func _hide_place_ui() -> void:
@@ -1191,10 +1215,83 @@ func _nearest_movable() -> Dictionary:
 	return best
 
 
-func _on_remove_pressed() -> void:
+## Contexto para o botão único de Interação (resources.gd
+## arbitra recurso/viking/ruínas/construção pelo mais perto):
+## construção colocada perto acende o botão com o nome dela;
+## tocar abre Mover/Remover dentro do botão. A distância
+## desconta a pegada, para a tenda se alcançar da entrada.
+func contexto_interacao() -> Dictionary:
+	if _placing or _pending_active or _nino == null:
+		return {}
+	if _resources != null and _resources.is_crafting_open():
+		return {}
+	if _main != null and _main.has_method("is_inventory_open") \
+			and _main.is_inventory_open():
+		return {}
 	var entry := _nearest_movable()
+	if entry.is_empty():
+		return {}
+	var node: Node3D = entry["node"]
+	var d := Vector2(_nino.position.x - node.position.x,
+		_nino.position.z - node.position.z).length()
+	var half: Vector2 = _rotated_half(String(entry["kind"]),
+		int(round(rad_to_deg(node.rotation.y))))
+	return {"origem": "construcao",
+		"dist": maxf(0.0, d - maxf(half.x, half.y)),
+		"rotulo": String(
+			BUILD_DEFS[String(entry["kind"])]["name"])}
+
+
+func opcoes_construcao_abertas() -> bool:
+	return _menu_aberto
+
+
+func fechar_opcoes_construcao() -> void:
+	_menu_aberto = false
+	_menu_entry = {}
+	_confirmar_remocao = false
+	if _menu_opcoes != null:
+		_menu_opcoes.visible = false
+
+
+func _abrir_opcoes_construcao(entry: Dictionary) -> void:
+	_menu_entry = entry
+	_menu_aberto = true
+	_confirmar_remocao = false
+	var nome := String(BUILD_DEFS[String(entry["kind"])]["name"])
+	ThemedButtons.set_text(_move_btn, "Mover %s" % nome)
+	if _remove_btn != null:
+		# Remover só para colocadas pelo jogador (originais
+		# só se movem), como nas pílulas antigas.
+		_remove_btn.visible = entry.has("entry")
+		ThemedButtons.set_text(_remove_btn, "Remover %s" % nome)
+	if _menu_opcoes != null:
+		_menu_opcoes.visible = true
+
+
+func _alternar_opcoes_construcao() -> void:
+	if _menu_aberto:
+		fechar_opcoes_construcao()
+		return
+	var entry := _nearest_movable()
+	if not entry.is_empty():
+		_abrir_opcoes_construcao(entry)
+
+
+func _on_remove_pressed() -> void:
+	var entry := _menu_entry if not _menu_entry.is_empty() \
+		else _nearest_movable()
 	if entry.is_empty() or not entry.has("entry"):
 		return
+	# Dois toques: o primeiro arma a confirmação no próprio
+	# botão, o segundo remove (metade de reembolso). Nunca
+	# apaga sem querer num toque só.
+	if not _confirmar_remocao:
+		_confirmar_remocao = true
+		ThemedButtons.set_text(_remove_btn,
+			"Confirmar remoção")
+		return
+	fechar_opcoes_construcao()
 	remove_placed(entry["entry"])
 
 
@@ -1232,10 +1329,7 @@ func remove_placed(entry: Dictionary) -> bool:
 	if _resources != null:
 		_resources.play_sound("craft")
 		_resources.show_toast("%s removida — metade dos materiais de volta" % String(BUILD_DEFS[kind]["name"]))
-	if _move_btn != null:
-		_move_btn.visible = false
-	if _remove_btn != null:
-		_remove_btn.visible = false
+	fechar_opcoes_construcao()
 	return true
 
 
@@ -1252,9 +1346,11 @@ func _set_collisions(node: Node, enabled: bool) -> void:
 
 
 func _on_move_pressed() -> void:
-	var entry := _nearest_movable()
+	var entry := _menu_entry if not _menu_entry.is_empty() \
+		else _nearest_movable()
 	if entry.is_empty():
 		return
+	fechar_opcoes_construcao()
 	start_move(String(entry["kind"]), entry["node"],
 		entry.get("entry", {}))
 
@@ -1531,10 +1627,50 @@ func _update_ghost() -> void:
 		_update_hint()
 
 
-func _unhandled_input(event: InputEvent) -> void:
-	if not _placing:
+func _input(event: InputEvent) -> void:
+	# Toque fora do menu e do botão de interação fecha as
+	# opções (toque real e rato). Tocar no botão alterna
+	# pela ação "interagir" em _unhandled_input; tocar nas
+	# opções é dentro do retângulo do menu e não fecha.
+	if not _menu_aberto:
 		return
+	var pos := Vector2(-1.0, -1.0)
+	if event is InputEventScreenTouch \
+			and (event as InputEventScreenTouch).pressed:
+		pos = (event as InputEventScreenTouch).position
+	elif event is InputEventScreenDrag:
+		pos = (event as InputEventScreenDrag).position
+	elif event is InputEventMouseButton \
+			and (event as InputEventMouseButton).pressed:
+		pos = (event as InputEventMouseButton).position
+	if pos.x < 0.0:
+		return
+	if _menu_opcoes != null \
+			and _menu_opcoes.get_global_rect().has_point(pos):
+		return
+	if _botao_interagir != null \
+			and _botao_interagir.get_global_rect().has_point(pos):
+		return
+	fechar_opcoes_construcao()
+
+
+func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and (event as InputEventKey).echo:
+		return
+	if not _placing:
+		# Botão de interação com contexto de construção:
+		# abre/fecha Mover/Remover dentro do botão. Só
+		# quando a construção é o alvo válido mais perto
+		# (a arbitragem vive em resources.gd).
+		if event.is_action_pressed("interagir") \
+				and _resources != null \
+				and _resources.has_method(
+					"contexto_interacao_atual"):
+			var contexto: Dictionary = _resources.call(
+				"contexto_interacao_atual")
+			if String(contexto.get("origem", "")) \
+					== "construcao":
+				_alternar_opcoes_construcao()
 		return
 	# Um só caminho: a ação do InputMap — o toque no botão
 	# circular simula-a e o teclado dispara-a.
@@ -1555,38 +1691,25 @@ func _process(delta: float) -> void:
 			_execute_pending()
 	if _placing:
 		_update_ghost()
-	elif _move_btn != null and _resources != null and not _resources.is_crafting_open() and not (_main != null and _main.has_method("is_inventory_open") and _main.is_inventory_open()):
-		# Botão Mover: só perto do abrigo ou da fogueira originais.
+	elif _menu_aberto:
+		# Menu aberto só enquanto a mesma construção continua
+		# perto e acionável: afastar, abrir Mochila ou outro
+		# alvo vencer o contexto fecha as opções.
 		var entry := _nearest_movable()
-		if entry.is_empty():
-			_move_btn.visible = false
-			if _remove_btn != null:
-				_remove_btn.visible = false
-		else:
-			_move_btn.visible = true
-			ThemedButtons.set_text(_move_btn, "Mover %s" % String(BUILD_DEFS[String(entry["kind"])]["name"]))
-			if _remove_btn != null:
-				_remove_btn.visible = entry.has("entry")
-				ThemedButtons.set_text(_remove_btn, "Remover %s" % String(BUILD_DEFS[String(entry["kind"])]["name"]))
-			# Pílula junto à construção: projeta a posição 3D
-			# (um pouco acima dela) para o ecrã e centra a pílula.
-			var cam: Camera3D = _main.get_node_or_null("Camera3D") as Camera3D
-			if cam != null:
-				var node3: Node3D = entry["node"]
-				var altura_pilula := 3.4
-				if String(entry["kind"]) == "arvore":
-					altura_pilula = 7.3
-				elif String(entry["kind"]) == "mesa":
-					altura_pilula = 2.9
-				var sp := cam.unproject_position(node3.position + Vector3(0, altura_pilula, 0))
-				# Clamp dentro da área segura, com o tamanho REAL
-				# do viewport: o clamp antigo usava 1024x600 fixos
-				# (1280x720) e no ecrã largo do telemóvel (~1600
-				# de UI) a pílula nunca passava dos 1024 px.
-				var vp := get_viewport().get_visible_rect().size
-				_move_btn.position = Vector2(clampf(sp.x - 155.0, 16.0 + _safe_m.x, vp.x - 326.0 - _safe_m.z), clampf(sp.y - 24.0, 190.0 + _safe_m.y, vp.y - 120.0 - _safe_m.w))
-				if _remove_btn != null and _remove_btn.visible:
-					_remove_btn.position = _move_btn.position + Vector2(0.0, 54.0)
+		var bloqueado: bool = _resources == null \
+			or _resources.is_crafting_open() \
+			or (_main != null \
+				and _main.has_method("is_inventory_open") \
+				and _main.is_inventory_open())
+		var contexto: Dictionary = _resources.call(
+			"contexto_interacao_atual") \
+			if _resources != null and _resources.has_method(
+				"contexto_interacao_atual") else {}
+		if bloqueado or entry.is_empty() \
+				or entry.get("node") != _menu_entry.get("node") \
+				or String(contexto.get("origem", "")) \
+					!= "construcao":
+			fechar_opcoes_construcao()
 	# Fogueiras colocadas: luz principal à noite, como a original
 	# (0.9 de dia / 2.4 à noite), com tremeluzir; chamas a dançar.
 	var nf := 0.0
