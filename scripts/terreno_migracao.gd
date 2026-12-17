@@ -396,6 +396,13 @@ static func _destino_topo(x: float, z: float, h: float,
 		return "areia"
 	if z > 15.5 and h < 1.3:
 		return "areia" # praia sul
+	# Transição do platô das ruínas: musgo a quebrar a
+	# encosta, senão a face inteira lê como retângulo
+	# cinzento sem textura (relato do Marcelo, 2026-12-16).
+	if _dist_rect(Vector2(x, z), PLATO_RUINAS) < 5.2 \
+			and h > 4.4:
+		return "musgo" if Hibrido.hash_bloco(x, z, 11.0) < 0.55 \
+			else "rocha"
 	if h > 5.6:
 		return "rocha"
 	if h > 4.4:
@@ -416,6 +423,12 @@ static func _destino_lado(x: float, z: float, h: float,
 		float(_dist_rampa_ruinas(x, z)[0]))
 	if d_rota < 1.3 and queda < 2.04:
 		return "terra"
+	# Faces da encosta do platô das ruínas com manchas de
+	# musgo, pela mesma razão do topo (2026-12-16).
+	if _dist_rect(Vector2(x, z), PLATO_RUINAS) < 5.2 \
+			and h > 4.4 \
+			and Hibrido.hash_bloco(x, z, 23.0) < 0.35:
+		return "musgo"
 	if queda >= 1.36 or h > 4.4:
 		return "rocha"
 	var d_canal := absf(x - centro_canal(z))

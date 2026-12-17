@@ -431,8 +431,11 @@ const MATERIAIS_TEMPLO := {
 	"madeira": ["templo_madeira", Vector2.ONE, true],
 	"praca_piso": ["templo_piso", Vector2(0.5, 0.5), false,
 		Color(0.82, 0.78, 0.68)],
-	"patio_areia": ["rocha_areia", Vector2(0.9, 0.9), false,
-		Color(1.0, 0.97, 0.90)],
+	# Mesma escala do praca_piso (repetição a cada 2 m):
+	# a 0,9 o pátio onde o Nino pisa lia como outro piso
+	# colado aos passeios (relato do Marcelo, 2026-12-16).
+	"patio_areia": ["rocha_areia", Vector2(0.5, 0.5), false,
+		Color(0.94, 0.90, 0.82)],
 	"muro_tijolo": ["templo_tijolo", Vector2(0.45, 0.45), false,
 		Color(0.92, 0.94, 1.0)],
 	"portao_tijolo": ["templo_tijolo", Vector2(0.45, 0.45), false,
@@ -723,6 +726,17 @@ func _construir_geometria() -> void:
 	# (correção 2026-12-16) e a cápsula encravava nela.
 	_colisor("PisoRuinas", Vector3(47.15, 0.94, -4.2),
 		Vector3(17.1, 0.1, 23.6))
+	# Laje visual de piso sobre TODO o platô (18,7 x 24,0 m,
+	# correção 2026-12-16): sem ela só os passeios tinham
+	# piso e as margens do platô eram o topo "rocha" do
+	# terreno — um retângulo cinzento quase sem textura em
+	# frente e à volta das ruínas (visto pelo Marcelo).
+	# Topo a y=1,03, abaixo dos passeios/pátio (1,06) e do
+	# terraço do templo (1,05), sem z-fighting; a textura
+	# é a mesma dos passeios, contínua no mundo.
+	pecas.append([_caixa_peca(Vector3(18.7, 0.06, 24.0)),
+		Vector3(46.85, 1.0, -4.2), Vector3.ZERO,
+		Vector3.ONE, COR_PEDRA_CHAO, "praca_piso"])
 	# Passeios/praça/pátio (leitura do percurso, sem colisão).
 	pecas.append([_caixa_peca(Vector3(12.5, 0.06, 2.4)), Vector3(47.75, 1.03, 4.5), Vector3.ZERO, Vector3.ONE, COR_PEDRA_CHAO])
 	pecas.append([_caixa_peca(Vector3(2.4, 0.06, 10.4)), Vector3(53.0, 1.03, 0.5), Vector3.ZERO, Vector3.ONE, COR_PEDRA_CHAO])
