@@ -72,23 +72,37 @@ const BED_IN_CAVE_LOCAL := Vector2(-1.05, -0.55)
 
 const BUILD_DEFS := {
 	"fogueira": {"name": "Fogueira", "cost": {"madeira": 3, "pedra": 2}, "half": Vector2(0.9, 0.9)},
-	"abrigo": {"name": "Cabana", "cost": {"madeira": 6, "folhas": 4}, "half": Vector2(2.38, 1.95)},
+	# "valid_half" (correcao 2026-12-17): pegada que a
+	# VALIDACAO do fantasma usa. A pegada cheia ("half")
+	# inclui espias/estacas da tenda, pedras de borda da
+	# caverna, cantos da base octogonal da arvore e
+	# alpendre da cabana; com ela a tenda a 0 graus e a
+	# caverna tinham ZERO centros validos na grelha
+	# inteira (area plana + nos de recurso) e a arvore
+	# tinha um. A validacao passa a medir o corpo solido
+	# (lona 3,20x3,60 + pernas dos A; casca da caverna
+	# 4,60x4,80 com 0,15 de tolerancia nas bordas de
+	# pedra; base da arvore sem os cantos cortados;
+	# paredes da cabana), sem mudar tamanho visual nem
+	# custo. O espaçamento entre construcoes continua a
+	# usar a pegada cheia da construcao ja colocada.
+	"abrigo": {"name": "Cabana", "cost": {"madeira": 6, "folhas": 4}, "half": Vector2(2.38, 1.95), "valid_half": Vector2(2.20, 1.85)},
 	"cama": {"name": "Cama de folhas", "cost": {"madeira": 4, "folhas": 4}, "half": Vector2(1.4, 0.55)},
 	# Tenda improvisada (2026-12-14): alternativa leve a Cabana
 	# (6 Madeira + 4 Folhas) — menos madeira, mais folhas e
 	# pedra das ancoragens. Pegada inclui espias/estacas.
-	"tenda": {"name": "Tenda improvisada", "cost": {"madeira": 4, "folhas": 6, "pedra": 2}, "half": Vector2(2.45, 2.70)},
+	"tenda": {"name": "Tenda improvisada", "cost": {"madeira": 4, "folhas": 6, "pedra": 2}, "half": Vector2(2.45, 2.70), "valid_half": Vector2(2.00, 2.20)},
 	# Abrigo em caverna GLB (2026-12-14): abrigo premium,
 	# acima da Tenda e da Cabana; pedra da casca, madeira
 	# do arco e folhas do musgo. Pegada inclui as pedras
 	# de borda (sem base de relva de maquete).
-	"caverna": {"name": "Abrigo em caverna", "cost": {"pedra": 8, "madeira": 4, "folhas": 2}, "half": Vector2(2.70, 2.70)},
+	"caverna": {"name": "Abrigo em caverna", "cost": {"pedra": 8, "madeira": 4, "folhas": 2}, "half": Vector2(2.70, 2.70), "valid_half": Vector2(2.15, 2.25)},
 	# Mesa de Trabalho GLB (2026-12-14): destrava os crafts
 	# avancados (Fogueira forte) com o Nino perto dela.
 	"mesa": {"name": "Mesa de Trabalho", "cost": {"madeira": 6, "pedra": 2, "sucata": 1}, "half": Vector2(1.30, 0.80)},
 	# Arvore colocavel GLB (2026-12-14): decoracao com
 	# lanternas; pegada = base octogonal da folha.
-	"arvore": {"name": "Árvore", "cost": {"madeira": 4, "folhas": 6}, "half": Vector2(2.40, 2.40)},
+	"arvore": {"name": "Árvore", "cost": {"madeira": 4, "folhas": 6}, "half": Vector2(2.40, 2.40), "valid_half": Vector2(2.15, 2.15)},
 }
 
 static func _shelter_spec(kind: String) -> Dictionary:
@@ -428,6 +442,7 @@ var _pending_move_entry: Dictionary = {}
 var _hint: PanelContainer = null
 var _hint_label: Label = null
 var _hint_rot := -1
+var _hint_valid := -1
 # Margens da área segura (Gohud): guardadas para a pílula Mover,
 # cuja posição é recalculada a cada quadro a partir da projeção 3D.
 var _safe_m := Vector4.ZERO
@@ -697,6 +712,17 @@ func _rotated_half(kind: String, rot_deg: int) -> Vector2:
 	return h
 
 
+func _validation_half(kind: String, rot_deg: int) -> Vector2:
+	# Pegada do corpo solido para validar o fantasma
+	# (ver "valid_half" em BUILD_DEFS); sem valid_half,
+	# e a pegada cheia.
+	var h: Vector2 = BUILD_DEFS[kind].get(
+		"valid_half", BUILD_DEFS[kind]["half"])
+	if rot_deg % 180 == 90:
+		return Vector2(h.y, h.x)
+	return h
+
+
 func _build_solid(kind: String, cell: Vector2i, rot_deg: int = 0, pos_override := Vector2.INF) -> Node3D:
 	if not BUILD_DEFS.has(kind):
 		return null
@@ -824,7 +850,7 @@ func _resolve_placement(cell: Vector2i, kind: String, rot_deg: int) -> Dictionar
 
 
 func _validate(cell: Vector2i, kind: String, rot_deg: int = 0, resolved: Dictionary = {}) -> bool:
-	var half: Vector2 = _rotated_half(kind, rot_deg)
+	var half: Vector2 = _validation_half(kind, rot_deg)
 	if resolved.is_empty():
 		resolved = _resolve_placement(cell, kind, rot_deg)
 	var c: Vector2 = resolved["pos"]
@@ -1070,13 +1096,17 @@ func _update_hint() -> void:
 	var label: String = String(BUILD_DEFS[_kind]["name"])
 	var verb := "A mover" if _move_node != null else "A posicionar"
 	if _hint_label != null:
-		_hint_label.text = "%s: %s — %d° — move com o joystick, roda e confirma nos botões" % [verb, label, _rotation_deg]
+		var estado := "local válido" if _ghost_valid else \
+			"local inválido"
+		_hint_label.text = "%s: %s — %d° — %s" % [verb, label, _rotation_deg, estado]
 	_hint_rot = _rotation_deg
+	_hint_valid = 1 if _ghost_valid else 0
 
 
 func _show_place_ui(kind: String, moving: bool) -> void:
 	_hint.visible = true
 	_hint_rot = -1
+	_hint_valid = -1
 	_update_hint()
 	_confirm_btn.visible = true
 	_cancel_btn.visible = true
@@ -1454,12 +1484,16 @@ func _update_ghost() -> void:
 	# sólida e as colisões rodam da mesma forma ao Confirmar.
 	_ghost.rotation.y = deg_to_rad(_rotation_deg)
 	var valid := _validate(cell, _kind, _rotation_deg, resolved)
-	if valid != _ghost_valid:
-		_ghost_valid = valid
-		_set_ghost_tint(valid)
+	# Cor SEMPRE da validacao atual (bug 2026-12-17): o
+	# material nascia verde e _ghost_valid nascia false;
+	# se a primeira validacao ja fosse invalida, valid ==
+	# _ghost_valid e a cor nunca mudava para vermelho —
+	# fantasma verde com o Confirmar desativado.
 	_ghost_valid = valid
+	_set_ghost_tint(valid)
 	_confirm_btn.disabled = not valid
-	if _hint_rot != _rotation_deg:
+	if _hint_rot != _rotation_deg \
+			or _hint_valid != (1 if valid else 0):
 		_update_hint()
 
 
