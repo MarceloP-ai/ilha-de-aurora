@@ -431,11 +431,14 @@ const MATERIAIS_TEMPLO := {
 	"madeira": ["templo_madeira", Vector2.ONE, true],
 	"praca_piso": ["templo_piso", Vector2(0.5, 0.5), false,
 		Color(0.82, 0.78, 0.68)],
-	# Mesma escala do praca_piso (repetição a cada 2 m):
-	# a 0,9 o pátio onde o Nino pisa lia como outro piso
-	# colado aos passeios (relato do Marcelo, 2026-12-16).
-	"patio_areia": ["rocha_areia", Vector2(0.5, 0.5), false,
-		Color(0.94, 0.90, 0.82)],
+	# Pátio central na MESMA família dos passeios: mesma
+	# textura, escala, tinta e UV contínuo no mundo. A
+	# amostra rocha_areia (pedras irregulares rachadas)
+	# lia como outro piso colado às lajes regulares da
+	# praça, mesmo depois de igualar a escala (captura do
+	# Marcelo com o Nino sobre o pátio, 2026-12-16).
+	"patio_piso": ["templo_piso", Vector2(0.5, 0.5), false,
+		Color(0.82, 0.78, 0.68)],
 	"muro_tijolo": ["templo_tijolo", Vector2(0.45, 0.45), false,
 		Color(0.92, 0.94, 1.0)],
 	"portao_tijolo": ["templo_tijolo", Vector2(0.45, 0.45), false,
@@ -496,7 +499,7 @@ const MATERIAIS_TEMPLO := {
 # fusão e vira tufo do arbusto novo (ver _arbustos_templo).
 const ETIQUETA_POR_COR := {
 	Color(0.62, 0.60, 0.55): "praca_piso",
-	Color(0.93, 0.86, 0.68): "patio_areia",
+	Color(0.93, 0.86, 0.68): "patio_piso",
 	Color(0.45, 0.47, 0.52): "muro_tijolo",
 	Color(0.42, 0.44, 0.50): "portao_tijolo",
 	Color(0.58, 0.59, 0.63): "pedra_clara",

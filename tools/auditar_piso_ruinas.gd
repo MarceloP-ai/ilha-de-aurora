@@ -3,10 +3,12 @@ extends SceneTree
 ## viu um retângulo cinzento sem textura em frente às
 ## ruínas e o piso onde o Nino pisa diferente do resto.
 ## Causa: só os passeios tinham piso; as margens do platô
-## eram o topo "rocha" do terreno e o pátio de areia
-## repetia a textura a outra escala. Correção: laje
-## praca_piso sobre todo o platô, pátio à mesma escala
-## dos passeios e musgo a quebrar a encosta do platô.
+## eram o topo "rocha" do terreno e o pátio central
+## usava rocha_areia (pedras irregulares rachadas)
+## entre lajes regulares. Correção: laje praca_piso
+## sobre todo o platô, pátio com a mesma textura,
+## escala, tinta e UV contínuo dos passeios, e musgo
+## a quebrar a encosta do platô.
 ## Uso: xvfb-run godot --path . --resolution 1280x720 \
 ##   --script res://tools/auditar_piso_ruinas.gd -- --capturas
 
@@ -63,14 +65,25 @@ func _init() -> void:
 func _run() -> void:
 	root.size = Vector2i(1280, 720)
 	_capturas = "--capturas" in OS.get_cmdline_user_args()
-	# Escalas de textura coerentes entre pátio e passeios.
-	var escala_praca: Vector2 = \
-		Livro.MATERIAIS_TEMPLO["praca_piso"][1]
-	var escala_patio: Vector2 = \
-		Livro.MATERIAIS_TEMPLO["patio_areia"][1]
-	_ok(escala_praca == escala_patio,
-		"patio e passeios a mesma escala de textura %s"
-		% escala_praca)
+	# Destinos do chão: laje do platô, passeios, pátio
+	# central e piso do templo partilham templo_piso,
+	# escala e UV contínuo no mundo; a tinta do pátio é
+	# igual à da praça para a transição não desenhar um
+	# retângulo. A plataforma intermédia mantém musgo
+	# como faixa intencional sob o terraço.
+	for destino in ["piso", "praca_piso", "patio_piso"]:
+		var dados: Array = Livro.MATERIAIS_TEMPLO[destino]
+		_ok(dados[0] == "templo_piso"
+			and dados[1] == Vector2(0.5, 0.5)
+			and not bool(dados[2]),
+			"destino de chao %s templo_piso continuo 0.5"
+			% destino)
+	_ok(Livro.MATERIAIS_TEMPLO["patio_piso"][3]
+		== Livro.MATERIAIS_TEMPLO["praca_piso"][3],
+		"patio e praca com a mesma tinta")
+	_ok(Livro.MATERIAIS_TEMPLO["musgo"][0]
+		== "templo_tijolo_musgo",
+		"faixa da plataforma mantem musgo intencional")
 	# Encosta do platô: mistura musgo/rocha, não só cinzento.
 	var musgo := 0
 	var rocha := 0
@@ -117,6 +130,24 @@ func _run() -> void:
 		var mat := piso.material_override as StandardMaterial3D
 		_ok(mat != null and mat.albedo_texture != null,
 			"laje com textura de piso")
+	var patio: MeshInstance3D = livro.get_node_or_null(
+		"RuinasTex_patio_piso")
+	_ok(patio != null, "malha patio_piso existe")
+	if patio != null:
+		var aabb_patio := patio.mesh.get_aabb()
+		print("PATIO aabb=", aabb_patio)
+		_ok(absf(aabb_patio.size.x - 7.0) < 0.01
+			and absf(aabb_patio.size.z - 4.6) < 0.01
+			and absf(aabb_patio.position.y
+				+ aabb_patio.size.y - 1.06) < 0.01,
+			"patio central 7.0 x 4.6 rente aos passeios")
+		var mat_patio := patio.material_override \
+			as StandardMaterial3D
+		_ok(mat_patio != null
+			and mat_patio.albedo_texture != null
+			and mat_patio.albedo_texture.resource_path
+				.ends_with("templo_piso.png"),
+			"patio com a textura das lajes da praca")
 	# Colisor invisível continua a existir e sem malha.
 	var corpo: Node = livro.get_node_or_null("PisoRuinasCorpo")
 	_ok(corpo != null, "colisor PisoRuinas existe")
@@ -126,6 +157,8 @@ func _run() -> void:
 			if filho is MeshInstance3D:
 				tem_malha = true
 		_ok(not tem_malha, "PisoRuinas invisivel (so colisao)")
+	await _ir(Vector3(-13.0, 7.5, -6.1), 10.0,
+		"patio-nino.png")
 	await _ir(Vector3(-13.0, 7.5, -7.0), 12.5,
 		"praca-centro.png")
 	await _ir(Vector3(-13.0, 7.5, -0.5), 12.5,
