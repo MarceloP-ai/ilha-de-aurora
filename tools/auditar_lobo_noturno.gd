@@ -149,8 +149,8 @@ func _run() -> void:
 	var modelo: Node3D = _lobo.modelo()
 	var m: Dictionary = modelo.call("medidas")
 	print("MODELO ", m)
-	_ok(int(m["caixas"]) == 72 and int(m["triangulos"]) == 864,
-		"modelo aprovado 72 caixas / 864 triângulos")
+	_ok(int(m["caixas"]) == 104 and int(m["triangulos"]) == 1248,
+		"modelo com pelo aprovado 104 caixas / 1.248 triângulos")
 	_ok(is_equal_approx(float(m["ombro_m"]), 1.20), "ombro 1,20 m")
 	var desenham := 0
 	var pilha: Array = [modelo]
@@ -164,6 +164,15 @@ func _run() -> void:
 	_ok(desenham <= 24, "nós que desenham <= 24 (draw calls à noite)")
 	_day_night.set_time_of_day(10.0)
 	_ok(not modelo.visible, "de dia o lobo está escondido")
+	# Captura diurna do modelo com pelo (só auditoria).
+	modelo.position = Vector3(PRAIA.x + 3.2,
+		Terreno.altura(PRAIA.x, PRAIA.y), PRAIA.y)
+	modelo.rotation.y = 0.7
+	modelo.visible = true
+	modelo.call("pose", 1.0, "olhar", 1.0, "ronda")
+	_enquadrar(modelo.position + Vector3(0, 0.8, 0), 5.0)
+	await _captura("00-modelo-pelo-dia.png")
+	modelo.visible = false
 
 	# Obstáculos e água.
 	_ok(not _lobo.andavel(Vector2(-13.0, -11.0)),
@@ -285,6 +294,85 @@ func _run() -> void:
 		"abrigo afasta o lobo a ~4,5 m (mín. %.2f m)" % _min_dist)
 	_ok(_sempre_andavel, "rota junto ao abrigo sempre andável")
 	_testar_recuo(4.5, "abrigo")
+
+	# Pacote natural: farejar, círculo, olhar, sacudir na
+	# chuva, recuo de costas e uivo ao amanhecer, sem mudar
+	# tempos/raios/captura.
+	_reiniciar(1)
+	_placement.call("_build_solid", "fogueira",
+		Vector2i(-1, 18), 0)
+	var viu_circulo := false
+	var viu_farejar := false
+	var viu_olhar := false
+	for passo in range(1400):
+		_simular(0.1)
+		var comp := String(_lobo.estado()["comportamento"])
+		viu_circulo = viu_circulo or comp == "circulo"
+		if comp == "farejar" and not viu_farejar:
+			viu_farejar = true
+			_day_night.set_time_of_day(22.0)
+			_enquadrar((_lobo.estado()["pos"] as Vector3)
+				+ Vector3(0, 0.7, 0), 5.0)
+			await _captura("05-farejar.png")
+		if comp == "olhar" and not viu_olhar:
+			viu_olhar = true
+			_enquadrar((_lobo.estado()["pos"] as Vector3)
+				+ Vector3(0, 0.8, 0), 6.0)
+			await _captura("06-circulo-olhar.png")
+		if viu_circulo and viu_farejar and viu_olhar:
+			break
+	var eb: Dictionary = _lobo.estado()
+	print("COMPORTAMENTO ", eb)
+	_ok(viu_circulo, "ronda em círculo contornando o Nino")
+	_ok(viu_farejar and int(eb["farejos"]) >= 1,
+		"para periodicamente para farejar o chão")
+	_ok(viu_olhar and int(eb["olhares"]) >= 1,
+		"para para olhar para o Nino")
+	_ok(not bool(eb["capturou"]),
+		"pacote natural não muda a proteção da fogueira")
+	# Chuva: sacode o pelo molhado.
+	var clima: Node = _main.get_clima()
+	clima.debug_force_weather("chuva", 300.0)
+	clima.set("_intensidade", 0.8)
+	_lobo.set("_proxima_sacudida", 0.05)
+	_lobo.set("_farejar_t", 0.0)
+	_lobo.set("_olhar_t", 0.0)
+	_simular(0.3)
+	var es: Dictionary = _lobo.estado()
+	print("SACUDIR ", es)
+	_ok(int(es["sacudidas"]) >= 1
+		and String(es["comportamento"]) == "sacudir",
+		"na chuva sacode o pelo molhado")
+	_enquadrar((_lobo.estado()["pos"] as Vector3)
+		+ Vector3(0, 0.8, 0), 5.0)
+	await _captura("07-sacudir-chuva.png")
+	clima.debug_force_weather("limpo", 300.0)
+	# Recuo de costas do fogo, olhando para o Nino.
+	var recuos_antes := int(_lobo.estado()["recuos_costas"])
+	var modelo_b: Node3D = _lobo.modelo()
+	var perto := PRAIA + Vector2(0.0, -5.0)
+	modelo_b.position = Vector3(perto.x,
+		Terreno.altura(perto.x, perto.y), perto.y)
+	_lobo.set("_estado", "perseguir")
+	_lobo.set("_caminho", [])
+	_simular(0.3)
+	var er: Dictionary = _lobo.estado()
+	print("RECUO_COSTAS ", er)
+	_ok(int(er["recuos_costas"]) > recuos_antes
+		and String(er["comportamento"]) == "recuo_costas",
+		"recua de costas do fogo olhando para o Nino")
+	_enquadrar((_nino.position
+		+ (_lobo.estado()["pos"] as Vector3)) * 0.5
+		+ Vector3(0, 0.8, 0), 12.0)
+	await _captura("08-recuo-costas.png")
+	# Amanhecer: uivo final longe antes de fugir.
+	_day_night.set_time_of_day(6.5)
+	_simular(45.0)
+	var ea: Dictionary = _lobo.estado()
+	print("UIVO_AMANHECER ", ea)
+	_ok(int(ea["uivos_amanhecer"]) >= 1,
+		"uivo final ao amanhecer antes de fugir")
+	_ok(not bool(ea["ativo"]), "some depois do uivo do amanhecer")
 
 	# Som respeita o interruptor.
 	_main.set("_sound_on", false)

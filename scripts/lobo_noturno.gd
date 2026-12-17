@@ -13,6 +13,12 @@ extends Node3D
 ## vista e deixa pegadas que ficam de manhã (guardadas no
 ## save). Chuva/equipamento viking/osso das simulações da
 ## prévia NÃO entram: não foram decididos.
+## Pacote natural (2026-12-17): farejar parando com poeira
+## nas narinas, rondar em círculo parando para olhar,
+## orelhas viradas para o Nino, cauda tensa/ronda/entre as
+## pernas, recuo de costas do fogo, sacudir o pelo na chuva
+## e uivo final ao amanhecer — só comportamento visual, sem
+## mudar mecânica, tempos, raios nem captura.
 
 const Modelo := preload("res://scripts/lobo_noturno_modelo.gd")
 const Terreno := preload("res://scripts/terreno_migracao.gd")
@@ -70,6 +76,21 @@ var _capturou := false
 var _caminho: Array[Vector2] = []
 var _caminho_alvo := Vector2.INF
 var _base_solida := PackedByteArray()
+# Pacote natural: contadores e temporizadores só visuais.
+var _comportamento := ""
+var _farejar_t := 0.0
+var _proximo_farejo := 4.0
+var _olhar_t := 0.0
+var _proximo_olhar := 9.0
+var _sacudir_t := 0.0
+var _proxima_sacudida := 14.0
+var _recuo_costas_t := 0.0
+var _uivo_amanhecer_pendente := false
+var _farejos := 0
+var _olhares := 0
+var _sacudidas := 0
+var _recuos_costas := 0
+var _uivos_amanhecer := 0
 
 
 func setup(nino: Node3D, day_night: Node, placement: Node,
@@ -542,6 +563,14 @@ func _surgir() -> void:
 	_espera = ESPERA_PRIMEIRA if _primeira_noite else ESPERA_NORMAL
 	_exposicao = 0.0
 	_rosnou = {}
+	_farejar_t = 0.0
+	_proximo_farejo = 4.0
+	_olhar_t = 0.0
+	_proximo_olhar = 9.0
+	_sacudir_t = 0.0
+	_proxima_sacudida = 14.0
+	_recuo_costas_t = 0.0
+	_uivo_amanhecer_pendente = false
 	_lobo.call("definir_noite", true)
 	tocar("uivo")
 	if _resources != null and _resources.has_method("show_toast"):
@@ -551,6 +580,7 @@ func _surgir() -> void:
 func _fugir() -> void:
 	if not _ativo:
 		return
+	_uivo_amanhecer_pendente = true
 	_estado = "fugir"
 	_fuga_t = 0.0
 	_alvo_fuga = _ponto_fora_da_vista(DIST_SPAWN)
@@ -577,6 +607,22 @@ func _capturar() -> void:
 		_resources.show_toast("O lobo alcançou o Nino…")
 
 
+func _a_chover() -> bool:
+	if _main != null and _main.has_method("get_clima"):
+		var clima: Node = _main.get_clima()
+		if clima != null and clima.has_method("is_raining"):
+			return bool(clima.is_raining())
+	return false
+
+
+func _encarar_nino(delta: float, rapidez := 6.0) -> void:
+	var dir := Vector2(_nino.position.x - _lobo.position.x,
+		_nino.position.z - _lobo.position.z)
+	if dir.length() > 0.01:
+		_lobo.rotation.y = lerp_angle(_lobo.rotation.y,
+			atan2(-dir.x, -dir.y), clampf(delta * rapidez, 0.0, 1.0))
+
+
 func _process(delta: float) -> void:
 	if _nino == null or _day_night == null:
 		return
@@ -595,10 +641,17 @@ func _process(delta: float) -> void:
 	_ultima_protecao = String(prot["tipo"])
 	var raio_prot := float(prot["raio"])
 	var modo_pose := "parado"
+	var orelha_alvo := 0.0
+	var cauda_modo := "ronda"
+	_comportamento = _estado
 	_rosnar_t = maxf(0.0, _rosnar_t - delta)
+	_farejar_t = maxf(0.0, _farejar_t - delta)
+	_olhar_t = maxf(0.0, _olhar_t - delta)
+	_sacudir_t = maxf(0.0, _sacudir_t - delta)
 
 	match _estado:
 		"aproximar":
+			orelha_alvo = 1.0
 			# Da borda fora da vista até rondar a ~11 m.
 			var ang := atan2(lobo2.x - nino2.x, lobo2.y - nino2.y)
 			_angulo_ronda = ang
@@ -609,33 +662,74 @@ func _process(delta: float) -> void:
 			if dist <= RAIO_RONDA + 0.4:
 				_estado = "esperar"
 		"esperar":
-			# Ronda farejando a ~11 m durante a espera
-			# (folga da primeira noite incluída).
-			_angulo_ronda += delta * 0.03 * _sentido_ronda
-			var alvo := nino2 + Vector2(sin(_angulo_ronda),
-				cos(_angulo_ronda)) * RAIO_RONDA
-			# Não rondar para o outro lado do canal nem para
-			# dentro de obstáculo: inverte o sentido da ronda.
-			var margem_nino := signf(nino2.x
-				- Terreno.centro_canal(nino2.y))
-			var margem_alvo := signf(alvo.x
-				- Terreno.centro_canal(alvo.y))
-			if not _livre_movimento(alvo) or (margem_nino != 0.0
-					and margem_alvo != margem_nino):
-				_sentido_ronda = -_sentido_ronda
-				_angulo_ronda += delta * 0.06 * _sentido_ronda
-				alvo = nino2 + Vector2(sin(_angulo_ronda),
-					cos(_angulo_ronda)) * RAIO_RONDA
-			_mover_para(alvo, 0.85, delta,
-				raio_prot if raio_prot > 0.0 else RAIO_RONDA - 0.3, nino2)
-			modo_pose = "farejar" if dist < RAIO_RONDA + 1.5 else "trote"
+			# Ronda em círculo a ~11 m contornando o Nino,
+			# parando periodicamente para farejar o chão e
+			# para olhar; na chuva sacode o pelo molhado.
+			# As pausas são só visuais: a espera conta igual.
+			orelha_alvo = 1.0
+			if _sacudir_t > 0.0:
+				modo_pose = "sacudir"
+				_comportamento = "sacudir"
+			elif _farejar_t > 0.0:
+				modo_pose = "farejar"
+				_comportamento = "farejar"
+			elif _olhar_t > 0.0:
+				modo_pose = "olhar"
+				_comportamento = "olhar"
+				_encarar_nino(delta, 4.0)
+			else:
+				_proximo_farejo -= delta
+				_proximo_olhar -= delta
+				if _a_chover():
+					_proxima_sacudida -= delta
+				if _proxima_sacudida <= 0.0 and _a_chover():
+					_sacudir_t = 0.9
+					_proxima_sacudida = 18.0
+					_sacudidas += 1
+					modo_pose = "sacudir"
+					_comportamento = "sacudir"
+				elif _proximo_farejo <= 0.0:
+					_farejar_t = 1.8
+					_proximo_farejo = 7.0
+					_farejos += 1
+					modo_pose = "farejar"
+					_comportamento = "farejar"
+				elif _proximo_olhar <= 0.0:
+					_olhar_t = 1.6
+					_proximo_olhar = 11.0
+					_olhares += 1
+					modo_pose = "olhar"
+					_comportamento = "olhar"
+					_encarar_nino(delta, 4.0)
+				else:
+					_angulo_ronda += delta * 0.055 * _sentido_ronda
+					var alvo := nino2 + Vector2(sin(_angulo_ronda),
+						cos(_angulo_ronda)) * RAIO_RONDA
+					var margem_nino := signf(nino2.x
+						- Terreno.centro_canal(nino2.y))
+					var margem_alvo := signf(alvo.x
+						- Terreno.centro_canal(alvo.y))
+					if not _livre_movimento(alvo) or (margem_nino != 0.0
+							and margem_alvo != margem_nino):
+						_sentido_ronda = -_sentido_ronda
+						_angulo_ronda += delta * 0.11 * _sentido_ronda
+						alvo = nino2 + Vector2(sin(_angulo_ronda),
+							cos(_angulo_ronda)) * RAIO_RONDA
+					_mover_para(alvo, 0.85, delta,
+						raio_prot if raio_prot > 0.0 else RAIO_RONDA - 0.3, nino2)
+					modo_pose = "trote"
+					_comportamento = "circulo"
 			if not _bloqueado():
 				_espera -= delta
 				if _espera <= 0.0:
 					_estado = "perseguir"
 		"perseguir":
+			orelha_alvo = 1.0
+			cauda_modo = "tensa"
 			if raio_prot > 0.0:
 				_exposicao = 0.0
+				_recuo_costas_t = 1.4
+				_recuos_costas += 1
 				_estado = "recuar"
 			elif _bloqueado():
 				modo_pose = "farejar"
@@ -668,7 +762,11 @@ func _process(delta: float) -> void:
 				if dist <= DIST_CAPTURA:
 					_capturar()
 		"recuar":
-			# Proteção acesa: recua até ao raio dela e ronda.
+			# Proteção acesa: primeiro recua de costas alguns
+			# passos olhando para o Nino, orelhas levantadas e
+			# cauda entre as pernas; depois vira e ronda.
+			orelha_alvo = 1.0
+			cauda_modo = "entre_pernas"
 			var alvo_dist := maxf(raio_prot, RAIO_RONDA) \
 				if raio_prot > 0.0 else RAIO_RONDA
 			var ang := atan2(lobo2.x - nino2.x, lobo2.y - nino2.y)
@@ -676,15 +774,28 @@ func _process(delta: float) -> void:
 			var alvo := nino2 + Vector2(sin(ang), cos(ang)) * alvo_dist
 			_mover_para(alvo, VEL_RONDA, delta,
 				raio_prot if raio_prot > 0.0 else 0.0, nino2)
-			modo_pose = "trote" if dist < alvo_dist - 0.4 else "farejar"
-			if dist >= alvo_dist - 0.4:
+			if _recuo_costas_t > 0.0:
+				_recuo_costas_t -= delta
+				_encarar_nino(delta, 8.0)
+				modo_pose = "recuar"
+				_comportamento = "recuo_costas"
+			else:
+				modo_pose = "trote" if dist < alvo_dist - 0.4 else "farejar"
+			if dist >= alvo_dist - 0.4 and _recuo_costas_t <= 0.0:
 				_espera = ESPERA_NORMAL
 				_rosnou = {}
 				_estado = "esperar"
 		"fugir":
 			_fuga_t += delta
+			cauda_modo = "entre_pernas"
+			orelha_alvo = 1.0
 			_mover_para(_alvo_fuga, VEL_FUGA, delta)
 			modo_pose = "trote"
+			# Uivo final ao amanhecer, já longe, antes de sumir.
+			if _uivo_amanhecer_pendente and dist > 14.0:
+				_uivo_amanhecer_pendente = false
+				_uivos_amanhecer += 1
+				tocar("uivo")
 			var fora := _camera == null or not _camera \
 				.is_position_in_frustum(_lobo.position + Vector3.UP)
 			if (_fuga_t > 4.0 and fora and dist > 16.0) \
@@ -693,12 +804,11 @@ func _process(delta: float) -> void:
 				return
 	if _rosnar_t > 0.0:
 		modo_pose = "rosnar"
-		# Encarar o Nino ao rosnar.
-		var dir := nino2 - Vector2(_lobo.position.x, _lobo.position.z)
-		if dir.length() > 0.01:
-			_lobo.rotation.y = lerp_angle(_lobo.rotation.y,
-				atan2(-dir.x, -dir.y), clampf(delta * 6.0, 0.0, 1.0))
-	_lobo.call("pose", _tempo, modo_pose)
+		orelha_alvo = -1.0
+		cauda_modo = "tensa"
+		_comportamento = "rosnar"
+		_encarar_nino(delta, 6.0)
+	_lobo.call("pose", _tempo, modo_pose, orelha_alvo, cauda_modo)
 
 
 # ---------- save ----------
@@ -742,6 +852,11 @@ func estado() -> Dictionary:
 		"capturou": _capturou,
 		"pos": _lobo.position if _lobo != null else Vector3.ZERO,
 		"visivel": _lobo.visible if _lobo != null else false,
+		"comportamento": _comportamento,
+		"farejos": _farejos, "olhares": _olhares,
+		"sacudidas": _sacudidas,
+		"recuos_costas": _recuos_costas,
+		"uivos_amanhecer": _uivos_amanhecer,
 	}
 
 
