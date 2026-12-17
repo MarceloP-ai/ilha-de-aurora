@@ -177,6 +177,13 @@ func _correr() -> void:
 		and (corredor.texture as AtlasTexture).region.size
 			== Vector2(256, 256),
 		"Nino a correr com atlas de 8 quadros sobre a barra")
+	# Sem a barra laranja de rastro abaixo do Nino e
+	# acima da barra verde (removida a pedido do Marcelo,
+	# 2026-12-16); fica só o brilho discreto da chama.
+	var rastro: Node = loading.get_node_or_null(
+		"CamadaLoading/OverlayLoading/PainelLoading/PistaCorredor/RastroLuz")
+	_ok(rastro == null,
+		"sem barra laranja de rastro acima da barra de loading")
 	var sprite_tex := load("res://ui/nino_correndo.png") as Texture2D
 	var sprite_img := sprite_tex.get_image() \
 		if sprite_tex != null else null

@@ -19,7 +19,7 @@ extends Node
 ## (ui/nino_correndo.png, 8 quadros extraídos da mesma
 ## arte por tools/extrair_loading_fogueira.py) avança
 ## com o progresso real mostrado, com balanço, ciclo de
-## corrida e rastro de luz atrás da chama. O jogo
+## corrida e brilho discreto da chama. O jogo
 ## fica filho desta cena: "Reiniciar" nas Configurações
 ## (reload_current_scene) volta a passar pelo loading.
 
@@ -60,7 +60,6 @@ var _dica: Label = null
 var _barra_fundo: Panel = null
 var _barra: Panel = null
 var _pista: Control = null
-var _rastro: Panel = null
 var _brilho: Panel = null
 var _corredor: TextureRect = null
 var _corredor_atlas: AtlasTexture = null
@@ -133,8 +132,9 @@ func _construir_ui() -> void:
 	_rotulo = _etiqueta("A preparar a ilha…", 30)
 	_rotulo.name = "RotuloEtapa"
 	painel.add_child(_rotulo)
-	# Pista do Nino a correr sobre a barra: rastro de luz
-	# atrás, brilho quente da chama e a silhueta animada.
+	# Pista do Nino a correr sobre a barra: brilho
+	# discreto da chama e a silhueta animada, sem barra
+	# laranja de rastro (removida a pedido do Marcelo).
 	# A posição segue o progresso mostrado (o mesmo da
 	# barra), nunca uma percentagem inventada.
 	_pista = Control.new()
@@ -142,14 +142,6 @@ func _construir_ui() -> void:
 	_pista.custom_minimum_size = Vector2(680, 76)
 	_pista.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	painel.add_child(_pista)
-	_rastro = Panel.new()
-	_rastro.name = "RastroLuz"
-	_rastro.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var estilo_rastro := StyleBoxFlat.new()
-	estilo_rastro.bg_color = Color(1.0, 0.62, 0.20, 0.50)
-	estilo_rastro.set_corner_radius_all(4)
-	_rastro.add_theme_stylebox_override("panel", estilo_rastro)
-	_pista.add_child(_rastro)
 	_brilho = Panel.new()
 	_brilho.name = "BrilhoTocha"
 	_brilho.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -305,7 +297,7 @@ func _atualizar_barra() -> void:
 	_barra.position = Vector2(4, 4)
 	_barra.size = Vector2(maxf(0.0, (largura - 8.0) * _mostrado), 22)
 	# Nino a correr: pés sobre a barra, x pelo progresso
-	# mostrado, balanço do ciclo e rastro até à chama.
+	# mostrado, balanço do ciclo e brilho da chama.
 	if _corredor != null and _pista != null:
 		var pista_largura := _pista.size.x
 		if pista_largura <= 0.0:
@@ -315,9 +307,6 @@ func _atualizar_barra() -> void:
 			(pista_largura - _corredor.size.x) * _mostrado,
 			_pista.size.y - 78.0 + balanco)
 		var chama := _corredor.position + Vector2(66, 12)
-		if _rastro != null:
-			_rastro.position = Vector2(2, _pista.size.y - 8)
-			_rastro.size = Vector2(maxf(0.0, chama.x - 2.0), 8)
 		if _brilho != null:
 			_brilho.size = Vector2(60, 60)
 			_brilho.position = chama - Vector2(30, 30)
