@@ -40,6 +40,17 @@ const DELTA_MAX_ANIM := 1.0 / 30.0
 const ORDEM_QUADROS := [0, 1, 2, 3]
 const DURACOES_QUADROS := [0.12, 0.12, 0.12, 0.12]
 const CICLO_CORRIDA := 0.48
+# Variante sincronizada (aprovada pelo Marcelo,
+# 2026-12-17): o balanco antigo -abs(sin(fase*2))*7
+# subia e descia 4x por ciclo, uma vez dentro de
+# cada pose parada, e lia como tremor no telemovel.
+# Agora sao 2 oscilacoes por ciclo, baixo (pes na
+# barra) no centro das poses de contato 0/2 e alto
+# (-7 px) no centro da passagem/voo 1/3; inclinacao
+# e squash pela metade, squash em fase com o contato.
+const BALANCO_CORRIDA_PX := 7.0
+const INCLINACAO_CORRIDA_RAD := 0.03 # ~1,7 graus
+const SQUASH_CORRIDA := 0.0175 # 1,75%
 # Pes da silhueta na celula 256 exibida a 112 px:
 # fundo do alfa em y=240 -> 105 px do topo do no.
 const PES_Y := 105.0
@@ -305,6 +316,28 @@ static func _avancar_mostrado(mostrado: float,
 		+ velocidade * minf(delta, DELTA_MAX_ANIM))
 
 
+static func _balanco_corrida(tempo: float) -> float:
+	# 2 oscilacoes por ciclo de 0,48 s (4,17 Hz):
+	# 0 no centro das poses de contato 0/2 (t=0,06 e
+	# 0,30) e -7 px no centro da passagem/voo 1/3
+	# (t=0,18 e 0,42). Velocidade vertical maxima
+	# ~92 px/s, metade dos ~183 px/s do balanco antigo.
+	var fase := tempo * TAU / CICLO_CORRIDA
+	return -0.5 * BALANCO_CORRIDA_PX * (1.0 - sin(fase * 2.0))
+
+
+static func _inclinacao_corrida(tempo: float) -> float:
+	var fase := tempo * TAU / CICLO_CORRIDA
+	return sin(fase) * INCLINACAO_CORRIDA_RAD
+
+
+static func _squash_corrida(tempo: float) -> float:
+	# Maximo (comprimido) no contato, minimo
+	# (esticado) na passagem/voo, em fase com o balanco.
+	var fase := tempo * TAU / CICLO_CORRIDA
+	return sin(fase * 2.0) * SQUASH_CORRIDA
+
+
 static func _passo_corrida(tempo: float) -> int:
 	var t := fmod(tempo, CICLO_CORRIDA)
 	var acumulado := 0.0
@@ -365,15 +398,15 @@ func _atualizar_barra() -> void:
 		var pista_largura := _pista.size.x
 		if pista_largura <= 0.0:
 			pista_largura = largura
-		var fase := _corredor_tempo * TAU / CICLO_CORRIDA
-		var balanco := -absf(sin(fase * 2.0)) * 7.0
+		var balanco := _balanco_corrida(_corredor_tempo)
 		var ponta_x := _barra_fundo.position.x \
 			- _pista.position.x + 4.0 \
 			+ (largura - 8.0) * _mostrado
 		_corredor.position = _posicao_corredor(ponta_x,
 			pista_largura, _pista.size.y, balanco)
-		_corredor.rotation = sin(fase) * 0.06
-		var squash := sin(fase * 2.0) * 0.035
+		_corredor.rotation = _inclinacao_corrida(
+			_corredor_tempo)
+		var squash := _squash_corrida(_corredor_tempo)
 		_corredor.scale = Vector2(1.0 + squash, 1.0 - squash)
 
 

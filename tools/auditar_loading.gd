@@ -287,6 +287,60 @@ func _correr() -> void:
 		and int(loading.call("_passo_corrida", 0.479)) == 3
 		and int(loading.call("_passo_corrida", 0.481)) == 0,
 		"ordem 0,1,2,3 a 120 ms por quadro (ciclo 480 ms, sem encurtar o ultimo)")
+	# Variante sincronizada (2026-12-17): balanco de
+	# 7 px com 2 oscilacoes por ciclo, baixo no centro
+	# do contato 0/2 e alto no centro da passagem/voo
+	# 1/3, sem o tremor de 4 oscilacoes do abs() antigo.
+	var balanco_contato0: float = loading.call(
+		"_balanco_corrida", 0.06)
+	var balanco_voo1: float = loading.call(
+		"_balanco_corrida", 0.18)
+	var balanco_contato2: float = loading.call(
+		"_balanco_corrida", 0.30)
+	var balanco_voo3: float = loading.call(
+		"_balanco_corrida", 0.42)
+	var picos := 0
+	var velocidade_max := 0.0
+	var balanco_anterior: float = loading.call(
+		"_balanco_corrida", 0.0)
+	var subia := false
+	for i in range(1, 481):
+		var t := float(i) / 1000.0
+		var b: float = loading.call("_balanco_corrida", t)
+		velocidade_max = maxf(velocidade_max,
+			absf(b - balanco_anterior) * 1000.0)
+		if b < balanco_anterior - 0.0001:
+			subia = true
+		elif b > balanco_anterior + 0.0001 and subia:
+			picos += 1
+			subia = false
+		balanco_anterior = b
+	_ok(absf(balanco_contato0) < 0.01
+		and absf(balanco_voo1 + 7.0) < 0.01
+		and absf(balanco_contato2) < 0.01
+		and absf(balanco_voo3 + 7.0) < 0.01
+		and picos == 2,
+		"balanco sincronizado: contato %.2f/%.2f px, voo %.2f/%.2f px, %d oscilacoes por ciclo"
+		% [balanco_contato0, balanco_contato2,
+			balanco_voo1, balanco_voo3, picos])
+	_ok(velocidade_max > 80.0 and velocidade_max < 100.0,
+		"velocidade vertical maxima do balanco %.0f px/s (~92, metade dos ~183 antigos)"
+		% velocidade_max)
+	var inclinacao_max := 0.0
+	var squash_contato: float = loading.call(
+		"_squash_corrida", 0.06)
+	var squash_voo: float = loading.call(
+		"_squash_corrida", 0.18)
+	for i in 49:
+		inclinacao_max = maxf(inclinacao_max, absf(
+			float(loading.call("_inclinacao_corrida",
+				float(i) / 100.0))))
+	_ok(is_equal_approx(inclinacao_max, 0.03)
+		and is_equal_approx(squash_contato, 0.0175)
+		and is_equal_approx(squash_voo, -0.0175),
+		"inclinacao +-%.2f graus e squash +-%.2f%% em fase com o contato"
+		% [rad_to_deg(inclinacao_max),
+			squash_contato * 100.0])
 	# Dicas simples: quantidade, temas, sem repetir e
 	# largura legível dentro do painel de 680 px.
 	var dicas: Array = loading.get("DICAS")
