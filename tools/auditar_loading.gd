@@ -172,19 +172,21 @@ func _correr() -> void:
 	_ok(corredor != null and corredor.texture != null
 		and corredor.texture is AtlasTexture
 		and (corredor.texture as AtlasTexture).atlas != null
-		and (corredor.texture as AtlasTexture).atlas.resource_path
-			== "res://ui/nino_correndo.png"
+		and (corredor.texture as AtlasTexture).atlas.get_width() == 1024
+		and (corredor.texture as AtlasTexture).atlas.get_height() == 512
 		and (corredor.texture as AtlasTexture).region.size
 			== Vector2(256, 256),
 		"Nino a correr com atlas de 8 quadros sobre a barra")
-	# Sem a barra laranja de rastro abaixo do Nino e
-	# acima da barra verde (removida a pedido do Marcelo,
-	# 2026-12-16); fica só o brilho discreto da chama.
+	# Sem barra laranja de rastro e sem brilho de chama:
+	# a silhueta nova (2026-12-17) nao tem tocha.
 	var rastro: Node = loading.get_node_or_null(
 		"CamadaLoading/OverlayLoading/PainelLoading/PistaCorredor/RastroLuz")
-	_ok(rastro == null,
-		"sem barra laranja de rastro acima da barra de loading")
-	var sprite_tex := load("res://ui/nino_correndo.png") as Texture2D
+	var brilho: Node = loading.get_node_or_null(
+		"CamadaLoading/OverlayLoading/PainelLoading/PistaCorredor/BrilhoTocha")
+	_ok(rastro == null and brilho == null,
+		"sem barra laranja nem brilho de tocha no loading")
+	var sprite_tex := (corredor.texture as AtlasTexture).atlas \
+		if corredor != null and corredor.texture is AtlasTexture else null
 	var sprite_img := sprite_tex.get_image() \
 		if sprite_tex != null else null
 	var opacos := 0
@@ -207,6 +209,31 @@ func _correr() -> void:
 		and float(opacos) / float(amostras) > 0.15,
 		"sprite transparente sem quadriculado (%.0f%% transparente)"
 		% (100.0 * float(transparentes) / float(maxi(amostras, 1))))
+	# Diferenca de alfa entre quadros consecutivos na
+	# ordem de exibicao 0,2,4,6,1,3,5,7 (previa da
+	# silhueta nova: 3,8% a 13,6%).
+	var ordem := [0, 2, 4, 6, 1, 3, 5, 7]
+	var dif_min := 100.0
+	var dif_max := 0.0
+	if sprite_img != null:
+		for passo in 8:
+			var a: int = ordem[passo]
+			var b: int = ordem[(passo + 1) % 8]
+			var diferentes := 0
+			for y in range(0, 256, 2):
+				for x in range(0, 256, 2):
+					var aa := sprite_img.get_pixel(
+						(a % 4) * 256 + x, (a / 4) * 256 + y).a
+					var bb := sprite_img.get_pixel(
+						(b % 4) * 256 + x, (b / 4) * 256 + y).a
+					if absf(aa - bb) > 0.05:
+						diferentes += 1
+			var pct := 100.0 * float(diferentes) / float(128 * 128)
+			dif_min = minf(dif_min, pct)
+			dif_max = maxf(dif_max, pct)
+	_ok(sprite_img != null and dif_min > 2.0 and dif_max > 8.0,
+		"quadros da corrida diferem %.1f%% a %.1f%% na ordem de exibicao"
+		% [dif_min, dif_max])
 	# Dicas simples: quantidade, temas, sem repetir e
 	# largura legível dentro do painel de 680 px.
 	var dicas: Array = loading.get("DICAS")

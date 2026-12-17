@@ -15,15 +15,15 @@ extends Node
 ## Input bloqueado pelo overlay até ao fade de saída;
 ## tempo mínimo de exibição para não piscar; dicas do
 ## jogo a rodar se a espera passar de ~2,5 s. Sobre a
-## barra, a silhueta do Nino a correr com uma tocha
-## (ui/nino_correndo.png, 8 quadros extraídos da mesma
-## arte por tools/extrair_loading_fogueira.py) avança
-## com o progresso real mostrado, com balanço, ciclo de
-## corrida e brilho discreto da chama. O jogo
+## barra, a silhueta nova do Nino a correr sem tocha
+## (folha do Marcelo, 2026-12-17; 8 quadros em
+## ui/nino_correndo_dados.gd) avança com o progresso
+## real mostrado, com balanço e ciclo de corrida. O jogo
 ## fica filho desta cena: "Reiniciar" nas Configurações
 ## (reload_current_scene) volta a passar pelo loading.
 
 const IlhaGohud := preload("res://ui/ilha_gohud.gd")
+const NinoCorrendo := preload("res://ui/nino_correndo_dados.gd")
 const CENA_JOGO := "res://scenes/main.tscn"
 const TEMPO_MINIMO := 0.9
 const TEMPO_FADE := 0.35
@@ -60,7 +60,6 @@ var _dica: Label = null
 var _barra_fundo: Panel = null
 var _barra: Panel = null
 var _pista: Control = null
-var _brilho: Panel = null
 var _corredor: TextureRect = null
 var _corredor_atlas: AtlasTexture = null
 var _corredor_tempo := 0.0
@@ -135,9 +134,9 @@ func _construir_ui() -> void:
 	_rotulo = _etiqueta("A preparar a ilha…", 30)
 	_rotulo.name = "RotuloEtapa"
 	painel.add_child(_rotulo)
-	# Pista do Nino a correr sobre a barra: brilho
-	# discreto da chama e a silhueta animada, sem barra
-	# laranja de rastro (removida a pedido do Marcelo).
+	# Pista do Nino a correr sobre a barra: só a
+	# silhueta nova animada, sem tocha, sem brilho de
+	# chama e sem barra laranja de rastro.
 	# A posição segue o progresso mostrado (o mesmo da
 	# barra), nunca uma percentagem inventada.
 	_pista = Control.new()
@@ -145,16 +144,8 @@ func _construir_ui() -> void:
 	_pista.custom_minimum_size = Vector2(680, 106)
 	_pista.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	painel.add_child(_pista)
-	_brilho = Panel.new()
-	_brilho.name = "BrilhoTocha"
-	_brilho.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var estilo_brilho := StyleBoxFlat.new()
-	estilo_brilho.bg_color = Color(1.0, 0.66, 0.22, 0.28)
-	estilo_brilho.set_corner_radius_all(26)
-	_brilho.add_theme_stylebox_override("panel", estilo_brilho)
-	_pista.add_child(_brilho)
 	_corredor_atlas = AtlasTexture.new()
-	_corredor_atlas.atlas = preload("res://ui/nino_correndo.png")
+	_corredor_atlas.atlas = NinoCorrendo.textura()
 	_corredor_atlas.region = Rect2(0, 0, 256, 256)
 	_corredor = TextureRect.new()
 	_corredor.name = "NinoCorrendo"
@@ -307,7 +298,7 @@ func _atualizar_barra() -> void:
 	_barra.position = Vector2(4, 4)
 	_barra.size = Vector2(maxf(0.0, (largura - 8.0) * _mostrado), 22)
 	# Nino a correr: pés sobre a barra, x pelo progresso
-	# mostrado, balanço do ciclo e brilho da chama.
+	# mostrado e balanço do ciclo.
 	if _corredor != null and _pista != null:
 		var pista_largura := _pista.size.x
 		if pista_largura <= 0.0:
@@ -320,10 +311,7 @@ func _atualizar_barra() -> void:
 		_corredor.rotation = sin(fase) * 0.06
 		var squash := sin(fase * 2.0) * 0.035
 		_corredor.scale = Vector2(1.0 + squash, 1.0 - squash)
-		var chama := _corredor.position + Vector2(88, 16)
-		if _brilho != null:
-			_brilho.size = Vector2(60, 60)
-			_brilho.position = chama - Vector2(30, 30)
+
 
 
 func get_progresso() -> float:
