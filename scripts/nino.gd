@@ -422,6 +422,16 @@ func _chao_y(x: float, z: float) -> float:
 	return Terreno.altura(x, z)
 
 func _ready() -> void:
+	# Subida às ruínas (2026-12-16): a grelha de colisão
+	# do terreno (0,5 m) cria triângulos locais de
+	# 45-47 graus na rampa em zigue-zague mesmo com o
+	# declive do eixo a 29-57%; com o limite por omissão
+	# de 45 graus a cápsula encravava a meio da subida.
+	# 52 graus dá margem à rampa sem abrir paredes
+	# verticais (escadas do monolito, muros, portão
+	# continuam parede) nem a face sul do platô (~54
+	# graus). Velocidade, salto e snap inalterados.
+	floor_max_angle = deg_to_rad(52.0)
 	# Visual novo (folha de referência, expressão determinada):
 	# caixas fundidas por pivô/cor sobre os pivôs da cena; as
 	# malhas antigas ficam escondidas. Vale também para a

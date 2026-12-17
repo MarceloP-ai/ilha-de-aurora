@@ -69,13 +69,55 @@ const ROTA := [
 	[-2.5, 19.0], [-1.0, 17.8], [-2.6, 16.2], [-1.0, 15.5],
 	[3.5, 12.0], [5.0, 8.0], [5.0, 4.0], [6.5, 0.5],
 	[7.8, -0.8], [9.0, -1.6], [10.8, -2.8], [11.2, -4.0],
-	[7.8, -0.8], [6.5, 0.5], [5.0, 4.0], [2.0, 0.0], [-1.5, -3.5],
-	[-4.5, -1.0], [-8.0, 0.5], [-11.5, 1.5], [-13.5, 0.0],
-	[-13.0, -3.0], [-13.0, -6.5],
+	[7.8, -0.8], [6.5, 0.5], [5.0, 4.0], [1.8, 4.0],
+	[0.8, 2.0], [-0.7, -1.2], [-1.8, -4.0], [-3.6, -6.6],
+	[-5.0, -2.2], [-6.0, -2.2], [-13.0, -6.5],
 ]
 # Alturas-alvo da rota nos pontos de subida (índice ->
 # altura); nos restantes vale a altura natural do relevo.
 const ROTA_ALTURAS := {
+	0: 0.85, 1: 0.90, 2: 0.94, 3: 1.02, 4: 1.10, 5: 1.15,
+	6: 1.12, 7: 1.2, 8: 1.7, 9: 3.2, 10: PLATO_OBELISCO_Y,
+	11: PLATO_OBELISCO_Y, 12: 1.7, 13: 1.2, 14: 1.12, 15: 1.12,
+	16: 1.19, 17: 2.55, 18: 4.25, 19: 5.80,
+	20: PLATO_RUINAS_Y, 21: PLATO_RUINAS_Y,
+	22: PLATO_RUINAS_Y,
+}
+# Rampa física de subida às ruínas (correção 2026-12-16):
+# a rota antiga atravessava o canal em vau e apontava a
+# pontos que o platô alargado engoliu; o aplanamento do
+# platô, aplicado por último, transformava a face leste
+# numa parede de ~54 graus e o Nino (sem step-up)
+# não subia. A rampa em zigue-
+# zague pela face leste tem declives de 29-57% (16-30
+# graus), núcleo de ~3,2 m e entrada leste da praça a
+# z=-2,2 (vão entre a parede este e o arbusto). É
+# aplicada DEPOIS do platô e do canal, para o corredor
+# não ser escavado de volta.
+# [x, z, altura-alvo]
+const RAMPA_RUINAS := [
+	[1.8, 4.0, 1.12], [0.8, 2.0, 1.19], [-0.7, -1.2, 2.55],
+	[-1.8, -4.0, 4.25], [-3.6, -6.6, 5.80],
+	[-5.0, -2.2, PLATO_RUINAS_Y],
+	[-6.0, -2.2, PLATO_RUINAS_Y],
+]
+# Corredor de relevo/textura/recursos congelado na rota
+# anterior à rampa: _dist_rota alimenta o aplanamento
+# base, a textura de caminho e a exclusão/pontuação dos
+# recursos. Trocar a ROTA inteira nesse cálculo
+# redistribuía 32 dos 106 nós pela ilha; com o corredor
+# congelado, só a rampa (exclusão própria) mexe nos nós
+# que estavam em cima dela. A ROTA acima é a rota física
+# auditável atual.
+const CORREDOR_TERRENO := [
+	[-2.5, 19.0], [-1.0, 17.8], [-2.6, 16.2], [-1.0, 15.5],
+	[3.5, 12.0], [5.0, 8.0], [5.0, 4.0], [6.5, 0.5],
+	[7.8, -0.8], [9.0, -1.6], [10.8, -2.8], [11.2, -4.0],
+	[7.8, -0.8], [6.5, 0.5], [5.0, 4.0], [2.0, 0.0], [-1.5, -3.5],
+	[-4.5, -1.0], [-8.0, 0.5], [-11.5, 1.5], [-13.5, 0.0],
+	[-13.0, -3.0], [-13.0, -6.5],
+]
+const CORREDOR_ALTURAS := {
 	0: 0.85, 1: 0.90, 2: 0.94, 3: 1.02, 4: 1.10, 5: 1.15,
 	6: 1.12, 7: 1.2, 8: 1.7, 9: 3.2, 10: PLATO_OBELISCO_Y,
 	11: PLATO_OBELISCO_Y, 12: 1.7, 13: 1.2, 14: 1.12, 15: 1.25,
@@ -121,16 +163,18 @@ static func _dist_rota(x: float, z: float) -> Array:
 	# encravava a andar. Média ponderada por distância.
 	var soma := 0.0
 	var pesos := 0.0
-	for i in range(ROTA.size() - 1):
-		var a := Vector2(ROTA[i][0], ROTA[i][1])
-		var b := Vector2(ROTA[i + 1][0], ROTA[i + 1][1])
+	for i in range(CORREDOR_TERRENO.size() - 1):
+		var a := Vector2(CORREDOR_TERRENO[i][0],
+			CORREDOR_TERRENO[i][1])
+		var b := Vector2(CORREDOR_TERRENO[i + 1][0],
+			CORREDOR_TERRENO[i + 1][1])
 		var ab := b - a
 		var t := clampf((p - a).dot(ab) / ab.length_squared(),
 			0.0, 1.0)
 		var d := p.distance_to(a + ab * t)
 		melhor = minf(melhor, d)
-		var ha: float = ROTA_ALTURAS.get(i, -999.0)
-		var hb: float = ROTA_ALTURAS.get(i + 1, -999.0)
+		var ha: float = CORREDOR_ALTURAS.get(i, -999.0)
+		var hb: float = CORREDOR_ALTURAS.get(i + 1, -999.0)
 		var alvo_seg := -999.0
 		if ha > -900.0 and hb > -900.0:
 			alvo_seg = lerpf(ha, hb, t)
@@ -144,6 +188,36 @@ static func _dist_rota(x: float, z: float) -> Array:
 			pesos += peso
 	var altura_alvo := soma / pesos if pesos > 0.0 else -999.0
 	return [melhor, altura_alvo]
+
+
+static func _dist_rampa_ruinas(x: float, z: float) -> Array:
+	# Distância ao eixo da rampa e altura-alvo. A altura
+	# é média ponderada com núcleo estreito (sigma
+	# 0,7 m): no eixo manda o segmento próprio (a perna
+	# seguinte fica a ~2,5 m e pesa <1%), e entre as
+	# pernas do zigue-zague a transição faz-se em ~1,4 m
+	# em vez de um penhasco na linha equidistante
+	# (sigma 0,4 criava parede lateral de 47-63 graus).
+	var p := Vector2(x, z)
+	var melhor := 999.0
+	var soma := 0.0
+	var pesos := 0.0
+	for i in range(RAMPA_RUINAS.size() - 1):
+		var a := Vector2(RAMPA_RUINAS[i][0], RAMPA_RUINAS[i][1])
+		var b := Vector2(RAMPA_RUINAS[i + 1][0],
+			RAMPA_RUINAS[i + 1][1])
+		var ab := b - a
+		var t := clampf((p - a).dot(ab) / ab.length_squared(),
+			0.0, 1.0)
+		var d := p.distance_to(a + ab * t)
+		melhor = minf(melhor, d)
+		if d < 4.0:
+			var peso := exp(-d * d / 0.98)
+			soma += lerpf(float(RAMPA_RUINAS[i][2]),
+				float(RAMPA_RUINAS[i + 1][2]), t) * peso
+			pesos += peso
+	var alvo := soma / pesos if pesos > 0.0 else -999.0
+	return [melhor, alvo]
 
 
 static func no_anexo(x: float, z: float) -> bool:
@@ -270,6 +344,15 @@ static func _altura_bruta_base(x: float, z: float) -> float:
 		forca *= smoothstep(-0.5, 0.5,
 			minf(d_ruinas, d_obelisco))
 		h = lerpf(h, alvo, forca)
+	# Rampa das ruínas por último (correção 2026-12-16):
+	# núcleo de ~3,2 m na altura-alvo da polilinha,
+	# transição para a encosta até 3,2 m do eixo. Sem
+	# isto o platô (aplanado acima) e o canal voltavam a
+	# escavar o caminho e a face leste ficava parede.
+	var rampa := _dist_rampa_ruinas(x, z)
+	if float(rampa[0]) < 3.2:
+		h = lerpf(float(rampa[1]), h,
+			smoothstep(1.6, 3.2, float(rampa[0])))
 	return h
 
 
@@ -280,7 +363,8 @@ static func altura(x: float, z: float) -> float:
 	var h := altura_bruta(x, z)
 	if x > 24.0:
 		return roundf(h / 0.17) * 0.17
-	var d_rota: float = _dist_rota(x, z)[0]
+	var d_rota: float = minf(float(_dist_rota(x, z)[0]),
+		float(_dist_rampa_ruinas(x, z)[0]))
 	var fino := smoothstep(3.0, 1.4, d_rota)
 	if _dist_rect(Vector2(x, z), PLATO_RUINAS) < 0.6 \
 			or _dist_rect(Vector2(x, z), PLATO_OBELISCO) < 0.6:
@@ -304,8 +388,9 @@ static func _destino_topo(x: float, z: float, h: float,
 	if absf(x - 32.0) < 0.95 and z > -22.0 and z < -4.0:
 		return "terra"
 	var d_rota: float = _dist_rota(x, z)[0]
-	if d_rota < 0.95:
-		return "terra" # caminho
+	if d_rota < 0.95 \
+			or float(_dist_rampa_ruinas(x, z)[0]) < 1.05:
+		return "terra" # caminho (inclui a rampa das ruínas)
 	var d_canal := absf(x - centro_canal(z))
 	if d_canal < 2.0 and h < 1.1:
 		return "areia"
@@ -327,7 +412,8 @@ static func _destino_topo(x: float, z: float, h: float,
 
 static func _destino_lado(x: float, z: float, h: float,
 		queda: float) -> String:
-	var d_rota: float = _dist_rota(x, z)[0]
+	var d_rota: float = minf(float(_dist_rota(x, z)[0]),
+		float(_dist_rampa_ruinas(x, z)[0]))
 	if d_rota < 1.3 and queda < 2.04:
 		return "terra"
 	if queda >= 1.36 or h > 4.4:
@@ -786,7 +872,8 @@ static func _candidato_recurso(tipo: String, x: float, z: float,
 		return -999.0
 	if absf(x - centro_canal(z)) < 3.0:
 		return -999.0
-	if _dist_rota(x, z)[0] < 1.7:
+	if _dist_rota(x, z)[0] < 1.7 \
+			or float(_dist_rampa_ruinas(x, z)[0]) < 1.7:
 		return -999.0
 	for zona in ZONAS_CONSTRUCAO:
 		if Vector2(x, z).distance_to(zona[0]) \
@@ -897,7 +984,8 @@ static func _rocha_candidato_livre(tipo: String, x: float,
 	if tipo in ["pedra", "rocha", "rocha_praia"] \
 			and declive(x, z) > 0.52:
 		return false
-	if _dist_rota(x, z)[0] < 2.0:
+	if _dist_rota(x, z)[0] < 2.0 \
+			or float(_dist_rampa_ruinas(x, z)[0]) < 2.0:
 		return false
 	if absf(x - centro_canal(z)) < 3.4:
 		return false
@@ -1241,17 +1329,44 @@ static func calcular_satelites_rochas(defs: Array,
 	# natural, sem virar no coletavel nem colisor).
 	# Validados contra rota/canal/barco/zonas/declive/
 	# limites e distancia a recursos e satelites.
+	# Com tabela válida, satélites de donos que não
+	# mudaram de sítio e fora da rampa ficam onde
+	# estavam (mesma preservação das posições); só os
+	# em falta são procurados de novo.
 	var resultado: Array = []
 	var aceites: Array = []
+	var contagem_original := {}
+	var contagem_preservada := {}
+	if _tabela_valida(defs):
+		for sat in TabelaPosicoes.SATELITES:
+			var dono_idx := int(sat["indice"])
+			contagem_original[dono_idx] = int(
+				contagem_original.get(dono_idx, 0)) + 1
+			var sp: Vector3 = sat["pos"]
+			var dono_atual: Vector3 = posicoes[dono_idx]
+			var dono_tabela: Vector3 = \
+				TabelaPosicoes.POSICOES[dono_idx]
+			if dono_atual.distance_to(dono_tabela) < 0.01 \
+					and float(_dist_rampa_ruinas(
+						sp.x, sp.z)[0]) >= 1.6 \
+					and absf(altura(sp.x, sp.z) + 0.16
+						- sp.y) <= 0.25:
+				resultado.append(sat.duplicate())
+				aceites.append(Vector2(sp.x, sp.z))
+				contagem_preservada[dono_idx] = int(
+					contagem_preservada.get(dono_idx, 0)) + 1
 	for i in defs.size():
 		var tipo := String(defs[i][0])
 		if tipo not in ["pedra", "rocha", "rocha_praia"]:
 			continue
 		var dono: Vector3 = posicoes[i]
 		var quantos := 2 if _hash_rocha(i, 41.0) < 0.45 else 1
+		if _tabela_valida(defs):
+			quantos = int(contagem_original.get(i, 0)) \
+				- int(contagem_preservada.get(i, 0))
 		for k in quantos:
 			var colocado := false
-			for tentativa in range(28):
+			for tentativa in range(28, 128):
 				if colocado:
 					break
 				var ang := _hash_rocha(i,
@@ -1267,6 +1382,7 @@ static func calcular_satelites_rochas(defs: Array,
 						or declive(x, z) > 0.68:
 					continue
 				if _dist_rota(x, z)[0] < 1.6 \
+						or float(_dist_rampa_ruinas(x, z)[0]) < 1.6 \
 						or absf(x - centro_canal(z)) < 2.6:
 					continue
 				if _dist_rect(Vector2(x, z), PLATO_RUINAS) < 1.0 \
@@ -1347,6 +1463,92 @@ static func posicoes_recursos(defs: Array) -> Array:
 	return calcular_posicoes_recursos(defs)
 
 
+static func _reparar_posicoes_tabela(defs: Array) -> Array:
+	# Distribuição aprovada preservada (2026-12-16): a
+	# tabela é a distribuição que o Marcelo já viu e
+	# auditou (rochas sem fileiras, folga da vegetação,
+	# amontoados planos). Recalcular do zero a cada
+	# ajuste de terreno reespalhava 20-33 nós em cascata
+	# e quebrava essas folgas. Com a tabela válida, só
+	# os nós invalidados pelo terreno atual (sobre a
+	# rampa das ruínas ou com a altura desfasada) são
+	# relocalizados, validados contra todos os outros;
+	# os restantes ficam exatamente onde estavam.
+	var resultado: Array = []
+	resultado.assign(TabelaPosicoes.POSICOES)
+	for idx in defs.size():
+		var tipo := String(defs[idx][0])
+		var atual: Vector3 = resultado[idx]
+		var limite := 2.0 if tipo in ["pedra", "rocha",
+			"rocha_praia"] else 1.7
+		if float(_dist_rampa_ruinas(atual.x, atual.z)[0]) \
+				>= limite \
+				and absf(altura(atual.x, atual.z) - atual.y) \
+				<= 0.2:
+			continue
+		var melhor := atual
+		var melhor_pontos := -9999.0
+		var gx := -21.0
+		while gx <= 21.0:
+			var gz := -21.0
+			while gz <= 21.0:
+				var h := altura(gx, gz)
+				var pontos := _candidato_recurso(tipo,
+					gx, gz, h, declive(gx, gz))
+				if pontos > -900.0:
+					var livre := true
+					for j in defs.size():
+						if j == idx:
+							continue
+						var outro: Vector3 = resultado[j]
+						var tipo_outro := String(defs[j][0])
+						var minimo := 1.9
+						if tipo in ["pedra", "rocha",
+								"rocha_praia"]:
+							minimo = maxf(minimo,
+								_folga_recurso(tipo_outro))
+							if tipo_outro in ["pedra",
+									"rocha", "rocha_praia"]:
+								minimo = 2.55
+						elif tipo_outro in ["pedra",
+								"rocha", "rocha_praia"]:
+							minimo = maxf(minimo,
+								_folga_recurso(tipo))
+						if tipo in ["arbusto", "palmeira",
+								"coqueiro"] and tipo_outro in \
+								["arbusto", "palmeira",
+								"coqueiro"]:
+							minimo = 3.0
+						if Vector2(gx, gz).distance_to(
+								Vector2(outro.x, outro.z)) \
+								< minimo:
+							livre = false
+							break
+					if livre:
+						if tipo in ["pedra", "rocha",
+								"rocha_praia"]:
+							var colocadas: Array = []
+							for j in defs.size():
+								if j != idx and String(
+										defs[j][0]) in ["pedra",
+										"rocha", "rocha_praia"]:
+									var outro_r: Vector3 = \
+										resultado[j]
+									colocadas.append([j, Vector2(
+										outro_r.x, outro_r.z)])
+							pontos -= _penalidade_alinhamento(
+								Vector2(gx, gz), colocadas) * 2.0
+						pontos -= Vector2(gx, gz).distance_to(
+							Vector2(atual.x, atual.z)) * 0.05
+						if pontos > melhor_pontos:
+							melhor_pontos = pontos
+							melhor = Vector3(gx, h, gz)
+				gz += 0.5
+			gx += 0.5
+		resultado[idx] = melhor
+	return resultado
+
+
 static func calcular_posicoes_recursos(defs: Array) -> Array:
 	# Mesmos tipos/índices dos nós de produção (saves de nós
 	# coletados continuam válidos), posições redistribuídas
@@ -1354,6 +1556,11 @@ static func calcular_posicoes_recursos(defs: Array) -> Array:
 	# rochas da praia a sul, árvores na parte baixa, rocha
 	# dura nas encostas, arbustos novos no lugar de parte
 	# dos montes de folhas (resources.gd decide o tipo).
+	# Com tabela válida vale a reparação local acima; o
+	# cálculo completo abaixo é para tabela ausente ou
+	# tipos mudados.
+	if _tabela_valida(defs):
+		return _reparar_posicoes_tabela(defs)
 	var candidatos: Array = []
 	var gx := -21.0
 	while gx <= 21.0:

@@ -715,10 +715,13 @@ func _construir_geometria() -> void:
 	# platô falhava (corredor da rota a escavar por baixo
 	# da praça, conjunto maior que o platô) o Nino caía
 	# pelo piso visual ao girar o espelho Lua. Laje
-	# invisível a y=1,02 cobrindo o conjunto inteiro
-	# (x 38,6..55,7, z -16,0..7,6), rente ao terreno do
-	# platô (7,14 m globais) e abaixo dos passeios.
-	_colisor("PisoRuinas", Vector3(47.15, 0.97, -4.2),
+	# invisível com topo a y=0,99 cobrindo o conjunto
+	# inteiro (x 38,6..55,7, z -16,0..7,6), 0,01 m
+	# abaixo do terreno do platô (7,14 m globais):
+	# com o topo a 7,16 a lateral leste da laje era um
+	# degrau de 51 graus na entrada da rampa de subida
+	# (correção 2026-12-16) e a cápsula encravava nela.
+	_colisor("PisoRuinas", Vector3(47.15, 0.94, -4.2),
 		Vector3(17.1, 0.1, 23.6))
 	# Passeios/praça/pátio (leitura do percurso, sem colisão).
 	pecas.append([_caixa_peca(Vector3(12.5, 0.06, 2.4)), Vector3(47.75, 1.03, 4.5), Vector3.ZERO, Vector3.ONE, COR_PEDRA_CHAO])

@@ -168,6 +168,46 @@ func _correr() -> void:
 			<= vista.y
 		and fundo_painel.size.x >= 680.0,
 		"fundo de contraste do painel de progresso")
+	# Dicas simples: quantidade, temas, sem repetir e
+	# largura legível dentro do painel de 680 px.
+	var dicas: Array = loading.get("DICAS")
+	var dica_label: Label = loading.get_node_or_null(
+		"CamadaLoading/OverlayLoading/PainelLoading/RotuloDica")
+	var dicas_unicas := {}
+	var maior_dica := 0
+	var maior_largura := 0.0
+	var texto_dicas := ""
+	for dica in dicas:
+		var texto := String(dica)
+		dicas_unicas[texto] = true
+		maior_dica = maxi(maior_dica, texto.length())
+		texto_dicas += " " + texto.to_lower()
+		if dica_label != null:
+			var fonte := dica_label.get_theme_font("font")
+			if fonte != null:
+				maior_largura = maxf(maior_largura,
+					fonte.get_string_size(texto,
+						HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x)
+	_ok(dicas.size() >= 18 and dicas_unicas.size() == dicas.size(),
+		"%d dicas simples sem repetir" % dicas.size())
+	_ok(maior_dica <= 58 and maior_largura <= 660.0,
+		"dicas curtas e legiveis (maior %d letras, %.0f px)"
+		% [maior_dica, maior_largura])
+	var temas_ok := true
+	for tema in ["machado", "picareta", "fogueira", "noite",
+			"estação", "espelhos", "viking", "amontoados",
+			"abrigo", "salva"]:
+		if tema not in texto_dicas:
+			temas_ok = false
+	_ok(temas_ok,
+		"dicas cobrem ferramentas, frio, estacoes, espelhos, viking, folhas, abrigo e save")
+	var dica_antes := dica_label.text if dica_label != null else ""
+	loading.set("_dica_tempo", 2.6)
+	await process_frame
+	await process_frame
+	_ok(dica_label != null and dica_label.text != dica_antes
+		and dica_label.text in dicas,
+		"dica troca na rotacao de 2,5 s")
 	# Progresso monótono + toque bloqueado a meio.
 	var ultimo := -1.0
 	var monotono := true

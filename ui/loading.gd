@@ -22,12 +22,26 @@ const CENA_JOGO := "res://scenes/main.tscn"
 const TEMPO_MINIMO := 0.9
 const TEMPO_FADE := 0.35
 const DICAS: Array[String] = [
-	"Árvores só caem com o Machado.",
-	"À noite, fica perto da fogueira para não arrefecer.",
-	"Pedrinhas soltas apanham-se à mão, sem ferramenta.",
-	"A Mochila guarda o Livro de Sobrevivência com os crafts.",
-	"Os espelhos das ruínas giram de 45 em 45 graus.",
-	"Chuva de verão traz vento, raios e trovões.",
+	"Use o Machado para cortar árvores.",
+	"Use a Picareta para quebrar pedras e minério.",
+	"Pedrinhas soltas podem ser pegas com a mão.",
+	"Amontoados de folhas dão folhas em dois toques.",
+	"Arbustos dão folhas e madeira com as mãos.",
+	"Abra a Mochila para fazer itens e ferramentas.",
+	"Guarde madeira e folhas para a primeira noite.",
+	"À noite, fique perto da fogueira para se aquecer.",
+	"A tocha também ajuda contra o frio da noite.",
+	"Faça um abrigo para passar a noite com segurança.",
+	"Durma na cama à noite para acordar de manhã.",
+	"Perto da mesa, você pode fazer a fogueira forte.",
+	"Ferramentas gastam com o uso e podem ser reparadas.",
+	"Cada estação muda a chuva e o tempo da ilha.",
+	"A chuva de verão pode trazer vento e raios.",
+	"Gire os espelhos para levar a luz ao cristal.",
+	"Fale com o viking para ajudar a consertar o barco.",
+	"O escudo e a armadura do viking protegem do frio.",
+	"O jogo salva sozinho a cada minuto.",
+	"Você também pode salvar nas Configurações.",
 ]
 
 var _inicio_msec := 0

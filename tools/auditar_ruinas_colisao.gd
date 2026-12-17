@@ -71,6 +71,7 @@ func _run() -> void:
 	var plato := Terreno.PLATO_RUINAS
 	var fora_plato := 0
 	var nao_plano := 0
+	var entalhe_rampa := 0
 	var x := -22.5
 	while x <= -4.8:
 		var z := -22.7
@@ -79,14 +80,24 @@ func _run() -> void:
 				fora_plato += 1
 			if absf(Terreno.altura(x, z)
 					- Terreno.PLATO_RUINAS_Y) > 0.01:
-				nao_plano += 1
+				# Entalhe da rampa de subida na borda
+				# leste do platô (2026-12-16): o terreno
+				# desce pela rampa, mas a laje PisoRuinas
+				# mantém o chão físico contínuo (grade e
+				# cápsula abaixo provam-no). Fora do
+				# corredor da rampa tem de estar plano.
+				if float(Terreno._dist_rampa_ruinas(x, z)[0]) < 3.2:
+					entalhe_rampa += 1
+				else:
+					nao_plano += 1
 			z += 0.5
 		x += 0.5
-	print("TERRENO fora_plato=", fora_plato, " nao_plano=", nao_plano)
+	print("TERRENO fora_plato=", fora_plato, " nao_plano=", nao_plano,
+		" entalhe_rampa=", entalhe_rampa)
 	_ok(fora_plato == 0,
 		"conjunto das ruinas todo sobre o plato")
 	_ok(nao_plano == 0,
-		"terreno plano a 7,14 m sob todo o conjunto")
+		"terreno plano a 7,14 m sob o conjunto (fora do entalhe da rampa)")
 	# 2) Chão físico em grade (raycast curto sobre o piso).
 	var espaco = cena.get_world_3d().direct_space_state
 	var sem_chao := 0
