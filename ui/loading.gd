@@ -3,8 +3,8 @@ extends Node
 ## 2026-12-16): cena principal nova, leve, que mostra a
 ## arte da fogueira aprovada pelo Marcelo
 ## (ui/loading_fogueira.png, Nino sentado à beira da
-## fogueira com a cabana atrás, título composto em
-## código em placa de madeira) enquanto carrega a cena do
+## fogueira com a cabana atrás, sem título sobre a arte)
+## enquanto carrega a cena do
 ## jogo em thread (ResourceLoader) e a monta por etapas
 ## com progresso REAL (sinais etapa_carregamento do
 ## main.gd) — nada de percentagem inventada. A causa da
@@ -99,38 +99,6 @@ func _construir_ui() -> void:
 	fundo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overlay.add_child(fundo)
 	var margens := IlhaGohud.margins_for(get_viewport())
-	# Título composto em código em placa de madeira, na
-	# mesma geometria do boot splash (tools/gerar_splash.py:
-	# centro x=600, y 24..104 em 1280x720) para a transição
-	# splash -> loading não saltar. Centrado sobre o céu
-	# entre as ruínas e a cabana; área segura respeitada
-	# nas margens.
-	var placa := Panel.new()
-	placa.name = "PlacaTitulo"
-	placa.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	placa.offset_left = -310.0 + margens.x
-	placa.offset_right = 230.0 - margens.z
-	placa.offset_top = 24.0 + margens.y
-	placa.offset_bottom = 104.0 + margens.y
-	placa.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var estilo_placa := StyleBoxFlat.new()
-	estilo_placa.bg_color = Color(0.42, 0.29, 0.17, 0.95)
-	estilo_placa.border_color = Color(0.93, 0.86, 0.68)
-	estilo_placa.set_border_width_all(5)
-	estilo_placa.set_corner_radius_all(22)
-	estilo_placa.shadow_color = Color(0.12, 0.07, 0.03, 0.45)
-	estilo_placa.shadow_size = 8
-	estilo_placa.shadow_offset = Vector2(0, 5)
-	placa.add_theme_stylebox_override("panel", estilo_placa)
-	_overlay.add_child(placa)
-	var titulo := _etiqueta("Ilha de Aurora", 54)
-	titulo.name = "TituloJogo"
-	titulo.set_anchors_preset(Control.PRESET_FULL_RECT)
-	titulo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	titulo.add_theme_color_override("font_outline_color",
-		Color(0.17, 0.10, 0.05))
-	titulo.add_theme_constant_override("outline_size", 6)
-	placa.add_child(titulo)
 	# Fundo escuro translúcido atrás do painel inferior:
 	# a etapa, o Nino a correr, a barra e a dica precisam
 	# de contraste garantido sobre a arte.

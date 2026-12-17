@@ -123,7 +123,7 @@ func _correr() -> void:
 	_ok(camada != null and camada.layer >= 100,
 		"overlay acima do HUD (layer %d)"
 		% (camada.layer if camada != null else -1))
-	# Arte da fogueira + título composto em código.
+	# Arte da fogueira, sem título nem placa sobre a arte.
 	var fundo: TextureRect = loading.get_node_or_null(
 		"CamadaLoading/OverlayLoading/Splash")
 	_ok(fundo != null and fundo.texture != null
@@ -139,28 +139,22 @@ func _correr() -> void:
 	var splash_tex := load("res://ui/splash_ilha.png") as Texture2D
 	_ok(splash_tex != null and splash_tex.get_width() == 1280
 		and splash_tex.get_height() == 720,
-		"boot splash 1280x720 com arte e titulo")
-	var placa: Panel = loading.get_node_or_null(
+		"boot splash 1280x720 com arte, sem titulo")
+	var placa: Node = loading.get_node_or_null(
 		"CamadaLoading/OverlayLoading/PlacaTitulo")
-	var titulo: Label = loading.get_node_or_null(
+	var titulo: Node = loading.get_node_or_null(
 		"CamadaLoading/OverlayLoading/PlacaTitulo/TituloJogo")
+	var texto_titulo := false
+	var pilha: Array[Node] = [overlay]
+	while not pilha.is_empty():
+		var no: Node = pilha.pop_back()
+		if no is Label and (no as Label).text == "Ilha de Aurora":
+			texto_titulo = true
+		for filho in no.get_children():
+			pilha.append(filho)
+	_ok(placa == null and titulo == null and not texto_titulo,
+		"sem placa nem escrita Ilha de Aurora no loading")
 	var vista := root.get_visible_rect().size
-	_ok(titulo != null and titulo.text == "Ilha de Aurora"
-		and titulo.get_theme_font_size("font_size") >= 48,
-		"titulo composto em codigo (%s, %d px)"
-		% [titulo.text if titulo != null else "?",
-			titulo.get_theme_font_size("font_size")
-				if titulo != null else -1])
-	_ok(placa != null and placa.position.x >= 0.0
-		and placa.position.y >= 0.0
-		and placa.position.x + placa.size.x <= vista.x
-		and placa.position.y + placa.size.y <= vista.y * 0.25,
-		"placa do titulo dentro da area segura (%.0f,%.0f %.0fx%.0f de %.0fx%.0f)"
-		% [placa.position.x if placa != null else -1.0,
-			placa.position.y if placa != null else -1.0,
-			placa.size.x if placa != null else -1.0,
-			placa.size.y if placa != null else -1.0,
-			vista.x, vista.y])
 	var fundo_painel: Panel = loading.get_node_or_null(
 		"CamadaLoading/OverlayLoading/FundoPainelLoading")
 	_ok(fundo_painel != null
