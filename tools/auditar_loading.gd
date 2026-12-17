@@ -210,15 +210,16 @@ func _correr() -> void:
 		"sprite transparente sem quadriculado (%.0f%% transparente)"
 		% (100.0 * float(transparentes) / float(maxi(amostras, 1))))
 	# Diferenca de alfa entre quadros consecutivos na
-	# ordem de exibicao 0,2,4,6,1,3,5,7 (previa da
-	# silhueta nova: 3,8% a 13,6%).
-	var ordem := [0, 2, 4, 6, 1, 3, 5, 7]
+	# ordem natural 0,1,2,3 (a folha repete as 4 poses
+	# em 4,5,6,7; analise da ordem, 2026-12-17:
+	# transicoes de 4,2% a 13,2%).
+	var ordem: Array = loading.get("ORDEM_QUADROS")
 	var dif_min := 100.0
 	var dif_max := 0.0
-	if sprite_img != null:
-		for passo in 8:
+	if sprite_img != null and ordem.size() == 4:
+		for passo in 4:
 			var a: int = ordem[passo]
-			var b: int = ordem[(passo + 1) % 8]
+			var b: int = ordem[(passo + 1) % 4]
 			var diferentes := 0
 			for y in range(0, 256, 2):
 				for x in range(0, 256, 2):
@@ -269,9 +270,23 @@ func _correr() -> void:
 		and tempo_salto >= 0.2 and tempo_salto <= 0.5,
 		"delta limitado pos-bloqueio (+%.3f) e salto de etapa suavizado em %.2f s"
 		% [avanco_bloqueio - 0.4, tempo_salto])
-	_ok(int(loading.call("_passo_corrida", 0.59)) == 7
-		and int(loading.call("_passo_corrida", 0.62)) == 0,
-		"fecho do ciclo 7->0 encurtado (ciclo 0,615 s)")
+	var duracoes: Array = loading.get("DURACOES_QUADROS")
+	var soma_duracoes := 0.0
+	for duracao in duracoes:
+		soma_duracoes += float(duracao)
+	_ok(ordem == [0, 1, 2, 3]
+		and duracoes.size() == 4
+		and duracoes.all(func(d): return is_equal_approx(float(d), 0.12))
+		and is_equal_approx(soma_duracoes, 0.48)
+		and is_equal_approx(float(loading.get("CICLO_CORRIDA")), 0.48)
+		and int(loading.call("_passo_corrida", 0.0)) == 0
+		and int(loading.call("_passo_corrida", 0.119)) == 0
+		and int(loading.call("_passo_corrida", 0.121)) == 1
+		and int(loading.call("_passo_corrida", 0.241)) == 2
+		and int(loading.call("_passo_corrida", 0.361)) == 3
+		and int(loading.call("_passo_corrida", 0.479)) == 3
+		and int(loading.call("_passo_corrida", 0.481)) == 0,
+		"ordem 0,1,2,3 a 120 ms por quadro (ciclo 480 ms, sem encurtar o ultimo)")
 	# Dicas simples: quantidade, temas, sem repetir e
 	# largura legível dentro do painel de 680 px.
 	var dicas: Array = loading.get("DICAS")
@@ -392,8 +407,8 @@ func _correr() -> void:
 		"ciclo de corrida anima (%d quadros vistos)"
 		% quadros_vistos.size())
 	# Relato do Marcelo (2026-12-17): a corrida nao se
-	# via no telemovel. Silhueta maior, poses extremas,
-	# inclinacao e balanco medidos durante o loading.
+	# via no telemovel. Silhueta maior, ordem natural
+	# 0,1,2,3, inclinacao e balanco medidos no loading.
 	_ok(corredor != null and corredor.size.x >= 112.0
 		and rotacao_max - rotacao_min > 0.05
 		and balanco_max - balanco_min > 3.0,

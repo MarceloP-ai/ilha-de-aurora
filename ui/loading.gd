@@ -16,8 +16,9 @@ extends Node
 ## tempo mínimo de exibição para não piscar; dicas do
 ## jogo a rodar se a espera passar de ~2,5 s. Sobre a
 ## barra, a silhueta nova do Nino a correr sem tocha
-## (folha do Marcelo, 2026-12-17; 8 quadros em
-## ui/nino_correndo_dados.gd) avança com o progresso
+## (folha do Marcelo, 2026-12-17; atlas de 8 quadros
+## em ui/nino_correndo_dados.gd, exibidos 0,1,2,3)
+## avança com o progresso
 ## real mostrado, com balanço e ciclo de corrida. O jogo
 ## fica filho desta cena: "Reiniciar" nas Configurações
 ## (reload_current_scene) volta a passar pelo loading.
@@ -29,15 +30,16 @@ const TEMPO_MINIMO := 0.9
 const TEMPO_FADE := 0.35
 # Fluidez da silhueta (2026-12-17): delta da animacao
 # limitado a 1/30 s para um bloco sincrono de montagem
-# nao saltar poses nem teletransportar a barra; ordem
-# de poses extremas com o ultimo quadro mais curto,
-# porque o fecho 7->0 e a transicao mais parecida
-# (3,7% de diferenca) e lia como tranco a cada volta.
+# nao saltar poses nem teletransportar a barra. A folha
+# tem 4 poses repetidas duas vezes (0~=4, 1~=5, 2~=6,
+# 3~=7); a ordem de poses extremas 0,2,4,6,1,3,5,7
+# trocava de perna sem as poses intermediarias e lia
+# estranha no telemovel. Ciclo natural aprovado:
+# 0,1,2,3 a 120 ms cada, sem encurtar o ultimo quadro.
 const DELTA_MAX_ANIM := 1.0 / 30.0
-const ORDEM_QUADROS := [0, 2, 4, 6, 1, 3, 5, 7]
-const DURACOES_QUADROS := [0.08, 0.08, 0.08, 0.08,
-	0.08, 0.08, 0.08, 0.055]
-const CICLO_CORRIDA := 0.615
+const ORDEM_QUADROS := [0, 1, 2, 3]
+const DURACOES_QUADROS := [0.12, 0.12, 0.12, 0.12]
+const CICLO_CORRIDA := 0.48
 # Pes da silhueta na celula 256 exibida a 112 px:
 # fundo do alfa em y=240 -> 105 px do topo do no.
 const PES_Y := 105.0
@@ -322,10 +324,10 @@ func _process(delta: float) -> void:
 	if _mostrado < _alvo:
 		_mostrado = _avancar_mostrado(_mostrado, _alvo, delta)
 		_atualizar_barra()
-	# Ciclo de corrida da silhueta: 8 quadros em ordem
-	# de poses extremas (0,2,4,6,1,3,5,7) para as
-	# pernas alternarem de forma legivel no telemovel;
-	# balanco, inclinacao e squash sincronizados em
+	# Ciclo de corrida da silhueta: quadros naturais
+	# 0,1,2,3 a 120 ms (contato, passagem, contato
+	# oposto, extensao/voo); balanco, inclinacao e
+	# squash sincronizados em
 	# _atualizar_barra. Para no fade de saida.
 	if not _terminado and _corredor_atlas != null:
 		_corredor_tempo += delta_anim
