@@ -122,6 +122,7 @@ var _livro_templo: Node = null
 var _vagalumes: Node = null
 var _clima: Node = null
 var _aura_monolito: Node3D = null
+var _cachoeira_sul: Node3D = null
 var _missao_viking: Node = null
 var _bosque: Node = null
 var _weather_wind := 0.0
@@ -244,6 +245,10 @@ func get_aura_monolito() -> Node3D:
 	return _aura_monolito
 
 
+func get_cachoeira_sul() -> Node3D:
+	return _cachoeira_sul
+
+
 func get_missao_viking() -> Node:
 	return _missao_viking
 
@@ -360,25 +365,40 @@ func _montar_por_etapas() -> void:
 			await get_tree().process_frame
 			pendente = int(_resources.aquecimento_pendente())
 		etapa_carregamento.emit(0.985, "A aquecer a luz do sol…")
-	# Aura do monolito: de dia nasce escondida, por isso o
-	# shader aditivo e as partículas só compilaríam na
-	# primeira noite. Com o overlay opaco a tapar e os
-	# sistemas ainda desligados, aponta-se a câmara ao
-	# monolito por alguns quadros com a aura forçada
-	# acesa; câmara e aura repõem-se antes de religar.
-	if _aura_monolito != null and camera != null:
-		etapa_carregamento.emit(0.985,
-			"A acender o mistério do monolito…")
+	# Aura do monolito e cachoeira sul: de dia a aura
+	# nasce escondida, por isso o shader aditivo e as
+	# partículas só compilaríam na primeira noite; a
+	# cachoeira aquece o shader da folha, as partículas
+	# e o som (mudo) para nada compilar/arrancar depois
+	# do fade. Com o overlay opaco a tapar e os sistemas
+	# ainda desligados, aponta-se a câmara a cada uma
+	# por alguns quadros; câmara e estados repõem-se
+	# antes de religar.
+	if camera != null and (_aura_monolito != null \
+			or _cachoeira_sul != null):
 		var transformacao_camara := camera.global_transform
 		var tamanho_camara := camera.size
-		var alvo_aura := Terreno.OBELISCO_POS \
-			+ Vector3(0, 3.1, 0)
-		camera.position = alvo_aura + CAMERA_OFFSET
-		camera.look_at(alvo_aura, Vector3.UP)
-		_aura_monolito.preparar_aquecimento()
-		for i in 3:
-			await get_tree().process_frame
-		_aura_monolito.terminar_aquecimento()
+		if _aura_monolito != null:
+			etapa_carregamento.emit(0.985,
+				"A acender o mistério do monolito…")
+			var alvo_aura := Terreno.OBELISCO_POS \
+				+ Vector3(0, 3.1, 0)
+			camera.position = alvo_aura + CAMERA_OFFSET
+			camera.look_at(alvo_aura, Vector3.UP)
+			_aura_monolito.preparar_aquecimento()
+			for i in 3:
+				await get_tree().process_frame
+			_aura_monolito.terminar_aquecimento()
+		if _cachoeira_sul != null:
+			etapa_carregamento.emit(0.985,
+				"A abrir a cachoeira…")
+			var alvo_cachoeira := Vector3(-0.55, -0.8, 24.6)
+			camera.position = alvo_cachoeira + CAMERA_OFFSET
+			camera.look_at(alvo_cachoeira, Vector3.UP)
+			_cachoeira_sul.preparar_aquecimento()
+			for i in 3:
+				await get_tree().process_frame
+			_cachoeira_sul.terminar_aquecimento()
 		camera.global_transform = transformacao_camara
 		camera.size = tamanho_camara
 		etapa_carregamento.emit(0.985,
@@ -546,6 +566,17 @@ func _etapa_clima() -> void:
 		_aura_monolito.position = Terreno.OBELISCO_POS
 		add_child(_aura_monolito)
 		_aura_monolito.setup(_day_night, _clima)
+	# Cachoeira sul (aprovada 2026-12-17): o rio continua
+	# pela borda sul e cai pela lateral da maquete, com a
+	# mesma textura/tinta de estação do canal, gotas,
+	# névoa e som por proximidade. Sem colisão/interação/
+	# save. As coordenadas são as do mundo da boca do rio.
+	if not _embed_mode:
+		_cachoeira_sul = preload(
+			"res://scripts/cachoeira_sul.gd").new()
+		_cachoeira_sul.name = "CachoeiraSul"
+		add_child(_cachoeira_sul)
+		_cachoeira_sul.setup(_day_night, _clima, self)
 	# Missão do viking: barco quebrado e NPC só chegam na
 	# manhã do dia 5; reparos por etapas e recompensa.
 	if not _embed_mode:

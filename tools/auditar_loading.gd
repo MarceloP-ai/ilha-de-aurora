@@ -348,7 +348,8 @@ func _correr() -> void:
 	for sistema in ["TerrenoMigracao", "Bosque", "Recursos",
 			"Ferramentas", "Missoes", "Posicionamento",
 			"CalorNoite", "Inventario", "LivroTemplo",
-			"Vagalumes", "Clima", "AuraMonolito", "MissaoViking",
+			"Vagalumes", "Clima", "AuraMonolito", "CachoeiraSul",
+			"MissaoViking",
 			"GuardarJogo", "HudNovo", "EditarHud"]:
 		_ok(jogo != null and jogo.has_node(sistema),
 			"sistema presente: " + sistema)
@@ -378,6 +379,14 @@ func _correr() -> void:
 	_ok(aura != null and aura.has_method("em_aquecimento")
 			and not bool(aura.em_aquecimento()),
 		"aura do monolito aquecida e reposta atras do loading")
+	# Cachoeira sul: shader/partículas/som aquecidos
+	# atrás do overlay e repostos antes do fade.
+	var cachoeira: Node = jogo.get_node_or_null("CachoeiraSul") \
+		if jogo != null else null
+	_ok(cachoeira != null \
+			and cachoeira.has_method("em_aquecimento") \
+			and not bool(cachoeira.em_aquecimento()),
+		"cachoeira sul aquecida e reposta atras do loading")
 	var camara: Camera3D = jogo.get_node_or_null("Camera3D") \
 		if jogo != null else null
 	_ok(camara != null and nino != null
