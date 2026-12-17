@@ -27,6 +27,21 @@ const NinoCorrendo := preload("res://ui/nino_correndo_dados.gd")
 const CENA_JOGO := "res://scenes/main.tscn"
 const TEMPO_MINIMO := 0.9
 const TEMPO_FADE := 0.35
+# Fluidez da silhueta (2026-12-17): delta da animacao
+# limitado a 1/30 s para um bloco sincrono de montagem
+# nao saltar poses nem teletransportar a barra; ordem
+# de poses extremas com o ultimo quadro mais curto,
+# porque o fecho 7->0 e a transicao mais parecida
+# (3,7% de diferenca) e lia como tranco a cada volta.
+const DELTA_MAX_ANIM := 1.0 / 30.0
+const ORDEM_QUADROS := [0, 2, 4, 6, 1, 3, 5, 7]
+const DURACOES_QUADROS := [0.08, 0.08, 0.08, 0.08,
+	0.08, 0.08, 0.08, 0.055]
+const CICLO_CORRIDA := 0.615
+# Pes da silhueta na celula 256 exibida a 112 px:
+# fundo do alfa em y=240 -> 105 px do topo do no.
+const PES_Y := 105.0
+const SEPARACAO_PISTA_BARRA := 8.0
 const DICAS: Array[String] = [
 	"Explore a ilha para achar destroços do cruzeiro.",
 	"Sucata dos destroços ajuda a fazer ferramentas.",
@@ -141,7 +156,7 @@ func _construir_ui() -> void:
 	# barra), nunca uma percentagem inventada.
 	_pista = Control.new()
 	_pista.name = "PistaCorredor"
-	_pista.custom_minimum_size = Vector2(680, 106)
+	_pista.custom_minimum_size = Vector2(680, 97)
 	_pista.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	painel.add_child(_pista)
 	_corredor_atlas = AtlasTexture.new()
@@ -255,16 +270,57 @@ func _ao_concluir() -> void:
 	var decorrido := float(Time.get_ticks_msec() - _inicio_msec) / 1000.0
 	if decorrido < TEMPO_MINIMO:
 		await get_tree().create_timer(TEMPO_MINIMO - decorrido).timeout
+	# A barra suavizada alcanca o fim antes do fade
+	# (sem passar do progresso real), com teto para
+	# nunca prender o arranque.
+	var espera_msec := Time.get_ticks_msec()
+	while _mostrado < 0.999 \
+			and Time.get_ticks_msec() - espera_msec < 2500:
+		await get_tree().process_frame
+	if _mostrado < 1.0:
+		# Renderizacao patologicamente lenta: fecha a
+		# barra antes do fade em vez de sair a meio.
+		_mostrado = 1.0
+		_atualizar_barra()
 	_terminado = true
 	var tween := create_tween()
 	tween.tween_property(_overlay, "modulate:a", 0.0, TEMPO_FADE)
 	tween.tween_callback(_overlay.queue_free)
 
 
+static func _avancar_mostrado(mostrado: float,
+		alvo: float, delta: float) -> float:
+	# Progresso mostrado suavizado por alguns decimos
+	# (fluidez, 2026-12-17): um salto de etapa de
+	# 0,08-0,12 leva ~0,25-0,35 s a percorrer, em vez
+	# de ~0,1 s seguido de corrida no lugar. Nunca
+	# passa do alvo real; delta limitado a 1/30 s.
+	var vao := alvo - mostrado
+	if vao <= 0.0:
+		return mostrado
+	var velocidade := 0.30 + 1.5 * vao
+	return minf(alvo, mostrado
+		+ velocidade * minf(delta, DELTA_MAX_ANIM))
+
+
+static func _passo_corrida(tempo: float) -> int:
+	var t := fmod(tempo, CICLO_CORRIDA)
+	var acumulado := 0.0
+	for passo in DURACOES_QUADROS.size():
+		acumulado += DURACOES_QUADROS[passo]
+		if t < acumulado:
+			return passo
+	return DURACOES_QUADROS.size() - 1
+
+
 func _process(delta: float) -> void:
+	# Delta limitado: depois de um bloco sincrono de
+	# montagem, a animacao avanca no maximo 1/30 s por
+	# quadro visual, sem saltar poses nem a barra.
+	var delta_anim := minf(delta, DELTA_MAX_ANIM)
 	# Barra suave a caminho do alvo real (sem o passar).
 	if _mostrado < _alvo:
-		_mostrado = minf(_alvo, _mostrado + delta * 0.9)
+		_mostrado = _avancar_mostrado(_mostrado, _alvo, delta)
 		_atualizar_barra()
 	# Ciclo de corrida da silhueta: 8 quadros em ordem
 	# de poses extremas (0,2,4,6,1,3,5,7) para as
@@ -272,16 +328,15 @@ func _process(delta: float) -> void:
 	# balanco, inclinacao e squash sincronizados em
 	# _atualizar_barra. Para no fade de saida.
 	if not _terminado and _corredor_atlas != null:
-		_corredor_tempo += delta
-		const ORDEM := [0, 2, 4, 6, 1, 3, 5, 7]
-		var passo := int(_corredor_tempo / 0.08) % 8
-		var quadro: int = ORDEM[passo]
+		_corredor_tempo += delta_anim
+		var quadro: int = ORDEM_QUADROS[
+			_passo_corrida(_corredor_tempo)]
 		if quadro != _corredor_quadro:
 			_corredor_quadro = quadro
 			_corredor_atlas.region = Rect2(
 				(quadro % 4) * 256, (quadro / 4) * 256, 256, 256)
 		_atualizar_barra()
-	_dica_tempo += delta
+	_dica_tempo += delta_anim
 	if _dica_tempo >= 2.5 and not _terminado:
 		_dica_tempo = 0.0
 		_dica_indice = (_dica_indice + 1) % DICAS.size()
@@ -297,21 +352,67 @@ func _atualizar_barra() -> void:
 		largura = 680.0
 	_barra.position = Vector2(4, 4)
 	_barra.size = Vector2(maxf(0.0, (largura - 8.0) * _mostrado), 22)
-	# Nino a correr: pés sobre a barra, x pelo progresso
-	# mostrado e balanço do ciclo.
+	# Nino a correr: centro sobre a ponta verde da
+	# barra (limitado nas extremidades da pista) e
+	# pes no topo da barra, com o balanco do ciclo.
+	# Antes percorria 568 px contra 672 px do
+	# preenchimento: comecava 52 px a frente da ponta,
+	# terminava 52 px atras e flutuava 11-18 px acima
+	# da barra (analise de fluidez, 2026-12-17).
 	if _corredor != null and _pista != null:
 		var pista_largura := _pista.size.x
 		if pista_largura <= 0.0:
 			pista_largura = largura
-		var fase := _corredor_tempo * 9.82
+		var fase := _corredor_tempo * TAU / CICLO_CORRIDA
 		var balanco := -absf(sin(fase * 2.0)) * 7.0
-		_corredor.position = Vector2(
-			(pista_largura - _corredor.size.x) * _mostrado,
-			_pista.size.y - 108.0 + balanco)
+		var ponta_x := _barra_fundo.position.x \
+			- _pista.position.x + 4.0 \
+			+ (largura - 8.0) * _mostrado
+		_corredor.position = _posicao_corredor(ponta_x,
+			pista_largura, _pista.size.y, balanco)
 		_corredor.rotation = sin(fase) * 0.06
 		var squash := sin(fase * 2.0) * 0.035
 		_corredor.scale = Vector2(1.0 + squash, 1.0 - squash)
 
+
+
+static func _posicao_corredor(ponta_x: float,
+		pista_largura: float, pista_altura: float,
+		balanco: float) -> Vector2:
+	# Centro da silhueta (112 px) sobre a ponta verde,
+	# limitado a pista nas extremidades; pes (105 px
+	# do topo do no) no topo da barra, que fica
+	# SEPARACAO_PISTA_BARRA abaixo da pista.
+	return Vector2(
+		clampf(ponta_x - 56.0, 0.0,
+			maxf(0.0, pista_largura - 112.0)),
+		pista_altura + SEPARACAO_PISTA_BARRA - PES_Y
+			+ balanco)
+
+
+func get_centro_corredor_x() -> float:
+	if _corredor == null:
+		return -1.0
+	return _corredor.global_position.x + 56.0
+
+
+func get_ponta_barra_x() -> float:
+	if _barra_fundo == null:
+		return -1.0
+	return _barra_fundo.global_position.x + 4.0 \
+		+ (_barra_fundo.size.x - 8.0) * _mostrado
+
+
+func get_pes_corredor_y() -> float:
+	if _corredor == null:
+		return -1.0
+	return _corredor.global_position.y + PES_Y
+
+
+func get_topo_barra_y() -> float:
+	if _barra_fundo == null:
+		return -1.0
+	return _barra_fundo.global_position.y
 
 
 func get_progresso() -> float:
@@ -319,13 +420,9 @@ func get_progresso() -> float:
 
 
 func get_corredor_fracao() -> float:
-	# Posição do Nino a correr como fração da pista
-	# (0 = início da barra, 1 = fim), para auditoria.
-	if _corredor == null or _pista == null \
-			or _pista.size.x <= _corredor.size.x:
-		return -1.0
-	return _corredor.position.x \
-		/ (_pista.size.x - _corredor.size.x)
+	# Progresso mostrado que a silhueta acompanha
+	# (centro sobre a ponta verde), para auditoria.
+	return _mostrado
 
 
 func get_jogo() -> Node:

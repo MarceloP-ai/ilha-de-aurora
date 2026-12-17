@@ -463,166 +463,260 @@ static func _celula_valida(i: int, j: int) -> bool:
 		and not (i >= N and j >= N / 2)
 
 
-static func dados() -> Dictionary:
+static var _dados_estado := {}
+
+
+static func dados_progresso() -> float:
+	# Fracao 0..1 da construcao fatiada de dados()
+	# (alturas 35%, faces 50%, malhas dos chunks 15%),
+	# para o loading avancar pelo trabalho real.
 	if _cache.has("migracao"):
-		return _cache["migracao"]
-	var alturas: Array = []
-	for j in NZ:
-		var linha: Array = []
-		for i in NX:
-			if _celula_valida(i, j):
-				linha.append(altura(
-					-TAM * 0.5 + (float(i) + 0.5) * CEL,
-					-TAM * 0.5 + (float(j) + 0.5) * CEL))
-			else:
-				linha.append(BASE_Y)
-		alturas.append(linha)
-	# Chunks de 8x8 m (16x16 células): 42 malhas com AABB
-	# (36 do mapa original + 6 do anexo leste)
-	# próprio para frustum culling + visibility_range, em
-	# vez da superfície única de ~34 mil triângulos que era
-	# desenhada inteira em qualquer ponto do mapa.
-	var construtores := {}
-	var metade := TAM * 0.5
-	var expostas := 0
-	var escondidas := 0
-	var faces_continuas := 0
-	for j in NZ:
-		for i in NX:
-			if not _celula_valida(i, j):
-				continue
-			var x0 := -metade + float(i) * CEL
-			var z0 := -metade + float(j) * CEL
-			var x1 := x0 + CEL
-			var z1 := z0 + CEL
-			var xc := x0 + CEL * 0.5
-			var zc := z0 + CEL * 0.5
-			var h: float = alturas[j][i]
-			var chave_chunk := Vector2i(i / 16, j / 16)
-			if not construtores.has(chave_chunk):
-				construtores[chave_chunk] = \
-					Hibrido.ConstrutorBloco.new()
-			var c = construtores[chave_chunk]
-			var declive := 0.0
-			for viz in [[i - 1, j], [i + 1, j], [i, j - 1],
-					[i, j + 1]]:
-				if _celula_valida(viz[0], viz[1]):
-					declive = maxf(declive,
-						absf(alturas[viz[1]][viz[0]] - h))
-			var destino_topo := DESTINOS.find(
-				_destino_topo(xc, zc, h, declive))
-			var s := Vector2i(0, 0)
-			if destino_topo not in CONTINUOS:
-				s = Hibrido.sorteio(i, j, 4, 0, destino_topo)
-			else:
-				faces_continuas += 1
-			c.face(destino_topo, s.x, s.y,
-				[Vector3(x0, h, z0), Vector3(x1, h, z0),
-					Vector3(x1, h, z1), Vector3(x0, h, z1)],
-				Vector3.UP,
-				[_ao_topo(alturas, i, j, i, j),
-					_ao_topo(alturas, i, j, i + 1, j),
-					_ao_topo(alturas, i, j, i + 1, j + 1),
-					_ao_topo(alturas, i, j, i, j + 1)])
-			var lados := [
-				[i + 1, j, Vector3.RIGHT,
-					Vector3(x1, 0, z0), Vector3(x1, 0, z1)],
-				[i - 1, j, Vector3.LEFT,
-					Vector3(x0, 0, z1), Vector3(x0, 0, z0)],
-				[i, j + 1, Vector3.BACK,
-					Vector3(x1, 0, z1), Vector3(x0, 0, z1)],
-				[i, j - 1, Vector3.FORWARD,
-					Vector3(x0, 0, z0), Vector3(x1, 0, z0)],
-			]
-			for dir in lados.size():
-				var lado: Array = lados[dir]
-				var ni: int = lado[0]
-				var nj: int = lado[1]
-				var normal: Vector3 = lado[2]
-				var pa: Vector3 = lado[3]
-				var pb: Vector3 = lado[4]
-				var hb := BASE_Y
-				var dentro := _celula_valida(ni, nj)
-				if dentro:
-					hb = alturas[nj][ni]
-				if h - hb <= 0.001:
-					escondidas += 1
-					continue
-				expostas += 1
-				var destino := DESTINOS.find(
-					_destino_lado(xc, zc, h, h - hb))
-				if hb <= BASE_Y + 0.001:
-					destino = 1
-				if destino in CONTINUOS:
-					faces_continuas += 1
-					c.face(destino, 0, 0,
-						[Vector3(pa.x, h, pa.z),
-							Vector3(pb.x, h, pb.z),
-							Vector3(pb.x, hb, pb.z),
-							Vector3(pa.x, hb, pa.z)],
-						normal, [1.0, 1.0, 0.82, 0.82])
-					continue
-				var y := h
-				var fileira := 0
-				while y > hb + 0.001:
-					var yb := maxf(hb, y - Hibrido.FILEIRA)
-					var sf := Hibrido.sorteio(i, j, dir, fileira,
-						destino)
-					var ao_pe := 0.80 if yb <= hb + 0.001 else 0.92
-					c.face(destino, sf.x, sf.y,
-						[Vector3(pa.x, y, pa.z),
-							Vector3(pb.x, y, pb.z),
-							Vector3(pb.x, yb, pb.z),
-							Vector3(pa.x, yb, pa.z)],
-						normal, [1.0, 1.0, ao_pe, ao_pe])
-					y = yb
-					fileira += 1
-	var chunks: Array = []
-	var faces_total := 0
-	var vertices_total := 0
-	var faces_destino := {}
-	var variantes := {}
-	var rotacoes := [0, 0, 0, 0]
-	var ao_soma := 0.0
-	var ao_min := 1.0
-	var aabb_total := AABB()
-	for cj in 6:
-		for ci in 8:
-			if not construtores.has(Vector2i(ci, cj)):
-				continue
-			var cc = construtores[Vector2i(ci, cj)]
-			var malha_chunk: ArrayMesh = cc.malha()
-			chunks.append({"celula": Vector2i(ci, cj),
-				"malha": malha_chunk,
-				"aabb": malha_chunk.get_aabb(),
-				"faces": cc.faces, "tris": cc.faces * 2})
-			faces_total += cc.faces
-			vertices_total += cc.verts.size()
-			ao_soma += cc.ao_soma
-			ao_min = minf(ao_min, cc.ao_min)
-			aabb_total = aabb_total.merge(malha_chunk.get_aabb()) \
-				if faces_total > cc.faces else malha_chunk.get_aabb()
-			for d in cc.faces_destino:
-				faces_destino[d] = int(faces_destino.get(d, 0)) \
-					+ int(cc.faces_destino[d])
-			for v in cc.variantes:
-				variantes[v] = int(variantes.get(v, 0)) \
-					+ int(cc.variantes[v])
-			for r in 4:
-				rotacoes[r] += cc.rotacoes[r]
-	var resultado := {
-		"chunks": chunks, "aabb": aabb_total,
-		"faces": faces_total, "tris": faces_total * 2,
-		"vertices": vertices_total, "alturas": alturas,
-		"faces_destino": faces_destino,
-		"variantes": variantes, "rotacoes": rotacoes,
-		"expostas": expostas, "escondidas": escondidas,
-		"faces_continuas": faces_continuas,
-		"ao_media": ao_soma / float(maxi(vertices_total, 1)),
-		"ao_min": ao_min,
+		return 1.0
+	if _dados_estado.is_empty():
+		return 0.0
+	var fase: int = _dados_estado["fase"]
+	var j: int = _dados_estado["j"]
+	if fase == 0:
+		return 0.35 * float(j) / float(NZ)
+	if fase == 1:
+		return 0.35 + 0.50 * float(j) / float(NZ)
+	var total: int = maxi(1, (_dados_estado["celulas_chunk"]
+		as Array).size())
+	return 0.85 + 0.15 * float(_dados_estado["indice_chunk"]) \
+		/ float(total)
+
+
+static func dados_passo(filas: int, chunks_por_passo := 7) -> bool:
+	# Constroi dados() em fatias (fluidez do loading,
+	# 2026-12-17): cada chamada processa algumas filas
+	# da grelha ou alguns chunks e devolve true quando
+	# o resultado esta em cache. A ordem de calculo e
+	# exatamente a de dados() sincrono, por isso as
+	# malhas sao identicas; quem chama entre fatias
+	# (loading) deixa a silhueta e a barra animarem em
+	# vez de congelarem ~1,4 s num bloco so (VM).
+	if _cache.has("migracao"):
+		return true
+	if _dados_estado.is_empty():
+		_dados_estado = {
+			"fase": 0, "j": 0, "alturas": [],
+			"construtores": {}, "expostas": 0,
+			"escondidas": 0, "faces_continuas": 0,
+			"celulas_chunk": [], "indice_chunk": 0,
+			"chunks": [], "faces_total": 0,
+			"vertices_total": 0, "faces_destino": {},
+			"variantes": {}, "rotacoes": [0, 0, 0, 0],
+			"ao_soma": 0.0, "ao_min": 1.0,
+			"aabb_total": AABB(),
+		}
+	var fase: int = _dados_estado["fase"]
+	if fase == 0:
+		var fim := mini(NZ, int(_dados_estado["j"]) + filas)
+		while int(_dados_estado["j"]) < fim:
+			_dados_alturas_fila(int(_dados_estado["j"]))
+			_dados_estado["j"] = int(_dados_estado["j"]) + 1
+		if int(_dados_estado["j"]) >= NZ:
+			_dados_estado["fase"] = 1
+			_dados_estado["j"] = 0
+		return false
+	if fase == 1:
+		var fim1 := mini(NZ, int(_dados_estado["j"]) + filas)
+		while int(_dados_estado["j"]) < fim1:
+			_dados_faces_fila(int(_dados_estado["j"]))
+			_dados_estado["j"] = int(_dados_estado["j"]) + 1
+		if int(_dados_estado["j"]) >= NZ:
+			# Chunks de 8x8 m (16x16 células): 42 malhas
+			# com AABB próprio para frustum culling +
+			# visibility_range, em vez da superfície
+			# única de ~34 mil triângulos desenhada
+			# inteira em qualquer ponto do mapa.
+			var celulas: Array = []
+			for cj in 6:
+				for ci in 8:
+					if (_dados_estado["construtores"]
+							as Dictionary).has(Vector2i(ci, cj)):
+						celulas.append(Vector2i(ci, cj))
+			_dados_estado["celulas_chunk"] = celulas
+			_dados_estado["fase"] = 2
+		return false
+	var celulas_chunk: Array = _dados_estado["celulas_chunk"]
+	var fim2 := mini(celulas_chunk.size(),
+		int(_dados_estado["indice_chunk"]) + chunks_por_passo)
+	while int(_dados_estado["indice_chunk"]) < fim2:
+		_dados_chunk_finalizar(
+			celulas_chunk[int(_dados_estado["indice_chunk"])])
+		_dados_estado["indice_chunk"] = \
+			int(_dados_estado["indice_chunk"]) + 1
+	if int(_dados_estado["indice_chunk"]) < celulas_chunk.size():
+		return false
+	_cache["migracao"] = {
+		"chunks": _dados_estado["chunks"],
+		"aabb": _dados_estado["aabb_total"],
+		"faces": _dados_estado["faces_total"],
+		"tris": int(_dados_estado["faces_total"]) * 2,
+		"vertices": _dados_estado["vertices_total"],
+		"alturas": _dados_estado["alturas"],
+		"faces_destino": _dados_estado["faces_destino"],
+		"variantes": _dados_estado["variantes"],
+		"rotacoes": _dados_estado["rotacoes"],
+		"expostas": _dados_estado["expostas"],
+		"escondidas": _dados_estado["escondidas"],
+		"faces_continuas": _dados_estado["faces_continuas"],
+		"ao_media": float(_dados_estado["ao_soma"]) / float(
+			maxi(int(_dados_estado["vertices_total"]), 1)),
+		"ao_min": _dados_estado["ao_min"],
 	}
-	_cache["migracao"] = resultado
-	return resultado
+	_dados_estado = {}
+	return true
+
+
+static func _dados_alturas_fila(j: int) -> void:
+	var linha: Array = []
+	for i in NX:
+		if _celula_valida(i, j):
+			linha.append(altura(
+				-TAM * 0.5 + (float(i) + 0.5) * CEL,
+				-TAM * 0.5 + (float(j) + 0.5) * CEL))
+		else:
+			linha.append(BASE_Y)
+	(_dados_estado["alturas"] as Array).append(linha)
+
+
+static func _dados_faces_fila(j: int) -> void:
+	var alturas: Array = _dados_estado["alturas"]
+	var construtores: Dictionary = _dados_estado["construtores"]
+	var metade := TAM * 0.5
+	for i in NX:
+		if not _celula_valida(i, j):
+			continue
+		var x0 := -metade + float(i) * CEL
+		var z0 := -metade + float(j) * CEL
+		var x1 := x0 + CEL
+		var z1 := z0 + CEL
+		var xc := x0 + CEL * 0.5
+		var zc := z0 + CEL * 0.5
+		var h: float = alturas[j][i]
+		var chave_chunk := Vector2i(i / 16, j / 16)
+		if not construtores.has(chave_chunk):
+			construtores[chave_chunk] = \
+				Hibrido.ConstrutorBloco.new()
+		var c = construtores[chave_chunk]
+		var declive := 0.0
+		for viz in [[i - 1, j], [i + 1, j], [i, j - 1],
+				[i, j + 1]]:
+			if _celula_valida(viz[0], viz[1]):
+				declive = maxf(declive,
+					absf(alturas[viz[1]][viz[0]] - h))
+		var destino_topo := DESTINOS.find(
+			_destino_topo(xc, zc, h, declive))
+		var s := Vector2i(0, 0)
+		if destino_topo not in CONTINUOS:
+			s = Hibrido.sorteio(i, j, 4, 0, destino_topo)
+		else:
+			_dados_estado["faces_continuas"] = \
+				int(_dados_estado["faces_continuas"]) + 1
+		c.face(destino_topo, s.x, s.y,
+			[Vector3(x0, h, z0), Vector3(x1, h, z0),
+				Vector3(x1, h, z1), Vector3(x0, h, z1)],
+			Vector3.UP,
+			[_ao_topo(alturas, i, j, i, j),
+				_ao_topo(alturas, i, j, i + 1, j),
+				_ao_topo(alturas, i, j, i + 1, j + 1),
+				_ao_topo(alturas, i, j, i, j + 1)])
+		var lados := [
+			[i + 1, j, Vector3.RIGHT,
+				Vector3(x1, 0, z0), Vector3(x1, 0, z1)],
+			[i - 1, j, Vector3.LEFT,
+				Vector3(x0, 0, z1), Vector3(x0, 0, z0)],
+			[i, j + 1, Vector3.BACK,
+				Vector3(x1, 0, z1), Vector3(x0, 0, z1)],
+			[i, j - 1, Vector3.FORWARD,
+				Vector3(x0, 0, z0), Vector3(x1, 0, z0)],
+		]
+		for dir in lados.size():
+			var lado: Array = lados[dir]
+			var ni: int = lado[0]
+			var nj: int = lado[1]
+			var normal: Vector3 = lado[2]
+			var pa: Vector3 = lado[3]
+			var pb: Vector3 = lado[4]
+			var hb := BASE_Y
+			var dentro := _celula_valida(ni, nj)
+			if dentro:
+				hb = alturas[nj][ni]
+			if h - hb <= 0.001:
+				_dados_estado["escondidas"] = \
+					int(_dados_estado["escondidas"]) + 1
+				continue
+			_dados_estado["expostas"] = \
+				int(_dados_estado["expostas"]) + 1
+			var destino := DESTINOS.find(
+				_destino_lado(xc, zc, h, h - hb))
+			if hb <= BASE_Y + 0.001:
+				destino = 1
+			if destino in CONTINUOS:
+				_dados_estado["faces_continuas"] = \
+					int(_dados_estado["faces_continuas"]) + 1
+				c.face(destino, 0, 0,
+					[Vector3(pa.x, h, pa.z),
+						Vector3(pb.x, h, pb.z),
+						Vector3(pb.x, hb, pb.z),
+						Vector3(pa.x, hb, pa.z)],
+					normal, [1.0, 1.0, 0.82, 0.82])
+				continue
+			var y := h
+			var fileira := 0
+			while y > hb + 0.001:
+				var yb := maxf(hb, y - Hibrido.FILEIRA)
+				var sf := Hibrido.sorteio(i, j, dir, fileira,
+					destino)
+				var ao_pe := 0.80 if yb <= hb + 0.001 else 0.92
+				c.face(destino, sf.x, sf.y,
+					[Vector3(pa.x, y, pa.z),
+						Vector3(pb.x, y, pb.z),
+						Vector3(pb.x, yb, pb.z),
+						Vector3(pa.x, yb, pa.z)],
+					normal, [1.0, 1.0, ao_pe, ao_pe])
+				y = yb
+				fileira += 1
+
+
+static func _dados_chunk_finalizar(celula: Vector2i) -> void:
+	var cc = (_dados_estado["construtores"] as Dictionary)[celula]
+	var malha_chunk: ArrayMesh = cc.malha()
+	(_dados_estado["chunks"] as Array).append(
+		{"celula": celula, "malha": malha_chunk,
+		"aabb": malha_chunk.get_aabb(),
+		"faces": cc.faces, "tris": cc.faces * 2})
+	var faces_antes: int = _dados_estado["faces_total"]
+	_dados_estado["faces_total"] = faces_antes + cc.faces
+	_dados_estado["vertices_total"] = \
+		int(_dados_estado["vertices_total"]) + cc.verts.size()
+	_dados_estado["ao_soma"] = \
+		float(_dados_estado["ao_soma"]) + cc.ao_soma
+	_dados_estado["ao_min"] = \
+		minf(float(_dados_estado["ao_min"]), cc.ao_min)
+	_dados_estado["aabb_total"] = \
+		(_dados_estado["aabb_total"] as AABB).merge(
+			malha_chunk.get_aabb()) \
+		if faces_antes > 0 else malha_chunk.get_aabb()
+	var faces_destino: Dictionary = _dados_estado["faces_destino"]
+	for d in cc.faces_destino:
+		faces_destino[d] = int(faces_destino.get(d, 0)) \
+			+ int(cc.faces_destino[d])
+	var variantes: Dictionary = _dados_estado["variantes"]
+	for v in cc.variantes:
+		variantes[v] = int(variantes.get(v, 0)) \
+			+ int(cc.variantes[v])
+	var rotacoes: Array = _dados_estado["rotacoes"]
+	for r in 4:
+		rotacoes[r] += cc.rotacoes[r]
+
+
+static func dados() -> Dictionary:
+	while not dados_passo(NZ, 64):
+		pass
+	return _cache["migracao"]
 
 
 static func dados_agua() -> Dictionary:
@@ -1665,92 +1759,195 @@ static func calcular_posicoes_recursos(defs: Array) -> Array:
 	return resultado
 
 
-static func construir(pai: Node3D) -> Dictionary:
-	var raiz := Node3D.new()
-	raiz.name = "TerrenoMigracao"
-	pai.add_child(raiz)
-	var dados_terreno := dados()
-	var chunks: Array = []
-	for chunk in dados_terreno["chunks"]:
-		var mi := MeshInstance3D.new()
-		var celula: Vector2i = chunk["celula"]
-		mi.name = "Chunk_%d_%d" % [celula.x, celula.y]
-		mi.mesh = chunk["malha"]
-		mi.material_override = Hibrido.material()
-		# LOD/culling: chunk de 8 m só desenha dentro do
-		# alcance da câmara ortográfica (offset ~20 m +
-		# meia-vista ~13 m), com margem de fade.
-		mi.visibility_range_end = 38.0
-		mi.visibility_range_end_margin = 4.0
-		mi.visibility_range_fade_mode = \
-			GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
-		raiz.add_child(mi)
-		chunks.append(mi)
-	Hibrido.aplicar_estacao("primavera")
-	var agua := MeshInstance3D.new()
-	agua.name = "AguaCanal"
-	agua.mesh = dados_agua()["malha"]
-	agua.material_override = Hibrido.material_agua()
-	agua.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	agua.visibility_range_end = 44.0
-	agua.visibility_range_end_margin = 4.0
-	raiz.add_child(agua)
-	var corpo := StaticBody3D.new()
-	corpo.name = "ColisaoTerreno"
-	var forma := HeightMapShape3D.new()
-	forma.map_width = N + 1
-	forma.map_depth = N + 1
-	var mapa := PackedFloat32Array()
-	for j in N + 1:
-		for i in N + 1:
-			mapa.append(altura(-TAM * 0.5 + float(i) * CEL,
-				-TAM * 0.5 + float(j) * CEL))
-	forma.map_data = mapa
-	var colisor := CollisionShape3D.new()
-	colisor.shape = forma
-	colisor.scale = Vector3(CEL, 1.0, CEL)
-	corpo.add_child(colisor)
-	raiz.add_child(corpo)
-	# Colisao propria do anexo (HeightMap 16x24 m
-	# centrado em (32,-12)); a do mapa original fica
-	# intacta e a costura partilha as alturas x=24.
-	var corpo_anexo := StaticBody3D.new()
-	corpo_anexo.name = "ColisaoAnexoBosque"
-	var forma_anexo := HeightMapShape3D.new()
-	forma_anexo.map_width = 33
-	forma_anexo.map_depth = 49
-	var mapa_anexo := PackedFloat32Array()
-	for j in 49:
-		for i in 33:
-			mapa_anexo.append(altura(24.0 + float(i) * CEL,
-				-24.0 + float(j) * CEL))
-	forma_anexo.map_data = mapa_anexo
-	var colisor_anexo := CollisionShape3D.new()
-	colisor_anexo.shape = forma_anexo
-	colisor_anexo.scale = Vector3(CEL, 1.0, CEL)
-	colisor_anexo.position = Vector3(32.0, 0.0, -12.0)
-	corpo_anexo.add_child(colisor_anexo)
-	raiz.add_child(corpo_anexo)
-	# Base da maquete do anexo, alinhada com a atual
-	# (topo a y=-1,6, margem a volta do L).
-	var base_anexo := MeshInstance3D.new()
-	base_anexo.name = "BaseAnexoBosque"
-	var caixa_base := BoxMesh.new()
-	caixa_base.size = Vector3(17.0, 1.0, 25.0)
-	var mat_base := StandardMaterial3D.new()
-	mat_base.albedo_color = Color(0.36, 0.24, 0.16)
-	mat_base.roughness = 0.95
-	caixa_base.material = mat_base
-	base_anexo.mesh = caixa_base
-	base_anexo.position = Vector3(32.0, -2.1, -12.0)
-	raiz.add_child(base_anexo)
-	_ponte(raiz)
-	_destrocos(raiz)
+static func construir_progresso(estado: Dictionary) -> float:
+	# Fracao 0..1 de construir_passo(), para o loading.
+	if estado.is_empty():
+		return 0.0
+	var fase: int = estado.get("fase", 0)
+	if fase == 0:
+		return 0.0
+	if fase == 1:
+		var total: int = maxi(1,
+			(estado["dados"]["chunks"] as Array).size())
+		return 0.30 * float(estado["indice_chunk"]) / float(total)
+	if fase == 2:
+		return 0.35
+	if fase == 3:
+		return 0.35 + 0.35 * float(estado["linha"]) \
+			/ float(N + 1)
+	if fase == 4:
+		return 0.70 + 0.10 * float(estado["linha"]) / 49.0
+	if fase == 5:
+		return 0.85
+	if fase == 6:
+		return 0.92
+	return 1.0
+
+
+static func construir_passo(pai: Node3D,
+		estado: Dictionary) -> bool:
+	# construir() em fatias (fluidez do loading,
+	# 2026-12-17): chunks em lotes, colisoes por filas
+	# de alturas, ponte/destrocos/monolito em passos
+	# proprios. Mesma ordem e mesmos nos de construir()
+	# sincrono. Devolve true com estado["resultado"]
+	# pronto. Pressupoe dados() ja em cache no caminho
+	# fatiado (o loading fatia dados_passo antes); sem
+	# cache, dados() constroi sincrono como antes.
+	if estado.is_empty():
+		estado["fase"] = 0
+		estado["indice_chunk"] = 0
+		estado["linha"] = 0
+		estado["chunks"] = []
+		estado["mapa"] = PackedFloat32Array()
+		estado["mapa_anexo"] = PackedFloat32Array()
+	var fase: int = estado["fase"]
+	if fase == 0:
+		var raiz := Node3D.new()
+		raiz.name = "TerrenoMigracao"
+		pai.add_child(raiz)
+		estado["raiz"] = raiz
+		estado["dados"] = dados()
+		estado["fase"] = 1
+		return false
+	var raiz: Node3D = estado["raiz"]
+	if fase == 1:
+		var lista: Array = estado["dados"]["chunks"]
+		var fim := mini(lista.size(),
+			int(estado["indice_chunk"]) + 7)
+		while int(estado["indice_chunk"]) < fim:
+			var chunk: Dictionary = \
+				lista[int(estado["indice_chunk"])]
+			var mi := MeshInstance3D.new()
+			var celula: Vector2i = chunk["celula"]
+			mi.name = "Chunk_%d_%d" % [celula.x, celula.y]
+			mi.mesh = chunk["malha"]
+			mi.material_override = Hibrido.material()
+			# LOD/culling: chunk de 8 m só desenha dentro
+			# do alcance da câmara ortográfica (offset
+			# ~20 m + meia-vista ~13 m), com fade.
+			mi.visibility_range_end = 38.0
+			mi.visibility_range_end_margin = 4.0
+			mi.visibility_range_fade_mode = \
+				GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			raiz.add_child(mi)
+			(estado["chunks"] as Array).append(mi)
+			estado["indice_chunk"] = \
+				int(estado["indice_chunk"]) + 1
+		if int(estado["indice_chunk"]) >= lista.size():
+			Hibrido.aplicar_estacao("primavera")
+			estado["fase"] = 2
+		return false
+	if fase == 2:
+		var agua := MeshInstance3D.new()
+		agua.name = "AguaCanal"
+		agua.mesh = dados_agua()["malha"]
+		agua.material_override = Hibrido.material_agua()
+		agua.cast_shadow = \
+			GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		agua.visibility_range_end = 44.0
+		agua.visibility_range_end_margin = 4.0
+		raiz.add_child(agua)
+		estado["agua"] = agua
+		estado["fase"] = 3
+		estado["linha"] = 0
+		return false
+	if fase == 3:
+		var mapa: PackedFloat32Array = estado["mapa"]
+		var fim3 := mini(N + 1, int(estado["linha"]) + 16)
+		while int(estado["linha"]) < fim3:
+			var j: int = estado["linha"]
+			for i in N + 1:
+				mapa.append(altura(
+					-TAM * 0.5 + float(i) * CEL,
+					-TAM * 0.5 + float(j) * CEL))
+			estado["linha"] = j + 1
+		estado["mapa"] = mapa
+		if int(estado["linha"]) >= N + 1:
+			var corpo := StaticBody3D.new()
+			corpo.name = "ColisaoTerreno"
+			var forma := HeightMapShape3D.new()
+			forma.map_width = N + 1
+			forma.map_depth = N + 1
+			forma.map_data = mapa
+			var colisor := CollisionShape3D.new()
+			colisor.shape = forma
+			colisor.scale = Vector3(CEL, 1.0, CEL)
+			corpo.add_child(colisor)
+			raiz.add_child(corpo)
+			estado["corpo"] = corpo
+			estado["fase"] = 4
+			estado["linha"] = 0
+		return false
+	if fase == 4:
+		# Colisao propria do anexo (HeightMap 16x24 m
+		# centrado em (32,-12)); a do mapa original fica
+		# intacta e a costura partilha as alturas x=24.
+		var mapa_anexo: PackedFloat32Array = \
+			estado["mapa_anexo"]
+		var fim4 := mini(49, int(estado["linha"]) + 16)
+		while int(estado["linha"]) < fim4:
+			var j4: int = estado["linha"]
+			for i in 33:
+				mapa_anexo.append(altura(
+					24.0 + float(i) * CEL,
+					-24.0 + float(j4) * CEL))
+			estado["linha"] = j4 + 1
+		estado["mapa_anexo"] = mapa_anexo
+		if int(estado["linha"]) >= 49:
+			var corpo_anexo := StaticBody3D.new()
+			corpo_anexo.name = "ColisaoAnexoBosque"
+			var forma_anexo := HeightMapShape3D.new()
+			forma_anexo.map_width = 33
+			forma_anexo.map_depth = 49
+			forma_anexo.map_data = mapa_anexo
+			var colisor_anexo := CollisionShape3D.new()
+			colisor_anexo.shape = forma_anexo
+			colisor_anexo.scale = Vector3(CEL, 1.0, CEL)
+			colisor_anexo.position = Vector3(32.0, 0.0, -12.0)
+			corpo_anexo.add_child(colisor_anexo)
+			raiz.add_child(corpo_anexo)
+			estado["corpo_anexo"] = corpo_anexo
+			# Base da maquete do anexo, alinhada com a
+			# atual (topo a y=-1,6, margem a volta do L).
+			var base_anexo := MeshInstance3D.new()
+			base_anexo.name = "BaseAnexoBosque"
+			var caixa_base := BoxMesh.new()
+			caixa_base.size = Vector3(17.0, 1.0, 25.0)
+			var mat_base := StandardMaterial3D.new()
+			mat_base.albedo_color = Color(0.36, 0.24, 0.16)
+			mat_base.roughness = 0.95
+			caixa_base.material = mat_base
+			base_anexo.mesh = caixa_base
+			base_anexo.position = Vector3(32.0, -2.1, -12.0)
+			raiz.add_child(base_anexo)
+			estado["base_anexo"] = base_anexo
+			estado["fase"] = 5
+		return false
+	if fase == 5:
+		_ponte(raiz)
+		estado["fase"] = 6
+		return false
+	if fase == 6:
+		_destrocos(raiz)
+		estado["fase"] = 7
+		return false
 	var construtor = Monolito.new()
 	var solidos_obelisco: Array = construtor.construir(raiz,
 		OBELISCO_POS)
-	return {"raiz": raiz, "chunks": chunks, "agua": agua,
-		"corpo": corpo, "corpo_anexo": corpo_anexo,
-		"base_anexo": base_anexo,
+	estado["resultado"] = {"raiz": raiz,
+		"chunks": estado["chunks"], "agua": estado["agua"],
+		"corpo": estado["corpo"],
+		"corpo_anexo": estado["corpo_anexo"],
+		"base_anexo": estado["base_anexo"],
 		"solidos_obelisco": solidos_obelisco,
-		"dados": dados_terreno}
+		"dados": estado["dados"]}
+	estado["fase"] = 8
+	return true
+
+
+static func construir(pai: Node3D) -> Dictionary:
+	var estado := {}
+	while not construir_passo(pai, estado):
+		pass
+	return estado["resultado"]

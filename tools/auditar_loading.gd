@@ -234,6 +234,44 @@ func _correr() -> void:
 	_ok(sprite_img != null and dif_min > 2.0 and dif_max > 8.0,
 		"quadros da corrida diferem %.1f%% a %.1f%% na ordem de exibicao"
 		% [dif_min, dif_max])
+	# Fluidez/alinhamento da silhueta (2026-12-17):
+	# centro sobre a ponta verde (limitado nas
+	# extremidades), pes no topo da barra, delta
+	# limitado e progresso suavizado sem passar o alvo.
+	var alinhamento_ok := true
+	var desvios := []
+	for m in [0.0, 0.5, 1.0]:
+		var ponta: float = 4.0 + 672.0 * m
+		var pos: Vector2 = loading.call(
+			"_posicao_corredor", ponta, 680.0, 97.0, 0.0)
+		var centro := pos.x + 56.0
+		var pes := pos.y + 105.0
+		desvios.append(centro - ponta)
+		if absf(pes - 105.0) > 0.01:
+			alinhamento_ok = false
+	_ok(alinhamento_ok
+		and absf(float(desvios[0]) - 52.0) < 0.01
+		and absf(float(desvios[1])) < 0.01
+		and absf(float(desvios[2]) + 52.0) < 0.01,
+		"centro na ponta verde (desvios 0/50/100%%: %.0f/%.0f/%.0f px, pes no topo)"
+		% [desvios[0], desvios[1], desvios[2]])
+	var avanco_bloqueio: float = loading.call(
+		"_avancar_mostrado", 0.4, 0.5, 2.0)
+	var simulado := 0.4
+	var passos_sim := 0
+	while simulado < 0.5 and passos_sim < 600:
+		simulado = loading.call("_avancar_mostrado",
+			simulado, 0.5, 1.0 / 60.0)
+		passos_sim += 1
+	var tempo_salto := float(passos_sim) / 60.0
+	_ok(avanco_bloqueio - 0.4 <= 0.0151
+		and avanco_bloqueio <= 0.5
+		and tempo_salto >= 0.2 and tempo_salto <= 0.5,
+		"delta limitado pos-bloqueio (+%.3f) e salto de etapa suavizado em %.2f s"
+		% [avanco_bloqueio - 0.4, tempo_salto])
+	_ok(int(loading.call("_passo_corrida", 0.59)) == 7
+		and int(loading.call("_passo_corrida", 0.62)) == 0,
+		"fecho do ciclo 7->0 encurtado (ciclo 0,615 s)")
 	# Dicas simples: quantidade, temas, sem repetir e
 	# largura legível dentro do painel de 680 px.
 	var dicas: Array = loading.get("DICAS")
@@ -288,8 +326,14 @@ func _correr() -> void:
 	var balanco_min := 9999.0
 	var balanco_max := -9999.0
 	var limite := Time.get_ticks_msec() + 60000
+	var ultimo_quadro_msec := Time.get_ticks_msec()
+	var maior_bloqueio_msec := 0
 	while not loading.is_terminado() \
 			and Time.get_ticks_msec() < limite:
+		var agora_msec := Time.get_ticks_msec()
+		maior_bloqueio_msec = maxi(maior_bloqueio_msec,
+			agora_msec - ultimo_quadro_msec)
+		ultimo_quadro_msec = agora_msec
 		var p: float = loading.get_progresso()
 		if p < ultimo - 0.0001:
 			monotono = false
@@ -357,6 +401,19 @@ func _correr() -> void:
 		% [corredor.size.x if corredor != null else 0.0,
 			rotacao_max - rotacao_min,
 			balanco_max - balanco_min])
+	# Terreno fatiado: nenhum bloco sincrono perto dos
+	# ~2,2 s de antes (VM); restam etapas menores.
+	_ok(capturas or maior_bloqueio_msec < 700,
+		"maior bloqueio entre quadros no loading: %d ms (<700)"
+		% maior_bloqueio_msec)
+	var desvio_final: float = loading.get_centro_corredor_x() \
+		- loading.get_ponta_barra_x()
+	var pes_final: float = loading.get_pes_corredor_y() \
+		- loading.get_topo_barra_y()
+	_ok(absf(desvio_final + 52.0) < 8.0
+		and pes_final >= -10.0 and pes_final <= 2.0,
+		"silhueta final limitada na extremidade (desvio %.0f px, pes %.1f px do topo)"
+		% [desvio_final, pes_final])
 	_ok(tocou and joystick_valor < 0.05,
 		"toque no joystick bloqueado durante o loading (valor %.3f)"
 		% joystick_valor)

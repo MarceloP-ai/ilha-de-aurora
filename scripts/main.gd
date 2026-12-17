@@ -337,7 +337,15 @@ func _montar_por_etapas() -> void:
 			String(etapa[1]))
 		await get_tree().process_frame
 		var antes := get_children()
-		(etapa[2] as Callable).call()
+		if String(etapa[1]) == "A montar a ilha…":
+			# Terreno fatiado (fluidez do loading,
+			# 2026-12-17): era o maior bloco sincrono
+			# (~2,2 s na VM) e congelava silhueta e
+			# barra; agora avanca em fatias com um
+			# quadro de respiro entre elas.
+			await _etapa_terreno_fatiada()
+		else:
+			(etapa[2] as Callable).call()
 		for filho in get_children():
 			if filho not in antes:
 				filho.process_mode = Node.PROCESS_MODE_DISABLED
@@ -440,6 +448,39 @@ func _montar_por_etapas() -> void:
 
 
 func _etapa_terreno() -> void:
+	_terreno_inicio()
+	if not _embed_mode:
+		Terreno.construir(self)
+	_terreno_fim()
+
+
+func _etapa_terreno_fatiada() -> void:
+	# Mesma montagem de _etapa_terreno(), em fatias com
+	# respiro de um quadro entre elas e progresso real
+	# dentro da etapa (0,26 -> 0,34): dados do terreno
+	# (alturas/faces/chunks) e construcao dos nos
+	# (chunks/colisoes/ponte/destrocos/monolito).
+	_terreno_inicio()
+	if not _embed_mode:
+		while not Terreno.dados_passo(8, 5):
+			etapa_carregamento.emit(
+				0.26 + 0.04 * Terreno.dados_progresso(),
+				"A montar a ilha…")
+			await get_tree().process_frame
+		var estado := {}
+		while not Terreno.construir_passo(self, estado):
+			if estado.has("raiz"):
+				(estado["raiz"] as Node).process_mode = \
+					Node.PROCESS_MODE_DISABLED
+			etapa_carregamento.emit(
+				0.30 + 0.03 * Terreno.construir_progresso(
+					estado),
+				"A montar a ilha…")
+			await get_tree().process_frame
+	_terreno_fim()
+
+
+func _terreno_inicio() -> void:
 	# Gohud (plugin): tema da Ilha + área segura, ANTES de montar
 	# o HUD — o GoBar da durabilidade e o GoSafeArea já leem a
 	# configuração quando são criados (ver ilha_gohud.gd).
@@ -450,14 +491,18 @@ func _etapa_terreno() -> void:
 	_sound = preload("res://scripts/sound.gd").new()
 	_sound.name = "Som"
 	add_child(_sound)
+	if carregamento_por_etapas:
+		_sound.process_mode = Node.PROCESS_MODE_DISABLED
 	# Migração aprovada (2026-12-16): terreno híbrido
 	# 48x48 em chunks de 8 m substitui a ilha GridMap
 	# 60x60 e o setor +46 X (removidos da cena). Ruínas e
 	# templo no platô da montanha, obelisco do outro lado
 	# do vale, spawn no bote e destroços do cruzeiro na praia sul.
 	_embed_mode = bool(ProjectSettings.get_setting("ilha_de_aurora/embed_mode", false))
+
+
+func _terreno_fim() -> void:
 	if not _embed_mode:
-		Terreno.construir(self)
 		# Cruzeiro (2026-12-16): Nino acorda deitado dentro
 		# do bote salva-vidas encalhado na praia sul e, ao
 		# levantar, desliza para a areia ao lado do bote.
@@ -476,6 +521,8 @@ func _etapa_terreno() -> void:
 		_bosque = Bosque.new()
 		_bosque.name = "Bosque"
 		add_child(_bosque)
+		if carregamento_por_etapas:
+			_bosque.process_mode = Node.PROCESS_MODE_DISABLED
 		_bosque.montar()
 	if has_node("BaseIlha"):
 		var bm := ($BaseIlha as MeshInstance3D).mesh as BoxMesh
