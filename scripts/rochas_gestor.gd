@@ -43,12 +43,25 @@ func _ready() -> void:
 	add_child(_aquecimento)
 
 
-func _process(delta: float) -> void:
+func aquecimento_pendente() -> int:
+	return 0 if _aquecimento == null else \
+		maxi(0, 3 - _quadros_aquecimento)
+
+
+func preaquecer_passo() -> void:
+	# Avanca o aquecimento um quadro sem depender do
+	# _process: a montagem por etapas chama isto atras
+	# do loading (processamento desligado), para o
+	# no de aquecimento nao ser libertado ja no jogo.
 	if _aquecimento != null:
 		_quadros_aquecimento += 1
 		if _quadros_aquecimento >= 3:
 			_aquecimento.queue_free()
 			_aquecimento = null
+
+
+func _process(delta: float) -> void:
+	preaquecer_passo()
 	var sujo := false
 	for r in _rochas:
 		if absf(float(r["abanao"])) > 0.0005:

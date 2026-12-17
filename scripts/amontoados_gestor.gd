@@ -84,12 +84,24 @@ func _ready() -> void:
 							parte, quadrante)
 
 
-func _process(delta: float) -> void:
+func aquecimento_pendente() -> int:
+	return maxi(0, 3 - _quadros_aquecimento) if _aquecendo else 0
+
+
+func preaquecer_passo() -> void:
+	# Idem rochas_gestor: o fim do aquecimento (com a
+	# reconstrucao dos 240 grupos sem a instancia de
+	# aquecimento) acontece atras do loading, nao nos
+	# primeiros quadros jogaveis.
 	if _aquecendo:
 		_quadros_aquecimento += 1
 		if _quadros_aquecimento >= 3:
 			_aquecendo = false
 			_reconstruir_grupos()
+
+
+func _process(delta: float) -> void:
+	preaquecer_passo()
 	var sujo := false
 	for a in _amontoados:
 		if absf(float(a["abanao"])) > 0.0005:

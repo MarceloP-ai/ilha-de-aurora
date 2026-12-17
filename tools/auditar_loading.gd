@@ -4,7 +4,9 @@ extends SceneTree
 ## (posição a posição + satélites), arranque pela tabela
 ## rápido, cena de loading com progresso real monótono e
 ## rótulos de etapa, input bloqueado pelo overlay, tempo
-## mínimo de exibição, fade de saída, jogo montado com
+## mínimo de exibição, aquecimento das árvores/gestores
+## drenado atrás do overlay (sem travada após o loading),
+## fade de saída, jogo montado com
 ## todos os sistemas e 128 nós de recursos, Nino no
 ## spawn. VM/headless ou Xvfb — não é tempo do S24.
 ## Uso: godot --headless --path . \
@@ -309,6 +311,22 @@ func _correr() -> void:
 	_ok(ms_terminado >= 900,
 		"tempo minimo de exibicao respeitado (%d ms)"
 		% ms_terminado)
+	# Travada apos o loading (2026-12-16): a fila de
+	# pre-aquecimento das arvores/gestores tem de estar
+	# drenada ANTES do fade -- era ela (8 construcoes
+	# sincronas de estagios, uma por quadro) que custava
+	# ~28-32 ms/quadro na VM durante o fade e os
+	# primeiros quadros jogaveis, contra ~7 ms de base.
+	var jogo_aq: Node = loading.get_jogo()
+	var recursos_aq: Node = jogo_aq.get_node_or_null("Recursos") \
+		if jogo_aq != null else null
+	var pendente_terminado := -1
+	if recursos_aq != null \
+			and recursos_aq.has_method("aquecimento_pendente"):
+		pendente_terminado = int(recursos_aq.aquecimento_pendente())
+	_ok(pendente_terminado == 0,
+		"aquecimento drenado atras do loading (pendente %d no fade)"
+		% pendente_terminado)
 	# Fade de saída e primeiro frame jogável.
 	var espera := 0
 	while is_instance_valid(overlay) and espera < 600:

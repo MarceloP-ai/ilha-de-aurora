@@ -1959,14 +1959,28 @@ func _update_nodes(delta: float) -> void:
 		# Nó inativo (coletado): não faz nada — não volta.
 
 
-func _process(delta: float) -> void:
-	_time += delta
-	# Pré-aquece UMA árvore por quadro (estágios 1/2 + toco):
-	# ~11 ms espalhados no arranque, zero no golpe. O machado
-	# só existe minutos depois, por isso a fila acaba muito
-	# antes do primeiro golpe possível.
+func aquecimento_pendente() -> int:
+	# Passos de aquecimento que faltam: fila das arvores
+	# (uma construcao sincrona de estagios por passo) +
+	# no atual por libertar + gestores/desmontagem.
+	var total := _preaquecer_fila.size() \
+		+ (1 if _aquecimento_atual != null else 0)
+	for gestor in [_rochas_gestor, _amontoados_gestor, _desmontagem]:
+		if gestor != null and gestor.has_method("aquecimento_pendente"):
+			total += int(gestor.aquecimento_pendente())
+	return total
+
+
+func preaquecer_passo() -> void:
+	# UM passo de aquecimento: constroi os estagios de UMA
+	# arvore (trabalho sincrono, o custo que o Marcelo
+	# sentia como leve travada logo apos o loading quando
+	# a fila so drenava ja no jogo) e avanca os gestores.
+	# A montagem por etapas chama isto um passo por quadro
+	# atras do overlay do loading; na execucao direta da
+	# cena, o _process chama-o nos primeiros quadros.
 	if _aquecimento_atual != null:
-		# Já foi desenhado um quadro debaixo da ilha: upload
+		# Ja foi desenhado um quadro debaixo da ilha: upload
 		# GPU e shader quentes, pode sair.
 		_aquecimento_atual.queue_free()
 		_aquecimento_atual = null
@@ -1980,6 +1994,14 @@ func _process(delta: float) -> void:
 			_:
 				_aquecimento_atual = Node3D.new()
 		add_child(_aquecimento_atual)
+	for gestor in [_rochas_gestor, _amontoados_gestor, _desmontagem]:
+		if gestor != null and gestor.has_method("preaquecer_passo"):
+			gestor.preaquecer_passo()
+
+
+func _process(delta: float) -> void:
+	_time += delta
+	preaquecer_passo()
 	_update_nodes(delta)
 	# A tocha fica sempre vertical no mundo: compensa a rotação do
 	# braço que a segura (direito, ou esquerdo quando há ferramenta

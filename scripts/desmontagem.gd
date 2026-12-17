@@ -205,10 +205,18 @@ func _lancar(malha: Mesh, cor: Color, pos: Vector3, rot: Vector3,
 	})
 
 
-func _process(delta: float) -> void:
+func aquecimento_pendente() -> int:
+	return 1 if _aquecimento != null else 0
+
+
+func preaquecer_passo() -> void:
 	if _aquecimento != null:
 		_aquecimento.queue_free()
 		_aquecimento = null
+
+
+func _process(delta: float) -> void:
+	preaquecer_passo()
 	if _pecas.is_empty():
 		return
 	var restantes: Array = []

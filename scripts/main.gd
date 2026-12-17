@@ -331,6 +331,31 @@ func _montar_por_etapas() -> void:
 		etapa_carregamento.emit(float(etapa[0]),
 			String(etapa[1]))
 		await get_tree().process_frame
+	# Aquecimento atras do loading (2026-12-16, leve
+	# travada apos o loading relatada pelo Marcelo): a
+	# fila de pre-aquecimento das arvores so drenava no
+	# _process dos Recursos, ou seja, DEPOIS de religar
+	# os sistemas -- 8 construcoes sincronas de estagios
+	# (palmeiras/coqueiros) uma por quadro durante o fade
+	# e os primeiros quadros jogaveis, mais o fim do
+	# aquecimento dos gestores MultiMesh. Agora drena
+	# aqui, um passo por quadro, com os sistemas ainda
+	# desligados e o overlay a tapar: o progresso avanca
+	# de 0,97 a 0,985 pelo trabalho real que falta.
+	if _resources != null \
+			and _resources.has_method("aquecimento_pendente"):
+		var total_aquecimento := maxi(1,
+			int(_resources.aquecimento_pendente()))
+		var pendente := int(_resources.aquecimento_pendente())
+		while pendente > 0:
+			etapa_carregamento.emit(
+				0.97 + 0.015 * (1.0 - float(pendente)
+					/ float(total_aquecimento)),
+				"A preparar as árvores…")
+			_resources.preaquecer_passo()
+			await get_tree().process_frame
+			pendente = int(_resources.aquecimento_pendente())
+		etapa_carregamento.emit(0.985, "A aquecer a luz do sol…")
 	for filho in desligados:
 		if is_instance_valid(filho):
 			filho.process_mode = Node.PROCESS_MODE_INHERIT
