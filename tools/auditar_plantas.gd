@@ -1,6 +1,9 @@
 extends SceneTree
 ## Auditoria das 12 plantas decorativas em producao
-## (variante melhorada aprovada 2026-12-17). Uso:
+## (melhor combinacao ferramentas/metodos aplicada
+## 2026-12-17: 2 variantes/tipo, triplanar hibrido,
+## AO vertice, INSTANCE_CUSTOM, vento hierarquico,
+## fresnel noite, flores em cruz de petalas). Uso:
 ## xvfb-run godot --path . --resolution 1280x720
 ## --script res://tools/auditar_plantas.gd -- --capturas
 
@@ -121,30 +124,34 @@ func _run() -> void:
 	var mm_ok := true
 	var pos_ok := true
 	for tipo in 3:
-		var mmi: MultiMeshInstance3D = plantas.get_node_or_null(
-			"Plantas%dPerto" % tipo)
-		if mmi == null or mmi.multimesh == null \
-				or mmi.multimesh.instance_count != 4:
-			mm_ok = false
-			continue
 		var esperado: Array = DIST.filter(
 			func(d): return d[0] == tipo)
-		for i in 4:
-			var origem := mmi.multimesh \
-				.get_instance_transform(i).origin
-			var d: Array = esperado[i]
-			if absf(origem.x - float(d[1])) > 0.01 \
-					or absf(origem.z - float(d[2])) > 0.01 \
-					or absf(origem.y - (Terreno.altura(
-					float(d[1]), float(d[2])) + 0.01)) > 0.01:
-				pos_ok = false
-		var mat: ShaderMaterial = mmi.multimesh.mesh \
-			.surface_get_material(0)
-		_ok(mat != null and mat.shader != null
-			and mat.get_shader_parameter("atlas") != null,
-			"%s material com atlas/vento/rim"
-			% Plantas.NOMES[tipo])
-	_ok(mm_ok, "3 MultiMesh com 4 instancias cada")
+		for variante in 2:
+			var mmi: MultiMeshInstance3D = plantas \
+				.get_node_or_null("Plantas%dVar%d"
+				% [tipo, variante])
+			if mmi == null or mmi.multimesh == null \
+					or mmi.multimesh.instance_count != 2 \
+					or not mmi.multimesh.use_custom_data:
+				mm_ok = false
+				continue
+			for i in 2:
+				var origem := mmi.multimesh \
+					.get_instance_transform(i).origin
+				var d: Array = esperado[variante + i * 2]
+				if absf(origem.x - float(d[1])) > 0.01 \
+						or absf(origem.z - float(d[2])) > 0.01 \
+						or absf(origem.y - (Terreno.altura(
+						float(d[1]), float(d[2])) + 0.01)) > 0.01:
+					pos_ok = false
+			var mat: ShaderMaterial = mmi.multimesh.mesh \
+				.surface_get_material(0)
+			_ok(mat != null and mat.shader != null
+				and mat.get_shader_parameter("atlas") != null,
+				"%s var%d material atlas/vento/rim"
+				% [Plantas.NOMES[tipo], variante])
+	_ok(mm_ok,
+		"6 MultiMesh (2 variantes x 3 tipos) com 2 instancias")
 	_ok(pos_ok,
 		"instancias nos pontos aprovados, base no terreno")
 	var recursos_node: Node = main.get_node_or_null("Recursos")
@@ -170,8 +177,8 @@ func _run() -> void:
 				Plantas.ALTURAS[tipo]])
 			_ok(is_equal_approx(col.base, 0.0),
 				"%s base no chao (contato)" % Plantas.NOMES[tipo])
-		_ok(plantas.tris[tipo] <= 540,
-			"%s perto %d tris <= 540" % [Plantas.NOMES[tipo],
+		_ok(plantas.tris[tipo] <= 570,
+			"%s perto %d tris <= 570" % [Plantas.NOMES[tipo],
 			plantas.tris[tipo]])
 		_ok(plantas.tris_longe[tipo] < plantas.tris[tipo],
 			"%s LOD longe mais leve (%d tris)"
@@ -203,8 +210,67 @@ func _run() -> void:
 			_ok(col.destinos[d] > 0,
 				"%s usa destino %s" % [Plantas.NOMES[tipo],
 				Plantas.DESTINOS[d]])
-	_ok(plantas.nos_desenham == 3,
-		"3 nos que desenham (malha perto x 3 tipos, sem LOD global)")
+	_ok(plantas.nos_desenham == 6,
+		"6 nos que desenham (2 variantes x 3 tipos)")
+	# Variantes de malha diferentes por tipo + triplanar hibrido.
+	for tipo in 3:
+		var ca = Plantas.coletor(tipo, false, 0)
+		var cb = Plantas.coletor(tipo, false, 1)
+		var dif := 0.0
+		for i in mini(ca.verts.size(), cb.verts.size()):
+			dif = maxf(dif, ca.verts[i].distance_to(cb.verts[i]))
+		_ok(dif > 0.05, "%s variante B difere da A (max %.2f m)"
+			% [Plantas.NOMES[tipo], dif])
+		print("VARIANTE tipo=", tipo, " trisA=", ca.total * 12,
+			" trisB=", cb.total * 12)
+	var shader_txt := FileAccess.get_file_as_string(
+		"res://shaders/plantas_vento.gdshader")
+	_ok("triplanar(d, pos_local" in shader_txt,
+		"triplanar local continuo nos destinos 2/6")
+	_ok("d == 2.0 || d == 6.0" in shader_txt,
+		"destinos direcionais 0/1/3/4/5 mantem UV")
+	_ok("INSTANCE_CUSTOM" in shader_txt
+		and "fator_noite" in shader_txt
+		and "ao_vertice" in shader_txt,
+		"shader usa INSTANCE_CUSTOM, AO vertice e rim noite")
+	# AO analitico e peso hierarquico do vento.
+	for tipo in 3:
+		var col_ao = Plantas.coletor(tipo, false)
+		col_ao.normalizar(Plantas.ALTURAS[tipo])
+		var ao_min := 9.0
+		var ao_max := 0.0
+		var peso_max := 0.0
+		var peso_base := 0.0
+		for i in col_ao.verts.size():
+			ao_min = minf(ao_min, col_ao.cores[i].a)
+			ao_max = maxf(ao_max, col_ao.cores[i].a)
+			peso_max = maxf(peso_max, col_ao.uv2s[i].y)
+			if col_ao.verts[i].y < 0.03:
+				peso_base = maxf(peso_base, col_ao.uv2s[i].y)
+		print("AO_VENTO tipo=", tipo, " ao=", ao_min, "..", ao_max,
+			" peso_base=", peso_base, " peso_max=", peso_max)
+		_ok(ao_min < 0.82 and ao_max > 0.95,
+			"%s AO vertice com faixa util" % Plantas.NOMES[tipo])
+		_ok(peso_base < 0.08 and peso_max > (0.30 if tipo == 1 else 0.55),
+			"%s vento preso na base e livre na ponta"
+			% Plantas.NOMES[tipo])
+	var col_flor = Plantas.coletor(1, false)
+	_ok(col_flor.destinos[5] == 8 * 3 * 6,
+		"flores em cruz: 8 flores x 3 caixas x 6 faces")
+	var fases := {}
+	var custom_ok := true
+	for f in plantas.get_children():
+		if f is MultiMeshInstance3D:
+			var mm: MultiMesh = f.multimesh
+			custom_ok = custom_ok and mm.use_custom_data
+			for i in mm.instance_count:
+				var d := mm.get_instance_custom_data(i)
+				fases["%.3f" % d.r] = true
+				custom_ok = custom_ok and d.r >= 0.0 and d.r <= 1.0 \
+					and d.b >= 0.82 and d.b <= 1.18 \
+					and d.a >= 0.94 and d.a <= 1.06
+	_ok(custom_ok and fases.size() >= 10,
+		"INSTANCE_CUSTOM valido e fases distintas (%d)" % fases.size())
 	var colisoes := 0
 	for f in plantas.get_children():
 		if f is CollisionObject3D:
@@ -312,16 +378,21 @@ func _run() -> void:
 	print("DIST12 min_trio_alinhado=", min_trio)
 	_ok(min_trio >= 0.35,
 		"sem trio alinhado (min %.2f m)" % min_trio)
+	# Custo exato: soma das malhas reais x instancias.
 	var tris_total := 0
 	var tris_longe_total := 0
 	for tipo in 3:
-		tris_total += plantas.tris[tipo] * 4
 		tris_longe_total += plantas.tris_longe[tipo] * 4
+	for f in plantas.get_children():
+		if f is MultiMeshInstance3D:
+			var arrays: Array = f.multimesh.mesh.surface_get_arrays(0)
+			tris_total += arrays[Mesh.ARRAY_INDEX].size() / 3 \
+				* f.multimesh.instance_count
 	print("CUSTO12 perto=", tris_total,
 		" longe=", tris_longe_total,
 		" nos=", plantas.nos_desenham)
-	_ok(tris_total <= 6400,
-		"12 plantas perto %d tris <= 6400" % tris_total)
+	_ok(tris_total == 6048,
+		"12 plantas perto %d tris == 6048" % tris_total)
 
 	# Capturas de zona (dia) e noite na praia sul com Nino.
 	nino.visible = false
@@ -345,7 +416,17 @@ func _run() -> void:
 	await _captura("06-canal-norte-praia-norte.png")
 	day_night.set_time_of_day(22.0)
 	nino.visible = true
+	plantas.set_process(true)
 	await _frames(6)
+	var fator_ok := false
+	for f in plantas.get_children():
+		if f is MultiMeshInstance3D:
+			var m: ShaderMaterial = f.multimesh.mesh \
+				.surface_get_material(0)
+			if m != null and float(m.get_shader_parameter(
+					"fator_noite")) > 0.5:
+				fator_ok = true
+	_ok(fator_ok, "fresnel noite recebe fator_noite as 22:00")
 	_olhar(Vector3(-13.2, Terreno.altura(-13.2, 20.0) + 0.8, 20.0),
 		Vector3(6, 8.49, 6), 7.5)
 	await _captura("07-praia-sul-noite.png")

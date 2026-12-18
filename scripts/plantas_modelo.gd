@@ -1,17 +1,16 @@
 extends Node3D
-## Tres plantas decorativas — producao (aprovadas
-## 2026-12-17, variante melhorada), geradas ESTRITAMENTE da
-## folha workspace/user/files/415142_28_dx3y.png (capim
-## alto, arbusto florido amarelo/rosa, folhas largas tipo
+## Melhor combinacao (ferramentas/metodos) aplicada: tres plantas decorativas
+## geradas ESTRITAMENTE da folha
+## workspace/user/files/415142_28_dx3y.png (capim alto,
+## arbusto florido amarelo/rosa, folhas largas tipo
 ## bananeira), pelo metodo adotado: menos quadrados e
-## maiores, cada caixa uma forma inteira, atlas pixel
-## proprio por destino de textura. Bases de areia da folha
-## ignoradas: pousam no chao do jogo. Alturas
-## 1,10 / 1,60 / 1,80 m; Nino 2,59 m. Decorativas, sem
-## colisao nem coleta, 12 plantas bem espacadas (4 de cada
-## tipo) em MultiMesh (3 nos que desenham), vento leve por
-## shader de vertice (base presa ao chao) e rim azulado
-## subtil para leitura a noite.
+## maiores, cada caixa uma forma inteira. Combina variantes
+## de malha, triplanar hibrido nos destinos sem direcao,
+## atlas pixel por destino, AO analitico por vertice,
+## INSTANCE_CUSTOM (fase/matiz/vento/valor), vento
+## hierarquico por peso UV2.y e rim fresnel so a noite.
+## Bases de areia ignoradas. Alturas 1,10/1,60/1,80 m;
+## Nino 2,59 m. Decorativas, sem colisao nem coleta.
 
 const Terreno := preload("res://scripts/terreno_migracao.gd")
 
@@ -51,19 +50,19 @@ const ESCALA_UV := [Vector2(2.2, 1.35), Vector2(3.0, 3.0),
 
 # Paleta tirada da folha: capim oliva, arbusto verde medio com
 # topo claro e flores amarelas/rosas, folhas largas vivas.
-const CAPIM := Color(0.68, 0.73, 0.40)
-const CAPIM_CLARO := Color(0.80, 0.84, 0.50)
-const CAPIM_ESCURO := Color(0.56, 0.63, 0.35)
-const ARBUSTO := Color(0.62, 0.76, 0.47)
-const ARBUSTO_CLARO := Color(0.74, 0.86, 0.55)
-const ARBUSTO_ESCURO := Color(0.50, 0.66, 0.40)
-const FLOR_AMARELA := Color(1.06, 0.86, 0.38)
-const FLOR_ROSA := Color(1.03, 0.68, 0.60)
+const CAPIM := Color(0.74, 0.79, 0.45)
+const CAPIM_CLARO := Color(0.86, 0.90, 0.55)
+const CAPIM_ESCURO := Color(0.62, 0.69, 0.40)
+const ARBUSTO := Color(0.68, 0.82, 0.52)
+const ARBUSTO_CLARO := Color(0.80, 0.92, 0.60)
+const ARBUSTO_ESCURO := Color(0.56, 0.72, 0.45)
+const FLOR_AMARELA := Color(1.16, 0.94, 0.42)
+const FLOR_ROSA := Color(1.13, 0.74, 0.65)
 const FLOR_CENTRO := Color(0.88, 0.52, 0.24)
-const FOLHA := Color(0.62, 0.83, 0.47)
-const FOLHA_CLARA := Color(0.76, 0.91, 0.56)
-const FOLHA_ESCURA := Color(0.51, 0.72, 0.41)
-const CAULE := Color(0.42, 0.54, 0.30)
+const FOLHA := Color(0.68, 0.89, 0.52)
+const FOLHA_CLARA := Color(0.82, 0.97, 0.61)
+const FOLHA_ESCURA := Color(0.57, 0.78, 0.46)
+const CAULE := Color(0.48, 0.60, 0.35)
 
 var caixas := [0, 0, 0]
 var caixas_longe := [0, 0, 0]
@@ -71,6 +70,8 @@ var tris := [0, 0, 0]
 var tris_longe := [0, 0, 0]
 var nos_desenham := 0
 var instancias := [0, 0, 0]
+var _materiais: Array[ShaderMaterial] = []
+var _fator_noite_enviado := -1.0
 
 # ---------- construtor de caixas fundidas ----------
 
@@ -85,6 +86,7 @@ class Coletor:
 	var total := 0
 	var topo := 0.0
 	var base := 999.0
+	var tipo_modelo := 0
 
 	func caixa(pos: Vector3, tam: Vector3, cor: Color,
 			rot := Vector3.ZERO, destino_forcado := -1) -> void:
@@ -127,6 +129,9 @@ class Coletor:
 			var destino := destino_base
 			if destino_base == 0 and fi in [2, 3]:
 				destino = 1
+			elif destino_base == 3 and fi == 3:
+				# Verso da folha: destino caule, mais escuro.
+				destino = 6
 			elif destino_base == 3 and fi != 2:
 				destino = 4
 			destinos[destino] += 1
@@ -142,7 +147,27 @@ class Coletor:
 				var v := pos + b * local
 				verts.append(v)
 				normais.append(n)
-				cores.append(cor)
+				# AO analitico por vertice no alfa da cor:
+				# base/interior/verso escuros, topo claro.
+				# Equivale ao bake AO para esta escala, sem
+				# GLB, UV extra ou textura de oclusao.
+				var ao := lerpf(0.80, 1.0,
+					clampf(v.y / 1.25, 0.0, 1.0))
+				if fi == 3:
+					ao *= 0.84
+				elif fi != 2:
+					ao *= 0.97
+				else:
+					ao *= 1.03
+				if destino_base == 2 \
+						and Vector2(pos.x, pos.z).length() < 0.38 \
+						and pos.y < 1.22:
+					ao *= 0.90
+				if destino_base == 5:
+					ao = maxf(ao, 0.98)
+				var cor_ao := cor
+				cor_ao.a = clampf(ao, 0.74, 1.05)
+				cores.append(cor_ao)
 				var uv01 := Vector2((c.x + 1.0) * 0.5,
 					(c.y + 1.0) * 0.5)
 				if fi in [0, 1]:
@@ -152,7 +177,9 @@ class Coletor:
 					uv01 = Vector2((c.x + 1.0) * 0.5,
 						(c.z + 1.0) * 0.5)
 				uvs.append(uv01 * dims * ESCALA_UV[destino])
-				uv2s.append(Vector2(float(destino), float(fi)))
+				# UV2.y recebe o peso hierarquico do vento
+				# em normalizar(), quando a altura e conhecida.
+				uv2s.append(Vector2(float(destino), 0.0))
 				topo = maxf(topo, v.y)
 				base = minf(base, v.y)
 			indices.append_array(PackedInt32Array(
@@ -166,6 +193,18 @@ class Coletor:
 			var v := verts[i]
 			v.y = (v.y - base) * escala
 			verts[i] = v
+			var h := clampf(v.y / alvo, 0.0, 1.0)
+			var radial := clampf(Vector2(v.x, v.z).length()
+				/ 1.35, 0.0, 1.0)
+			var peso := pow(h, 1.65)
+			if tipo_modelo == 1:
+				# Arbusto rigido: so a copa respira.
+				peso *= 0.34
+			elif tipo_modelo == 2:
+				# Folha: ponta radial flexiona mais que a base.
+				peso = clampf(0.18 * h + 0.82 * radial * radial
+					* (0.35 + 0.65 * h), 0.0, 1.0)
+			uv2s[i].y = peso
 		topo = alvo
 		base = 0.0
 
@@ -184,16 +223,15 @@ class Coletor:
 
 # ---------- as tres plantas (origem no solo) ----------
 
-static func _capim(longe := false) -> Coletor:
+static func _capim(longe := false, variante := 0) -> Coletor:
 	var c := Coletor.new()
+	c.tipo_modelo = 0
 	# Touceira baixa escura de onde nascem as laminas.
 	c.caixa(Vector3(0, 0.07, 0), Vector3(0.52, 0.14, 0.52),
 		CAPIM_ESCURO, Vector3(0, 0.3, 0))
-	c.caixa(Vector3(0, 0.10, 0), Vector3(0.40, 0.16, 0.40),
-		CAPIM, Vector3(0, -0.2, 0))
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 415142
-	var laminas := 8 if longe else 14
+	rng.seed = 415142 + variante * 7919
+	var laminas := 8 if longe else 11
 	for i in laminas:
 		var ang := TAU * float(i) / float(laminas) \
 			+ rng.randf_range(-0.30, 0.30)
@@ -209,29 +247,31 @@ static func _capim(longe := false) -> Coletor:
 		# Lamina estreita em trechos escalonados: cada trecho
 		# afina e desloca para fora, ponta em degrau como a
 		# folha, em vez de um bloco largo unico.
-		var trechos := 2 if longe else 3
-		var fracoes := [0.45, 0.78, 1.0]
-		var larguras := [0.17, 0.13, 0.085]
-		var cores := [CAPIM_ESCURO, CAPIM, CAPIM_CLARO]
+		var trechos := 2 if longe else 4
+		var fracoes := [0.34, 0.62, 0.84, 1.0]
+		var larguras := [0.18, 0.145, 0.105, 0.065]
+		var cores := [CAPIM_ESCURO, CAPIM, CAPIM, CAPIM_CLARO]
 		var y0 := 0.0
 		for t in trechos:
-			var y1: float = altura * fracoes[t]
-			var desvio := float(t) * 0.055
-			var lado := 0.025 if t == 1 else -0.015
+			var idx := t if not longe else (1 if t == 0 else 3)
+			var y1: float = altura * fracoes[idx]
+			var desvio := float(idx) * 0.045
+			var lado: float = [0.0, 0.028, -0.022, 0.012][idx]
 			c.caixa(Vector3(px + cos(ang) * desvio
 					- sin(ang) * lado, (y0 + y1) * 0.5,
 					pz + sin(ang) * desvio
 					+ cos(ang) * lado),
-				Vector3(larguras[t], y1 - y0 + 0.03,
-					larguras[t] * 0.78),
-				cores[t] if i % 3 != 1 else CAPIM_CLARO,
-				Vector3(sin(ang) * incl * (0.4 + 0.35 * t),
-					ang, cos(ang) * incl * (0.4 + 0.35 * t)))
+				Vector3(larguras[idx], y1 - y0 + 0.03,
+					larguras[idx] * 0.78),
+				cores[idx] if i % 3 != 1 else CAPIM_CLARO,
+				Vector3(sin(ang) * incl * (0.35 + 0.28 * idx),
+					ang, cos(ang) * incl * (0.35 + 0.28 * idx)))
 			y0 = y1
 	return c
 
-static func _arbusto(longe := false) -> Coletor:
+static func _arbusto(longe := false, variante := 0) -> Coletor:
 	var c := Coletor.new()
+	c.tipo_modelo = 1
 	if longe:
 		c.caixa(Vector3(0, 0.52, 0), Vector3(1.42, 1.04, 1.42),
 			ARBUSTO, Vector3(0, 0.2, 0))
@@ -274,10 +314,12 @@ static func _arbusto(longe := false) -> Coletor:
 		[Vector3(0.44, 1.30, -0.30), 0.38],
 		[Vector3(-0.34, 1.36, -0.08), 0.40],
 		[Vector3(0.02, 1.42, 0.14), 0.36],
-		[Vector3(0.70, 0.34, -0.44), 0.40],
 	]
 	for i in lobos.size():
 		var pos: Vector3 = lobos[i][0]
+		if variante == 1:
+			pos = pos.rotated(Vector3.UP, 0.9)
+			pos.y *= 0.96
 		var tam: float = lobos[i][1]
 		var cor := ARBUSTO
 		if pos.y > 1.05:
@@ -286,15 +328,9 @@ static func _arbusto(longe := false) -> Coletor:
 			cor = ARBUSTO_ESCURO
 		c.caixa(pos, Vector3(tam, tam * 0.92, tam), cor,
 			Vector3(0, float(i) * 0.37, 0))
-	# Brotos finos na base, como os tufinhos da folha.
-	for i in 4:
-		var ang := TAU * float(i) / 4.0 + 0.7
-		c.caixa(Vector3(cos(ang) * 0.78, 0.14,
-				sin(ang) * 0.78),
-			Vector3(0.09, 0.28, 0.09), ARBUSTO_CLARO,
-			Vector3(sin(ang) * 0.18, ang, cos(ang) * 0.18))
-	# Flores cubo amarelas e rosas encaixadas nos lobos, com
-	# centro virado para fora, como na folha.
+	# Flores amarelas e rosas encaixadas nos lobos: duas
+	# barras de petalas cruzadas e centro virado para fora,
+	# em vez de um cubo unico, como na folha.
 	var flores := [
 		[Vector3(-0.60, 1.02, 0.58), FLOR_AMARELA],
 		[Vector3(0.30, 1.18, 0.60), FLOR_ROSA],
@@ -304,23 +340,28 @@ static func _arbusto(longe := false) -> Coletor:
 		[Vector3(-0.34, 1.40, 0.40), FLOR_ROSA],
 		[Vector3(0.80, 1.08, -0.18), FLOR_AMARELA],
 		[Vector3(-0.80, 1.00, -0.26), FLOR_AMARELA],
-		[Vector3(0.36, 0.58, -0.76), FLOR_ROSA],
-		[Vector3(-0.14, 1.50, -0.06), FLOR_AMARELA],
 	]
 	for f in flores:
 		var p: Vector3 = f[0]
+		if variante == 1:
+			p = p.rotated(Vector3.UP, 0.9)
+			p.y *= 0.96
 		var fora := Vector3(p.x, 0, p.z).normalized()
-		c.caixa(p - fora * 0.035, Vector3(0.28, 0.28, 0.28), f[1],
-			Vector3(0, atan2(fora.x, fora.z), 0))
-		c.caixa(p + fora * 0.115 + Vector3(0, 0.01, 0),
-			Vector3(0.09, 0.09, 0.09), FLOR_CENTRO,
-			Vector3(0, atan2(fora.x, fora.z), 0))
+		var giro := atan2(fora.x, fora.z)
+		for sinal in [-1.0, 1.0]:
+			c.caixa(p - fora * 0.025,
+				Vector3(0.55, 0.20, 0.10), f[1],
+				Vector3(0, giro, sinal * 0.72))
+		c.caixa(p + fora * 0.055 + Vector3(0, 0.01, 0),
+			Vector3(0.15, 0.15, 0.15), FLOR_CENTRO,
+			Vector3(0, giro, 0))
 	return c
 
-static func _folhas_largas(longe := false) -> Coletor:
+static func _folhas_largas(longe := false, variante := 0) -> Coletor:
 	var c := Coletor.new()
+	c.tipo_modelo = 2
 	# Caules curtos agrupados no centro.
-	var caules := 3 if longe else 5
+	var caules := 3 if longe else 4
 	for i in caules:
 		var ang := TAU * float(i) / float(caules) + 0.5
 		c.caixa(Vector3(cos(ang) * 0.15, 0.50, sin(ang) * 0.15),
@@ -342,8 +383,8 @@ static func _folhas_largas(longe := false) -> Coletor:
 	]
 	var folhas := 5 if longe else dados.size()
 	for i in folhas:
-		var ang: float = dados[i][0]
-		var comp: float = dados[i][1]
+		var ang: float = dados[i][0] + variante * 0.55
+		var comp: float = dados[i][1] * (0.92 if variante == 1 else 1.0)
 		var base_y: float = dados[i][2]
 		var forca: float = dados[i][3]
 		var dir := Vector3(cos(ang), 0, sin(ang))
@@ -369,19 +410,20 @@ static func _folhas_largas(longe := false) -> Coletor:
 				cor_t,
 				Vector3(0, -ang, inclinacoes[idx] * forca))
 			# Nervura geometrica sobre o trecho mais largo.
-			if idx == 1 or (idx == 2 and i % 2 == 0):
+			if idx == 1:
 				c.caixa(centro + Vector3(0, 0.05, 0),
 					Vector3(comp * 0.30, 0.035, 0.08),
 					FOLHA_CLARA,
 					Vector3(0, -ang,
-						inclinacoes[idx] * forca), 4)
+						inclinacoes[idx] * forca), 3)
 	return c
 
-static func coletor(tipo: int, longe := false) -> Coletor:
+static func coletor(tipo: int, longe := false,
+		variante := 0) -> Coletor:
 	match tipo:
-		0: return _capim(longe)
-		1: return _arbusto(longe)
-		_: return _folhas_largas(longe)
+		0: return _capim(longe, variante)
+		1: return _arbusto(longe, variante)
+		_: return _folhas_largas(longe, variante)
 
 
 # ---------- atlas pixel proprio (nao extraido da folha) ----------
@@ -408,11 +450,11 @@ static func _pixel_atlas(destino: int, x: int, y: int) -> Color:
 				v *= 0.82
 		2: # arbusto: clusters de folhas com costuras escuras.
 			var bloco := _hash2(x / 16, y / 16, 23)
-			v = lerpf(0.78, 1.06, bloco)
+			v = lerpf(0.72, 1.10, bloco)
 			if x % 16 < 5 and y % 16 < 5:
 				v *= 1.08
 			elif x % 16 > 11 and y % 16 > 11:
-				v *= 0.90
+				v *= 0.86
 			if _hash2(x / 3, y / 3, 29) > 0.90:
 				v *= 1.08
 			elif _hash2(x / 3, y / 3, 31) > 0.92:
@@ -422,7 +464,7 @@ static func _pixel_atlas(destino: int, x: int, y: int) -> Color:
 			if (x + abs(y - 32)) % 32 < 2:
 				v *= 0.93
 			if abs(y - 32) <= 3:
-				v = 0.78
+				v = 0.70
 			elif abs(y - 32) <= 5:
 				v *= 0.88
 			if y < 3 or y > 60:
@@ -438,7 +480,7 @@ static func _pixel_atlas(destino: int, x: int, y: int) -> Color:
 			var d := Vector2(x - 32, y - 32).length()
 			v = 1.0 if (x / 8 + y / 8) % 2 == 0 else 1.06
 			if d < 8.0:
-				v = 0.82
+				v = 0.74
 			elif d < 12.0:
 				v *= 0.82
 			if x < 4 or x > 59 or y < 4 or y > 59:
@@ -471,8 +513,25 @@ func _material(tipo: int) -> ShaderMaterial:
 	m.set_shader_parameter("altura", ALTURAS[tipo])
 	m.set_shader_parameter("base_y", 0.0)
 	m.set_shader_parameter("tipo", tipo)
+	m.set_shader_parameter("fator_noite", 0.0)
 	m.set_shader_parameter("atlas", atlas_textura())
+	_materiais.append(m)
 	return m
+
+func _process(_delta: float) -> void:
+	# Rim fresnel apenas a noite: le o pacote noite do
+	# ciclo irmao e so escreve uniformes quando muda.
+	var ciclo := get_parent().get_node_or_null("CicloDiaNoite") \
+		if get_parent() != null else null
+	if ciclo == null or not ciclo.has_method(
+			"get_fator_pacote_noite"):
+		return
+	var fator := float(ciclo.get_fator_pacote_noite())
+	if absf(fator - _fator_noite_enviado) <= 0.01:
+		return
+	_fator_noite_enviado = fator
+	for m in _materiais:
+		m.set_shader_parameter("fator_noite", fator)
 
 ## distribuicao: lista de [tipo, posicao Vector3 no chao,
 ## giro_y, escala]. Uma MultiMesh perto e uma longe por tipo:
@@ -493,21 +552,28 @@ func montar(distribuicao: Array) -> void:
 		var col_longe := coletor(tipo, true)
 		caixas_longe[tipo] = col_longe.total
 		tris_longe[tipo] = col_longe.total * 12
-		for longe in [false]:
-			var col := coletor(tipo, longe)
-			caixas[tipo] = col.total
-			tris[tipo] = col.total * 12
+		for variante in 2:
+			var sub: Array = []
+			for i in itens.size():
+				if i % 2 == variante:
+					sub.append(itens[i])
+			if sub.is_empty():
+				continue
+			var col := coletor(tipo, false, variante)
+			caixas[tipo] = maxi(caixas[tipo], col.total)
+			tris[tipo] = maxi(tris[tipo], col.total * 12)
 			col.normalizar(ALTURAS[tipo])
 			var mesh := col.malha()
 			mesh.surface_set_material(0, _material(tipo))
 			var mm := MultiMesh.new()
 			mm.transform_format = MultiMesh.TRANSFORM_3D
 			mm.use_colors = true
+			mm.use_custom_data = true
 			mm.mesh = mesh
-			mm.instance_count = itens.size()
+			mm.instance_count = sub.size()
 			var limites := AABB()
-			for i in itens.size():
-				var d: Array = itens[i]
+			for i in sub.size():
+				var d: Array = sub[i]
 				var pos: Vector3 = d[1]
 				var escala: float = d[3]
 				var var_x := 0.94 + 0.04 * float(i % 4)
@@ -522,12 +588,21 @@ func montar(distribuicao: Array) -> void:
 				mm.set_instance_color(i, Color(
 					tom * (1.0 + 0.025 * float(i % 2)), tom,
 					tom * (0.97 + 0.02 * float((i + 1) % 3))))
+				# INSTANCE_CUSTOM: fase do vento, matiz,
+				# amplitude e valor, deterministicos por
+				# posicao para nao sincronizar clones.
+				var semente := absf(sin(pos.x * 12.9898
+					+ pos.z * 78.233 + float(tipo) * 3.7))
+				mm.set_instance_custom_data(i, Color(
+					fposmod(semente * 7.13, 1.0),
+					fposmod(semente * 3.71 + 0.23, 1.0),
+					0.82 + 0.36 * fposmod(semente * 5.37, 1.0),
+					0.94 + 0.12 * fposmod(semente * 9.11, 1.0)))
 				limites = limites.merge(AABB(
 					pos - Vector3(1.6, 0, 1.6),
 					Vector3(3.2, 2.2, 3.2)))
 			var mmi := MultiMeshInstance3D.new()
-			mmi.name = "Plantas%d%s" % [tipo,
-				"Longe" if longe else "Perto"]
+			mmi.name = "Plantas%dVar%d" % [tipo, variante]
 			mmi.multimesh = mm
 			mmi.custom_aabb = limites
 			mmi.cast_shadow = \
