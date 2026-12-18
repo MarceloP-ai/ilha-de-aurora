@@ -296,18 +296,28 @@ func _run() -> void:
 	_ok(fade_fantasma.is_empty(), "fantasma sem materiais de fade")
 	fantasma.queue_free()
 	await _frames(2)
-	for grupo in ["CabanaFrente", "CabanaLateral", "CabanaTelhado"]:
+	# Correcao 2026-12-18: fora do fade os 4 grupos usam a
+	# variante OPACA (shader sem escrita de ALPHA); com
+	# ALPHA sempre escrito o piso pintava sobre a parede.
+	for grupo in ["CabanaEstatica", "CabanaFrente",
+			"CabanaLateral", "CabanaTelhado"]:
 		var mi: MeshInstance3D = cabana.get_node_or_null(grupo)
 		var m := mi.material_override as ShaderMaterial
 		_ok(m != null and m.shader != null
-			and float(m.get_shader_parameter("alfa")) > 0.99,
-			grupo + " com shader de textura e fade alfa")
+			and not m.shader.code.contains("ALPHA ="),
+			grupo + " opaco fora do fade (sem ALPHA)")
 
 	# Cama dentro, encostada aos fundos.
 	var cama: Node3D = placement._build_solid("cama", Vector2i(8, 7),
 		0, Vector2(8.0, 7.1))
 	await _frames(3)
 	_ok(cama != null, "cama de folhas construida dentro")
+	# Cama alinhada ao topo do piso (corpo + 1,02), nao
+	# 0,02 abaixo dele (correcao 2026-12-18).
+	var piso_topo: float = cabana.position.y + 1.02
+	print("CAMA y=", cama.position.y, " piso_topo=", piso_topo)
+	_ok(absf(cama.position.y - piso_topo) < 0.01,
+		"cama assenta no topo do piso da cabana")
 
 	# Capturas: rotacoes de dia, frente perto, noite, chuva,
 	# interior com fade (cama + Nino).
@@ -341,15 +351,54 @@ func _run() -> void:
 		clima.debug_force_weather("limpo", 600.0)
 		clima.set("_intensidade", 0.0)
 		clima._aplicar_fatores(true)
-	nino.position = Vector3(8.0, 1.0, 7.9)
+	# Fade so com o Nino no INTERIOR (correcao 2026-12-18):
+	# no toldo (z local 1,75, fora da parede) nao desvanece
+	# e os grupos ficam opacos; dentro, frente/lateral/
+	# telhado trocam para o shader com alfa 0,10; ao sair,
+	# voltam a opacos.
+	camera.size = 9.5
+	nino.position = Vector3(7.2, cabana.position.y + 1.0, 9.75)
 	_de_pe(nino)
+	for i in 40:
+		cena._update_roof_fade(0.1)
+	var toldo_opaco := true
 	for grupo in ["CabanaFrente", "CabanaLateral", "CabanaTelhado"]:
-		var mi: MeshInstance3D = cabana.get_node_or_null(grupo)
-		var m := mi.material_override as ShaderMaterial
-		m.set_shader_parameter("alfa", 0.15)
-	await _frames(16)
+		var mi_t: MeshInstance3D = cabana.get_node_or_null(grupo)
+		var m_t := mi_t.material_override as ShaderMaterial
+		if m_t == null or m_t.shader.code.contains("ALPHA ="):
+			toldo_opaco = false
+	_ok(toldo_opaco, "Nino no toldo nao dispara fade (opaco)")
+	await _frames(8)
+	await _captura("nova-toldo-sem-fade")
+	nino.position = Vector3(8.0, cabana.position.y + 1.0, 8.5)
+	_de_pe(nino)
+	for i in 40:
+		cena._update_roof_fade(0.1)
+	var dentro_fade := true
+	for grupo in ["CabanaFrente", "CabanaLateral", "CabanaTelhado"]:
+		var mi_d: MeshInstance3D = cabana.get_node_or_null(grupo)
+		var m_d := mi_d.material_override as ShaderMaterial
+		if m_d == null or not m_d.shader.code.contains("ALPHA =") \
+				or float(m_d.get_shader_parameter("alfa")) > 0.11:
+			dentro_fade = false
+	_ok(dentro_fade, "Nino dentro: fade alfa 0,10 nos 3 grupos")
+	var mi_e: MeshInstance3D = cabana.get_node_or_null("CabanaEstatica")
+	_ok(not (mi_e.material_override as ShaderMaterial) \
+			.shader.code.contains("ALPHA ="),
+		"estatica continua opaca com Nino dentro")
+	await _frames(8)
 	await _captura("nova-interior-fade")
 	_ok(true, "interior com cama e fade capturado")
+	nino.position = Vector3(11.3, cabana.position.y + 1.0, 10.6)
+	for i in 40:
+		cena._update_roof_fade(0.1)
+	var voltou_opaco := true
+	for grupo in ["CabanaFrente", "CabanaLateral", "CabanaTelhado"]:
+		var mi_f: MeshInstance3D = cabana.get_node_or_null(grupo)
+		var m_f := mi_f.material_override as ShaderMaterial
+		if m_f == null or m_f.shader.code.contains("ALPHA ="):
+			voltou_opaco = false
+	_ok(voltou_opaco, "Nino fora: grupos voltam a opacos")
 
 	print("DRAW_CALLS frame=",
 		Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),

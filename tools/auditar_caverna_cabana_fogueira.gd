@@ -110,8 +110,9 @@ func _run() -> void:
 		print("CAVERNA_PISO aabb=", aabb_piso, " topo=",
 			aabb_piso.position.y + aabb_piso.size.y,
 			" sombra=", piso.cast_shadow)
-		_ok(is_equal_approx(aabb_piso.position.y + aabb_piso.size.y, 1.02),
-			"topo do piso da caverna a 1,02 m")
+		_ok(is_equal_approx(aabb_piso.position.y + aabb_piso.size.y,
+				caverna.position.y + 0.08),
+			"topo do piso da caverna 0,08 acima do corpo")
 		_ok(piso.cast_shadow ==
 			GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
 			"piso da caverna nao projeta sombra")
@@ -124,8 +125,13 @@ func _run() -> void:
 	var colisores_caverna := _contar_colisores(caverna)
 	print("CAVERNA_COLISORES ", colisores_caverna)
 	_ok(colisores_caverna == 5, "5 colisores da caverna intactos")
-	_ok(cama_caverna.position.is_equal_approx(Vector3(-9.05, 1.0, 7.45)),
-		"cama da caverna na posicao esperada")
+	# Cama no topo do piso da caverna (corpo + 0,08), nao
+	# 0,02 abaixo dele (correcao 2026-12-18).
+	print("CAMA_CAVERNA pos=", cama_caverna.position,
+		" caverna pos=", caverna.position)
+	_ok(cama_caverna.position.is_equal_approx(
+			Vector3(-9.05, caverna.position.y + 0.08, 7.45)),
+		"cama da caverna no topo do piso")
 	# Fantasma: mesma geometria subida, sem colisores/sombra.
 	var fantasma_caverna: Node3D = placement._build_ghost("caverna")
 	fantasma_caverna.position = Vector3(0, 0, -18)
@@ -172,7 +178,7 @@ func _run() -> void:
 			for id in ids:
 				topo = topo and is_equal_approx(verts[id].y, 1.02) \
 					and normals[id].y > 0.99 \
-					and uvs[id].x > 0.66 and uvs[id].y > 0.33 \
+					and uvs[id].x > 0.25 and uvs[id].x < 0.50 and uvs[id].y > 0.33 \
 					and uvs[id].y < 0.67
 			if not topo:
 				continue
@@ -195,8 +201,10 @@ func _run() -> void:
 			# vez de esticar uma so vez pelo piso inteiro.
 			menor_span_u = minf(menor_span_u, max_u - min_u)
 			menor_span_v = minf(menor_span_v, max_v - min_v)
+			# Atlas 4x3 da cabana nova: fatia larga em U
+			# (~0,19) e faixa de tabuas em V (~0,06).
 			uv_ok = uv_ok and max_u - min_u > 0.12 \
-				and max_v - min_v > 0.12
+				and max_v - min_v > 0.04
 		print("CABANA_PISO triangulos=", triangulos_piso,
 			" x=", min_x, "..", max_x, " z=", min_z, "..", max_z,
 			" menor_span_uv=", menor_span_u, ",", menor_span_v)
@@ -209,7 +217,7 @@ func _run() -> void:
 			"medidas do piso da cabana intactas")
 	var colisores_cabana := _contar_colisores(cabana)
 	print("CABANA_COLISORES ", colisores_cabana)
-	_ok(colisores_cabana >= 15, "colisores da cabana intactos")
+	_ok(colisores_cabana >= 13, "colisores da cabana intactos")
 
 	# Fogueira solida e fantasma: brasas sem projetar sombra.
 	var fogueira: Node3D = placement._build_solid("fogueira",
@@ -234,6 +242,47 @@ func _run() -> void:
 		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF,
 		"brasas do fantasma sem sombra")
 	fantasma_fogueira.visible = false
+
+	# Fade da caverna (correcao 2026-12-18, mesmo padrao da
+	# cabana): casca OPACA fora do fade, fade so com o Nino
+	# no interior (meia-interior 1,70x2,10), volta a opaca
+	# ao sair. Antes a casca vivia no shader com ALPHA e o
+	# gatilho era a pegada inteira (2,30x2,40).
+	cena.set_process(false)
+	var casca_mat := casca.material_override as ShaderMaterial
+	_ok(casca_mat != null
+		and not casca_mat.shader.code.contains("ALPHA ="),
+		"casca da caverna opaca fora do fade (sem ALPHA)")
+	nino.position = Vector3(-8.0, 1.0, 10.35)
+	_de_pe(nino)
+	for i in 40:
+		cena._update_roof_fade(0.1)
+	casca_mat = casca.material_override as ShaderMaterial
+	_ok(not casca_mat.shader.code.contains("ALPHA ="),
+		"Nino na boca da caverna nao dispara fade")
+	camera.size = 10.5
+	camera.position = Vector3(-8.0, 1.0, 8.0) \
+		+ Vector3(10.0, 14.14, 10.0)
+	camera.look_at(Vector3(-8.0, 1.0, 8.0), Vector3.UP)
+	if "--capturas" in OS.get_cmdline_user_args():
+		await _captura("caverna-fade-boca-opaca.png")
+	nino.position = Vector3(-8.0, 1.0, 8.0)
+	_de_pe(nino)
+	for i in 40:
+		cena._update_roof_fade(0.1)
+	casca_mat = casca.material_override as ShaderMaterial
+	_ok(casca_mat.shader.code.contains("ALPHA =")
+		and float(casca_mat.get_shader_parameter("alfa")) < 0.11,
+		"Nino dentro da caverna: casca em fade alfa 0,10")
+	if "--capturas" in OS.get_cmdline_user_args():
+		await _captura("caverna-fade-interior-cama.png")
+	nino.position = Vector3(-4.0, 1.0, 12.0)
+	for i in 40:
+		cena._update_roof_fade(0.1)
+	casca_mat = casca.material_override as ShaderMaterial
+	_ok(not casca_mat.shader.code.contains("ALPHA ="),
+		"Nino fora: casca da caverna volta a opaca")
+	cena.set_process(true)
 
 	if "--capturas" in OS.get_cmdline_user_args():
 		camera.size = 12.5

@@ -176,7 +176,9 @@ func load_game() -> bool:
 				var bed2: Vector2 = sp + _placement._world_offset(
 					local, srot)
 				_resources.add_bed_at(Vector3(bed2.x,
-					Terreno.altura(bed2.x, bed2.y), bed2.y),
+					Terreno.altura(bed2.x, bed2.y)
+						+ float(spec.get("bed_y_offset", 0.0)),
+					bed2.y),
 					deg_to_rad(srot + int(spec["bed_rot_offset"])))
 				posta = true
 				break
@@ -185,6 +187,10 @@ func load_game() -> bool:
 					Vector2(1.4, 0.55), [])
 				_resources.add_bed_at(Vector3(slot.x,
 					Terreno.altura(slot.x, slot.y), slot.y), rot_cama)
+	if _placement != null and _placement.has_method("reassentar_camas"):
+		# Cama de save antigo dentro da cabana/caverna:
+		# sobe ao topo do piso (+0,02, correcao 2026-12-18).
+		_placement.reassentar_camas()
 	if _livro != null and _livro.has_method("apply_save_data"):
 		# Saves antigos sem abilities/*: false/0 (livro por ler).
 		# Sem light_mirrors = save do puzzle antigo das tochas:

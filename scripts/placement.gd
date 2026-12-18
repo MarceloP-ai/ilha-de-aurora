@@ -119,6 +119,11 @@ static func _shelter_spec(kind: String) -> Dictionary:
 	# Abrigos colocaveis (Cabana e Tenda): interior, encaixe
 	# da cama, acordar, entrada livre e fade partilham esta
 	# tabela — o resto do sistema nao distingue os dois.
+	# Correcao 2026-12-18: fade_half = interior (o fade so
+	# dispara com o Nino DENTRO; antes era a pegada inteira
+	# e a cabana desvanecia com ele no toldo). bed_y_offset
+	# = topo do piso acima do terreno (cabana e caverna
+	# 0,02; a cama assentava 0,02 abaixo do topo do piso).
 	match kind:
 		"caverna":
 			return {
@@ -128,7 +133,8 @@ static func _shelter_spec(kind: String) -> Dictionary:
 				"bed_rot_offset": 90,
 				"wake_local": Vector2(0.55, 1.15),
 				"wake_at_local": true,
-				"fade_half": Vector2(2.30, 2.40),
+				"fade_half": Vector2(1.70, 2.10),
+				"bed_y_offset": 0.02,
 				"entrance_offset": 3.25,
 				"entrance_half": Vector2(1.90, 0.85),
 			}
@@ -141,6 +147,7 @@ static func _shelter_spec(kind: String) -> Dictionary:
 				"wake_local": Vector2(0.30, 1.15),
 				"wake_at_local": true,
 				"fade_half": Vector2(1.60, 1.80),
+				"bed_y_offset": 0.0,
 				"entrance_offset": 3.15,
 				"entrance_half": Vector2(1.70, 0.85),
 			}
@@ -151,7 +158,8 @@ static func _shelter_spec(kind: String) -> Dictionary:
 				"bed_local": BED_IN_SHELTER_LOCAL,
 				"bed_rot_offset": 0,
 				"wake_local": Vector2(0.0, 0.05),
-				"fade_half": Vector2(2.38, 1.95),
+				"fade_half": Vector2(1.74, 1.44),
+				"bed_y_offset": 0.02,
 				"entrance_offset": 2.85,
 				"entrance_half": Vector2(1.95, 1.15),
 			}
@@ -159,6 +167,39 @@ static func _shelter_spec(kind: String) -> Dictionary:
 
 static func _is_shelter_kind(kind: String) -> bool:
 	return kind == "abrigo" or kind == "tenda" or kind == "caverna"
+
+
+func _bed_y(pos: Vector2) -> float:
+	# Altura da cama: terreno; dentro de abrigo, o topo do
+	# piso dele (terreno do CENTRO do abrigo + bed_y_offset;
+	# o terreno sob a cama pode diferir do centro).
+	for s in get_shelter_infos():
+		var spec := _shelter_spec(String(s.get("kind", "abrigo")))
+		var snap: Vector2 = spec["snap_half"]
+		var local := _local_offset(pos, s["pos"],
+			int(s.get("rot", 0)))
+		if absf(local.x) <= snap.x and absf(local.y) <= snap.y:
+			var sp: Vector2 = s["pos"]
+			return Terreno.altura(sp.x, sp.y) \
+				+ float(spec.get("bed_y_offset", 0.0))
+	return Terreno.altura(pos.x, pos.y)
+
+
+func reassentar_camas() -> void:
+	# Save antigo: a cama dentro da cabana/caverna vinha com
+	# y = terreno, 0,02 abaixo do topo do piso. Reassenta
+	# todas no topo do piso do abrigo (idempotente).
+	if _resources == null:
+		return
+	for bp in _resources.get_bed_positions():
+		var bpos: Vector3 = bp
+		var novo := Vector3(bpos.x,
+			_bed_y(Vector2(bpos.x, bpos.z)), bpos.z)
+		if absf(novo.y - bpos.y) > 0.001:
+			var corpo: Node3D = _resources.get_bed_body_at(bpos)
+			if corpo != null:
+				corpo.position = novo
+			_resources.update_bed_position(bpos, novo)
 
 
 static func _body_y(kind: String, pos := Vector2.ZERO) -> float:
@@ -793,7 +834,7 @@ func _build_solid(kind: String, cell: Vector2i, rot_deg: int = 0, pos_override :
 		# A cama é construída pelo resources.gd (regista a posição
 		# para bed_built() e para o Dormir das missões). Dentro da
 		# Cabana nasce encostada aos fundos (pos fora da grelha).
-		return _resources.add_bed_at(Vector3(pos.x, Terreno.altura(pos.x, pos.y), pos.y), deg_to_rad(rot_deg))
+		return _resources.add_bed_at(Vector3(pos.x, _bed_y(pos), pos.y), deg_to_rad(rot_deg))
 	var body := StaticBody3D.new()
 	body.name = "Colocado" + String(BUILD_DEFS[kind]["name"]).replace(" ", "") + str(n)
 	body.position = Vector3(pos.x, _body_y(kind, pos), pos.y)
@@ -1572,7 +1613,7 @@ func _execute_pending() -> void:
 				# mantendo o lugar relativo (encostada aos fundos).
 				var local := _local_offset(Vector2(_pending_move_bed_orig.x, _pending_move_bed_orig.z), Vector2(_pending_move_orig.x, _pending_move_orig.z), int(round(rad_to_deg(_pending_move_orig_rot))))
 				var new2 := Vector2(float(cell.x), float(cell.y)) + _world_offset(local, _pending_rotation)
-				var new_bed := Vector3(new2.x, Terreno.altura(new2.x, new2.y), new2.y)
+				var new_bed := Vector3(new2.x, _bed_y(new2), new2.y)
 				_pending_move_bed.position = new_bed
 				_pending_move_bed.rotation.y += deg_to_rad(_pending_rotation) - _pending_move_orig_rot
 				_resources.update_bed_position(_pending_move_bed_orig, new_bed)
@@ -1590,7 +1631,7 @@ func _execute_pending() -> void:
 			# da Tenda) e alinhada com ele.
 			var spec := _shelter_spec(kind)
 			var bed2 := _pending_pos + _world_offset(spec["bed_local"], _pending_rotation)
-			var new_bed_pos := Vector3(bed2.x, Terreno.altura(bed2.x, bed2.y), bed2.y)
+			var new_bed_pos := Vector3(bed2.x, _bed_y(bed2), bed2.y)
 			_pending_adopt_bed.position = new_bed_pos
 			_pending_adopt_bed.rotation.y = deg_to_rad(_pending_rotation + int(spec["bed_rot_offset"]))
 			_resources.update_bed_position(_pending_adopt_bed_orig, new_bed_pos)
@@ -1710,7 +1751,9 @@ func _update_ghost() -> void:
 	_ghost_pos = resolved["pos"]
 	_ghost_inside_shelter = resolved.get("inside")
 	_ghost_adopt_bed = resolved.get("adopt")
-	_ghost.position = Vector3(_ghost_pos.x, _body_y(_kind, _ghost_pos), _ghost_pos.y)
+	var ghost_y := _bed_y(_ghost_pos) if _kind == "cama" \
+		else _body_y(_kind, _ghost_pos)
+	_ghost.position = Vector3(_ghost_pos.x, ghost_y, _ghost_pos.y)
 	# A rotação aplica-se ao fantasma inteiro (visuais) — a versão
 	# sólida e as colisões rodam da mesma forma ao Confirmar.
 	_ghost.rotation.y = deg_to_rad(_rotation_deg)

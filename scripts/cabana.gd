@@ -58,6 +58,7 @@ const LINHA := 0.34
 
 static var _malhas_cache: Dictionary = {}
 static var _mat_cache: ShaderMaterial = null
+static var _shader_opaco_cache: Shader = null
 const SHADER_TEXTURA := preload(
 	"res://shaders/cabana_textura.gdshader")
 static var _semente := 0
@@ -74,18 +75,30 @@ static func construir(parent: Node, material_fantasma: Material = null) -> Array
 			mi.material_override = material_fantasma
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		elif grupo == "Estatica":
-			mi.material_override = _material()
+			mi.material_override = _material_opaco()
 		else:
-			# ShaderMaterial: o fade vive no uniform "alfa"
-			# (main.gd ja o le, como na casca da caverna) e
-			# o clareamento da lateral leste na "tinta".
-			var m := _material().duplicate() as ShaderMaterial
-			m.set_shader_parameter("alfa", 1.0)
+			# Correcao 2026-12-18 (lado da cabana sumia no
+			# S24 com o Nino fora): fora do fade, variante
+			# OPACA do shader (sem escrita de ALPHA) -- com
+			# ALPHA sempre escrito os 4 grupos caiam na fila
+			# transparente sem profundidade e o piso pintava
+			# sobre a parte baixa da parede. O shader com
+			# "alfa" so entra com o Nino no interior
+			# (main.gd _update_roof_fade troca o material).
+			# O clareamento da lateral leste vive na "tinta"
+			# das duas variantes.
+			var opaco := _material_opaco().duplicate() \
+				as ShaderMaterial
+			var fade := _material().duplicate() as ShaderMaterial
+			fade.set_shader_parameter("alfa", 1.0)
 			if grupo == "Lateral":
-				m.set_shader_parameter("tinta",
+				opaco.set_shader_parameter("tinta",
 					Vector3(1.20, 1.16, 1.11))
-			mi.material_override = m
-			fade_mats.append(m)
+				fade.set_shader_parameter("tinta",
+					Vector3(1.20, 1.16, 1.11))
+			mi.material_override = opaco
+			fade_mats.append({"mi": mi, "opaco": opaco,
+				"fade": fade})
 		parent.add_child(mi)
 	if not fantasma:
 		_colisores(parent)
@@ -101,6 +114,23 @@ static func _material() -> ShaderMaterial:
 		_mat_cache.set_shader_parameter("alfa", 1.0)
 		_mat_cache.set_shader_parameter("tinta", Vector3.ONE)
 	return _mat_cache
+
+
+static func _material_opaco() -> ShaderMaterial:
+	# Variante opaca gerada do MESMO shader, sem a linha
+	# que escreve ALPHA: uma so fonte de verdade, sem
+	# ficheiro duplicado a divergir. Sem ALPHA a malha
+	# fica na fila opaca, com escrita de profundidade.
+	if _shader_opaco_cache == null:
+		_shader_opaco_cache = Shader.new()
+		_shader_opaco_cache.code = SHADER_TEXTURA.code.replace(
+			"\tALPHA = alfa;\n", "")
+	var m := ShaderMaterial.new()
+	m.shader = _shader_opaco_cache
+	m.set_shader_parameter("atlas", load(
+		"res://materiais/texturas/cabana_atlas_zip.png"))
+	m.set_shader_parameter("tinta", Vector3.ONE)
+	return m
 
 
 static func _malha(grupo: String) -> ArrayMesh:

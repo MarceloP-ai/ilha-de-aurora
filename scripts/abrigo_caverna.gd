@@ -93,9 +93,19 @@ static func construir(parent: Node,
 		var opaco := _material(false)
 		for mi in malhas:
 			if String((mi as Node).name) == "EstruturaRochosa":
+				# Correcao 2026-12-18 (mesmo padrao da
+				# cabana): fora do fade a casca usa o
+				# shader OPACO; o de desvanecimento (com
+				# ALPHA) so entra com o Nino no interior
+				# (main.gd _update_roof_fade troca o
+				# material), para a casca nao viver na
+				# fila transparente sem profundidade.
 				var fade := _material(true)
-				(mi as MeshInstance3D).material_override = fade
-				fade_mats.append(fade)
+				var opaco_casca := _material(false)
+				(mi as MeshInstance3D).material_override = \
+					opaco_casca
+				fade_mats.append({"mi": mi,
+					"opaco": opaco_casca, "fade": fade})
 			else:
 				(mi as MeshInstance3D).material_override = opaco
 	return fade_mats

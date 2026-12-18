@@ -1685,8 +1685,10 @@ func _update_roof_fade(delta: float) -> void:
 	# Telhado que desvanece: a câmara isométrica vê o abrigo de
 	# cima, por isso o telhado tapa tudo o que está lá dentro —
 	# o Nino a dormir na cama ficava invisível. Quando o Nino
-	# está dentro da cabana (pegada 4,76x3,90, no referencial
-	# dela — que pode ter sido movida/rodada), a frente, a
+	# está dentro da cabana (interior 3,48x2,88, no referencial
+	# dela — que pode ter sido movida/rodada; correcao
+	# 2026-12-18: antes era a pegada inteira e desvanecia
+	# com o Nino no toldo), a frente, a
 	# lateral leste e o telhado desvanecem para alfa 0,10;
 	# fora, voltam a 1,0.
 	# Tarefa 6B: vale SÓ para abrigos COLOCADOS
@@ -1725,10 +1727,33 @@ func _update_roof_fade(delta: float) -> void:
 		var wz: float = nino.position.z - node.position.z
 		var lx: float = wx * cos(rot) - wz * sin(rot)
 		var lz: float = wx * sin(rot) + wz * cos(rot)
-		var half: Vector2 = entry.get("half", Vector2(2.38, 1.95))
+		var half: Vector2 = entry.get("half", Vector2(1.74, 1.44))
 		var inside: bool = absf(lx) < half.x and absf(lz) < half.y
 		var target: float = 0.10 if inside else 1.0
 		for mat in (entry["mats"] as Array):
+			if mat is Dictionary:
+				# Cabana/caverna (correcao 2026-12-18):
+				# fora do fade o material e a variante
+				# OPACA (sem ALPHA, fila opaca com
+				# profundidade); o shader com alfa so
+				# entra com o Nino no interior e sai
+				# quando o alfa volta a 1.
+				var mi := mat["mi"] as MeshInstance3D
+				if mi == null or not is_instance_valid(mi):
+					continue
+				var fade_mat := mat["fade"] as ShaderMaterial
+				var atual_d := float(
+					fade_mat.get_shader_parameter("alfa"))
+				var novo_d: float = move_toward(
+					atual_d, target, delta * 3.0)
+				if not is_equal_approx(novo_d, atual_d):
+					fade_mat.set_shader_parameter("alfa", novo_d)
+				if inside or novo_d < 0.999:
+					if mi.material_override != fade_mat:
+						mi.material_override = fade_mat
+				elif mi.material_override != mat["opaco"]:
+					mi.material_override = mat["opaco"]
+				continue
 			if mat is ShaderMaterial:
 				# Casca da caverna GLB: o alfa vive no
 				# uniform "alfa" do shader triplanar.
