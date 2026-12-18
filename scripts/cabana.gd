@@ -292,9 +292,23 @@ static func _telhado(pecas: Array) -> void:
 	# e pontas cruzadas na cumeeira, como na referencia.
 	var inclinacao := 0.60
 	for lado in [-1.0, 1.0]:
-		_caixa(pecas, Vector3(lado * 1.14, 4.72, 0),
-			Vector3(2.85, 0.20, 4.15), TOM,
-			Vector3(0, 0, -lado * inclinacao), REG_PALHA)
+		# Agua em ladrilhos 2 (descida) x 3 (cumeeira), cada um
+		# com a celula de palha inteira e os fiapos a descer a
+		# agua: numa caixa unica o UV so existia nos cantos e o
+		# fposmod colapsava as repeticoes (a textura percorria
+		# ~14% da celula na descida e ~70% ao contrario ao longo
+		# da cumeeira, com os fiapos rodados 90 graus).
+		var centro_agua := Vector3(lado * 1.14, 4.72, 0)
+		var base_agua := Basis.from_euler(
+			Vector3(0, 0, -lado * inclinacao), EULER_ORDER_YXZ)
+		for ix in 2:
+			for iz in 3:
+				var local := Vector3(-0.7125 + float(ix) * 1.425, 0,
+					-1.383333 + float(iz) * 1.383333)
+				_caixa(pecas, centro_agua + base_agua * local,
+					Vector3(1.425, 0.20, 1.383333), TOM,
+					Vector3(0, 0, -lado * inclinacao), REG_PALHA,
+					false, false, int(lado))
 		# Beiral de viga ao longo da agua.
 		_cilindro(pecas, Vector3(lado * 2.28, 3.98, 0), 0.09, 4.20,
 			TOM, Vector3(PI * 0.5, 0, 0), REG_VIGA)
@@ -303,26 +317,41 @@ static func _telhado(pecas: Array) -> void:
 				[Vector3(lado * 1.55, 4.52, 0.95), Vector3(0.95, 0.06, 1.10)]]:
 			_caixa(pecas, spec[0], spec[1], TOM,
 				Vector3(0, 0, -lado * inclinacao), REG_MUSGO, true)
-	# Cumeeira de tronco e pontas cruzadas nas duas empenas.
-	_cilindro(pecas, Vector3(0, 5.52, 0), 0.14, 4.45, TOM,
+	# Cumeeira de tronco com pontas cruzadas SO na frente
+	# (identidade da entrada, com o alpendre). Nos fundos nao
+	# ha estrutura de madeira nenhuma: a cumeeira termina
+	# dentro do beiral traseiro (z=-1,90), sem sair atras.
+	_cilindro(pecas, Vector3(0, 5.52, 0.175), 0.14, 4.15, TOM,
 		Vector3(PI * 0.5, 0, 0), REG_VIGA)
-	for pz in [-2.05, 2.05]:
-		for s in [-1.0, 1.0]:
-			_cilindro(pecas, Vector3(s * 0.16, 5.68, pz), 0.075, 0.72,
-				TOM, Vector3(0, 0, s * 0.75), REG_VIGA)
-	# Empenas em degraus (frente e fundos) + asnas diagonais.
+	for s in [-1.0, 1.0]:
+		_cilindro(pecas, Vector3(s * 0.16, 5.68, 2.05), 0.075, 0.72,
+			TOM, Vector3(0, 0, s * 0.75), REG_VIGA)
+	# Frente: empena de troncos em degraus + trelica decorativa
+	# (asnas diagonais + prumo central), identidade da entrada.
+	# Fundos: SEM triangulo de madeira -- nem diagonais, nem
+	# prumo, nem viga horizontal, nem pontas cruzadas. O fecho
+	# da parede traseira e empena simples de PALHA em degraus
+	# (mesma celula das aguas), um pouco mais estreita e recuada
+	# para nao furar a agua: atras so se ve telhado de palha.
 	for pz in [-1.55, 1.55]:
-		var larguras := [3.30, 2.55, 1.75, 0.95]
-		for i in larguras.size():
-			_caixa(pecas, Vector3(0, 4.22 + float(i) * 0.30, pz),
-				Vector3(float(larguras[i]), 0.30, 0.20), TOM,
-				Vector3.ZERO, REG_TRONCOS)
-		for lado in [-1.0, 1.0]:
-			_caixa(pecas, Vector3(lado * 0.82, 4.62, pz + signf(pz) * 0.14),
-				Vector3(1.95, 0.15, 0.13), TOM,
-				Vector3(0, 0, -lado * 0.62), REG_VIGA)
-		_caixa(pecas, Vector3(0, 4.72, pz + signf(pz) * 0.14),
-			Vector3(0.16, 1.15, 0.13), TOM, Vector3.ZERO, REG_VIGA)
+		if pz > 0.0:
+			var larguras := [3.30, 2.55, 1.75, 0.95]
+			for i in larguras.size():
+				_caixa(pecas, Vector3(0, 4.22 + float(i) * 0.30, pz),
+					Vector3(float(larguras[i]), 0.30, 0.20), TOM,
+					Vector3.ZERO, REG_TRONCOS)
+			for lado in [-1.0, 1.0]:
+				_caixa(pecas, Vector3(lado * 0.82, 4.62, pz + 0.14),
+					Vector3(1.95, 0.15, 0.13), TOM,
+					Vector3(0, 0, -lado * 0.62), REG_VIGA)
+			_caixa(pecas, Vector3(0, 4.72, pz + 0.14),
+				Vector3(0.16, 1.15, 0.13), TOM, Vector3.ZERO, REG_VIGA)
+		else:
+			var larguras_palha := [3.00, 2.25, 1.45, 0.75]
+			for i in larguras_palha.size():
+				_caixa(pecas, Vector3(0, 4.14 + float(i) * 0.29, pz + 0.13),
+					Vector3(float(larguras_palha[i]), 0.30, 0.18), TOM,
+					Vector3.ZERO, REG_PALHA)
 
 
 static func _janela(pecas: Array, centro: Vector3, largura: float,
@@ -393,10 +422,11 @@ static func _colisores(parent: Node) -> void:
 
 static func _caixa(pecas: Array, pos: Vector3, size: Vector3,
 		cor: Color, rot: Vector3, regiao: int, uv_primitiva := false,
-		uv_plano := false) -> void:
+		uv_plano := false, uv_telhado := 0) -> void:
 	var b := BoxMesh.new()
 	b.size = size
-	pecas.append([b, pos, rot, cor, regiao, uv_primitiva, uv_plano])
+	pecas.append([b, pos, rot, cor, regiao, uv_primitiva, uv_plano,
+		uv_telhado])
 
 
 static func _cilindro(pecas: Array, pos: Vector3, raio: float,
@@ -406,7 +436,7 @@ static func _cilindro(pecas: Array, pos: Vector3, raio: float,
 	c.bottom_radius = raio
 	c.height = altura
 	c.radial_segments = 12
-	pecas.append([c, pos, rot, cor, regiao, false, false])
+	pecas.append([c, pos, rot, cor, regiao, false, false, 0])
 
 
 static func _escala_uv(regiao: int) -> float:
@@ -449,6 +479,7 @@ static func _fundir(pecas: Array) -> ArrayMesh:
 		var regiao: int = peca[4]
 		var uv_primitiva: bool = peca[5]
 		var uv_plano: bool = peca[6]
+		var uv_telhado: int = peca[7] if peca.size() > 7 else 0
 		var base_rot := Basis.from_euler(rot, EULER_ORDER_YXZ)
 		var src: Array = malha.surface_get_arrays(0)
 		var base := verts.size()
@@ -463,7 +494,14 @@ static func _fundir(pecas: Array) -> ArrayMesh:
 			normals.append(normal)
 			cores.append(cor * _tom_regiao(regiao))
 			var f: Vector2
-			if uv_plano and malha is BoxMesh:
+			if uv_telhado != 0 and malha is BoxMesh:
+				# Ladrilho da agua: U ao longo da cumeeira (z
+				# local), V a descer a agua (x local no sentido
+				# do beiral de cada lado), celula inteira.
+				var tamanho_t: Vector3 = (malha as BoxMesh).size
+				f = Vector2(v[i].z / tamanho_t.z + 0.5,
+					0.5 + float(uv_telhado) * v[i].x / tamanho_t.x)
+			elif uv_plano and malha is BoxMesh:
 				# Ladrilho do piso: cada face usa a celula
 				# inteira do atlas, normalizada pelo tamanho
 				# local da caixa (a UV primitiva da BoxMesh
@@ -492,7 +530,7 @@ static func _fundir(pecas: Array) -> ArrayMesh:
 					uv_mundo = Vector2(vertice.x, vertice.y)
 				f = uv_mundo * _escala_uv(regiao)
 				f = Vector2(fposmod(f.x, 1.0), fposmod(f.y, 1.0))
-			var margem := 0.085
+			var margem := 0.02 if uv_telhado != 0 else 0.085
 			f = Vector2(margem, margem) + f * (1.0 - margem * 2.0)
 			var celula := Vector2(float(regiao % 3), float(regiao / 3))
 			uvs.append((celula + f) / Vector2(3.0, 3.0))
