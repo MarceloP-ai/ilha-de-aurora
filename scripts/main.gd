@@ -157,6 +157,11 @@ var _save_game: Node = null
 # do telefone; no S24 é o valor da pílula que vale.
 var _fps_on := true
 var _fps_btn: Button = null
+# Gotas na tela: overlay shader abaixo do HUD,
+# interruptor nas Configuracoes (ui/gotas_tela.gd).
+var _gotas_on := true
+var _gotas_btn: Button = null
+var _gotas_tela: Node = null
 var _fps_panel: PanelContainer = null
 var _fps_label: Label = null
 var _fps_frames := 0
@@ -639,6 +644,9 @@ func _etapa_clima() -> void:
 		_clima.name = "Clima"
 		add_child(_clima)
 		_clima.setup(nino, camera, $CanvasLayer, _day_night, _placement, _resources, self, _sound)
+		_gotas_tela = preload("res://ui/gotas_tela.gd").new()
+		add_child(_gotas_tela)
+		_gotas_tela.setup(_clima, _gotas_on)
 		if _warmth != null and _warmth.has_method("set_clima"):
 			_warmth.set_clima(_clima)
 		if _vagalumes != null and _vagalumes.has_method("set_clima"):
@@ -766,14 +774,18 @@ func _load_settings() -> void:
 	if cfg.load(_settings_cfg_path()) == OK:
 		_sound_on = bool(cfg.get_value("hud", "som", true))
 		_fps_on = bool(cfg.get_value("hud", "fps", true))
+		_gotas_on = bool(cfg.get_value("hud", "gotas", true))
 	if _sound != null and _sound.has_method("set_enabled"):
 		_sound.set_enabled(_sound_on)
+	if _gotas_tela != null and _gotas_tela.has_method("set_ligado"):
+		_gotas_tela.set_ligado(_gotas_on)
 
 
 func _save_settings() -> void:
 	var cfg := ConfigFile.new()
 	cfg.set_value("hud", "som", _sound_on)
 	cfg.set_value("hud", "fps", _fps_on)
+	cfg.set_value("hud", "gotas", _gotas_on)
 	cfg.save(_settings_cfg_path())
 
 
@@ -854,11 +866,22 @@ func _on_fps_toggle() -> void:
 	_set_fps_on(not _fps_on)
 
 
+func _on_gotas_toggle() -> void:
+	play_sound("click")
+	_gotas_on = not _gotas_on
+	_save_settings()
+	if _gotas_tela != null and _gotas_tela.has_method("set_ligado"):
+		_gotas_tela.set_ligado(_gotas_on)
+	_update_settings_labels()
+
+
 func _update_settings_labels() -> void:
 	if _sound_btn != null:
 		ThemedButtons.set_text(_sound_btn, "Som: Ligado" if _sound_on else "Som: Desligado")
 	if _fps_btn != null:
 		ThemedButtons.set_text(_fps_btn, "FPS: Ligado" if _fps_on else "FPS: Desligado")
+	if _gotas_btn != null:
+		ThemedButtons.set_text(_gotas_btn, "Gotas na tela: Ligado" if _gotas_on else "Gotas na tela: Desligado")
 	if _restart_btn != null:
 		ThemedButtons.set_text(_restart_btn, "Toca outra vez para confirmar" if _restart_armed else "Reiniciar sessão")
 	if _load_btn != null:
@@ -988,7 +1011,7 @@ func _build_settings() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_settings_root.add_child(center)
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(540, 540)
+	panel.custom_minimum_size = Vector2(540, 608)
 	_settings_panel = panel
 	var style := IlhaGohud.hud_panel_style(16, 0.97)
 	style.content_margin_left = 24.0
@@ -1031,6 +1054,14 @@ func _build_settings() -> void:
 	ThemedButtons.style_button(_fps_btn, "wood", "config")
 	_fps_btn.pressed.connect(_on_fps_toggle)
 	v.add_child(_fps_btn)
+	_gotas_btn = Button.new()
+	_gotas_btn.text = "Gotas na tela: Ligado"
+	_gotas_btn.focus_mode = Control.FOCUS_NONE
+	_gotas_btn.custom_minimum_size = Vector2(480, 56)
+	_gotas_btn.add_theme_font_size_override("font_size", 20)
+	ThemedButtons.style_button(_gotas_btn, "wood", "config")
+	_gotas_btn.pressed.connect(_on_gotas_toggle)
+	v.add_child(_gotas_btn)
 	_restart_btn = Button.new()
 	_restart_btn.text = "Reiniciar sessão"
 	_restart_btn.focus_mode = Control.FOCUS_NONE
