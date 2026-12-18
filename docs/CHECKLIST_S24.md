@@ -1,0 +1,51 @@
+# Checklist S24 — por build (APK debug)
+
+Instalar o APK debug (artefato do CI ou `lume-debug.apk` local) no
+Galaxy S24, abrir e registar abaixo. Meta: 60 FPS, sem travadas.
+FPS aparece nas Configurações do jogo (opção FPS).
+
+## Arranque e identidade
+- [ ] Ícone LUME (cristal azul) no launcher, nome "LUME"
+- [ ] Splash/loading LUME, painel translúcido, só dica embaixo
+- [ ] Silhueta a correr sobre a barra, sem tremer, pés na barra
+- [ ] Tempo até jogar: ____ s (cronometrar)
+- [ ] Landscape fixo, sem barras do sistema sobre o HUD (immersive)
+- [ ] Save antigo carrega (se existir neste aparelho/pacote)
+
+## FPS por zona (registar o menor valor visto)
+- [ ] Praia sul / destroços: ____ FPS
+- [ ] Bosque (anexo leste): ____ FPS
+- [ ] Ruínas / templo (planalto): ____ FPS
+- [ ] Obelisco à noite com aura: ____ FPS
+- [ ] Tempestade de verão + gotas na tela: ____ FPS
+- [ ] Cabana nova por dentro (fade): ____ FPS
+
+## Sistemas recentes
+- [ ] Noite: leitura, rim no Nino/lobo/interagível, HUD curto
+- [ ] Chuva: gotas na tela subtis, sem cobrir objetivo/botões;
+      interruptor nas Configurações funciona e guarda
+- [ ] Lobo noturno: uivo ao entardecer, olhos âmbar, recua da
+      fogueira, captura suave sem perder itens
+- [ ] Cabana nova: telhado de uma água, remendos, interior com
+      cama, fade frente/lateral/telhado, fantasma verde/vermelho
+- [ ] Plantas: vento, flores à distância da câmara, rim à noite
+- [ ] Poço: Encher balde pelo botão de interação
+- [ ] Tábuas da praia: coletar à mão, leitura sobre a areia
+
+## Toque e HUD
+- [ ] Joystick, botões do arco e botão de interação respondem
+- [ ] Mover/Remover dentro do botão de interação, centro livre
+- [ ] Editor de HUD: arrastar botões e guardar
+- [ ] Mochila: equipar/desequipar tudo volta ao inventário
+
+## Som e vibração
+- [ ] Sons gerados (coleta, fogueira, lobo, martelo do viking)
+- [ ] Interruptor Som guarda; vibração ao coletar/confirmar
+
+## Regressões a vigiar
+- [ ] Fantasma de construção fica vermelho onde não pode
+- [ ] Nino sobe a rampa das ruínas sem cair do piso
+- [ ] Viking dia 5: rotina sem atravessar o barco
+- [ ] Autosave 60 s; fechar e reabrir mantém progresso
+
+Resultado: ____ / ____ itens OK. Build testada: commit ________

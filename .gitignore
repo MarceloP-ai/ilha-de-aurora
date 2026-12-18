@@ -3,12 +3,19 @@
 *.godot
 .import/
 
-# Exportação Android (templates e saídas locais)
+# Exportação Android (saídas locais; export_presets.cfg ENTRA no
+# repositório desde a fase 1 APK+CI, 2026-12-18)
 *.apk
 *.aab
 *.keystore
-export_presets.cfg
 android/
+# Ícones do launcher gerados por tools/gerar_icone.py do splash
+icon.png
+icon.png.import
+icon_foreground.png
+icon_foreground.png.import
+icon_background.png
+icon_background.png.import
 
 # Saves locais do jogador (user://ilha_save.cfg e ilha_settings.cfg ficam
 # fora do projeto, nos dados do utilizador — não há .cfg locais para excluir)

@@ -60,6 +60,10 @@ Clone o repositório, abra o `project.godot` no Godot instalado no aparelho (Gal
 
 O único add-on é o **Gohud 1.3.0** (MIT), em `addons/gohud/`, usado para o tema da HUD, a barra de durabilidade e as margens de área segura. Todo o resto (save, sons, joystick, inventário, câmara) é nativo do Godot. As traduções compiladas do Gohud (`addons/gohud/i18n/*.translation`) não entram no repositório: são regeneradas na importação a partir de `addons/gohud/i18n/gohud.csv`.
 
+## Android (APK debug + CI, fase 1 2026-12-18)
+
+Preset `Android` em `export_presets.cfg`: pacote `com.marceloperes.lume`, nome visível **LUME**, arm64-v8a, landscape, immersive, única permissão VIBRATE, ícone gerado do splash por `tools/gerar_icone.py` (PNGs gerados, não versionados). `config/name` continua "Ilha de Aurora" de propósito para não esconder o save em `user://`. Exportar debug: JDK 17 + Android SDK (build-tools 36.1.0, platform 36) + templates oficiais 4.7.2, depois `godot --headless --path . --export-debug "Android" build/lume-debug.apk`. O workflow `.github/workflows/android-debug.yml` faz o mesmo a cada push na main (import, auditoria rápida do loading, export) e publica o APK como artefato. Checklist de teste no S24 em `docs/CHECKLIST_S24.md`; keystore de release ainda não existe — etapa segura em `docs/ANDROID_RELEASE_KEYSTORE.md` (nunca commitar keystore nem senhas).
+
 ## Licença
 
 Projeto pessoal, em desenvolvimento. Os assets são procedurais/desenhados em código, sem copiar assets de jogos existentes.
