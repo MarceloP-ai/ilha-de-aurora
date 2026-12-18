@@ -32,6 +32,15 @@ extends Node
 ##   raio parametrizado (joystick.gd set_escala); barra por
 ##   fontes/mínimos (hud_novo.gd aplicar_rect_barra). Nunca
 ##   por scale.
+## - Interagir/Confirmar e Cancelar/Dormir partilham a mesma
+##   vaga do arco (nunca aparecem juntos em jogo). No editor
+##   só o ícone da frente se vê, com selo "2 nesta vaga" e
+##   rótulo; toque sem arrasto alterna o par (o outro vem
+##   para a frente e fica selecionado) e arrastar move só o
+##   ícone visível/selecionado — a alça do escondido não
+##   recebe toque (bug S24 2026-12-18: tocar na mão arrastava
+##   o Confirmar invisível). Se o par for separado em modo
+##   Individual, o selo some e os dois ficam visíveis.
 ## - Layout em user://ilha_hud_layout.cfg (versão 1, centros
 ##   normalizados + escala + personalizado + modo), separado
 ##   do save do jogo. Ficheiro inválido/antigo cai para o
@@ -80,9 +89,17 @@ var _selecionado := "interagir"
 var _margens_teste := Vector4(-1, -1, -1, -1)
 var _visibilidade_antes: Dictionary = {}
 
+# Pares contextuais que partilham a mesma vaga do arco.
+const PARES_VAGA := [["interagir", "confirmar"], ["cancelar", "dormir"]]
+# Toque com deslocamento até aqui conta como toque (alterna
+# o par); acima é arrasto e nunca alterna.
+const TOQUE_MAX_PX := 14.0
+
 var _overlay: CanvasLayer = null
 var _alcas: Dictionary = {}      # id -> Panel (contorno)
 var _rotulos: Dictionary = {}    # id -> Label
+var _selos: Dictionary = {}      # id -> Label "2 nesta vaga"
+var _frente_vaga: Dictionary = {}  # 1.º id do par -> id da frente
 var _alca_tamanho: Panel = null
 var _guia_v: ColorRect = null
 var _guia_h: ColorRect = null
@@ -97,6 +114,8 @@ var _a_atualizar_ui := false
 
 var _arrasto_id := ""
 var _arrasto_redimensionar := false
+var _toque_alterna_para := ""  # parceiro a selecionar se for toque
+var _arrasto_movido := false
 var _arrasto_inicio_ponteiro := Vector2.ZERO
 var _arrasto_inicio_estado: Dictionary = {}
 var _arrasto_inicio_personalizado: Dictionary = {}
@@ -190,6 +209,53 @@ func get_modo_grupo() -> bool:
 
 func is_personalizado(id: String) -> bool:
 	return bool(_personalizado.get(id, false))
+
+
+# ---------- vagas partilhadas (selo "2 nesta vaga") ----------
+
+func _parceiro_vaga(id: String) -> String:
+	for par in PARES_VAGA:
+		if par[0] == id:
+			return String(par[1])
+		if par[1] == id:
+			return String(par[0])
+	return ""
+
+
+func _partilham_vaga(a: String, b: String) -> bool:
+	# Partilham vaga quando um tapa quase todo o outro; se o
+	# utilizador os separar em modo Individual, deixam de
+	# partilhar e o selo desaparece.
+	if not _estado.has(a) or not _estado.has(b):
+		return false
+	var ra := _rect_visual(a)
+	var rb := _rect_visual(b)
+	var menor := minf(ra.get_area(), rb.get_area())
+	return menor > 0.0 and ra.intersection(rb).get_area() >= menor * 0.8
+
+
+func vaga_partilhada(id: String) -> bool:
+	var parceiro := _parceiro_vaga(id)
+	return parceiro != "" and _partilham_vaga(id, parceiro)
+
+
+func frente_vaga(id: String) -> String:
+	# Id do ícone visível na vaga de `id` (ele próprio se não
+	# partilhar vaga com ninguém).
+	var parceiro := _parceiro_vaga(id)
+	if parceiro == "" or not _partilham_vaga(id, parceiro):
+		return id
+	for par in PARES_VAGA:
+		if par[0] == id or par[1] == id:
+			return String(_frente_vaga.get(String(par[0]), String(par[0])))
+	return id
+
+
+func _definir_frente_vaga(id: String) -> void:
+	for par in PARES_VAGA:
+		if par[0] == id or par[1] == id:
+			_frente_vaga[String(par[0])] = id
+			return
 
 
 func _rect_visual(id: String) -> Rect2:
@@ -410,6 +476,18 @@ func entrar_edicao() -> void:
 	# arrasto parte da posição atual, nunca de um padrão.
 	_recapturar_padrao_nao_personalizados()
 	_overlay.visible = true
+	# Frente de cada vaga partilhada: o selecionado se fizer
+	# parte do par, senão o primeiro do par (Interagir/
+	# Cancelar, os que se veem em jogo). O ícone da frente
+	# vem para cima do parceiro; o selecionado fica por cima
+	# de todos.
+	for par in PARES_VAGA:
+		var frente := String(par[0])
+		if _selecionado == String(par[1]):
+			frente = String(par[1])
+		_frente_vaga[String(par[0])] = frente
+		if _nos.has(frente):
+			_canvas.move_child(_nos[frente], -1)
 	if _nos.has(_selecionado):
 		_canvas.move_child(_nos[_selecionado], -1)
 	aplicar_estado()
@@ -435,6 +513,9 @@ func sair_cancelar() -> void:
 
 func _sair() -> void:
 	_editando = false
+	_arrasto_id = ""
+	_toque_alterna_para = ""
+	_arrasto_movido = false
 	_overlay.visible = false
 	_esconder_guias()
 	for id in _nos:
@@ -462,9 +543,10 @@ func selecionar(id: String) -> void:
 	if not _nos.has(id):
 		return
 	_selecionado = id
+	# Quem é selecionado passa a ser a frente da sua vaga:
+	# é o ícone que se vê, com selo e alça ativa.
+	_definir_frente_vaga(id)
 	if _editando and _nos.has(id):
-		# Interagir/Confirmar e Dormir/Cancelar partilham ranhura:
-		# o selecionado vem para a frente para se ver o ícone.
 		_canvas.move_child(_nos[id], -1)
 	_atualizar_ui()
 	_atualizar_alcas()
@@ -636,6 +718,28 @@ func _construir_overlay() -> void:
 		rotulo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		alca.add_child(rotulo)
 		_rotulos[id] = rotulo
+		# Selo da vaga partilhada: só aparece na alça da
+		# frente quando o par está sobreposto (ver
+		# _atualizar_alcas). Nunca recebe toque.
+		var selo := Label.new()
+		selo.name = "SeloVaga"
+		selo.text = "2 nesta vaga"
+		selo.add_theme_font_size_override("font_size", 14)
+		selo.add_theme_color_override("font_color", Color(1.0, 0.85, 0.45))
+		var fundo_selo := StyleBoxFlat.new()
+		fundo_selo.bg_color = Color(0.16, 0.10, 0.05, 0.92)
+		fundo_selo.border_color = Color(1.0, 0.80, 0.30)
+		fundo_selo.set_border_width_all(2)
+		fundo_selo.set_corner_radius_all(9)
+		fundo_selo.content_margin_left = 8.0
+		fundo_selo.content_margin_right = 8.0
+		fundo_selo.content_margin_top = 2.0
+		fundo_selo.content_margin_bottom = 2.0
+		selo.add_theme_stylebox_override("normal", fundo_selo)
+		selo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		selo.visible = false
+		alca.add_child(selo)
+		_selos[id] = selo
 		var capturado := id
 		var alca_capturada := alca
 		alca.gui_input.connect(func(evento: InputEvent) -> void:
@@ -770,13 +874,51 @@ func _atualizar_alcas() -> void:
 		var selecionado: bool = String(id) == _selecionado
 		var no_grupo: bool = _modo_grupo and String(_defs[id]["grupo"]) == "arco" \
 			and String(_defs[_selecionado]["grupo"]) == "arco"
+		# Vaga partilhada: só a frente tem alça visível e
+		# ativa, com selo; a alça do escondido some e não
+		# recebe toque (era ela que roubava o arrasto).
+		# Durante um arrasto o parceiro continua inativo até
+		# soltar, mesmo que o par se separe a meio do gesto.
+		var parceiro := _parceiro_vaga(String(id))
+		var partilha := parceiro != "" and _partilham_vaga(String(id), parceiro)
+		var eh_frente := not partilha or frente_vaga(String(id)) == String(id)
+		alca.visible = eh_frente
+		alca.mouse_filter = Control.MOUSE_FILTER_STOP if eh_frente \
+			and not (_arrasto_id != "" and parceiro == _arrasto_id) \
+			else Control.MOUSE_FILTER_IGNORE
 		var cor := Color(1.0, 0.80, 0.30) if selecionado else (
 			Color(0.45, 0.95, 0.55) if no_grupo else Color(0.55, 0.90, 0.85))
 		alca.add_theme_stylebox_override("panel",
 			_estilo_contorno(cor, 4 if selecionado else 2))
 		var rotulo: Label = _rotulos[id]
-		rotulo.position = Vector2(4, 2 if rect.position.y < 24.0 else -22)
-		rotulo.visible = selecionado
+		var selo: Label = _selos.get(id)
+		if partilha and eh_frente:
+			# Selo encostado à direita por cima da alça e
+			# rótulo por cima do selo, sem se taparem.
+			if selo != null:
+				selo.visible = true
+				var largura_selo := selo.get_minimum_size().x
+				selo.position = Vector2(rect.size.x - largura_selo, -28)
+				selo.size = selo.get_minimum_size()
+			rotulo.text = "%s · toque alterna p/ %s" % [
+				String(_defs[id]["rotulo"]),
+				String(_defs[parceiro]["rotulo"])] if selecionado \
+				else String(_defs[id]["rotulo"])
+			rotulo.size = rotulo.get_minimum_size()
+			# Encostado à direita (Interagir) o rótulo longo
+			# sairia do ecrã: puxar para dentro.
+			var vp_largura := get_viewport().get_visible_rect().size.x
+			rotulo.position = Vector2(
+				minf(4.0, vp_largura - rect.position.x - rotulo.size.x - 4.0),
+				-52)
+			rotulo.visible = true
+		else:
+			if selo != null:
+				selo.visible = false
+			rotulo.text = String(_defs[id]["rotulo"])
+			rotulo.size = rotulo.get_minimum_size()
+			rotulo.position = Vector2(4, 2 if rect.position.y < 24.0 else -22)
+			rotulo.visible = selecionado
 	if _alca_tamanho != null and _estado.has(_selecionado):
 		var rect_sel := _rect_visual(_selecionado)
 		var vp := get_viewport().get_visible_rect().size
@@ -871,7 +1013,22 @@ func _ao_input_alca(id: String, evento: InputEvent, redimensionar: bool, alca: C
 	else:
 		return
 	var ponteiro := _posicao_ponteiro(evento, alca)
+	if premido and _arrasto_id != "":
+		# Segundo premir do mesmo gesto (rato emulado do
+		# toque ou segundo dedo): ignorar, senão o primeiro
+		# toque numa vaga partilhada armava a alternância
+		# logo a seguir a selecionar o ícone visível.
+		return
 	if premido:
+		# Toque numa vaga partilhada já selecionada alterna
+		# o par ao soltar (se não arrastar). Se outro
+		# elemento estava selecionado, o primeiro toque só
+		# seleciona o ícone visível — nunca o escondido,
+		# cuja alça está inativa.
+		_toque_alterna_para = ""
+		_arrasto_movido = false
+		if not redimensionar and _selecionado == id and vaga_partilhada(id):
+			_toque_alterna_para = _parceiro_vaga(id)
 		selecionar(id)
 		_arrasto_id = id
 		_arrasto_redimensionar = redimensionar
@@ -881,6 +1038,8 @@ func _ao_input_alca(id: String, evento: InputEvent, redimensionar: bool, alca: C
 		_arrasto_inicio_centro_px = _rect_visual(id).get_center()
 		get_viewport().set_input_as_handled()
 	elif a_mover and _arrasto_id == id:
+		if ponteiro.distance_to(_arrasto_inicio_ponteiro) > TOQUE_MAX_PX:
+			_arrasto_movido = true
 		if _arrasto_redimensionar:
 			var centro := _rect_visual(id).get_center()
 			var dist0 := maxf(10.0, _arrasto_inicio_ponteiro.distance_to(_arrasto_inicio_centro_px))
@@ -899,4 +1058,13 @@ func _ao_input_alca(id: String, evento: InputEvent, redimensionar: bool, alca: C
 	elif solto and _arrasto_id == id:
 		_arrasto_id = ""
 		_esconder_guias()
+		# Toque sem arrasto numa vaga partilhada: o parceiro
+		# vem para a frente e fica selecionado (selo e
+		# rótulo acompanham em _atualizar_alcas).
+		if _toque_alterna_para != "" and not _arrasto_movido \
+				and ponteiro.distance_to(_arrasto_inicio_ponteiro) <= TOQUE_MAX_PX:
+			selecionar(_toque_alterna_para)
+		_toque_alterna_para = ""
+		_arrasto_movido = false
+		_atualizar_alcas()
 		get_viewport().set_input_as_handled()
