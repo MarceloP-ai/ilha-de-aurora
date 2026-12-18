@@ -127,6 +127,7 @@ var _missao_viking: Node = null
 var _lobo_noturno: Node = null
 var _destaque_noite: Node = null
 var _bosque: Node = null
+var _plantas: Node = null
 var _weather_wind := 0.0
 const BotaoCircularScene := preload("res://scenes/botao_circular.tscn")
 
@@ -525,6 +526,17 @@ func _terreno_fim() -> void:
 		if carregamento_por_etapas:
 			_bosque.process_mode = Node.PROCESS_MODE_DISABLED
 		_bosque.montar()
+		# Plantas decorativas (variante melhorada aprovada
+		# 2026-12-17): 12 plantas bem espacadas, 4 de cada
+		# tipo (capim alto, arbusto florido, folhas largas),
+		# sem colisao nem coleta, MultiMesh com vento e rim
+		# noturno no shader. Depois do bosque, com as alturas
+		# do terreno ja conhecidas.
+		_plantas = preload(
+			"res://scripts/plantas_modelo.gd").new()
+		_plantas.name = "PlantasDecorativas"
+		add_child(_plantas)
+		_plantas.montar_aprovadas()
 	if has_node("BaseIlha"):
 		var bm := ($BaseIlha as MeshInstance3D).mesh as BoxMesh
 		if bm != null:
