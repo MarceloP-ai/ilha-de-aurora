@@ -1,5 +1,7 @@
 extends SceneTree
-## Auditoria da tela de loading opção B (2026-12-16):
+## Auditoria da tela de loading LUME (fase visível
+## 2026-12-17; base opção B 2026-12-16): arte LUME com
+## painel 640x154 translúcido só com dica embaixo,
 ## tabela de posições idêntica ao cálculo determinístico
 ## (posição a posição + satélites), arranque pela tabela
 ## rápido, cena de loading com progresso real monótono e
@@ -125,15 +127,24 @@ func _correr() -> void:
 	_ok(camada != null and camada.layer >= 100,
 		"overlay acima do HUD (layer %d)"
 		% (camada.layer if camada != null else -1))
-	# Arte da fogueira, sem título nem placa sobre a arte.
+	# Arte LUME (titulo na arte), sem placa por cima.
+	_ok(String(ProjectSettings.get_setting(
+		"application/config/name", "")) == "Ilha de Aurora"
+		and String(ProjectSettings.get_setting(
+			"application/config/description", "")
+			).begins_with("LUME"),
+		"config/name interno intacto, descricao LUME")
+	var save_script := load("res://scripts/save_game.gd")
+	_ok(save_script != null
+		and String(save_script.get("SAVE_PATH"))
+			== "user://ilha_save.cfg",
+		"save interno intacto (user://ilha_save.cfg)")
 	var fundo: TextureRect = loading.get_node_or_null(
 		"CamadaLoading/OverlayLoading/Splash")
 	_ok(fundo != null and fundo.texture != null
-		and fundo.texture.resource_path
-			== "res://ui/loading_fogueira.png"
-		and fundo.texture.get_width() >= 1280
-		and fundo.texture.get_height() >= 720,
-		"fundo do loading e a arte da fogueira (%dx%d)"
+		and fundo.texture.get_width() == 1280
+		and fundo.texture.get_height() == 720,
+		"fundo do loading e a arte LUME (%dx%d)"
 		% [fundo.texture.get_width() if fundo != null
 				and fundo.texture != null else -1,
 			fundo.texture.get_height() if fundo != null
@@ -141,7 +152,7 @@ func _correr() -> void:
 	var splash_tex := load("res://ui/splash_ilha.png") as Texture2D
 	_ok(splash_tex != null and splash_tex.get_width() == 1280
 		and splash_tex.get_height() == 720,
-		"boot splash 1280x720 com arte, sem titulo")
+		"boot splash 1280x720 com arte LUME")
 	var placa: Node = loading.get_node_or_null(
 		"CamadaLoading/OverlayLoading/PlacaTitulo")
 	var titulo: Node = loading.get_node_or_null(
@@ -154,16 +165,27 @@ func _correr() -> void:
 			texto_titulo = true
 		for filho in no.get_children():
 			pilha.append(filho)
-	_ok(placa == null and titulo == null and not texto_titulo,
-		"sem placa nem escrita Ilha de Aurora no loading")
+	var rotulo_etapa: Node = loading.get_node_or_null(
+		"CamadaLoading/OverlayLoading/PainelLoading/RotuloEtapa")
+	_ok(placa == null and titulo == null and not texto_titulo
+		and rotulo_etapa == null,
+		"sem placa, sem escrita antiga e sem etapa em cima (so dica embaixo)")
 	var vista := root.get_visible_rect().size
 	var fundo_painel: Panel = loading.get_node_or_null(
 		"CamadaLoading/OverlayLoading/FundoPainelLoading")
+	var estilo_painel := fundo_painel.get_theme_stylebox("panel") \
+		as StyleBoxFlat if fundo_painel != null else null
 	_ok(fundo_painel != null
 		and fundo_painel.position.y + fundo_painel.size.y
 			<= vista.y
-		and fundo_painel.size.x >= 680.0,
-		"fundo de contraste do painel de progresso")
+		and absf(fundo_painel.size.x - 640.0) <= 2.0
+		and absf(fundo_painel.size.y - 154.0) <= 2.0
+		and estilo_painel != null
+		and estilo_painel.bg_color.a < 0.5,
+		"painel menor e translucido 640x154 (%.0fx%.0f, alfa %.2f)"
+		% [fundo_painel.size.x if fundo_painel != null else -1.0,
+			fundo_painel.size.y if fundo_painel != null else -1.0,
+			estilo_painel.bg_color.a if estilo_painel != null else -1.0])
 	# Silhueta do Nino a correr sobre a barra: folha de
 	# sprites transparente (sem o quadriculado da arte),
 	# 8 quadros e no dentro da pista.
@@ -242,19 +264,19 @@ func _correr() -> void:
 	var alinhamento_ok := true
 	var desvios := []
 	for m in [0.0, 0.5, 1.0]:
-		var ponta: float = 4.0 + 672.0 * m
+		var ponta: float = 4.0 + 576.0 * m
 		var pos: Vector2 = loading.call(
-			"_posicao_corredor", ponta, 680.0, 97.0, 0.0)
-		var centro := pos.x + 56.0
-		var pes := pos.y + 105.0
+			"_posicao_corredor", ponta, 584.0, 82.0, 0.0)
+		var centro := pos.x + 48.0
+		var pes := pos.y + 90.0
 		desvios.append(centro - ponta)
-		if absf(pes - 105.0) > 0.01:
+		if absf(pes - 90.0) > 0.01:
 			alinhamento_ok = false
 	_ok(alinhamento_ok
-		and absf(float(desvios[0]) - 52.0) < 0.01
+		and absf(float(desvios[0]) - 44.0) < 0.01
 		and absf(float(desvios[1])) < 0.01
-		and absf(float(desvios[2]) + 52.0) < 0.01,
-		"centro na ponta verde (desvios 0/50/100%%: %.0f/%.0f/%.0f px, pes no topo)"
+		and absf(float(desvios[2]) + 44.0) < 0.01,
+		"centro na ponta azul (desvios 0/50/100%%: %.0f/%.0f/%.0f px, pes no topo)"
 		% [desvios[0], desvios[1], desvios[2]])
 	var avanco_bloqueio: float = loading.call(
 		"_avancar_mostrado", 0.4, 0.5, 2.0)
@@ -342,7 +364,8 @@ func _correr() -> void:
 		% [rad_to_deg(inclinacao_max),
 			squash_contato * 100.0])
 	# Dicas simples: quantidade, temas, sem repetir e
-	# largura legível dentro do painel de 680 px.
+	# largura legível dentro do painel de 584 px
+	# (fonte encolhe nas mais compridas, minimo 15).
 	var dicas: Array = loading.get("DICAS")
 	var dica_label: Label = loading.get_node_or_null(
 		"CamadaLoading/OverlayLoading/PainelLoading/RotuloDica")
@@ -358,12 +381,17 @@ func _correr() -> void:
 		if dica_label != null:
 			var fonte := dica_label.get_theme_font("font")
 			if fonte != null:
+				var tam := 21
+				while tam > 15 and fonte.get_string_size(
+						texto, HORIZONTAL_ALIGNMENT_LEFT,
+						-1, tam).x > 560.0:
+					tam -= 1
 				maior_largura = maxf(maior_largura,
 					fonte.get_string_size(texto,
-						HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x)
+						HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x)
 	_ok(dicas.size() >= 18 and dicas_unicas.size() == dicas.size(),
 		"%d dicas simples sem repetir" % dicas.size())
-	_ok(maior_dica <= 58 and maior_largura <= 660.0,
+	_ok(maior_dica <= 58 and maior_largura <= 560.0,
 		"dicas curtas e legiveis (maior %d letras, %.0f px)"
 		% [maior_dica, maior_largura])
 	var temas_ok := true
@@ -384,7 +412,7 @@ func _correr() -> void:
 	# Progresso monótono + toque bloqueado a meio.
 	var ultimo := -1.0
 	var monotono := true
-	var rotulos := {}
+	var etapa_apareceu := false
 	var tocou := false
 	var joystick_valor := 0.0
 	var corredor_max := -1.0
@@ -394,7 +422,7 @@ func _correr() -> void:
 	var rotacao_max := -99.0
 	var balanco_min := 9999.0
 	var balanco_max := -9999.0
-	var limite := Time.get_ticks_msec() + 60000
+	var limite := Time.get_ticks_msec() + (180000 if capturas else 60000)
 	var ultimo_quadro_msec := Time.get_ticks_msec()
 	var maior_bloqueio_msec := 0
 	while not loading.is_terminado() \
@@ -419,10 +447,9 @@ func _correr() -> void:
 			rotacao_max = maxf(rotacao_max, corredor.rotation)
 			balanco_min = minf(balanco_min, corredor.position.y)
 			balanco_max = maxf(balanco_max, corredor.position.y)
-		var rotulo: Label = loading.get_node_or_null(
-			"CamadaLoading/OverlayLoading/PainelLoading/RotuloEtapa")
-		if rotulo != null:
-			rotulos[rotulo.text] = true
+		if loading.get_node_or_null(
+				"CamadaLoading/OverlayLoading/PainelLoading/RotuloEtapa") != null:
+			etapa_apareceu = true
 		if not tocou and loading.get_jogo() != null \
 				and p > 0.3:
 			tocou = true
@@ -452,8 +479,8 @@ func _correr() -> void:
 	var ms_terminado := Time.get_ticks_msec() - inicio
 	_ok(monotono and ultimo >= 0.97,
 		"progresso real monotono ate %.2f" % ultimo)
-	_ok(rotulos.size() >= 4,
-		"rotulos de etapa vistos: %s" % str(rotulos.keys()))
+	_ok(not etapa_apareceu,
+		"texto de etapa nunca aparece (so dica embaixo)")
 	_ok(corredor_max > 0.5 and not corredor_passou,
 		"Nino a correr acompanha a barra sem a passar (max %.2f)"
 		% corredor_max)
@@ -463,7 +490,7 @@ func _correr() -> void:
 	# Relato do Marcelo (2026-12-17): a corrida nao se
 	# via no telemovel. Silhueta maior, ordem natural
 	# 0,1,2,3, inclinacao e balanco medidos no loading.
-	_ok(corredor != null and corredor.size.x >= 112.0
+	_ok(corredor != null and corredor.size.x >= 96.0
 		and rotacao_max - rotacao_min > 0.05
 		and balanco_max - balanco_min > 3.0,
 		"corrida legivel: silhueta %.0f px, inclinacao %.3f rad, balanco %.1f px"
@@ -479,10 +506,10 @@ func _correr() -> void:
 		- loading.get_ponta_barra_x()
 	var pes_final: float = loading.get_pes_corredor_y() \
 		- loading.get_topo_barra_y()
-	_ok(absf(desvio_final + 52.0) < 8.0
+	_ok(absf(desvio_final + 44.0) < 8.0
 		and pes_final >= -10.0 and pes_final <= 2.0,
-		"silhueta final limitada na extremidade (desvio %.0f px, pes %.1f px do topo)"
-		% [desvio_final, pes_final])
+		"silhueta final limitada na extremidade (desvio %.0f px, pes %.1f px do topo, mostrado %.3f)"
+		% [desvio_final, pes_final, loading.get_corredor_fracao()])
 	_ok(tocou and joystick_valor < 0.05,
 		"toque no joystick bloqueado durante o loading (valor %.3f)"
 		% joystick_valor)
@@ -514,6 +541,14 @@ func _correr() -> void:
 	_ok(not is_instance_valid(overlay),
 		"fade de saida remove o overlay")
 	var jogo: Node = loading.get_jogo()
+	_ok(jogo != null and jogo.has_method("_settings_cfg_path")
+		and String(jogo.call("_settings_cfg_path"))
+			== "user://ilha_settings.cfg",
+		"settings interno intacto (user://ilha_settings.cfg)")
+	var titulo_hud: Label = jogo.get_node_or_null(
+		"CanvasLayer/Titulo") if jogo != null else null
+	_ok(titulo_hud != null and titulo_hud.text == "LUME",
+		"label de titulo visivel confirmado: LUME")
 	_ok(jogo != null and jogo.has_method("is_montado")
 		and bool(jogo.is_montado()), "jogo montado")
 	for sistema in ["TerrenoMigracao", "Bosque", "Recursos",

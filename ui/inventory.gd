@@ -1469,7 +1469,7 @@ func _build_left(main_row: HBoxContainer) -> void:
 	var titulo := _label("NINO - 19 ANOS", 25)
 	titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	left.add_child(titulo)
-	var sub := _label("Explorador da Ilha de Aurora", 15, COL_MUTED)
+	var sub := _label("Explorador de LUME", 15, COL_MUTED)
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	left.add_child(sub)
 	left.add_child(HSeparator.new())

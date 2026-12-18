@@ -497,7 +497,7 @@ const ALFA_GZIP_BASE64 := (
 )
 
 
-static func textura() -> ImageTexture:
+static func textura(cor: Color = COR) -> ImageTexture:
 	var comprimido := Marshalls.base64_to_raw(ALFA_GZIP_BASE64)
 	var alfa := comprimido.decompress(
 		LARGURA * ALTURA, FileAccess.COMPRESSION_GZIP)
@@ -505,9 +505,9 @@ static func textura() -> ImageTexture:
 	dados.resize(LARGURA * ALTURA * 4)
 	for i in alfa.size():
 		var j := i * 4
-		dados[j] = COR.r8
-		dados[j + 1] = COR.g8
-		dados[j + 2] = COR.b8
+		dados[j] = cor.r8
+		dados[j + 1] = cor.g8
+		dados[j + 2] = cor.b8
 		dados[j + 3] = alfa[i]
 	var imagem := Image.create_from_data(
 		LARGURA, ALTURA, false, Image.FORMAT_RGBA8, dados)

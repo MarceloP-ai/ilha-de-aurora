@@ -1,4 +1,6 @@
-# Ilha de Aurora
+# LUME
+
+> **Renomeação para LUME (2026-12-17, decisão do Marcelo):** fase visível aplicada — loading e boot splash com a arte LUME (cristal azul à noite, painel menor e translúcido só com dica embaixo), título deste README, descrição do projeto e subtítulo da Mochila. Identificadores internos ficam como estão nesta fase (`config/name`, save `user://ilha_save.cfg`, settings `user://ilha_settings.cfg`, nomes de ficheiros, pasta e repositório), para não esconder save/settings antigos; mudar `config/name` exige migração auditada de `user://` antes.
 
 Aventura 3D em câmara ortográfica isométrica (~45°/45°), com terreno híbrido 48x48 m com anexo leste do bosque em L (montanha, vale e canal) e estilo diorama de brinquedo em miniatura, feita em **Godot 4.7.2** para **Android em paisagem**.
 

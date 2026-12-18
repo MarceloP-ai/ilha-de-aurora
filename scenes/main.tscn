@@ -117,7 +117,7 @@ theme_override_colors/font_shadow_color = Color(0, 0, 0, 0.5)
 theme_override_constants/shadow_offset_x = 1
 theme_override_constants/shadow_offset_y = 1
 theme_override_font_sizes/font_size = 30
-text = "Ilha de Aurora"
+text = "LUME"
 metadata/ilha_safe_base = Vector4(96, 24, 520, 64)
 
 [node name="Dica" type="Label" parent="CanvasLayer" unique_id=728885479]
