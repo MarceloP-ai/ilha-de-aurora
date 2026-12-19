@@ -512,7 +512,12 @@ func _state_signature() -> String:
 				"bloco_grama_premium", "bloco_grama_classico",
 				"bloco_grama_seco", "bloco_grama_florido",
 				"bloco_grama_musgo", "bloco_grama_sombra",
-				"bloco_grama_outono", "bloco_grama_areia", "cama"]:
+				"bloco_grama_outono", "bloco_grama_areia",
+				"bloco_areia_praia", "bloco_areia_classica",
+				"bloco_areia_molhada", "bloco_areia_duna",
+				"bloco_areia_grossa", "bloco_areia_conchas",
+				"bloco_areia_submersa", "bloco_areia_margem",
+				"cama"]:
 			parts.append(str(_placement.get_placed_count(kind)))
 	return "|".join(parts)
 

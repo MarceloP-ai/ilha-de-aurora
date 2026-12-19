@@ -26,6 +26,7 @@ const Mesa := preload("res://scripts/mesa_trabalho.gd")
 const Arvore := preload("res://scripts/arvore_colocavel.gd")
 const Poco := preload("res://scripts/poco.gd")
 const BlocoGrama := preload("res://scripts/bloco_grama.gd")
+const BlocoAreia := preload("res://scripts/bloco_areia.gd")
 const Terreno := preload("res://scripts/terreno_migracao.gd")
 const Cruzeiro := preload("res://scripts/cruzeiro.gd")
 
@@ -81,6 +82,11 @@ const BLOCOS_GRAMA := ["bloco_grama_premium",
 	"bloco_grama_florido", "bloco_grama_musgo",
 	"bloco_grama_sombra", "bloco_grama_outono",
 	"bloco_grama_areia"]
+const BLOCOS_AREIA := ["bloco_areia_praia",
+	"bloco_areia_classica", "bloco_areia_molhada",
+	"bloco_areia_duna", "bloco_areia_grossa",
+	"bloco_areia_conchas", "bloco_areia_submersa",
+	"bloco_areia_margem"]
 
 const BUILD_DEFS := {
 	"fogueira": {"name": "Fogueira", "cost": {"madeira": 3, "pedra": 2}, "half": Vector2(0.9, 0.9)},
@@ -135,6 +141,20 @@ const BUILD_DEFS := {
 	"bloco_grama_outono": {"name": "Grama outono", "cost": {"folhas": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
 	"bloco_grama_areia": {"name": "Areia com grama", "cost": {"folhas": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
 	"bloco_grama": {"name": "Grama florida", "cost": {"folhas": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
+	# Blocos de areia (2026-12-19, 8 variantes auditadas da
+	# previa, media cega 8,41): decoracao 1x1x1 selecionavel
+	# no Livro; encostam um no outro e nos blocos de grama
+	# sem a margem de 0,15 (ver _validate) para mosaicos de
+	# terreno praia/grama. Custo no padrao da grama
+	# (2 do material do bloco + 1 Madeira).
+	"bloco_areia_praia": {"name": "Areia de praia", "cost": {"pedra": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
+	"bloco_areia_classica": {"name": "Areia clássica", "cost": {"pedra": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
+	"bloco_areia_molhada": {"name": "Areia molhada", "cost": {"pedra": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
+	"bloco_areia_duna": {"name": "Areia de duna", "cost": {"pedra": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
+	"bloco_areia_grossa": {"name": "Areia grossa", "cost": {"pedra": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
+	"bloco_areia_conchas": {"name": "Areia com conchas", "cost": {"pedra": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
+	"bloco_areia_submersa": {"name": "Areia submersa", "cost": {"pedra": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
+	"bloco_areia_margem": {"name": "Areia de margem", "cost": {"pedra": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
 }
 
 static func _shelter_spec(kind: String) -> Dictionary:
@@ -231,7 +251,8 @@ static func _body_y(kind: String, pos := Vector2.ZERO) -> float:
 	# (local y=0,06) rente; cabana/fogueira já trazem
 	# y≈1 nas peças, por isso h-1.
 	var h := Terreno.altura(pos.x, pos.y)
-	if BlocoGrama.eh_bloco_grama(kind):
+	if BlocoGrama.eh_bloco_grama(kind) \
+			or BlocoAreia.eh_bloco_areia(kind):
 		return h
 	match kind:
 		"cama", "tenda", "mesa", "arvore", "poco":
@@ -637,6 +658,20 @@ func get_placed_grama_count() -> int:
 	return n
 
 
+func get_placed_areia_count() -> int:
+	var n := 0
+	for p in _placed:
+		if BlocoAreia.eh_bloco_areia(String(p["kind"])):
+			n += 1
+	return n
+
+
+static func _eh_bloco_terreno(kind: String) -> bool:
+	# Blocos de terreno (grama/areia) encostam entre si.
+	return BlocoGrama.eh_bloco_grama(kind) \
+			or BlocoAreia.eh_bloco_areia(kind)
+
+
 func can_build(kind: String) -> bool:
 	if not BUILD_DEFS.has(kind):
 		return false
@@ -788,6 +823,24 @@ func _build_bloco_grama_parts(parent: Node, ghost: bool,
 	return refs
 
 
+func _build_bloco_areia_parts(parent: Node, ghost: bool,
+		kind: String = "bloco_areia_praia") -> Dictionary:
+	# Bloco de areia da variante escolhida (scripts/
+	# bloco_areia.gd): mesma malha no fantasma e no solido;
+	# o solido leva colisao caixa 1x1x1 (base y=0, topo y=1).
+	var refs := BlocoAreia.construir(parent,
+		_ghost_mat if ghost else null,
+		BlocoAreia.variante_do_kind(kind))
+	if not ghost:
+		var shape := CollisionShape3D.new()
+		var box_shape := BoxShape3D.new()
+		box_shape.size = Vector3.ONE
+		shape.shape = box_shape
+		shape.position = Vector3(0, 0.5, 0)
+		parent.add_child(shape)
+	return refs
+
+
 func _build_campfire_parts(parent: Node, ghost: bool) -> Array:
 	# Nova fogueira das folhas do Marcelo (2026-12-14): anel de
 	# pedras, troncos cruzados, brasas, chama pixel e faiscas/
@@ -836,6 +889,10 @@ func _build_ghost(kind: String) -> Node3D:
 	g.name = "Fantasma"
 	if BlocoGrama.eh_bloco_grama(kind):
 		_build_bloco_grama_parts(g, true, kind)
+		_main.add_child(g)
+		return g
+	if BlocoAreia.eh_bloco_areia(kind):
+		_build_bloco_areia_parts(g, true, kind)
 		_main.add_child(g)
 		return g
 	match kind:
@@ -907,12 +964,15 @@ func _build_solid(kind: String, cell: Vector2i, rot_deg: int = 0, pos_override :
 		_build_cave_parts(body, false)
 		_shelters.append({"pos": pos, "node": body, "rot": rot_deg, "kind": kind})
 	elif kind == "mesa" or kind == "arvore" or kind == "poco" \
-			or BlocoGrama.eh_bloco_grama(kind):
+			or BlocoGrama.eh_bloco_grama(kind) \
+			or BlocoAreia.eh_bloco_areia(kind):
 		var refs := _build_mesa_parts(body, false) \
 				if kind == "mesa" else _build_arvore_parts(body, false) \
 				if kind == "arvore" else _build_poco_parts(body, false) \
 				if kind == "poco" else _build_bloco_grama_parts(
-					body, false, kind)
+					body, false, kind) \
+				if BlocoGrama.eh_bloco_grama(kind) \
+				else _build_bloco_areia_parts(body, false, kind)
 		if kind == "poco" and balde_cheio:
 			# Estado do save aplicado quando o modelo
 			# entrar na arvore (_ready le "cheio").
@@ -1045,11 +1105,12 @@ func _validate(cell: Vector2i, kind: String, rot_deg: int = 0, resolved: Diction
 		if b == inside_shelter or b == _move_node:
 			continue
 		var ph: Vector2 = _rotated_half(String(p["kind"]), int(p.get("rot", 0)))
-		# Bloco de grama encosta em bloco de grama (canteiro
-		# continuo); com o resto mantem a margem de 0,15.
+		# Bloco de terreno encosta em bloco de terreno
+		# (mosaico continuo grama/areia); com o resto mantem
+		# a margem de 0,15.
 		var margem := Vector2.ZERO \
-				if BlocoGrama.eh_bloco_grama(kind) \
-				and BlocoGrama.eh_bloco_grama(String(p["kind"])) \
+				if _eh_bloco_terreno(kind) \
+				and _eh_bloco_terreno(String(p["kind"])) \
 			else Vector2(0.15, 0.15)
 		if _rects_overlap(c, half + margem, Vector2(b.position.x, b.position.z), ph):
 			return false
@@ -1924,12 +1985,15 @@ func _process(delta: float) -> void:
 	var nf := 0.0
 	if _day_night != null:
 		nf = _day_night.get_night_factor()
-	# Bloco de grama: rim azul da noite segue o ciclo
-	# (material partilhado; so quando ha bloco/fantasma).
+	# Blocos de terreno: rim azul da noite segue o ciclo
+	# (materiais partilhados; so quando ha bloco/fantasma).
 	if BlocoGrama.eh_bloco_grama(_kind) \
 			or get_placed_grama_count() > 0:
 		BlocoGrama.material().set_shader_parameter(
 			"rim_noite", nf)
+	if BlocoAreia.eh_bloco_areia(_kind) \
+			or get_placed_areia_count() > 0:
+		BlocoAreia.definir_rim_noite(nf)
 	# Mesa de Trabalho: gaveta abre com o Nino perto
 	# (uso), manivela gira enquanto abre/fecha e a bolsa
 	# oscila de leve sempre. Arvore: vento na copa e nas

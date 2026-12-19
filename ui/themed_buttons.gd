@@ -345,6 +345,72 @@ static func _draw_icon(parent: Control, icon: String, pos: Vector2, size: float)
 						Color(0.98, 0.85, 0.40))
 			_r(c, Vector2(9, 19) * u, Vector2(4, 6) * u, topo)
 			_r(c, Vector2(23, 21) * u, Vector2(4, 6) * u, topo)
+		"bloco_areia_praia", "bloco_areia_classica", \
+				"bloco_areia_molhada", "bloco_areia_duna", \
+				"bloco_areia_grossa", "bloco_areia_conchas", \
+				"bloco_areia_submersa", "bloco_areia_margem":
+			# Bloco isometrico de areia por variante: topo e
+			# faces arenosas, detalhe da variante (mesmo sistema).
+			var topo := Color(0.90, 0.78, 0.55)
+			var topo_claro := Color(0.96, 0.87, 0.66)
+			var lado := Color(0.82, 0.68, 0.45)
+			var lado_claro := Color(0.89, 0.76, 0.53)
+			match icon:
+				"bloco_areia_classica":
+					topo = Color(0.88, 0.79, 0.60)
+					topo_claro = Color(0.94, 0.87, 0.70)
+				"bloco_areia_molhada":
+					topo = Color(0.80, 0.66, 0.45)
+					topo_claro = Color(0.90, 0.78, 0.57)
+					lado = Color(0.72, 0.57, 0.38)
+					lado_claro = Color(0.80, 0.66, 0.45)
+				"bloco_areia_duna":
+					topo = Color(0.94, 0.85, 0.62)
+					topo_claro = Color(0.98, 0.91, 0.73)
+				"bloco_areia_grossa":
+					topo = Color(0.85, 0.72, 0.50)
+					topo_claro = Color(0.92, 0.81, 0.60)
+					lado = Color(0.76, 0.62, 0.42)
+				"bloco_areia_submersa":
+					topo = Color(0.62, 0.80, 0.70)
+					topo_claro = Color(0.76, 0.90, 0.80)
+					lado = Color(0.52, 0.72, 0.62)
+					lado_claro = Color(0.62, 0.80, 0.70)
+				"bloco_areia_margem":
+					topo = Color(0.84, 0.70, 0.48)
+					topo_claro = Color(0.93, 0.81, 0.60)
+			_r(c, Vector2(6, 14) * u, Vector2(24, 18) * u, lado)
+			_r(c, Vector2(6, 14) * u, Vector2(12, 18) * u, lado_claro)
+			_r(c, Vector2(6, 8) * u, Vector2(24, 9) * u, topo)
+			_r(c, Vector2(10, 4) * u, Vector2(16, 7) * u, topo_claro)
+			match icon:
+				"bloco_areia_praia", "bloco_areia_conchas":
+					_r(c, Vector2(11, 6) * u, Vector2(5, 4) * u,
+							Color(0.99, 0.94, 0.88))
+					_r(c, Vector2(22, 8) * u, Vector2(5, 4) * u,
+							Color(0.97, 0.82, 0.72))
+					if icon == "bloco_areia_praia":
+						_r(c, Vector2(16, 10) * u, Vector2(5, 5) * u,
+								Color(0.95, 0.65, 0.42))
+				"bloco_areia_duna":
+					_r(c, Vector2(12, 2) * u, Vector2(3, 8) * u,
+							Color(0.72, 0.70, 0.42))
+					_r(c, Vector2(21, 3) * u, Vector2(3, 7) * u,
+							Color(0.78, 0.76, 0.48))
+				"bloco_areia_grossa":
+					_r(c, Vector2(11, 7) * u, Vector2(4, 3) * u,
+							Color(0.62, 0.58, 0.52))
+					_r(c, Vector2(22, 9) * u, Vector2(4, 3) * u,
+							Color(0.70, 0.64, 0.55))
+				"bloco_areia_molhada":
+					_r(c, Vector2(12, 6) * u, Vector2(9, 3) * u,
+							Color(0.98, 0.94, 0.84))
+				"bloco_areia_margem":
+					_r(c, Vector2(6, 12) * u, Vector2(24, 3) * u,
+							Color(0.97, 0.99, 0.98))
+				"bloco_areia_submersa":
+					_r(c, Vector2(10, 5) * u, Vector2(16, 3) * u,
+							Color(0.35, 0.78, 0.80))
 		"cama":
 			_r(c, Vector2(3, 22) * u, Vector2(30, 8) * u, COL_LEAF)
 			_r(c, Vector2(5, 15) * u, Vector2(11, 7) * u, Color(0.55, 0.75, 0.40))
