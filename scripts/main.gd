@@ -175,6 +175,14 @@ var _fps_worst := 0.0
 var _fps_text_t := 0.0
 var _fps_avg := 0.0
 var _fps_worst_ms := 0.0
+# Prova no aparelho (fase 1): sessao instrumentada
+# (scripts/prova_aparelho.gd), desligada por omissao e
+# sem custo desligada. Liga/exporta nas Configuracoes;
+# estado guardado em hud/prova_aparelho.
+var _prova_on := false
+var _prova: Node = null
+var _prova_btn: Button = null
+var _prova_export_btn: Button = null
 # Novo HUD (ui/hud_novo.gd): barra superior única + faixa de
 # detalhe, do protótipo do laboratório (a secção POR
 # PRIORIDADE foi eliminada em 2026-12-12, decisão do Marcelo).
@@ -699,7 +707,14 @@ func _etapa_hud() -> void:
 	# Q/Ctrl) — no canto inferior direito, por cima do Mover
 	# (-426..-358), sem tapar o joystick (canto inferior esquerdo).
 	_build_action_buttons()
+	if not _embed_mode:
+		_prova = preload("res://scripts/prova_aparelho.gd").new()
+		_prova.name = "ProvaAparelho"
+		add_child(_prova)
+		_prova.setup(nino, _day_night, _clima)
 	_build_settings()
+	if _prova != null and _prova_on:
+		_prova.set_ativo(true)
 	_build_fps_monitor()
 	# Estilo do HUD novo (pílulas, botões redondos, dica que some).
 	_style_hud()
@@ -766,6 +781,7 @@ func _load_settings() -> void:
 		_fps_on = bool(cfg.get_value("hud", "fps", true))
 		_gotas_on = bool(cfg.get_value("hud", "gotas", true))
 		_vibracao_on = bool(cfg.get_value("hud", "vibracao", true))
+		_prova_on = bool(cfg.get_value("hud", "prova_aparelho", false))
 	if _sound != null and _sound.has_method("set_enabled"):
 		_sound.set_enabled(_sound_on)
 	if _gotas_tela != null and _gotas_tela.has_method("set_ligado"):
@@ -780,6 +796,7 @@ func _save_settings() -> void:
 	cfg.set_value("hud", "fps", _fps_on)
 	cfg.set_value("hud", "gotas", _gotas_on)
 	cfg.set_value("hud", "vibracao", _vibracao_on)
+	cfg.set_value("hud", "prova_aparelho", _prova_on)
 	cfg.save(_settings_cfg_path())
 
 
@@ -860,6 +877,35 @@ func _on_fps_toggle() -> void:
 	_set_fps_on(not _fps_on)
 
 
+func is_prova_aparelho_on() -> bool:
+	return _prova_on
+
+
+func get_prova_aparelho() -> Node:
+	return _prova
+
+
+func _on_prova_toggle() -> void:
+	play_sound("click")
+	_prova_on = not _prova_on
+	_save_settings()
+	if _prova != null:
+		_prova.set_ativo(_prova_on)
+	_update_settings_labels()
+	if _resources != null and _resources.has_method("show_toast"):
+		_resources.show_toast("Prova no aparelho ligada: joga o roteiro e exporta o log" if _prova_on else "Prova no aparelho desligada")
+
+
+func _on_prova_export_pressed() -> void:
+	play_sound("click")
+	if _prova == null:
+		return
+	var resultado: Dictionary = _prova.exportar()
+	print("PROVA_APARELHO_EXPORT ", resultado.get("csv", ""), " ", resultado.get("json", ""))
+	if _resources != null and _resources.has_method("show_toast"):
+		_resources.show_toast("Log da prova exportado e resumo copiado")
+
+
 func _on_gotas_toggle() -> void:
 	play_sound("click")
 	_gotas_on = not _gotas_on
@@ -891,6 +937,8 @@ func _update_settings_labels() -> void:
 		ThemedButtons.set_text(_fps_btn, "FPS: Ligado" if _fps_on else "FPS: Desligado")
 	if _gotas_btn != null:
 		ThemedButtons.set_text(_gotas_btn, "Gotas na tela: Ligado" if _gotas_on else "Gotas na tela: Desligado")
+	if _prova_btn != null:
+		ThemedButtons.set_text(_prova_btn, "Prova aparelho: Ligada" if _prova_on else "Prova aparelho: Desligada")
 	if _vibracao_btn != null:
 		ThemedButtons.set_text(_vibracao_btn, "Vibração: Ligada" if _vibracao_on else "Vibração: Desligada")
 	if _restart_btn != null:
@@ -1022,7 +1070,7 @@ func _build_settings() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_settings_root.add_child(center)
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(540, 664)
+	panel.custom_minimum_size = Vector2(540, 692)
 	_settings_panel = panel
 	var style := IlhaGohud.hud_panel_style(16, 0.97)
 	style.content_margin_left = 24.0
@@ -1032,7 +1080,7 @@ func _build_settings() -> void:
 	panel.add_theme_stylebox_override("panel", style)
 	center.add_child(panel)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 12)
+	v.add_theme_constant_override("separation", 8)
 	panel.add_child(v)
 	var title := Label.new()
 	title.text = "Configurações"
@@ -1065,6 +1113,30 @@ func _build_settings() -> void:
 	ThemedButtons.style_button(_fps_btn, "wood", "config")
 	_fps_btn.pressed.connect(_on_fps_toggle)
 	v.add_child(_fps_btn)
+	# Prova no aparelho: ligar a sessao + exportar log
+	# (CSV/JSON/resumo copiado). Dois botoes numa linha
+	# para o painel continuar dentro dos 720 px.
+	var prova_row := HBoxContainer.new()
+	prova_row.add_theme_constant_override("separation", 8)
+	_prova_btn = Button.new()
+	_prova_btn.name = "BotaoProvaAparelho"
+	_prova_btn.text = "Prova aparelho: Desligada"
+	_prova_btn.focus_mode = Control.FOCUS_NONE
+	_prova_btn.custom_minimum_size = Vector2(300, 50)
+	_prova_btn.add_theme_font_size_override("font_size", 17)
+	ThemedButtons.style_button(_prova_btn, "wood", "config")
+	_prova_btn.pressed.connect(_on_prova_toggle)
+	prova_row.add_child(_prova_btn)
+	_prova_export_btn = Button.new()
+	_prova_export_btn.name = "BotaoExportarProva"
+	_prova_export_btn.text = "Exportar log"
+	_prova_export_btn.focus_mode = Control.FOCUS_NONE
+	_prova_export_btn.custom_minimum_size = Vector2(172, 50)
+	_prova_export_btn.add_theme_font_size_override("font_size", 17)
+	ThemedButtons.style_button(_prova_export_btn, "leaf", "confirmar")
+	_prova_export_btn.pressed.connect(_on_prova_export_pressed)
+	prova_row.add_child(_prova_export_btn)
+	v.add_child(prova_row)
 	_gotas_btn = Button.new()
 	_gotas_btn.text = "Gotas na tela: Ligado"
 	_gotas_btn.focus_mode = Control.FOCUS_NONE

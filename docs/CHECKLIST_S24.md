@@ -3,6 +3,8 @@
 Instalar o APK debug (artefato do CI ou `lume-debug.apk` local) no
 Galaxy S24, abrir e registar abaixo. Meta: 60 FPS, sem travadas.
 FPS aparece nas Configurações do jogo (opção FPS).
+Sessão longa instrumentada: ver `docs/PROVA_APARELHO.md`
+(Configurações → Prova aparelho + Exportar log).
 
 ## Arranque e identidade
 - [ ] Ícone LUME (cristal azul) no launcher, nome "LUME"
