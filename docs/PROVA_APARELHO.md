@@ -105,3 +105,52 @@ Diagnóstico e correções aplicadas a seguir:
 Repetir a sessão no S24 com o limite de 60: espera-se p99
 folgado, bateria/h muito menor e térmico abaixo de severo;
 ruínas devem subir com o fim do LOD duplo.
+
+## Resultado S24 — segundo log (sessão prova_20261219_141047)
+
+283 s no SM-S921B, limite 60 FPS: FPS médio 59,3, 1% pior
+~50,0 (estimativa antiga = 1000/p99), quadro médio 16,86 ms,
+p95 16,7, p99 20,0 (teto do balde: entre 16,7 e 20), pior
+143,0 ms no centro aos 99 s; travadas >25/33/50/100 ms:
+74/42/21/13. Draw calls médio 425 (max 600), primitivas max
+251.394, memória 134 MB, VRAM 357 MB. Bateria 12%→9%
+(38,2%/h), temp max 36,4 °C, térmico leve. Meta p99: NÃO.
+
+Comparação com o primeiro log (548 s, sem limite): térmico
+severo→leve e temp 41,3→36,4 °C; bateria ~52→38,2%/h;
+primitivas max −10%. Mas draw calls não desceram (428→425),
+travadas >100 ms foram as mesmas 13 em metade do tempo e
+todos os setores tiveram pior quadro ~130–143 ms (só a
+ponte limpa). Sessão fora do protocolo: bateria inicial
+12% (pedido 40–80%), mais curta e sem bosque leste — a
+comparação de bateria/térmico é indicativa, não prova.
+
+Diagnóstico: o limite de 60 resolveu calor, não custo. O
+custo sustentado era sombra PSSM2 até 120 m com mapa 4096
+numa câmara ortográfica de ~22 m de largura (duas cascatas
+a redesenhar casters), mais trabalho por quadro que não
+precisa de 60 Hz (visual dia/noite, fatores do clima, HUD,
+destaque) e picos síncronos (autosave a validar/parsear/
+copiar no quadro; a própria prova a recriar objetos Java
+a cada 10 s).
+
+Correções aplicadas a seguir:
+
+1. **Sombra ortogonal 48 m + mapa 2048** (uma cascata).
+2. **Autosave em thread** (serializa em memória; grava,
+   valida, backup e promove fora do quadro). Guardar
+   manual continua síncrono; formato/versão iguais.
+3. **Prova sem auto-travada**: objetos Java em cache,
+   bateria a cada 30 s, CSV a cada 30 linhas, lista de
+   travadas >50 ms com tempo/setor no resumo, histograma
+   fino junto à meta e 1% pior como média do pior 1%.
+4. **Trabalho por quadro espaçado**: dia/noite visual
+   15 Hz (30 Hz a dormir, clarão na hora), clima 10 Hz,
+   HUD do objetivo só escreve quando muda, bússola sem
+   recomputar o alvo, destaque fixo a cada 0,25 s.
+
+Repetir no S24 dentro do protocolo (bateria 40–80%, sem
+carregador, aparelho frio, roteiro completo com bosque):
+espera-se draw calls e primitivas abaixo, p99 ≤ 16,7 ms
+e travadas >100 ms perto de zero; a lista de travadas diz
+onde as restantes acontecem.

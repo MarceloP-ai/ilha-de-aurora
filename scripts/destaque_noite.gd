@@ -40,6 +40,14 @@ var _alvo_origem := ""
 var _alvo_rotulo := ""
 var _fator := -1.0
 var _tempo_revarredura := 0.0
+# Segundo log S24: sincronizar Nino+lobo a cada quadro e
+# revarrer descendentes a cada 0,5 s custava sem ganho (o
+# fator noite anda devagar). Fixos sincronizam quando o
+# fator muda ou a cada 0,25 s; o alvo continua a cada
+# quadro porque o fade do abrigo e continuo. Revarredura
+# a 1 s: equipamento novo ganha rim em <=1 s.
+var _sync_t := 99.0
+var _fator_sincronizado := -1.0
 
 
 func setup(nino: Node3D, day_night: Node, resources: Node,
@@ -290,7 +298,7 @@ func _process(delta: float) -> void:
 			and _day_night.has_method("get_fator_pacote_noite"):
 		_fator = float(_day_night.call("get_fator_pacote_noite"))
 	_tempo_revarredura += delta
-	if _tempo_revarredura >= 0.5:
+	if _tempo_revarredura >= 1.0:
 		_tempo_revarredura = 0.0
 		_registar_fixos()
 		_podar_cache()
@@ -307,8 +315,12 @@ func _process(delta: float) -> void:
 			novo_no = candidato as Node3D
 	_trocar_alvo(novo_no, String(contexto.get("origem", "")),
 		String(contexto.get("rotulo", "")))
-	for entrada in _fixos:
-		_sincronizar(entrada)
+	_sync_t += delta
+	if _sync_t >= 0.25 or absf(_fator - _fator_sincronizado) > 0.002:
+		_sync_t = 0.0
+		_fator_sincronizado = _fator
+		for entrada in _fixos:
+			_sincronizar(entrada)
 	for entrada in _alvo_entradas:
 		if not _fixos.has(entrada):
 			_sincronizar(entrada)

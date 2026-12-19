@@ -284,7 +284,16 @@ func _atualizar_bussola(forcar := false) -> void:
 	if tem_alvo:
 		_compass_arrow.rotation = float(alvo["angulo"])
 	if _compass != null:
-		_compass.tooltip_text = texto_alvo_objetivo()
+		# Sem recomputar o alvo: o tooltip usa o mesmo alvo
+		# que acabou de orientar a seta.
+		var dica := ""
+		if not alvo.is_empty():
+			dica = "%s aqui" % String(alvo["rotulo"]) \
+				if float(alvo["dist"]) <= 2.0 else \
+				"%s a %.0f m, %s" % [String(alvo["rotulo"]),
+					float(alvo["dist"]), String(alvo["rumo"])]
+		if _compass.tooltip_text != dica:
+			_compass.tooltip_text = dica
 
 
 func is_night() -> bool:
@@ -572,13 +581,18 @@ func _on_sleep_choice(hours: float) -> void:
 func _update_hud() -> void:
 	if _hud_label == null:
 		return
+	# Chamado a cada quadro: so escreve o rotulo quando o
+	# texto muda (escrever igual redesenha o HUD).
+	var texto := ""
 	if _done:
-		_hud_label.text = "✓ Primeira noite passada!"
+		texto = "✓ Primeira noite passada!"
 	elif _step == 1:
 		var total: int = _resources.get_total_collected() if _resources != null else 0
-		_hud_label.text = "Objetivo: Coletar 3 recursos (%d/%d)" % [mini(total, COLLECT_GOAL), COLLECT_GOAL]
+		texto = "Objetivo: Coletar 3 recursos (%d/%d)" % [mini(total, COLLECT_GOAL), COLLECT_GOAL]
 	else:
-		_hud_label.text = "Objetivo: " + get_step_text_curto()
+		texto = "Objetivo: " + get_step_text_curto()
+	if _hud_label.text != texto:
+		_hud_label.text = texto
 	_atualizar_bussola()
 
 

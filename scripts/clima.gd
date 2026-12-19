@@ -85,6 +85,12 @@ var _total_raios := 0
 var _ultimo_raio_em := -100.0
 var _colisores_timer := 0.0
 var _hud_timer := 0.0
+# Segundo log S24: fatores globais/particulas/som a cada
+# quadro para transicoes de 6-9 s. Aplica a 10 Hz (ou na
+# hora com forcar); o emissor so muda de grelha quando o
+# Nino muda de celula de 1 m.
+var _fatores_t := 99.0
+var _grelha_emissor := Vector2(9999.0, 9999.0)
 var _hud_texto := ""
 
 var _gotas: GPUParticles3D = null
@@ -423,7 +429,10 @@ func _process(delta: float) -> void:
 		_intensidade = 0.0
 	_atualizar_raios(delta)
 	_seguir_nino()
-	_aplicar_fatores(false)
+	_fatores_t += delta
+	if _fatores_t >= 0.1 or _clarao > 0.003:
+		_fatores_t = 0.0
+		_aplicar_fatores(false)
 	_colisores_timer -= delta
 	if _colisores_timer <= 0.0:
 		_colisores_timer = 1.0
@@ -461,6 +470,9 @@ func _seguir_nino() -> void:
 	# Grelha de 1 m: o emissor acompanha a câmara sem as gotas
 	# já no ar "nadarem" com cada passo do Nino.
 	var centro := Vector3(roundf(_nino.position.x), 0.0, roundf(_nino.position.z))
+	if Vector2(centro.x, centro.z) == _grelha_emissor:
+		return
+	_grelha_emissor = Vector2(centro.x, centro.z)
 	if _gotas != null:
 		_gotas.position = centro + Vector3(0, 13.0, 0)
 	if _respingos != null:

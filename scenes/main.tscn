@@ -79,8 +79,8 @@ light_bake_mode = 1
 shadow_enabled = true
 shadow_opacity = 0.85
 shadow_blur = 1.5
-directional_shadow_mode = 1
-directional_shadow_max_distance = 120.0
+directional_shadow_mode = 0
+directional_shadow_max_distance = 48.0
 
 [node name="LightmapGI" type="LightmapGI" parent="." unique_id=828614191]
 bounces = 2

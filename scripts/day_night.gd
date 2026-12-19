@@ -108,6 +108,14 @@ var _weather_flash := 0.0
 var _season := 0
 var _sky_tempo := 0.0
 var _sky_tempo_enviado := -1.0
+# Segundo log S24 (2026-12-19): apply_time escrevia ~14
+# uniforms do ceu + ambiente + rotulo a cada quadro para um
+# ciclo que anda 50 s/hora de jogo. O relogio logico avanca
+# a cada quadro; o visual aplica a 15 Hz (30 Hz a dormir),
+# e na hora quando o clarão/estacao muda.
+var _visual_t := 99.0
+var _visual_forcar := true
+var _minuto_rotulo := -1
 
 
 func set_time_scale(v: float) -> void:
@@ -115,11 +123,15 @@ func set_time_scale(v: float) -> void:
 
 
 func set_weather_factors(cloud: float, rain: float, flash: float, season: int = -1) -> void:
+	var flash_novo := clampf(flash, 0.0, 0.3)
+	if absf(flash_novo - _weather_flash) > 0.01:
+		_visual_forcar = true
 	_weather_cloud = clampf(cloud, 0.0, 1.0)
 	_weather_rain = clampf(rain, 0.0, 1.0)
-	_weather_flash = clampf(flash, 0.0, 0.3)
-	if season >= 0:
+	_weather_flash = flash_novo
+	if season >= 0 and clampi(season, 0, 3) != _season:
 		_season = clampi(season, 0, 3)
+		_visual_forcar = true
 
 
 func get_time_scale() -> float:
@@ -419,7 +431,9 @@ func apply_time(hour: float) -> void:
 	if _label != null:
 		var hh: int = int(h)
 		var mm: int = int((h - float(hh)) * 60.0)
-		_label.text = "%02d:%02d" % [hh, mm]
+		if hh * 60 + mm != _minuto_rotulo:
+			_minuto_rotulo = hh * 60 + mm
+			_label.text = "%02d:%02d" % [hh, mm]
 	if _clock_icon != null:
 		# Textura do relógio pela fase: lua à noite, sol
 		# laranja ao pôr-do-sol/amanhecer, sol amarelo de dia.
@@ -496,7 +510,12 @@ func _process(delta: float) -> void:
 		_sky_tempo_enviado = _sky_tempo
 		_sky_mat.set_shader_parameter("tempo", _sky_tempo)
 	_hour = _advance_hours(_hour, delta * _time_scale)
-	apply_time(_hour)
+	_visual_t += delta
+	var intervalo_visual := 1.0 / 30.0 if _time_scale > 1.0 else 1.0 / 15.0
+	if _visual_forcar or _visual_t >= intervalo_visual:
+		_visual_t = 0.0
+		_visual_forcar = false
+		apply_time(_hour)
 	# Fogueira: luz principal à noite, discreta de dia, com
 	# tremeluzir SUAVE (grupo 3): três senos sobrepostos
 	# (amplitude total ~0,26 sobre a base de 2,4 à noite, ~11%)

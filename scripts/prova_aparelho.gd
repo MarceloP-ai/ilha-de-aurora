@@ -14,8 +14,11 @@ extends Node
 ## marca a plataforma e o aparelho para nao confundir.
 
 const PASTA := "user://prova_aparelho"
+# Baldes finos junto a meta: p99=20 no segundo log S24 so
+# dizia "entre 16,7 e 20". Com 18/20/22 le-se a margem real.
 const LIMIARES_MS: Array[float] = [4.0, 6.0, 8.0, 10.0, 12.0,
-	14.0, 16.7, 20.0, 25.0, 33.3, 50.0, 100.0, 100000.0]
+	14.0, 16.7, 18.0, 20.0, 22.0, 25.0, 33.3, 50.0, 100.0,
+	100000.0]
 const AQUECIMENTO_S := 1.0
 
 var _nino: Node3D = null
@@ -52,6 +55,9 @@ var _primitivas_max := 0
 var _pior_setor := ""
 var _pior_tempo_s := 0.0
 var _pior_pos := Vector3.ZERO
+# Travadas >50 ms com tempo/setor/posicao (max 20): o
+# resumo passa a dizer ONDE/QUANDO, nao so quantas.
+var _travadas_lista: Array = []
 
 # Bateria/temperatura (Android; -1 = indisponivel).
 var _bateria_pct := -1.0
@@ -64,6 +70,14 @@ var _temp_max := -1.0
 var _termico := -1
 var _termico_max := -1
 var _bateria_t := 99.0
+# Cache Java: segundo log S24, amostrar bateria a cada
+# 10 s recriava wrapper/filtro/servico (a propria prova
+# podia travar o quadro que media). Objetos guardados e
+# amostragem a cada 30 s; gravar CSV a cada 30 linhas.
+var _java_contexto: Object = null
+var _java_filtro: Object = null
+var _java_energia: Object = null
+var _java_wrapper: Object = null
 
 
 func setup(nino: Node3D, day_night: Node, clima: Node) -> void:
@@ -113,6 +127,7 @@ func _iniciar_sessao() -> void:
 	_pior_setor = ""
 	_pior_tempo_s = 0.0
 	_pior_pos = Vector3.ZERO
+	_travadas_lista.clear()
 	_bateria_inicio = -1.0
 	_bateria_fim = -1.0
 	_temp_inicio = -1.0
@@ -164,6 +179,28 @@ static func percentil_histograma(hist: Array, p: float) -> float:
 	return 250.0
 
 
+static func media_pior_fracao_histograma(hist: Array,
+		fracao: float) -> float:
+	# Media estimada dos quadros mais lentos (tetos dos
+	# baldes, conservadora). Substitui o antigo 1000/p99,
+	# que nao era o 1% pior: era so o inverso do p99.
+	var total := 0
+	for v in hist:
+		total += int(v)
+	if total <= 0:
+		return 0.0
+	var alvo := maxi(1, int(ceil(fracao * float(total))))
+	var restam := alvo
+	var soma := 0.0
+	for i in range(hist.size() - 1, -1, -1):
+		if restam <= 0:
+			break
+		var usar := mini(int(hist[i]), restam)
+		soma += float(usar) * minf(LIMIARES_MS[i], 250.0)
+		restam -= usar
+	return soma / float(alvo)
+
+
 static func setor_para(pos: Vector3) -> String:
 	# Setores de leitura da rota real (coordenadas do mapa
 	# atual): servem para atribuir custo, nao sao gameplay.
@@ -211,6 +248,11 @@ func registrar_quadro(ms: float, pos: Vector3) -> void:
 			_janela_travadas[limiar] = int(_janela_travadas[limiar]) + 1
 			_total_travadas[limiar] = int(_total_travadas[limiar]) + 1
 	var setor := setor_para(pos)
+	if ms > 50.0 and _travadas_lista.size() < 20:
+		_travadas_lista.append({"ms": snappedf(ms, 0.1),
+			"tempo_s": snappedf(_tempo_sessao, 0.1),
+			"setor": setor,
+			"x": snappedf(pos.x, 0.1), "z": snappedf(pos.z, 0.1)})
 	if not _setores.has(setor):
 		_setores[setor] = {"quadros": 0, "soma_ms": 0.0,
 			"pior_ms": 0.0, "travadas_50": 0}
@@ -233,7 +275,7 @@ func _process(delta: float) -> void:
 		return
 	_tempo_sessao += delta
 	_bateria_t += delta
-	if _bateria_t >= 10.0:
+	if _bateria_t >= 30.0:
 		_bateria_t = 0.0
 		_amostrar_bateria()
 	# O primeiro segundo (shader/primeiros quadros) nao
@@ -324,7 +366,7 @@ func _caminho_csv() -> String:
 func _gravar_linhas(forcar: bool) -> void:
 	if _linhas_por_gravar <= 0 or _sessao_nome == "":
 		return
-	if not forcar and _linhas_por_gravar < 10:
+	if not forcar and _linhas_por_gravar < 30:
 		return
 	DirAccess.make_dir_recursive_absolute(PASTA)
 	var caminho := _caminho_csv()
@@ -346,24 +388,32 @@ func _amostrar_bateria() -> void:
 	# Android apenas; qualquer falha deixa -1 (indisponivel)
 	# e nunca derruba o jogo. Sem permissao nova: o intent
 	# de bateria e publico e o estado termico idem.
+	# Contexto/filtro/servico em cache (ver _java_*).
 	if OS.get_name() != "Android":
 		return
-	var runtime: Object = Engine.get_singleton("AndroidRuntime")
-	var wrapper: Object = Engine.get_singleton("JavaClassWrapper")
-	if runtime == null or wrapper == null:
-		return
-	var contexto: Object = runtime.call("getApplicationContext")
-	if contexto == null:
-		return
-	var filtro_classe: Object = wrapper.call("wrap",
-		"android.content.IntentFilter")
-	if filtro_classe == null:
-		return
-	var filtro: Object = filtro_classe.call("IntentFilter",
-		"android.intent.action.BATTERY_CHANGED")
-	if filtro == null or wrapper.call("get_exception") != null:
-		return
-	var intent: Object = contexto.call("registerReceiver", null, filtro)
+	if _java_wrapper == null:
+		_java_wrapper = Engine.get_singleton("JavaClassWrapper")
+		var runtime: Object = Engine.get_singleton("AndroidRuntime")
+		if runtime == null or _java_wrapper == null:
+			return
+		_java_contexto = runtime.call("getApplicationContext")
+		if _java_contexto == null:
+			return
+		var filtro_classe: Object = _java_wrapper.call("wrap",
+			"android.content.IntentFilter")
+		if filtro_classe == null:
+			return
+		_java_filtro = filtro_classe.call("IntentFilter",
+			"android.intent.action.BATTERY_CHANGED")
+		if _java_filtro == null \
+				or _java_wrapper.call("get_exception") != null:
+			return
+		_java_energia = _java_contexto.call(
+			"getSystemService", "power")
+	var wrapper: Object = _java_wrapper
+	var contexto: Object = _java_contexto
+	var intent: Object = contexto.call("registerReceiver",
+		null, _java_filtro)
 	if intent == null or wrapper.call("get_exception") != null:
 		return
 	var nivel := int(intent.call("getIntExtra", "level", -1))
@@ -383,7 +433,7 @@ func _amostrar_bateria() -> void:
 		if _temp_inicio < 0.0:
 			_temp_inicio = _temp_bateria_c
 		_temp_max = maxf(_temp_max, _temp_bateria_c)
-	var energia: Object = contexto.call("getSystemService", "power")
+	var energia: Object = _java_energia
 	if energia != null and wrapper.call("get_exception") == null:
 		var t := int(energia.call("getCurrentThermalStatus"))
 		if wrapper.call("get_exception") == null and t >= 0:
@@ -434,12 +484,13 @@ func resumo() -> Dictionary:
 		"quadro_medio_ms": snappedf(medio, 0.01),
 		"quadro_p95_ms": percentil_histograma(_total_hist, 0.95),
 		"quadro_p99_ms": p99,
-		"fps_1pct_pior_aprox": snappedf(1000.0 / maxf(p99, 0.001), 0.1),
+		"fps_1pct_pior_aprox": snappedf(1000.0 / maxf(media_pior_fracao_histograma(_total_hist, 0.01), 0.001), 0.1),
 		"quadro_pior_ms": snappedf(_total_pior_ms, 0.1),
 		"pior_setor": _pior_setor,
 		"pior_tempo_s": snappedf(_pior_tempo_s, 0.1),
 		"pior_pos": [snappedf(_pior_pos.x, 0.1), snappedf(_pior_pos.z, 0.1)],
 		"limite_fps": Engine.max_fps,
+		"travadas_lista": _travadas_lista.duplicate(),
 		"travadas": {"25ms": int(_total_travadas[25]),
 			"33ms": int(_total_travadas[33]),
 			"50ms": int(_total_travadas[50]),
@@ -498,6 +549,13 @@ func resumo_texto(r: Dictionary) -> String:
 			String(r["estado_termico_max"])])
 	else:
 		linhas.append("Bateria/temperatura: indisponivel nesta plataforma")
+	var lista: Array = r.get("travadas_lista", [])
+	if not lista.is_empty():
+		var partes: Array[String] = []
+		for tr in lista:
+			partes.append("%.0fms@%.0fs/%s" % [float(tr["ms"]),
+				float(tr["tempo_s"]), String(tr["setor"])])
+		linhas.append("Travadas >50 ms: " + ", ".join(partes))
 	linhas.append("Setores por custo (fps medio · pior ms · s):")
 	for s in r["setores_por_custo"]:
 		linhas.append("- %s: %.1f FPS · %.1f ms · %.0f s" % [

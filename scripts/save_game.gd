@@ -15,6 +15,12 @@ extends Node
 ## "Reiniciar sessão" continua a começar do zero, como antes.
 ## Autosave silencioso de 60 em 60 s (só quando não está
 ## ocupado: sem dormir, desmaiar, posicionar ou painéis abertos).
+## Segundo log S24 (2026-12-19): travadas >100 ms em todos os
+## setores; o autosave sincrono validava/parseava o ficheiro
+## 4x e copiava o backup no quadro do jogo. Agora o autosave
+## serializa em memoria e grava/valida/promove numa thread
+## (WorkerThreadPool); guardar manual continua sincrono e
+## espera qualquer autosave em curso. Formato/versao iguais.
 
 const SAVE_PATH := "user://ilha_save.cfg"
 const SAVE_BACKUP_PATH := "user://ilha_save.cfg.bak"
@@ -60,6 +66,7 @@ var _save_path := SAVE_PATH
 var _backup_path := SAVE_BACKUP_PATH
 var _temp_path := SAVE_TEMP_PATH
 var _ultimo_carregamento_recuperado := false
+var _autosave_task_id := -1
 
 
 func setup(nino: Node3D, resources_node: Node, tools_node: Node, missions_node: Node, day_night_node: Node, placement_node: Node, warmth_node: Node, main_node: Node, livro_node: Node = null, clima_node: Node = null, viking_node: Node = null, lobo_node: Node = null) -> void:
@@ -116,7 +123,74 @@ func _copiar_ficheiro(origem: String, destino: String) -> bool:
 	return _cfg_valido(destino) != null
 
 
-func save_game(quiet: bool = false) -> bool:
+static func _texto_save_valido(texto: String) -> bool:
+	var cfg := ConfigFile.new()
+	if cfg.parse(texto) != OK:
+		return false
+	var ver := int(cfg.get_value("meta", "version", 0))
+	if ver < 1 or ver > SAVE_VERSION:
+		return false
+	return cfg.has_section_key("nino", "x") \
+		and cfg.has_section_key("nino", "z") \
+		and cfg.has_section_key("time", "hour")
+
+
+static func _ficheiro_save_valido(path: String) -> bool:
+	if not FileAccess.file_exists(path):
+		return false
+	return _texto_save_valido(FileAccess.get_file_as_string(path))
+
+
+static func _gravar_texto_seguro(texto: String, save_path: String,
+		backup_path: String, temp_path: String) -> bool:
+	# Corre na thread do autosave (e no guardar manual):
+	# valida em memoria, grava temporario, valida o
+	# temporario, preserva o anterior valido como .bak e
+	# promove. Nunca apaga o save antes de o novo existir.
+	if not _texto_save_valido(texto):
+		return false
+	var f := FileAccess.open(temp_path, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_string(texto)
+	f.close()
+	if not _ficheiro_save_valido(temp_path):
+		DirAccess.remove_absolute(temp_path)
+		return false
+	if _ficheiro_save_valido(save_path):
+		var bytes := FileAccess.get_file_as_bytes(save_path)
+		var fb := FileAccess.open(backup_path, FileAccess.WRITE)
+		if fb == null or bytes.is_empty():
+			DirAccess.remove_absolute(temp_path)
+			return false
+		fb.store_buffer(bytes)
+		fb.close()
+		if not _ficheiro_save_valido(backup_path):
+			DirAccess.remove_absolute(temp_path)
+			return false
+	var err := DirAccess.rename_absolute(temp_path, save_path)
+	if err != OK and FileAccess.file_exists(save_path):
+		# Sistemas que recusam rename por cima do destino:
+		# o .bak ja guarda o anterior, pode substituir.
+		DirAccess.remove_absolute(save_path)
+		err = DirAccess.rename_absolute(temp_path, save_path)
+	if err != OK:
+		return false
+	return _ficheiro_save_valido(save_path)
+
+
+func _esperar_autosave() -> void:
+	if _autosave_task_id >= 0:
+		WorkerThreadPool.wait_for_task_completion(_autosave_task_id)
+		_autosave_task_id = -1
+
+
+func autosave_em_curso() -> bool:
+	return _autosave_task_id >= 0 \
+		and not WorkerThreadPool.is_task_completed(_autosave_task_id)
+
+
+func save_game(quiet: bool = false, assincrono: bool = false) -> bool:
 	if _resources == null or _missions == null or _day_night == null:
 		return false
 	var cfg := ConfigFile.new()
@@ -159,29 +233,18 @@ func save_game(quiet: bool = false) -> bool:
 		cfg.set_value("clima", "nuvem", float(clima.get("nuvem", 0.0)))
 		cfg.set_value("clima", "vento", float(clima.get("vento", 0.0)))
 		cfg.set_value("clima", "rng_state", int(clima.get("rng_state", 0)))
-	# Escrita segura: grava e valida um temporário; só depois
-	# preserva o save anterior válido como .bak e promove o
-	# novo. Se a app fechar a meio, pelo menos um dos dois
-	# ficheiros continua íntegro e carregável.
-	var err: int = cfg.save(_temp_path)
-	if err != OK or _cfg_valido(_temp_path) == null:
-		DirAccess.remove_absolute(_temp_path)
-		return false
-	if _cfg_valido(_save_path) != null \
-			and not _copiar_ficheiro(_save_path, _backup_path):
-		DirAccess.remove_absolute(_temp_path)
-		return false
-	if FileAccess.file_exists(_save_path):
-		DirAccess.remove_absolute(_save_path)
-	err = DirAccess.rename_absolute(_temp_path, _save_path)
-	if err != OK:
-		# Alguns sistemas de ficheiros recusam rename entre
-		# nomes user://; copiar o temporário já validado mantém
-		# o mesmo resultado sem tocar no .bak.
-		if not _copiar_ficheiro(_temp_path, _save_path):
+	var texto := cfg.encode_to_text()
+	if assincrono:
+		if autosave_em_curso():
 			return false
-		DirAccess.remove_absolute(_temp_path)
-	if _cfg_valido(_save_path) == null:
+		_esperar_autosave()
+		_autosave_task_id = WorkerThreadPool.add_task(
+			Callable(self, "_gravar_texto_seguro").bind(
+				texto, _save_path, _backup_path, _temp_path))
+		return _autosave_task_id >= 0
+	_esperar_autosave()
+	if not _gravar_texto_seguro(texto, _save_path,
+			_backup_path, _temp_path):
 		return false
 	if not quiet and _resources.has_method("show_toast"):
 		_resources.show_toast("Progresso guardado!")
@@ -189,6 +252,7 @@ func save_game(quiet: bool = false) -> bool:
 
 
 func load_game() -> bool:
+	_esperar_autosave()
 	var cfg := _cfg_valido(_save_path)
 	_ultimo_carregamento_recuperado = false
 	if cfg == null:
@@ -314,6 +378,7 @@ func load_game() -> bool:
 
 
 func delete_save() -> void:
+	_esperar_autosave()
 	for path in [_save_path, _backup_path, _temp_path]:
 		if FileAccess.file_exists(path):
 			DirAccess.remove_absolute(path)
@@ -338,10 +403,14 @@ func _busy() -> bool:
 
 
 func _process(delta: float) -> void:
+	if _autosave_task_id >= 0 \
+			and WorkerThreadPool.is_task_completed(_autosave_task_id):
+		WorkerThreadPool.wait_for_task_completion(_autosave_task_id)
+		_autosave_task_id = -1
 	_autosave_t += delta
 	if _autosave_t < AUTOSAVE_SECONDS:
 		return
 	_autosave_t = 0.0
 	if _busy():
 		return
-	save_game(true)
+	save_game(true, true)
