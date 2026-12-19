@@ -27,6 +27,7 @@ const Arvore := preload("res://scripts/arvore_colocavel.gd")
 const Poco := preload("res://scripts/poco.gd")
 const BlocoGrama := preload("res://scripts/bloco_grama.gd")
 const BlocoAreia := preload("res://scripts/bloco_areia.gd")
+const ArvoresNovas := preload("res://scripts/arvores_novas.gd")
 const Terreno := preload("res://scripts/terreno_migracao.gd")
 const Cruzeiro := preload("res://scripts/cruzeiro.gd")
 
@@ -51,6 +52,9 @@ const GHOST_DIST_MESA := 2.6
 const GHOST_DIST_ARVORE := 3.4
 # Poco: anel O 2,40 + telhado 2,85 de largura -- fantasma a 3,0.
 const GHOST_DIST_POCO := 3.0
+# Arvores novas: copa larga (palmeira assimetrica) --
+# fantasma a 3,0 celulas para nao sobrepor o Nino.
+const GHOST_DIST_ARVORES_NOVAS := 3.0
 # Raio (centro da mesa) para a gaveta abrir e para os
 # crafts avancados destravarem (resources.gd pergunta).
 const MESA_RAIO_USO := 3.5
@@ -87,6 +91,10 @@ const BLOCOS_AREIA := ["bloco_areia_praia",
 	"bloco_areia_duna", "bloco_areia_grossa",
 	"bloco_areia_conchas", "bloco_areia_submersa",
 	"bloco_areia_margem"]
+const ARVORES_NOVAS := ["arvore_carvalho",
+	"arvore_pinheiro", "arvore_palmeira", "arvore_ipe",
+	"arvore_frutifera", "arvore_outono", "arvore_mangue",
+	"arvore_muda"]
 
 const BUILD_DEFS := {
 	"fogueira": {"name": "Fogueira", "cost": {"madeira": 3, "pedra": 2}, "half": Vector2(0.9, 0.9)},
@@ -155,6 +163,21 @@ const BUILD_DEFS := {
 	"bloco_areia_conchas": {"name": "Areia com conchas", "cost": {"pedra": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
 	"bloco_areia_submersa": {"name": "Areia submersa", "cost": {"pedra": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
 	"bloco_areia_margem": {"name": "Areia de margem", "cost": {"pedra": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
+	# Arvores novas (2026-12-19, 8 variantes auditadas da
+	# previa, media cega 8,63): decoracao selecionavel no
+	# Livro, vento na copa e colisao de tronco; sem coleta
+	# (nao sao nos de recurso). Pegada = solo/raizes e
+	# espacamento da copa; valid_half = corpo solido.
+	# Custo abaixo da arvore com lanternas (4+6), que
+	# tambem ilumina; a muda e a opcao barata.
+	"arvore_carvalho": {"name": "Carvalho", "cost": {"madeira": 4, "folhas": 4}, "half": Vector2(1.55, 1.55), "valid_half": Vector2(1.30, 1.30)},
+	"arvore_pinheiro": {"name": "Pinheiro", "cost": {"madeira": 4, "folhas": 4}, "half": Vector2(1.45, 1.45), "valid_half": Vector2(1.15, 1.15)},
+	"arvore_palmeira": {"name": "Palmeira", "cost": {"madeira": 4, "folhas": 4}, "half": Vector2(1.90, 1.90), "valid_half": Vector2(1.30, 1.30)},
+	"arvore_ipe": {"name": "Ipê florido", "cost": {"madeira": 4, "folhas": 4}, "half": Vector2(1.50, 1.50), "valid_half": Vector2(1.25, 1.25)},
+	"arvore_frutifera": {"name": "Árvore frutífera", "cost": {"madeira": 4, "folhas": 4}, "half": Vector2(1.50, 1.50), "valid_half": Vector2(1.25, 1.25)},
+	"arvore_outono": {"name": "Árvore de outono", "cost": {"madeira": 4, "folhas": 4}, "half": Vector2(1.55, 1.55), "valid_half": Vector2(1.30, 1.30)},
+	"arvore_mangue": {"name": "Mangue", "cost": {"madeira": 4, "folhas": 4}, "half": Vector2(1.50, 1.50), "valid_half": Vector2(1.35, 1.35)},
+	"arvore_muda": {"name": "Muda de árvore", "cost": {"madeira": 2, "folhas": 3}, "half": Vector2(0.95, 0.95), "valid_half": Vector2(0.80, 0.80)},
 }
 
 static func _shelter_spec(kind: String) -> Dictionary:
@@ -252,7 +275,8 @@ static func _body_y(kind: String, pos := Vector2.ZERO) -> float:
 	# y≈1 nas peças, por isso h-1.
 	var h := Terreno.altura(pos.x, pos.y)
 	if BlocoGrama.eh_bloco_grama(kind) \
-			or BlocoAreia.eh_bloco_areia(kind):
+			or BlocoAreia.eh_bloco_areia(kind) \
+			or ArvoresNovas.eh_arvore_nova(kind):
 		return h
 	match kind:
 		"cama", "tenda", "mesa", "arvore", "poco":
@@ -658,6 +682,14 @@ func get_placed_grama_count() -> int:
 	return n
 
 
+func get_placed_arvores_count() -> int:
+	var n := 0
+	for p in _placed:
+		if ArvoresNovas.eh_arvore_nova(String(p["kind"])):
+			n += 1
+	return n
+
+
 func get_placed_areia_count() -> int:
 	var n := 0
 	for p in _placed:
@@ -841,6 +873,16 @@ func _build_bloco_areia_parts(parent: Node, ghost: bool,
 	return refs
 
 
+func _build_arvores_novas_parts(parent: Node, ghost: bool,
+		kind: String = "arvore_carvalho") -> Dictionary:
+	# Arvore nova da variante escolhida (scripts/
+	# arvores_novas.gd): mesma malha no fantasma e na
+	# solida; a solida leva cilindro de tronco.
+	return ArvoresNovas.construir(parent,
+		_ghost_mat if ghost else null,
+		ArvoresNovas.variante_do_kind(kind))
+
+
 func _build_campfire_parts(parent: Node, ghost: bool) -> Array:
 	# Nova fogueira das folhas do Marcelo (2026-12-14): anel de
 	# pedras, troncos cruzados, brasas, chama pixel e faiscas/
@@ -893,6 +935,10 @@ func _build_ghost(kind: String) -> Node3D:
 		return g
 	if BlocoAreia.eh_bloco_areia(kind):
 		_build_bloco_areia_parts(g, true, kind)
+		_main.add_child(g)
+		return g
+	if ArvoresNovas.eh_arvore_nova(kind):
+		_build_arvores_novas_parts(g, true, kind)
 		_main.add_child(g)
 		return g
 	match kind:
@@ -965,14 +1011,17 @@ func _build_solid(kind: String, cell: Vector2i, rot_deg: int = 0, pos_override :
 		_shelters.append({"pos": pos, "node": body, "rot": rot_deg, "kind": kind})
 	elif kind == "mesa" or kind == "arvore" or kind == "poco" \
 			or BlocoGrama.eh_bloco_grama(kind) \
-			or BlocoAreia.eh_bloco_areia(kind):
+			or BlocoAreia.eh_bloco_areia(kind) \
+			or ArvoresNovas.eh_arvore_nova(kind):
 		var refs := _build_mesa_parts(body, false) \
 				if kind == "mesa" else _build_arvore_parts(body, false) \
 				if kind == "arvore" else _build_poco_parts(body, false) \
 				if kind == "poco" else _build_bloco_grama_parts(
 					body, false, kind) \
 				if BlocoGrama.eh_bloco_grama(kind) \
-				else _build_bloco_areia_parts(body, false, kind)
+				else _build_bloco_areia_parts(body, false, kind) \
+				if BlocoAreia.eh_bloco_areia(kind) \
+				else _build_arvores_novas_parts(body, false, kind)
 		if kind == "poco" and balde_cheio:
 			# Estado do save aplicado quando o modelo
 			# entrar na arvore (_ready le "cheio").
@@ -1594,9 +1643,15 @@ func remove_placed(entry: Dictionary) -> bool:
 		_resources.refund(refund)
 	if _resources != null:
 		_resources.play_sound("craft")
-		_resources.show_toast("%s removido — metade dos materiais de volta" if kind == "poco" else "%s removida — metade dos materiais de volta" % String(BUILD_DEFS[kind]["name"]))
+		_resources.show_toast("%s removido — metade dos materiais de volta" if _nome_masculino(kind) else "%s removida — metade dos materiais de volta" % String(BUILD_DEFS[kind]["name"]))
 	fechar_opcoes_construcao()
 	return true
+
+
+func _nome_masculino(kind: String) -> bool:
+	return kind == "poco" or kind.begins_with("bloco_") \
+		or kind in ["arvore_carvalho", "arvore_pinheiro",
+			"arvore_ipe", "arvore_mangue"]
 
 
 func _set_collisions(node: Node, enabled: bool) -> void:
@@ -1762,7 +1817,7 @@ func _execute_pending() -> void:
 			_resources.update_bed_position(_pending_adopt_bed_orig, new_bed_pos)
 		if _resources != null:
 			_resources.play_sound("craft")
-			_resources.show_toast("%s construído!" % label if kind == "poco" else "%s construída!" % label)
+			_resources.show_toast("%s construído!" % label if _nome_masculino(kind) else "%s construída!" % label)
 	_pending_active = false
 	_pending_kind = ""
 	_pending_move_node = null
@@ -1850,6 +1905,8 @@ func _update_ghost() -> void:
 		dist = GHOST_DIST_ARVORE
 	elif _kind == "poco":
 		dist = GHOST_DIST_POCO
+	elif ArvoresNovas.eh_arvore_nova(_kind):
+		dist = GHOST_DIST_ARVORES_NOVAS
 	var target := _nino.position + fwd * dist
 	var cell := Vector2i(int(round(target.x)), int(round(target.z)))
 	_ghost_cell = cell
@@ -1994,6 +2051,9 @@ func _process(delta: float) -> void:
 	if BlocoAreia.eh_bloco_areia(_kind) \
 			or get_placed_areia_count() > 0:
 		BlocoAreia.definir_rim_noite(nf)
+	if ArvoresNovas.eh_arvore_nova(_kind) \
+			or get_placed_arvores_count() > 0:
+		ArvoresNovas.definir_rim_noite(nf)
 	# Mesa de Trabalho: gaveta abre com o Nino perto
 	# (uso), manivela gira enquanto abre/fecha e a bolsa
 	# oscila de leve sempre. Arvore: vento na copa e nas

@@ -517,6 +517,10 @@ func _state_signature() -> String:
 				"bloco_areia_molhada", "bloco_areia_duna",
 				"bloco_areia_grossa", "bloco_areia_conchas",
 				"bloco_areia_submersa", "bloco_areia_margem",
+				"arvore_carvalho", "arvore_pinheiro",
+				"arvore_palmeira", "arvore_ipe",
+				"arvore_frutifera", "arvore_outono",
+				"arvore_mangue", "arvore_muda",
 				"cama"]:
 			parts.append(str(_placement.get_placed_count(kind)))
 	return "|".join(parts)

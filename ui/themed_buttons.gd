@@ -300,6 +300,77 @@ static func _draw_icon(parent: Control, icon: String, pos: Vector2, size: float)
 				Color(0.55, 0.57, 0.55))
 			_r(c, Vector2(9, 23) * u, Vector2(18, 4) * u,
 				Color(0.16, 0.72, 0.78))
+		"arvore_carvalho", "arvore_pinheiro", \
+				"arvore_palmeira", "arvore_ipe", \
+				"arvore_frutifera", "arvore_outono", \
+				"arvore_mangue", "arvore_muda":
+			# Arvore por variante: tronco e copa na cor e
+			# forma da variante (mesmo sistema de retangulos).
+			var copa := COL_LEAF
+			var copa_clara := Color(0.45, 0.78, 0.35)
+			match icon:
+				"arvore_pinheiro":
+					copa = Color(0.16, 0.42, 0.28)
+					copa_clara = Color(0.28, 0.58, 0.38)
+				"arvore_ipe":
+					copa = Color(0.85, 0.52, 0.68)
+					copa_clara = Color(0.95, 0.72, 0.82)
+				"arvore_outono":
+					copa = Color(0.80, 0.45, 0.16)
+					copa_clara = Color(0.93, 0.65, 0.25)
+				"arvore_mangue":
+					copa = Color(0.20, 0.52, 0.42)
+					copa_clara = Color(0.38, 0.70, 0.55)
+				"arvore_muda":
+					copa_clara = Color(0.62, 0.88, 0.45)
+			if icon == "arvore_pinheiro":
+				_r(c, Vector2(15, 24) * u, Vector2(6, 10) * u,
+						COL_WOOD_DARK)
+				_r(c, Vector2(4, 20) * u, Vector2(28, 7) * u, copa)
+				_r(c, Vector2(8, 13) * u, Vector2(20, 7) * u, copa)
+				_r(c, Vector2(12, 6) * u, Vector2(12, 7) * u,
+						copa_clara)
+				_r(c, Vector2(16, 1) * u, Vector2(4, 6) * u,
+						copa_clara)
+			elif icon == "arvore_palmeira":
+				_r(c, Vector2(14, 22) * u, Vector2(6, 12) * u,
+						Color(0.62, 0.52, 0.38), 0.25)
+				_r(c, Vector2(18, 12) * u, Vector2(6, 12) * u,
+						Color(0.62, 0.52, 0.38), 0.45)
+				_r(c, Vector2(2, 6) * u, Vector2(18, 5) * u,
+						COL_LEAF, -0.45)
+				_r(c, Vector2(16, 4) * u, Vector2(18, 5) * u,
+						copa_clara, 0.45)
+				_r(c, Vector2(12, 2) * u, Vector2(16, 5) * u,
+						COL_LEAF, 0.05)
+				_r(c, Vector2(20, 11) * u, Vector2(5, 5) * u,
+						Color(0.50, 0.40, 0.28))
+			elif icon == "arvore_muda":
+				_r(c, Vector2(15, 18) * u, Vector2(5, 16) * u,
+						COL_WOOD)
+				_r(c, Vector2(23, 16) * u, Vector2(3, 18) * u,
+						COL_WOOD_DARK)
+				_r(c, Vector2(8, 8) * u, Vector2(20, 12) * u, copa)
+				_r(c, Vector2(12, 4) * u, Vector2(13, 8) * u,
+						copa_clara)
+			else:
+				_r(c, Vector2(15, 20) * u, Vector2(7, 14) * u,
+						COL_WOOD_DARK)
+				if icon == "arvore_mangue":
+					_r(c, Vector2(6, 26) * u, Vector2(10, 5) * u,
+							COL_WOOD_DARK, 0.6)
+					_r(c, Vector2(21, 26) * u, Vector2(10, 5) * u,
+							COL_WOOD_DARK, -0.6)
+				_r(c, Vector2(4, 10) * u, Vector2(28, 13) * u, copa)
+				_r(c, Vector2(9, 4) * u, Vector2(19, 10) * u,
+						copa_clara)
+				if icon == "arvore_frutifera":
+					_r(c, Vector2(10, 12) * u, Vector2(5, 5) * u,
+							Color(0.95, 0.55, 0.15))
+					_r(c, Vector2(22, 10) * u, Vector2(5, 5) * u,
+							Color(0.95, 0.55, 0.15))
+					_r(c, Vector2(16, 17) * u, Vector2(5, 5) * u,
+							Color(0.98, 0.68, 0.22))
 		"bloco_grama", "bloco_grama_premium", "bloco_grama_classico", \
 				"bloco_grama_seco", "bloco_grama_florido", \
 				"bloco_grama_musgo", "bloco_grama_sombra", \
