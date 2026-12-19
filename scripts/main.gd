@@ -32,6 +32,7 @@ const IlhaGohud := preload("res://ui/ilha_gohud.gd")
 const Cabana := preload("res://scripts/cabana.gd")
 const Terreno := preload("res://scripts/terreno_migracao.gd")
 const Bosque := preload("res://scripts/bosque.gd")
+const IlhaGeometria := preload("res://scripts/main_ilha_geometria.gd")
 
 const ISLAND_HALF := 36
 
@@ -273,32 +274,13 @@ func set_weather_wind(v: float) -> void:
 	_weather_wind = clampf(v, 0.0, 1.0)
 
 func _hash2(x: int, z: int) -> float:
-	# Ruído determinístico 0..1 a partir da célula (mesma ilha sempre).
-	var s: float = sin(float(x) * 12.9898 + float(z) * 78.233) * 43758.5453
-	return s - floor(s)
+	return IlhaGeometria.hash2(x, z)
 
 func _land_r(x: int, z: int) -> float:
-	# Distância elíptica normalizada (raio ~30 células) com jitter:
-	# a costa fica irregular, não um quadrado perfeito. Ilha andável
-	# de ~60x60 no meio de um GridMap 72x72.
-	var ex := float(x) / 30.0
-	var ez := float(z) / 30.0
-	return sqrt(ex * ex + ez * ez) + (_hash2(x, z) - 0.5) * 0.24
+	return IlhaGeometria.land_r(x, z)
 
 func _is_land(x: int, z: int) -> bool:
-	# Terra = dentro do raio com jitter. Uma célula de terra sem
-	# nenhum vizinho de terra (4 vizinhos) é um bloco órfão no mar:
-	# o mapa tinha 6 — (-13,0), (-12,-5), (-2,-13), (1,-12),
-	# (4,12) e (10,7) — e o de (4,12)/(10,7) lia-se como um cubo
-	# de areia sozinho dentro da água na captura do telemóvel.
-	# Células órfãs contam como água (e as vizinhas deixam de ser
-	# espuma, porque já não há terra ao lado).
-	if _land_r(x, z) > 1.0:
-		return false
-	for d in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
-		if _land_r(x + d.x, z + d.y) <= 1.0:
-			return true
-	return false
+	return IlhaGeometria.is_land(x, z)
 
 func _ready() -> void:
 	if carregamento_por_etapas:
