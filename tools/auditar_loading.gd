@@ -1,7 +1,8 @@
 extends SceneTree
 ## Auditoria da tela de loading LUME (fase visível
-## 2026-12-17; base opção B 2026-12-16): arte LUME com
-## painel 640x154 translúcido só com dica embaixo,
+## 2026-12-17; base opção B 2026-12-16): arte LUME sem
+## contorno retangular à volta (2026-12-19), só com
+## silhueta, barra e dica embaixo,
 ## tabela de posições idêntica ao cálculo determinístico
 ## (posição a posição + satélites), arranque pela tabela
 ## rápido, cena de loading com progresso real monótono e
@@ -171,21 +172,28 @@ func _correr() -> void:
 		and rotulo_etapa == null,
 		"sem placa, sem escrita antiga e sem etapa em cima (so dica embaixo)")
 	var vista := root.get_visible_rect().size
-	var fundo_painel: Panel = loading.get_node_or_null(
+	# Sem contorno retangular à volta do loading
+	# (2026-12-19): o fundo translúcido 640x154 não pode
+	# voltar; o conteúdo (584 px) continua dentro da
+	# vista e a dica lê-se pelo contorno do texto.
+	var fundo_painel: Node = loading.get_node_or_null(
 		"CamadaLoading/OverlayLoading/FundoPainelLoading")
-	var estilo_painel := fundo_painel.get_theme_stylebox("panel") \
-		as StyleBoxFlat if fundo_painel != null else null
-	_ok(fundo_painel != null
-		and fundo_painel.position.y + fundo_painel.size.y
-			<= vista.y
-		and absf(fundo_painel.size.x - 640.0) <= 2.0
-		and absf(fundo_painel.size.y - 154.0) <= 2.0
-		and estilo_painel != null
-		and estilo_painel.bg_color.a < 0.5,
-		"painel menor e translucido 640x154 (%.0fx%.0f, alfa %.2f)"
-		% [fundo_painel.size.x if fundo_painel != null else -1.0,
-			fundo_painel.size.y if fundo_painel != null else -1.0,
-			estilo_painel.bg_color.a if estilo_painel != null else -1.0])
+	var conteudo: Control = loading.get_node_or_null(
+		"CamadaLoading/OverlayLoading/PainelLoading")
+	var dica_legivel: Label = loading.get_node_or_null(
+		"CamadaLoading/OverlayLoading/PainelLoading/RotuloDica")
+	_ok(fundo_painel == null
+		and conteudo != null
+		and conteudo.position.y + conteudo.size.y <= vista.y
+		and absf(conteudo.size.x - 584.0) <= 2.0
+		and dica_legivel != null
+		and dica_legivel.get_theme_constant("outline_size") >= 4
+		and dica_legivel.get_theme_color(
+			"font_outline_color").a >= 0.85,
+		"sem contorno retangular; conteudo 584 px na vista e dica com contorno de texto (%.0f px, outline %d)"
+		% [conteudo.size.x if conteudo != null else -1.0,
+			dica_legivel.get_theme_constant("outline_size")
+				if dica_legivel != null else -1])
 	# Silhueta do Nino a correr sobre a barra: folha de
 	# sprites transparente (sem o quadriculado da arte),
 	# 8 quadros e no dentro da pista.

@@ -12,10 +12,11 @@ extends Node
 ## (scripts/posicoes_recursos_tabela.gd) e esta tela só
 ## cobre o restante (terreno, bosque, ruínas, HUD).
 ## Input bloqueado pelo overlay até ao fade de saída;
-## tempo mínimo de exibição para não piscar; painel
-## menor e translúcido (640x154) só com a dica embaixo
-## (sem texto de etapa em cima, pedido do Marcelo) a
-## rodar se a espera passar de ~2,5 s. Sobre a barra
+## tempo mínimo de exibição para não piscar; sem o
+## contorno retangular à volta do loading (pedido do
+## Marcelo, 2026-12-19): ficam só silhueta, barra e
+## dica embaixo (sem texto de etapa em cima) a rodar
+## se a espera passar de ~2,5 s. Sobre a barra
 ## azul, a silhueta clara do Nino a correr sem tocha
 ## (folha do Marcelo, 2026-12-17; atlas de 8 quadros
 ## em ui/nino_correndo_dados.gd, exibidos 0,1,2,3)
@@ -54,7 +55,7 @@ const BALANCO_CORRIDA_PX := 7.0
 const INCLINACAO_CORRIDA_RAD := 0.03 # ~1,7 graus
 const SQUASH_CORRIDA := 0.0175 # 1,75%
 # Pes da silhueta na celula 256 exibida a 96 px
-# (painel LUME): fundo do alfa em y=240 -> 90 px
+# (loading LUME): fundo do alfa em y=240 -> 90 px
 # do topo do no.
 const PES_Y := 90.0
 const TAMANHO_CORREDOR := 96.0
@@ -131,27 +132,14 @@ func _construir_ui() -> void:
 	fundo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_overlay.add_child(fundo)
 	var margens := IlhaGohud.margins_for(get_viewport())
-	# Painel menor e translúcido (640x154, prévia LUME
-	# aprovada): vidro azul com a arte visível através;
-	# só a dica embaixo, sem texto de etapa em cima.
-	var fundo_painel := Panel.new()
-	fundo_painel.name = "FundoPainelLoading"
-	fundo_painel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
-	fundo_painel.offset_left = -320.0 + margens.x
-	fundo_painel.offset_right = 320.0 - margens.z
-	fundo_painel.offset_top = -182.0 - margens.w
-	fundo_painel.offset_bottom = -28.0 - margens.w
-	fundo_painel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var estilo_painel := StyleBoxFlat.new()
-	estilo_painel.bg_color = Color(0.094, 0.251, 0.400, 0.376)
-	estilo_painel.border_color = Color(0.494, 0.863, 1.0, 0.667)
-	estilo_painel.set_border_width_all(2)
-	estilo_painel.set_corner_radius_all(18)
-	fundo_painel.add_theme_stylebox_override("panel", estilo_painel)
-	_overlay.add_child(fundo_painel)
-	# Conteúdo do painel dentro da área segura: pista,
-	# barra e dica (584 px, como na prévia). Ancorado
-	# em baixo ao centro.
+	# Sem contorno retangular à volta do loading
+	# (2026-12-19): o antigo fundo translúcido 640x154
+	# saiu; silhueta, barra e dica ficam direto sobre a
+	# arte, nas mesmas posições de antes. A legibilidade
+	# da dica vem do contorno/sombra do próprio texto e
+	# a da barra do fundo escuro dela.
+	# Conteúdo dentro da área segura: pista, barra e
+	# dica (584 px). Ancorado em baixo ao centro.
 	var painel := VBoxContainer.new()
 	painel.name = "PainelLoading"
 	painel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
@@ -219,9 +207,15 @@ func _etiqueta(texto: String, tamanho: int) -> Label:
 	etiqueta.add_theme_color_override("font_color",
 		Color(0.922, 0.980, 1.0))
 	etiqueta.add_theme_color_override("font_shadow_color",
-		Color(0.0, 0.039, 0.094, 0.745))
+		Color(0.0, 0.039, 0.094, 0.9))
 	etiqueta.add_theme_constant_override("shadow_offset_x", 2)
 	etiqueta.add_theme_constant_override("shadow_offset_y", 2)
+	# Sem o fundo retangular, a dica precisa de se ler
+	# sobre qualquer zona da arte: contorno escuro no
+	# próprio texto (não é caixa à volta do loading).
+	etiqueta.add_theme_color_override("font_outline_color",
+		Color(0.0, 0.055, 0.125, 0.92))
+	etiqueta.add_theme_constant_override("outline_size", 6)
 	etiqueta.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return etiqueta
 
@@ -229,7 +223,7 @@ func _etiqueta(texto: String, tamanho: int) -> Label:
 func _ajustar_dica() -> void:
 	# Dica a 21 px como na prévia; as mais compridas
 	# encolhem o suficiente para caber nos 584 px do
-	# painel translúcido sem transbordar a arte.
+	# largura do conteúdo sem transbordar a arte.
 	if _dica == null:
 		return
 	var fonte := _dica.get_theme_font("font")
