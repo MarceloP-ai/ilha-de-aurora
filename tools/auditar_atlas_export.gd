@@ -1,6 +1,7 @@
 extends SceneTree
 ## Auditoria dos atlas embutidos em base64 (cerca das
-## ruinas, blocos de grama/areia, arvores novas).
+## ruinas, blocos de grama/areia, arvores novas, icones
+## das Configuracoes).
 ## Defeito S24 2026-12-19: os ficheiros .b64.txt nao sao
 ## recursos importados, por isso o export Android com
 ## include_filter vazio deixava-os fora do PCK e os
@@ -14,6 +15,7 @@ const Cerca := preload("res://scripts/cerca_ruinas_atlas_dados.gd")
 const Grama := preload("res://scripts/bloco_grama_atlas_dados.gd")
 const Areia := preload("res://scripts/bloco_areia_atlas_dados.gd")
 const Arvores := preload("res://scripts/arvores_novas_atlas_dados.gd")
+const IconesConfig := preload("res://ui/icones_configuracoes_dados.gd")
 
 var _checks := 0
 var _erros := 0
@@ -38,6 +40,7 @@ func _init() -> void:
 		["bloco_grama", Grama, 2304, 2304],
 		["bloco_areia", Areia, 2304, 2304],
 		["arvores_novas", Arvores, 2304, 2304],
+		["icones_configuracoes", IconesConfig, 768, 384],
 	]
 	for caso in casos:
 		var nome := String(caso[0])

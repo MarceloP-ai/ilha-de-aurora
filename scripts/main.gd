@@ -28,6 +28,7 @@ extends Node3D
 ## não tem filhos, e os filhos agora recebem owner=self.
 
 const ThemedButtons := preload("res://ui/themed_buttons.gd")
+const IconesConfig := preload("res://ui/icones_configuracoes_dados.gd")
 const IlhaGohud := preload("res://ui/ilha_gohud.gd")
 const Cabana := preload("res://scripts/cabana.gd")
 const Terreno := preload("res://scripts/terreno_migracao.gd")
@@ -1280,13 +1281,33 @@ func _botao_config(nome: String, texto: String, largura: float,
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(largura, 52 if modo in ["perigo", "continuar"] else 46)
 	b.add_theme_font_size_override("font_size", 16 if modo == "pequeno" else 19)
-	ThemedButtons.style_button(b, tipo, icone)
-	if icone == "":
-		# Sem icone: esconder o quadrado verde de fallback do
-		# ThemedButtons (o x de fechar lia-se com um certo verde).
-		for filho in b.get_children():
-			if filho is Control and filho.name != "ThemedLabel":
-				(filho as Control).visible = false
+	# Icone do atlas do Marcelo (ui/icones_configuracoes_dados),
+	# nao o desenho por codigo do ThemedButtons: style sem
+	# icone e esconder o quadrado verde de fallback dele.
+	ThemedButtons.style_button(b, tipo, "")
+	for filho in b.get_children():
+		if filho is Control and filho.name != "ThemedLabel":
+			(filho as Control).visible = false
+	if icone != "":
+		var tr := TextureRect.new()
+		tr.name = "IconeConfig"
+		tr.texture = IconesConfig.icone(icone)
+		tr.set_meta("destino", icone)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var altura := 52.0 if modo in ["perigo", "continuar"] else 46.0
+		var lado := 38.0
+		var x := 14.0
+		if modo == "pequeno":
+			lado = 28.0
+			x = 10.0
+		elif modo in ["perigo", "continuar"]:
+			lado = 32.0
+			x = 12.0
+		tr.position = Vector2(x, (altura - lado) * 0.5)
+		tr.size = Vector2(lado, lado)
+		b.add_child(tr)
 	var fundo := Color(0.09, 0.15, 0.18, 0.96)
 	var borda := Color(0.25, 0.38, 0.42)
 	if modo == "perigo":
@@ -1319,7 +1340,8 @@ func _botao_config(nome: String, texto: String, largura: float,
 		else:
 			# Botao pequeno/rodape: texto depois do icone, nunca
 			# centrado por cima dele (defeito visto na captura).
-			lab.offset_left = 40.0 if icone != "" else 10.0
+			lab.offset_left = 46.0 if modo in ["perigo", "continuar"] \
+				else (40.0 if icone != "" else 10.0)
 			lab.offset_right = -8.0
 			lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	if modo in ["toggle", "valor", "acao"]:
@@ -1364,14 +1386,25 @@ func _botao_config(nome: String, texto: String, largura: float,
 func _linha_dupla_config(rotulo: String, icone: String,
 		a: Button, b: Button) -> HBoxContainer:
 	var linha := HBoxContainer.new()
-	linha.add_theme_constant_override("separation", 10)
+	linha.add_theme_constant_override("separation", 4)
 	linha.custom_minimum_size = Vector2(503, 46)
+	var tr := TextureRect.new()
+	tr.name = "IconeConfig"
+	tr.texture = IconesConfig.icone(icone)
+	tr.set_meta("destino", icone)
+	tr.custom_minimum_size = Vector2(26, 26)
+	tr.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	linha.add_child(tr)
 	var lab := Label.new()
 	lab.text = rotulo
-	lab.custom_minimum_size = Vector2(185, 46)
+	lab.custom_minimum_size = Vector2(133, 46)
+	lab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	lab.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	lab.clip_text = true
-	lab.add_theme_font_size_override("font_size", 19)
+	lab.add_theme_font_size_override("font_size", 18)
 	lab.add_theme_color_override("font_color", Color(0.94, 0.92, 0.86))
 	linha.add_child(lab)
 	linha.add_child(a)
@@ -1471,66 +1504,66 @@ func _build_settings() -> void:
 		cab.add_theme_color_override("font_color", Color(0.98, 0.78, 0.45))
 		(dados[0] as VBoxContainer).add_child(cab)
 	_sound_btn = _botao_config("BotaoSom", "Som", 503,
-		"config", _on_sound_toggle, "wood", "toggle")
+		"som", _on_sound_toggle, "wood", "toggle")
 	esquerda.add_child(_sound_btn)
 	_fps_btn = _botao_config("BotaoFps", "Exibir FPS", 503,
-		"sol", _on_fps_toggle, "wood", "toggle")
+		"fps", _on_fps_toggle, "wood", "toggle")
 	esquerda.add_child(_fps_btn)
 	_limite_fps_btn = _botao_config("BotaoLimiteFps", "Limite de FPS",
-		503, "lua", _on_limite_fps_toggle, "wood", "valor")
+		503, "limite", _on_limite_fps_toggle, "wood", "valor")
 	esquerda.add_child(_limite_fps_btn)
 	_gotas_btn = _botao_config("BotaoGotas", "Gotas na tela",
-		503, "floco", _on_gotas_toggle, "wood", "toggle")
+		503, "gotas", _on_gotas_toggle, "wood", "toggle")
 	esquerda.add_child(_gotas_btn)
 	_editar_hud_btn = _botao_config("BotaoEditarHud", "Editar HUD",
-		503, "config", _on_editar_hud_pressed, "wood", "acao")
+		503, "hud", _on_editar_hud_pressed, "wood", "acao")
 	esquerda.add_child(_editar_hud_btn)
 	_atualizar_botao_config(_editar_hud_btn, "Editar HUD", "Editar")
 	_save_btn = _botao_config("BotaoGuardar", "Guardar", 149,
-		"criar", _on_save_pressed, "wood", "pequeno")
+		"guardar", _on_save_pressed, "wood", "pequeno")
 	_load_btn = _botao_config("BotaoCarregar", "Carregar", 149,
-		"criar", _on_load_pressed, "wood", "pequeno")
-	esquerda.add_child(_linha_dupla_config("Progresso", "criar",
+		"progresso", _on_load_pressed, "wood", "pequeno")
+	esquerda.add_child(_linha_dupla_config("Progresso", "progresso",
 		_save_btn, _load_btn))
 	_prova_btn = _botao_config("BotaoProvaAparelho", "Ligar",
-		149, "config", _on_prova_toggle, "wood", "pequeno")
+		149, "continuar", _on_prova_toggle, "wood", "pequeno")
 	_prova_export_btn = _botao_config("BotaoExportarProva", "Exportar",
-		149, "confirmar", _on_prova_export_pressed, "leaf", "pequeno")
+		149, "exportar", _on_prova_export_pressed, "leaf", "pequeno")
 	esquerda.add_child(_linha_dupla_config("Prova aparelho",
-		"config", _prova_btn, _prova_export_btn))
+		"prova", _prova_btn, _prova_export_btn))
 	var rodape := HBoxContainer.new()
 	rodape.add_theme_constant_override("separation", 12)
 	esquerda.add_child(rodape)
 	_restart_btn = _botao_config("BotaoReiniciar", "Reiniciar sessão",
-		245, "cancelar", _on_restart_pressed, "dark", "perigo")
+		245, "reiniciar", _on_restart_pressed, "dark", "perigo")
 	rodape.add_child(_restart_btn)
 	var cont_btn := _botao_config("BotaoContinuar", "Continuar", 245,
-		"confirmar", _close_settings, "leaf", "continuar")
+		"continuar", _close_settings, "leaf", "continuar")
 	rodape.add_child(cont_btn)
 	_texto_btn = _botao_config("BotaoTextoEscala", "Tamanho do texto",
-		503, "mochila", _on_texto_escala_toggle, "wood", "valor")
+		503, "texto", _on_texto_escala_toggle, "wood", "valor")
 	direita.add_child(_texto_btn)
 	_contraste_btn = _botao_config("BotaoAltoContraste",
-		"Alto contraste", 503, "sol", _on_contraste_toggle,
+		"Alto contraste", 503, "contraste", _on_contraste_toggle,
 		"wood", "toggle")
 	direita.add_child(_contraste_btn)
 	_icones_texto_btn = _botao_config("BotaoIconesTexto",
-		"Ícones + texto", 503, "config", _on_icones_texto_toggle,
+		"Ícones + texto", 503, "icones_texto", _on_icones_texto_toggle,
 		"wood", "toggle")
 	direita.add_child(_icones_texto_btn)
 	_movimento_btn = _botao_config("BotaoReduzirMovimento",
-		"Reduzir movimento", 503, "mover", _on_movimento_toggle,
+		"Reduzir movimento", 503, "movimento", _on_movimento_toggle,
 		"wood", "toggle")
 	direita.add_child(_movimento_btn)
 	_chuva_suave_btn = _botao_config("BotaoChuvaSuave",
-		"Chuva suave", 503, "floco", _on_chuva_suave_toggle,
+		"Chuva suave", 503, "chuva", _on_chuva_suave_toggle,
 		"wood", "toggle")
 	direita.add_child(_chuva_suave_btn)
 	_vibracao_btn = _botao_config("BotaoVibracao", "Vibração",
-		503, "calor", _on_vibracao_toggle, "wood", "toggle")
+		503, "vibracao", _on_vibracao_toggle, "wood", "toggle")
 	direita.add_child(_vibracao_btn)
 	_coleta_btn = _botao_config("BotaoColetaModo", "Coleta", 503,
-		"coletar", _on_coleta_modo_toggle, "wood", "valor")
+		"coleta", _on_coleta_modo_toggle, "wood", "valor")
 	direita.add_child(_coleta_btn)
 	var nota := Label.new()
 	nota.text = "Coleta por alternância: um toque começa a repetir no recurso; outro toque para. Chuva suave e reduzir movimento mudam só a apresentação."

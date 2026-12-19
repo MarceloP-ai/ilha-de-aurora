@@ -59,3 +59,11 @@ dois toques para reiniciar e todas as opções de acessibilidade
 acima. Auditoria: `tools/auditar_configuracoes_v2.gd`, com
 toque real, painel em 1280×720 a 100% e 130%, alvos ≥44 px e
 sem sobreposição. Leitura/toque no S24 continuam pendentes.
+
+Ícones do painel (2026-12-19): os 18 ícones fornecidos pelo
+Marcelo (16 + extras Ícones + texto e Reduzir movimento, cujos
+ficheiros vinham com o nome trocado em relação ao desenho —
+o destino segue o desenho) vivem num atlas embutido em base64
+(`materiais/texturas/icones_configuracoes_atlas.b64.txt`,
+gerador `tools/gerar_atlas_icones_configuracoes.py`), para
+entrar no export Android pelo `include_filter="*.b64.txt"`.

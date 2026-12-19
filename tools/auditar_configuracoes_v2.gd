@@ -5,7 +5,7 @@ extends SceneTree
 ## Uso: xvfb-run godot --path . --resolution 1280x720 \
 ##   --script res://tools/auditar_configuracoes_v2.gd
 
-const SAIDA := "/home/hatch/workspace/godot/configuracoes-v2-producao-capturas/"
+const SAIDA := "/home/hatch/workspace/godot/icones-configuracoes-producao-capturas/"
 
 var _checks := 0
 var _erros := 0
@@ -99,6 +99,29 @@ func _run() -> void:
 				sobreposicoes += 1
 	_ok(sobreposicoes == 0, "sem sobreposicao de botoes")
 
+	# Icones do Marcelo: 20 nos (18 botoes + 2 rotulos duplos),
+	# 18 destinos distintos do atlas, regioes 128x128 validas.
+	var icones := painel.find_children("IconeConfig", "TextureRect", true, false)
+	var destinos := {}
+	var regioes_ok := true
+	for tr in icones:
+		destinos[String(tr.get_meta("destino"))] = true
+		var at := (tr as TextureRect).texture as AtlasTexture
+		if at == null or at.atlas == null or at.region.size != Vector2(128, 128):
+			regioes_ok = false
+	_ok(icones.size() == 20, "20 icones no painel (%d)" % icones.size())
+	_ok(destinos.size() == 18, "18 destinos de icone (%d)" % destinos.size())
+	_ok(regioes_ok, "regioes do atlas 128x128 com textura")
+	var esperado := ["som", "fps", "limite", "gotas", "hud",
+		"progresso", "prova", "reiniciar", "continuar", "guardar",
+		"exportar", "texto", "contraste", "chuva", "vibracao",
+		"coleta", "icones_texto", "movimento"]
+	var faltam := 0
+	for d in esperado:
+		if not destinos.has(d):
+			faltam += 1
+	_ok(faltam == 0, "nenhum destino de icone em falta")
+
 	# Interruptores tem estado escrito + pilula (nao so cor).
 	for nome in ["BotaoSom", "BotaoFps", "BotaoGotas",
 			"BotaoAltoContraste", "BotaoVibracao"]:
@@ -144,6 +167,17 @@ func _run() -> void:
 	_ok(bool(main.call("is_prova_aparelho_on")) == prova_antes,
 		"prova repoe estado")
 	_ok(botoes["BotaoExportarProva"] != null, "exportar prova presente")
+
+	# Toque real nos dois extras novos (icones+texto/movimento).
+	for par in [["BotaoIconesTexto", "is_icones_texto"],
+			["BotaoReduzirMovimento", "is_reduzir_movimento"]]:
+		var antes_extra := bool(main.call(par[1]))
+		await _tocar(botoes[par[0]])
+		_ok(bool(main.call(par[1])) != antes_extra,
+			"toque real alterna " + par[0])
+		await _tocar(botoes[par[0]])
+		_ok(bool(main.call(par[1])) == antes_extra,
+			"toque real repoe " + par[0])
 
 	# Texto 130% sem sair do painel; captura para inspecao.
 	var texto: Button = botoes["BotaoTextoEscala"]
