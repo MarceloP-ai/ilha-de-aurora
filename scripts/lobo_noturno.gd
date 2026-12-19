@@ -216,17 +216,18 @@ func _dentro_rect(p: Vector2, centro: Vector2, metade: Vector2,
 
 
 func _na_ponte(p: Vector2) -> bool:
-	# Tabuleiro da ponte de tábuas sobre o canal (z=4,
-	# terreno_migracao._ponte): o lobo atravessa por ela,
-	# como o Nino, sem entrar na água.
-	return absf(p.y - 4.0) <= 3.6 \
-		and absf(p.x - Terreno.centro_canal(4.0)) <= 2.5
+	# Ponte em arco de madeira (posicao corrigida): o
+	# lobo atravessa pelo retangulo rodado dentro das
+	# guardas, como o Nino, sem entrar na agua.
+	return Terreno.na_ponte(p)
 
 
 func _altura_chao(p: Vector2) -> float:
 	var h := Terreno.altura(p.x, p.y)
 	if _na_ponte(p):
-		h = maxf(h, 1.11)
+		# Altura pela formula do arco (coroa 1,815 m),
+		# nao mais a altura fixa do tabuleiro plano.
+		h = maxf(h, Terreno.altura_ponte(p))
 	return h
 
 

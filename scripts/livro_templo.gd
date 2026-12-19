@@ -80,6 +80,7 @@ const BotaoCircularScene := preload("res://scenes/botao_circular.tscn")
 const IlhaGohud := preload("res://ui/ilha_gohud.gd")
 const Monolito := preload("res://scripts/monolito.gd")
 const Arbusto := preload("res://scripts/arbusto.gd")
+const CercaRuinas := preload("res://scripts/cerca_ruinas.gd")
 
 # Layout global (chão topo y=1,0; setor com offset +46 X).
 const CRISTAL_SOL := Vector3(42.5, 1.0, 4.5)
@@ -195,6 +196,7 @@ func setup(nino: CharacterBody3D, canvas: CanvasLayer, recursos: Node, main_node
 	_recursos = recursos
 	_main = main_node
 	_construir_geometria()
+	_construir_cerca_ruinas()
 	if com_monolito:
 		_construir_monolito()
 	_construir_cristal_sol()
@@ -210,6 +212,20 @@ func setup(nino: CharacterBody3D, canvas: CanvasLayer, recursos: Node, main_node
 
 func _nino_local() -> Vector3:
 	return to_local(_nino.global_position)
+
+
+func _construir_cerca_ruinas() -> void:
+	# Contorno de cerca viva B (folha ZIP v2 do Marcelo,
+	# 2026-12-19): visual + colisor do nucleo por segmento,
+	# registado nos solidos para a auditoria do feixe.
+	# Vaos: entrada sul, rampa leste/Lua e acesso leste
+	# ao espelho Estrela (ver cerca_ruinas.gd).
+	for seg in CercaRuinas.construir(self):
+		var pos: Vector3 = seg[0]
+		var giro: float = seg[1]
+		_colisor("CercaRuinas", pos + Vector3(0, 0.57, 0),
+			Vector3(CercaRuinas.L - 0.22, CercaRuinas.H - 0.08,
+				CercaRuinas.D - 0.22), giro)
 
 
 # ---------- materiais e malhas simples ----------

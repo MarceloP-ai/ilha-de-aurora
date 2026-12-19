@@ -54,6 +54,18 @@ const DESLOC_RUINAS := Vector3(-13.0 - 47.5,
 const PLATO_OBELISCO := Rect2(10.0, -9.0, 10.0, 10.0)
 const PLATO_OBELISCO_Y := 4.08
 const OBELISCO_POS := Vector3(15.0, PLATO_OBELISCO_Y, -4.0)
+# Ponte em arco de madeira (posicao corrigida 2026-12-19):
+# atravessa o canal perpendicularmente a tangente em z=3,
+# ligando o inicio da rampa das ruinas ao caminho do
+# obelisco. Centro no centro do canal, vao de 6,0 m.
+const PONTE_CENTRO := Vector2(4.609317, 3.0)
+const PONTE_EIXO := Vector2(0.919936, -0.392069)
+const PONTE_LATERAL := Vector2(0.392069, 0.919936)
+const PONTE_MEIO_VAO := 3.0
+const PONTE_Y_OESTE := 1.12
+const PONTE_Y_LESTE := 1.27
+const PONTE_ELEVACAO := 0.62
+const PONTE_LARGURA := 3.2
 
 const SPAWN := Vector3(-2.5, 0.0, 19.0) # margem oeste do canal
 const DESTROCOS := Vector3(-6.5, 0.0, 19.0) # casco do cruzeiro
@@ -68,21 +80,23 @@ const ZONAS_CONSTRUCAO := [
 # aplanado em rampa suave ao longo da rota).
 const ROTA := [
 	[-2.5, 19.0], [-1.0, 17.8], [-2.6, 16.2], [-1.0, 15.5],
-	[3.5, 12.0], [5.0, 8.0], [5.0, 4.0], [6.5, 0.5],
-	[7.8, -0.8], [9.0, -1.6], [10.8, -2.8], [11.2, -4.0],
-	[7.8, -0.8], [6.5, 0.5], [5.0, 4.0], [1.8, 4.0],
-	[0.8, 2.0], [-0.7, -1.2], [-1.8, -4.0], [-3.6, -6.6],
-	[-5.0, -2.2], [-6.0, -2.2], [-13.0, -6.5],
+	[3.5, 12.0], [2.0, 8.2], [0.56, 4.73], [1.85, 4.18],
+	[4.61, 3.0], [7.37, 1.82], [7.6, 0.6], [7.8, -0.8],
+	[9.0, -1.6], [10.8, -2.8], [11.2, -4.0],
+	[7.8, -0.8], [7.6, 0.6], [7.37, 1.82], [4.61, 3.0],
+	[1.85, 4.18], [0.8, 2.0], [-0.7, -1.2], [-1.8, -4.0],
+	[-3.6, -6.6], [-5.0, -2.2], [-6.0, -2.2], [-13.0, -6.5],
 ]
 # Alturas-alvo da rota nos pontos de subida (índice ->
 # altura); nos restantes vale a altura natural do relevo.
 const ROTA_ALTURAS := {
 	0: 0.85, 1: 0.90, 2: 0.94, 3: 1.02, 4: 1.10, 5: 1.15,
-	6: 1.12, 7: 1.2, 8: 1.7, 9: 3.2, 10: PLATO_OBELISCO_Y,
-	11: PLATO_OBELISCO_Y, 12: 1.7, 13: 1.2, 14: 1.12, 15: 1.12,
-	16: 1.19, 17: 2.55, 18: 4.25, 19: 5.80,
-	20: PLATO_RUINAS_Y, 21: PLATO_RUINAS_Y,
-	22: PLATO_RUINAS_Y,
+	6: 1.12, 7: 1.12, 8: 1.815, 9: 1.27, 10: 1.35, 11: 1.7,
+	12: 3.2, 13: PLATO_OBELISCO_Y, 14: PLATO_OBELISCO_Y,
+	15: 1.7, 16: 1.35, 17: 1.27, 18: 1.815, 19: 1.12,
+	20: 1.19, 21: 2.55, 22: 4.25, 23: 5.80,
+	24: PLATO_RUINAS_Y, 25: PLATO_RUINAS_Y,
+	26: PLATO_RUINAS_Y,
 }
 # Rampa física de subida às ruínas (correção 2026-12-16):
 # a rota antiga atravessava o canal em vau e apontava a
@@ -97,7 +111,7 @@ const ROTA_ALTURAS := {
 # não ser escavado de volta.
 # [x, z, altura-alvo]
 const RAMPA_RUINAS := [
-	[1.8, 4.0, 1.12], [0.8, 2.0, 1.19], [-0.7, -1.2, 2.55],
+	[1.85, 4.18, 1.12], [0.8, 2.0, 1.19], [-0.7, -1.2, 2.55],
 	[-1.8, -4.0, 4.25], [-3.6, -6.6, 5.80],
 	[-5.0, -2.2, PLATO_RUINAS_Y],
 	[-6.0, -2.2, PLATO_RUINAS_Y],
@@ -131,6 +145,62 @@ static var _cache := {}
 
 static func centro_canal(z: float) -> float:
 	return 2.0 + 3.2 * sin(z * 0.16) + 1.2 * sin(z * 0.07 + 1.7)
+
+
+static func ponte_local(p: Vector2) -> Vector2:
+	var d := p - PONTE_CENTRO
+	return Vector2(d.dot(PONTE_EIXO), d.dot(PONTE_LATERAL))
+
+
+static func na_ponte(p: Vector2) -> bool:
+	# Retangulo rodado dentro das guardas (lobo e Nino).
+	var local := ponte_local(p)
+	return absf(local.x) <= PONTE_MEIO_VAO + 0.45 \
+		and absf(local.y) <= PONTE_LARGURA * 0.5 - 0.15
+
+
+static func altura_ponte(p: Vector2) -> float:
+	var s := clampf(ponte_local(p).x,
+		-PONTE_MEIO_VAO, PONTE_MEIO_VAO)
+	var t := (s + PONTE_MEIO_VAO) / (2.0 * PONTE_MEIO_VAO)
+	return lerpf(PONTE_Y_OESTE, PONTE_Y_LESTE, t) \
+		+ PONTE_ELEVACAO * sin(PI * t)
+
+
+static func ponte_pegada_rect() -> Rect2:
+	# AABB da pegada rodada inteira (tabuleiro, encontros
+	# e lajes), para a area reservada de construcao.
+	var minimo := Vector2(999.0, 999.0)
+	var maximo := Vector2(-999.0, -999.0)
+	for s in [-4.45, 4.45]:
+		for lat in [-1.85, 1.85]:
+			var canto: Vector2 = PONTE_CENTRO \
+				+ PONTE_EIXO * s + PONTE_LATERAL * lat
+			minimo = minimo.min(canto)
+			maximo = maximo.max(canto)
+	return Rect2(minimo, maximo - minimo)
+
+
+static func _dist_segmento(p: Vector2, a: Vector2,
+		b: Vector2) -> float:
+	var ab := b - a
+	var t := clampf((p - a).dot(ab) / ab.length_squared(),
+		0.0, 1.0)
+	return p.distance_to(a + ab * t)
+
+
+static func _dist_aproximacoes_ponte(x: float,
+		z: float) -> float:
+	# Caminhos de terra so nas aproximacoes secas; sob o
+	# vao quem manda e o canal, sem trilha na agua.
+	var p := Vector2(x, z)
+	var d := _dist_segmento(p, Vector2(2.0, 8.2),
+		Vector2(0.56, 4.73))
+	d = minf(d, _dist_segmento(p, Vector2(0.56, 4.73),
+		Vector2(1.85, 4.18)))
+	d = minf(d, _dist_segmento(p, Vector2(7.37, 1.82),
+		Vector2(7.8, -0.8)))
+	return d
 
 
 static func nivel_agua(z: float) -> float:
@@ -313,31 +383,22 @@ static func _altura_bruta_base(x: float, z: float) -> float:
 	# proteções: fita da rota (a margem onde o caminho
 	# encosta no canal continua seca e a água corre ao
 	# lado), interior das zonas de construção e platôs.
-	# Sob a ponte (z=4) a rota é o tabuleiro, não o
+	# Sob a ponte em arco a rota é o tabuleiro, não o
 	# leito, por isso a proteção da rota é ignorada ali.
 	if d_canal < 2.6:
 		var alvo := lerpf(fundo_canal(z), h,
 			smoothstep(1.1, 2.6, d_canal))
 		alvo = minf(alvo, h)
 		var forca := smoothstep(0.35, 0.95, float(rota[0]))
-		var ponte := smoothstep(1.25, 0.9, absf(z - 4.0))
-		# Cauda para norte da ponte: sem ela, o leito
-		# escavado sob o tabuleiro acabava num penhasco
-		# contra a margem da saída (0,60 -> 1,28 m em
-		# 0,5 m) e a rota física encravava no bordo do
-		# tabuleiro. A cauda desvanece a escavação até
-		# z=1,2 e a saída vira rampa; também alarga a
-		# faixa de água onde as duas linhas da rota
-		# apertam o canal (z=2 a 2,5).
-		if z < 4.0:
-			# Atenuada a oeste do centro, onde a linha
-			# de retorno da rota cruza em vau e tem de
-			# ficar seca; cheia no centro e a leste,
-			# onde fica a rampa de saída da ponte.
-			var lado := lerpf(0.45, 1.0,
-				smoothstep(-0.6, 0.2, x - centro_canal(z)))
-			ponte = maxf(ponte,
-				0.75 * lado * smoothstep(1.2, 2.9, z))
+		# Sob o vao da ponte em arco a escavacao e cheia
+		# (agua a passar); desvanece junto aos encontros
+		# para as margens secas nao serem escavadas. A
+		# protecao segue o retangulo rodado da ponte, nao
+		# mais a faixa antiga em z=4.
+		var local_ponte := ponte_local(Vector2(x, z))
+		var ponte := smoothstep(2.1, 1.55,
+			absf(local_ponte.y)) \
+			* smoothstep(4.3, 3.2, absf(local_ponte.x))
 		forca = maxf(forca, ponte)
 		for zona in ZONAS_CONSTRUCAO:
 			forca *= smoothstep(float(zona[1]) * 0.55,
@@ -391,6 +452,7 @@ static func _destino_topo(x: float, z: float, h: float,
 		return "terra"
 	var d_rota: float = _dist_rota(x, z)[0]
 	if d_rota < 0.95 \
+			or _dist_aproximacoes_ponte(x, z) < 0.95 \
 			or float(_dist_rampa_ruinas(x, z)[0]) < 1.05:
 		return "terra" # caminho (inclui a rampa das ruínas)
 	var d_canal := absf(x - centro_canal(z))
@@ -423,7 +485,9 @@ static func _destino_lado(x: float, z: float, h: float,
 		queda: float) -> String:
 	var d_rota: float = minf(float(_dist_rota(x, z)[0]),
 		float(_dist_rampa_ruinas(x, z)[0]))
-	if d_rota < 1.3 and queda < 2.04:
+	if (d_rota < 1.3 \
+			or _dist_aproximacoes_ponte(x, z) < 1.3) \
+			and queda < 2.04:
 		return "terra"
 	# Faces da encosta do platô das ruínas com manchas de
 	# musgo, pela mesma razão do topo (2026-12-16).
@@ -810,23 +874,204 @@ static func _colisor_caixa(pai: Node3D, nome: String,
 	pai.add_child(corpo)
 
 
+static func _ponte_deck_y(s: float) -> float:
+	var t := clampf((s + PONTE_MEIO_VAO) \
+		/ (2.0 * PONTE_MEIO_VAO), 0.0, 1.0)
+	return lerpf(PONTE_Y_OESTE, PONTE_Y_LESTE, t) \
+		+ PONTE_ELEVACAO * sin(PI * t)
+
+
+static func _ponte_deck_angulo(s: float) -> float:
+	var t := clampf((s + PONTE_MEIO_VAO) \
+		/ (2.0 * PONTE_MEIO_VAO), 0.0, 1.0)
+	var derivada := (PONTE_Y_LESTE - PONTE_Y_OESTE) \
+		/ (2.0 * PONTE_MEIO_VAO) \
+		+ PONTE_ELEVACAO * PI / (2.0 * PONTE_MEIO_VAO) \
+		* cos(PI * t)
+	return atan(derivada)
+
+
+static func _ponte_ponto(s: float, lateral: float,
+		y: float) -> Vector3:
+	var p: Vector2 = PONTE_CENTRO + PONTE_EIXO * s \
+		+ PONTE_LATERAL * lateral
+	return Vector3(p.x, y, p.y)
+
+
+static func _ponte_basis(s: float) -> Basis:
+	var x_axis := Vector3(PONTE_LATERAL.x, 0.0,
+		PONTE_LATERAL.y)
+	var z_axis := Vector3(-PONTE_EIXO.x, 0.0,
+		-PONTE_EIXO.y)
+	var y_axis := z_axis.cross(x_axis).normalized()
+	var yaw := Basis(x_axis, y_axis, z_axis)
+	return Basis(x_axis, _ponte_deck_angulo(s)) * yaw
+
+
+static func _ponte_basis_plana() -> Basis:
+	var x_axis := Vector3(PONTE_LATERAL.x, 0.0,
+		PONTE_LATERAL.y)
+	var z_axis := Vector3(-PONTE_EIXO.x, 0.0,
+		-PONTE_EIXO.y)
+	var y_axis := z_axis.cross(x_axis).normalized()
+	return Basis(x_axis, y_axis, z_axis)
+
+
+# ---------- ponte em arco (geometria fundida) ----------
+
+static func _ponte_nova_lista() -> Dictionary:
+	return {"verts": PackedVector3Array(),
+		"normals": PackedVector3Array(),
+		"uvs": PackedVector2Array(),
+		"cores": PackedColorArray(),
+		"indices": PackedInt32Array()}
+
+
+static func _ponte_caixa(lista: Dictionary, tamanho: Vector3, pos: Vector3,
+		basis: Basis, cor: Color) -> void:
+	var caixa := BoxMesh.new()
+	caixa.size = tamanho
+	var arrays := caixa.get_mesh_arrays()
+	var verts: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+	var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
+	var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+	var base: int = lista["verts"].size()
+	for i in verts.size():
+		lista["verts"].append(pos + basis * verts[i])
+		lista["normals"].append((basis * normals[i]).normalized())
+		lista["uvs"].append(uvs[i])
+		lista["cores"].append(cor)
+	for idx in indices:
+		lista["indices"].append(base + idx)
+
+
+static func _ponte_malha(lista: Dictionary, textura: String,
+		nome: String, pai: Node3D) -> void:
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = lista["verts"]
+	arrays[Mesh.ARRAY_NORMAL] = lista["normals"]
+	arrays[Mesh.ARRAY_TEX_UV] = lista["uvs"]
+	arrays[Mesh.ARRAY_COLOR] = lista["cores"]
+	arrays[Mesh.ARRAY_INDEX] = lista["indices"]
+	var malha := ArrayMesh.new()
+	malha.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = load(
+		"res://materiais/texturas/" + textura + ".png")
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.9
+	mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	var mi := MeshInstance3D.new()
+	mi.name = nome
+	mi.mesh = malha
+	mi.material_override = mat
+	pai.add_child(mi)
+
+
+static func _ponte_colisor(pai: StaticBody3D, tamanho: Vector3, pos: Vector3,
+		basis: Basis) -> void:
+	var cs := CollisionShape3D.new()
+	var forma := BoxShape3D.new()
+	forma.size = tamanho
+	cs.shape = forma
+	cs.transform = Transform3D(basis, pos)
+	pai.add_child(cs)
+
+
 static func _ponte(pai: Node3D) -> void:
-	# Ponte de tábuas sobre o canal na rota (z=4).
-	var cx := centro_canal(4.0)
-	var y := 1.05
-	for k in range(-4, 5):
-		_caixa(pai, "TabuaPonte%d" % (k + 4),
-			Vector3(0.55, 0.12, 7.8),
-			Vector3(cx + float(k) * 0.58, y, 4.0),
-			Color(0.82, 0.72, 0.62), Vector3.ZERO, "tex_madeira")
-	for vi in 2:
-		var s := -1.0 if vi == 0 else 1.0
-		_caixa(pai, "VigaPonte%d" % vi, Vector3(5.4, 0.16, 0.18),
-			Vector3(cx, y - 0.12, 4.0 + s * 1.5),
-			Color(0.85, 0.78, 0.70), Vector3.ZERO,
-			"templo_madeira", Vector3(3, 1, 1))
-	_colisor_caixa(pai, "ColisorPonte", Vector3(5.4, 0.14, 7.8),
-		Vector3(cx, y, 4.0))
+	# Ponte em arco de madeira na posicao corrigida:
+	# tabuleiro de 17 tabuas, vigas-arco, guardas, estacas
+	# e encontros de pedra, fundidos em 3 nos de desenho
+	# com as texturas de madeira/pedra ja existentes.
+	var raiz := Node3D.new()
+	raiz.name = "PonteArco"
+	pai.add_child(raiz)
+	pai = raiz
+	var tabuas := _ponte_nova_lista()
+	var vigas := _ponte_nova_lista()
+	var pedra := _ponte_nova_lista()
+	var corpo := StaticBody3D.new()
+	corpo.name = "ColisoresPonteArco"
+	pai.add_child(corpo)
+
+	# Tabuleiro: 17 tabuas transversais seguindo o arco, no eixo
+	# perpendicular ao canal (s=-3 margem oeste, s=+3 margem leste).
+	var n := 17
+	var passo := 2.0 * PONTE_MEIO_VAO / float(n)
+	for i in n:
+		var s := -PONTE_MEIO_VAO + passo * (float(i) + 0.5)
+		var tom := 0.92 + 0.10 * fposmod(float(i) * 0.618, 1.0)
+		_ponte_caixa(tabuas, Vector3(PONTE_LARGURA, 0.16, passo - 0.035),
+			_ponte_ponto(s, 0.0, _ponte_deck_y(s) - 0.08), _ponte_basis(s),
+			Color(tom, tom * 0.96, tom * 0.90))
+		_ponte_colisor(corpo, Vector3(PONTE_LARGURA, 0.16, passo + 0.04),
+			_ponte_ponto(s, 0.0, _ponte_deck_y(s) - 0.08), _ponte_basis(s))
+
+	# Vigas-arco laterais, guarda-corpos e postes.
+	for lado_v in [-1.0, 1.0]:
+		var lado: float = lado_v
+		var lat_viga := lado * (PONTE_LARGURA * 0.5 - 0.22)
+		var lat_guarda := lado * (PONTE_LARGURA * 0.5 - 0.10)
+		for i in n:
+			var s := -PONTE_MEIO_VAO + passo * (float(i) + 0.5)
+			_ponte_caixa(vigas, Vector3(0.30, 0.38, passo + 0.03),
+				_ponte_ponto(s, lat_viga, _ponte_deck_y(s) - 0.34),
+				_ponte_basis(s), Color(0.78, 0.70, 0.62))
+			_ponte_caixa(vigas, Vector3(0.14, 0.14, passo + 0.02),
+				_ponte_ponto(s, lat_guarda, _ponte_deck_y(s) + 0.92),
+				_ponte_basis(s), Color(0.88, 0.80, 0.72))
+			_ponte_caixa(vigas, Vector3(0.10, 0.10, passo + 0.02),
+				_ponte_ponto(s, lat_guarda, _ponte_deck_y(s) + 0.52),
+				_ponte_basis(s), Color(0.84, 0.76, 0.68))
+		for i in 10:
+			var s := -PONTE_MEIO_VAO + 2.0 * PONTE_MEIO_VAO \
+				* (float(i) + 0.5) / 10.0
+			_ponte_colisor(corpo,
+				Vector3(0.14, 1.0, 2.0 * PONTE_MEIO_VAO / 10.0 + 0.05),
+				_ponte_ponto(s, lat_guarda, _ponte_deck_y(s) + 0.5),
+				_ponte_basis(s))
+		for k in 5:
+			var s := -PONTE_MEIO_VAO + 0.25 \
+				+ float(k) * (2.0 * PONTE_MEIO_VAO - 0.5) / 4.0
+			_ponte_caixa(vigas, Vector3(0.18, 1.05, 0.18),
+				_ponte_ponto(s, lat_guarda, _ponte_deck_y(s) + 0.48),
+				_ponte_basis_plana(), Color(0.80, 0.72, 0.64))
+
+	# Estacas na agua, sob o vao livre, sem fechar o canal.
+	for s in [-1.5, 1.5]:
+		for lado_v in [-1.0, 1.0]:
+			var lado: float = lado_v
+			var topo := _ponte_deck_y(s) - 0.45
+			_ponte_caixa(vigas, Vector3(0.30, topo + 0.4, 0.30),
+				_ponte_ponto(s, lado * (PONTE_LARGURA * 0.5 - 0.35),
+					(topo - 0.4) * 0.5),
+				_ponte_basis_plana(), Color(0.70, 0.62, 0.55))
+		_ponte_caixa(vigas, Vector3(PONTE_LARGURA - 0.3, 0.22, 0.24),
+			_ponte_ponto(s, 0.0, _ponte_deck_y(s) - 0.62),
+			_ponte_basis_plana(), Color(0.74, 0.66, 0.58))
+
+	# Encontros de pedra assentados nas margens secas e lajes de
+	# aproximacao alinhadas com os caminhos de entrada/saida.
+	for sinal in [-1.0, 1.0]:
+		var s_encontro: float = sinal * (PONTE_MEIO_VAO + 0.38)
+		_ponte_caixa(pedra, Vector3(PONTE_LARGURA + 0.5, 0.85, 0.95),
+			_ponte_ponto(s_encontro, 0.0, _ponte_deck_y(sinal * PONTE_MEIO_VAO) - 0.43),
+			_ponte_basis_plana(), Color(0.82, 0.82, 0.80))
+		_ponte_colisor(corpo, Vector3(PONTE_LARGURA + 0.5, 0.85, 0.95),
+			_ponte_ponto(s_encontro, 0.0, _ponte_deck_y(sinal * PONTE_MEIO_VAO) - 0.43), _ponte_basis_plana())
+		var s_laje: float = sinal * (PONTE_MEIO_VAO + 1.05)
+		_ponte_caixa(pedra, Vector3(PONTE_LARGURA + 0.2, 0.22, 0.75),
+			_ponte_ponto(s_laje, 0.0, _ponte_deck_y(sinal * PONTE_MEIO_VAO) - 0.13),
+			_ponte_basis_plana(), Color(0.78, 0.78, 0.76))
+		_ponte_colisor(corpo, Vector3(PONTE_LARGURA + 0.2, 0.22, 0.75),
+			_ponte_ponto(s_laje, 0.0, _ponte_deck_y(sinal * PONTE_MEIO_VAO) - 0.13), _ponte_basis_plana())
+
+	_ponte_malha(tabuas, "tex_madeira", "TabuleiroArco", pai)
+	_ponte_malha(vigas, "templo_madeira", "VigasArco", pai)
+	_ponte_malha(pedra, "fogueira_pedra", "EncontrosPedra", pai)
+
 
 
 static func _destrocos(pai: Node3D) -> void:
@@ -877,8 +1122,7 @@ static func area_construivel(centro: Vector2, metade: Vector2) -> bool:
 			PLATO_RUINAS.size + Vector2.ONE),
 		Rect2(Vector2(OBELISCO_POS.x, OBELISCO_POS.z)
 			- Vector2(3.4, 3.4), Vector2(6.8, 6.8)),
-		Rect2(Vector2(centro_canal(4.0), 4.0)
-			- Vector2(2.9, 1.9), Vector2(5.8, 3.8)),
+		ponte_pegada_rect().grow(0.5),
 		# Barco viking na praia sul (missao_viking.gd):
 		# reservado desde o dia 1, embora só chegue no
 		# dia 5, para nenhuma construção ficar sob ele.
