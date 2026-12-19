@@ -300,25 +300,51 @@ static func _draw_icon(parent: Control, icon: String, pos: Vector2, size: float)
 				Color(0.55, 0.57, 0.55))
 			_r(c, Vector2(9, 23) * u, Vector2(18, 4) * u,
 				Color(0.16, 0.72, 0.78))
-		"bloco_grama":
-			# Bloco isometrico: topo verde florido, faces de
-			# terra com franja de relva (mesmo sistema).
-			_r(c, Vector2(6, 14) * u, Vector2(24, 18) * u,
-				Color(0.48, 0.32, 0.18))
-			_r(c, Vector2(6, 14) * u, Vector2(12, 18) * u,
-				Color(0.56, 0.38, 0.22))
-			_r(c, Vector2(6, 8) * u, Vector2(24, 9) * u,
-				COL_LEAF)
-			_r(c, Vector2(10, 4) * u, Vector2(16, 7) * u,
-				Color(0.45, 0.78, 0.35))
-			_r(c, Vector2(12, 5) * u, Vector2(4, 4) * u,
-				Color(0.98, 0.55, 0.65))
-			_r(c, Vector2(22, 7) * u, Vector2(4, 4) * u,
-				Color(0.98, 0.85, 0.40))
-			_r(c, Vector2(9, 19) * u, Vector2(4, 6) * u,
-				Color(0.35, 0.62, 0.28))
-			_r(c, Vector2(23, 21) * u, Vector2(4, 6) * u,
-				Color(0.35, 0.62, 0.28))
+		"bloco_grama", "bloco_grama_premium", "bloco_grama_classico", \
+				"bloco_grama_seco", "bloco_grama_florido", \
+				"bloco_grama_musgo", "bloco_grama_sombra", \
+				"bloco_grama_outono", "bloco_grama_areia":
+			# Bloco isometrico por variante: topo e franja na
+			# cor da variante, faces de terra (mesmo sistema).
+			var topo := COL_LEAF
+			var topo_claro := Color(0.45, 0.78, 0.35)
+			var terra := Color(0.48, 0.32, 0.18)
+			var terra_clara := Color(0.56, 0.38, 0.22)
+			match icon:
+				"bloco_grama_seco":
+					topo = Color(0.72, 0.66, 0.30)
+					topo_claro = Color(0.84, 0.78, 0.42)
+				"bloco_grama_musgo":
+					topo = Color(0.21, 0.42, 0.20)
+					topo_claro = Color(0.34, 0.58, 0.30)
+					terra = Color(0.32, 0.27, 0.16)
+					terra_clara = Color(0.40, 0.34, 0.20)
+				"bloco_grama_sombra":
+					topo = Color(0.22, 0.41, 0.31)
+					topo_claro = Color(0.34, 0.56, 0.42)
+					terra = Color(0.33, 0.30, 0.24)
+					terra_clara = Color(0.42, 0.38, 0.30)
+				"bloco_grama_outono":
+					topo = Color(0.72, 0.42, 0.16)
+					topo_claro = Color(0.86, 0.58, 0.24)
+					terra = Color(0.48, 0.31, 0.19)
+					terra_clara = Color(0.58, 0.38, 0.24)
+				"bloco_grama_areia":
+					topo = Color(0.87, 0.77, 0.56)
+					topo_claro = Color(0.94, 0.86, 0.68)
+					terra = Color(0.82, 0.70, 0.48)
+					terra_clara = Color(0.90, 0.79, 0.58)
+			_r(c, Vector2(6, 14) * u, Vector2(24, 18) * u, terra)
+			_r(c, Vector2(6, 14) * u, Vector2(12, 18) * u, terra_clara)
+			_r(c, Vector2(6, 8) * u, Vector2(24, 9) * u, topo)
+			_r(c, Vector2(10, 4) * u, Vector2(16, 7) * u, topo_claro)
+			if icon in ["bloco_grama", "bloco_grama_florido"]:
+				_r(c, Vector2(12, 5) * u, Vector2(4, 4) * u,
+						Color(0.98, 0.55, 0.65))
+				_r(c, Vector2(22, 7) * u, Vector2(4, 4) * u,
+						Color(0.98, 0.85, 0.40))
+			_r(c, Vector2(9, 19) * u, Vector2(4, 6) * u, topo)
+			_r(c, Vector2(23, 21) * u, Vector2(4, 6) * u, topo)
 		"cama":
 			_r(c, Vector2(3, 22) * u, Vector2(30, 8) * u, COL_LEAF)
 			_r(c, Vector2(5, 15) * u, Vector2(11, 7) * u, Color(0.55, 0.75, 0.40))

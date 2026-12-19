@@ -1,14 +1,15 @@
 extends SceneTree
-## Auditoria do Bloco de grama florido no Livro
-## (2026-12-19, variante D da previa aprovada): entrada/
-## custo/icone, atlas embutido, metricas da malha, fantasma
-## valido/invalido, confirmar com gasto, colisao 1x1x1,
-## grade 3x3 encostada, save/load, Mover/Remover com
-## reembolso e capturas dia/noite com o Nino ao lado.
+## Auditoria dos blocos de grama no Livro (2026-12-19,
+## 8 variantes evoluidas da previa): entradas/custos/
+## icones, atlas 4x4 embutido, metricas das 8 malhas,
+## fantasma valido/invalido, confirmar com gasto, colisao
+## 1x1x1, mosaico 3x3 de variantes encostadas, save/load
+## com kinds preservados + save antigo "bloco_grama",
+## Mover/Remover com reembolso e capturas dia/noite.
 ## Uso: xvfb-run godot --path . --resolution 1280x720 \
 ##   --script res://tools/auditar_bloco_grama.gd -- --capturas
 
-const SAIDA := "/home/hatch/workspace/godot/bloco-grama-producao-capturas/"
+const SAIDA := "/home/hatch/workspace/godot/variacoes-grama-producao-capturas/"
 const Terreno := preload("res://scripts/terreno_migracao.gd")
 const BlocoGrama := preload("res://scripts/bloco_grama.gd")
 const AtlasDados := preload("res://scripts/bloco_grama_atlas_dados.gd")
@@ -74,7 +75,7 @@ func _centro_grade() -> Vector2:
 					var c := centro + Vector2(dx, dz)
 					_teleportar(c + Vector2(0, 2))
 					if not _placement._validate(
-							Vector2i(c), "bloco_grama", 0):
+							Vector2i(c), "bloco_grama_florido", 0):
 						livre = false
 			if livre:
 				return centro
@@ -105,13 +106,20 @@ func _run() -> void:
 	_placement.layout_action_buttons(Vector4.ZERO)
 	await _frames(2)
 
-	# Malha e atlas da variante D aprovada.
+	# Malhas das 8 variantes evoluidas + atlas 4x4.
+	var esperado := {"A_premium": 1106, "B_classico": 66,
+		"C_seco": 626, "D_florido": 1138, "E_musgo": 930,
+		"F_sombra": 842, "G_outono": 730, "H_areia_grama": 466}
+	var soma := 0
+	for variante in BlocoGrama.VARIANTES:
+		var mv: Dictionary = BlocoGrama.metricas(variante)
+		soma += int(mv["tris"])
+		_ok(int(mv["tris"]) == int(esperado[variante])
+			and int(mv["uv_fora_celula"]) == 0,
+			"variante %s tris/UV da previa evoluida" % variante)
+	_ok(soma == 5904, "soma das 8 variantes 5904 tris")
 	var m: Dictionary = BlocoGrama.metricas()
-	print("METRICAS ", m)
-	_ok(int(m["tris"]) > 1000 and int(m["tris"]) < 2000,
-		"malha D florido com tris esperado")
-	_ok(int(m["uv_fora_celula"]) == 0,
-		"UV sempre dentro da celula do atlas")
+	print("METRICAS D ", m)
 	var aabb: AABB = m["aabb"]
 	_ok(aabb.position.y > -0.01 and aabb.size.y > 1.0
 		and aabb.size.y < 1.35 and aabb.size.x < 1.15
@@ -119,30 +127,36 @@ func _run() -> void:
 		"aabb 1x1 com flores acima do topo")
 	var tex: Texture2D = AtlasDados.textura()
 	_ok(tex != null and tex.get_width() == 2304
-		and tex.get_height() == 1152,
-		"atlas embutido 2304x1152 descodifica")
+		and tex.get_height() == 2304,
+		"atlas embutido 2304x2304 descodifica")
 
-	# Livro: entrada, custo Folhas/Madeira e icone.
-	var entrada: Dictionary = \
-		_resources.get_survival_book_entry("bloco_grama")
-	_ok(not entrada.is_empty()
-		and String(entrada.get("kind", "")) == "build"
-		and String(entrada.get("icon", "")) == "bloco_grama",
-		"entrada no Livro como construcao")
-	var custo: Dictionary = _placement.get_cost("bloco_grama")
-	_ok(int(custo.get("folhas", 0)) == 2
-		and int(custo.get("madeira", 0)) == 1
-		and custo.size() == 2,
-		"custo 2 Folhas + 1 Madeira")
+	# Livro: 8 entradas selecionaveis, custo e icone de cada.
+	var kinds := ["bloco_grama_premium", "bloco_grama_classico",
+		"bloco_grama_seco", "bloco_grama_florido",
+		"bloco_grama_musgo", "bloco_grama_sombra",
+		"bloco_grama_outono", "bloco_grama_areia"]
 	var inventario: Node = _main.get_node_or_null("Inventario")
 	if inventario == null:
 		inventario = _main.find_child("Inventario", true, false)
 	_ok(inventario != null, "inventario presente")
-	if inventario != null:
-		var icone: Control = inventario._icone("bloco_grama", 68)
-		_ok(icone.get_child_count() > 0,
-			"icone do Livro desenha (sem PNG)")
-		icone.free()
+	for kind in kinds:
+		var entrada: Dictionary = \
+			_resources.get_survival_book_entry(kind)
+		var custo: Dictionary = _placement.get_cost(kind)
+		_ok(not entrada.is_empty()
+			and String(entrada.get("kind", "")) == "build"
+			and String(entrada.get("icon", "")) == kind
+			and int(custo.get("folhas", 0)) == 2
+			and int(custo.get("madeira", 0)) == 1
+			and custo.size() == 2,
+			"Livro/custo " + kind)
+		if inventario != null:
+			var icone: Control = inventario._icone(kind, 68)
+			_ok(icone.get_child_count() > 0,
+				"icone desenha " + kind)
+			icone.free()
+	_ok(_resources.get_survival_book_entry("bloco_grama").is_empty(),
+		"kind antigo fora do Livro (so save)")
 
 	_resources.debug_set_inventory({"madeira": 99, "folhas": 99,
 		"pedra": 99, "sucata": 99, "minerio": 99})
@@ -160,7 +174,7 @@ func _run() -> void:
 	# no Confirmar, com toque real no botao.
 	_teleportar(Vector2(-13, -9))
 	var antes: Dictionary = _resources.get_inventory()
-	_ok(_placement.start_build("bloco_grama"),
+	_ok(_placement.start_build("bloco_grama_florido"),
 		"entra em posicionar")
 	_placement._update_ghost()
 	_ok(not _placement.get_ghost_valid(),
@@ -171,7 +185,7 @@ func _run() -> void:
 	_placement.cancel_placement()
 	_teleportar(centro + Vector2(0, 2))
 	antes = _resources.get_inventory()
-	_ok(_placement.start_build("bloco_grama"),
+	_ok(_placement.start_build("bloco_grama_florido"),
 		"posicionar no local valido")
 	_placement._update_ghost()
 	_ok(_placement.get_ghost_valid()
@@ -190,7 +204,7 @@ func _run() -> void:
 	_placement._process(0.5)
 	_nino.set("_place_t", 0.0)
 	await _frames(1)
-	_ok(_placement.get_placed_count("bloco_grama") == 1,
+	_ok(_placement.get_placed_grama_count() == 1,
 		"toque no Confirmar posiciona")
 	var depois: Dictionary = _resources.get_inventory()
 	_ok(int(antes["folhas"]) - int(depois["folhas"]) == 2
@@ -210,10 +224,17 @@ func _run() -> void:
 	_ok(absf(corpo.position.y
 		- Terreno.altura(centro.x, centro.y)) < 0.01,
 		"base assenta no terreno")
-	await _captura("02-bloco-dia-nino.png")
+	await _captura("02-florido-dia-nino.png")
 
-	# Grade 3x3 encostada: vizinhos validam sem margem.
+	# Mosaico 3x3 encostado: vizinhos de variantes
+	# diferentes validam sem margem entre si.
 	var vizinhos_ok := true
+	var vizinhos := ["bloco_grama_premium",
+		"bloco_grama_classico", "bloco_grama_seco",
+		"bloco_grama_musgo", "bloco_grama_sombra",
+		"bloco_grama_outono", "bloco_grama_areia",
+		"bloco_grama_premium"]
+	var idx_vizinho := 0
 	for dz in [-1, 0, 1]:
 		for dx in [-1, 0, 1]:
 			if dx == 0 and dz == 0:
@@ -221,17 +242,18 @@ func _run() -> void:
 			var c := centro + Vector2(dx, dz)
 			_teleportar(c + Vector2(0, 2))
 			if not _placement._validate(
-					Vector2i(c), "bloco_grama", 0):
+					Vector2i(c), "bloco_grama_florido", 0):
 				vizinhos_ok = false
-			_placement._build_solid("bloco_grama",
+			_placement._build_solid(vizinhos[idx_vizinho],
 				Vector2i(c), (dx + dz + 4) * 90 % 360)
+			idx_vizinho += 1
 	_ok(vizinhos_ok, "vizinhos encostados validam")
-	_ok(_placement.get_placed_count("bloco_grama") == 9,
-		"grade 3x3 colocada")
+	_ok(_placement.get_placed_grama_count() == 9,
+		"mosaico 3x3 de variantes colocado")
 	_teleportar(centro + Vector2(0, 3.2))
 	_camera_para(Vector3(centro.x,
 		Terreno.altura(centro.x, centro.y) + 0.5, centro.y), 8.0)
-	await _captura("03-grade-3x3-dia.png")
+	await _captura("03-mosaico-variantes-dia.png")
 
 	# Save/load repoe os 9 blocos com rotacao.
 	var save: Dictionary = _placement.get_save_data()
@@ -239,13 +261,32 @@ func _run() -> void:
 	await _frames(1)
 	_placement.apply_save_data(save)
 	await _frames(1)
-	_ok(_placement.get_placed_count("bloco_grama") == 9,
+	_ok(_placement.get_placed_grama_count() == 9,
 		"save/load repoe os blocos")
+	var kinds_save := {}
+	for entrada_save in save["placed"]:
+		kinds_save[String(entrada_save[0])] = true
+	_ok(kinds_save.size() >= 8,
+		"save preserva kinds das variantes")
+	# Save antigo (antes das variantes): kind "bloco_grama"
+	# carrega como florido, sem migracao nem perda.
+	var save_antigo := {"placed": [["bloco_grama",
+		int(centro.x), int(centro.y), 90]],
+		"shelter": save["shelter"], "fire": save["fire"]}
+	_placement.apply_save_data(save_antigo)
+	await _frames(1)
+	_ok(_placement.get_placed_count("bloco_grama") == 1
+		and _placement.get_placed_grama_count() == 1,
+		"save antigo bloco_grama carrega")
+	_placement.apply_save_data(save)
+	await _frames(1)
+	_ok(_placement.get_placed_grama_count() == 9,
+		"save novo repoe mosaico apos save antigo")
 
 	# Noite a serio (22h) + rim no valor do night_factor.
 	(_main.get_node("CicloDiaNoite") as Node).set_time_of_day(22.0)
 	BlocoGrama.material().set_shader_parameter("rim_noite", 0.8)
-	await _captura("04-grade-noite-rim.png")
+	await _captura("04-mosaico-variantes-noite.png")
 	BlocoGrama.material().set_shader_parameter("rim_noite", 0.0)
 	(_main.get_node("CicloDiaNoite") as Node).set_time_of_day(8.0)
 
@@ -257,12 +298,12 @@ func _run() -> void:
 			var c := centro + Vector2(dx, dz)
 			_teleportar(c + Vector2(0, 2))
 			if destino == Vector2.INF and _placement._validate(
-					Vector2i(c), "bloco_grama", 0):
+					Vector2i(c), "bloco_grama_florido", 0):
 				destino = c
 	_ok(destino != Vector2.INF, "ha destino livre para Mover")
 	_teleportar(destino + Vector2(0, 2))
 	antes = _resources.get_inventory()
-	_ok(_placement.start_move("bloco_grama",
+	_ok(_placement.start_move("bloco_grama_florido",
 		entry["body"], entry), "entra em Mover")
 	_placement._update_ghost()
 	_ok(_placement.get_ghost_valid(), "fantasma de Mover valido")
@@ -281,16 +322,16 @@ func _run() -> void:
 		and int(depois["madeira"]) - int(antes["madeira"]) == 0,
 		"remover reembolsa metade (1 Folha)")
 	await _frames(1)
-	_ok(_placement.get_placed_count("bloco_grama") == 8,
+	_ok(_placement.get_placed_grama_count() == 8,
 		"removido da lista")
 
 	# Sem recursos nao posiciona e o Livro avisa.
 	_resources.debug_set_inventory({"madeira": 0, "folhas": 0,
 		"pedra": 0, "sucata": 0, "minerio": 0})
-	_ok(not _placement.start_build("bloco_grama"),
+	_ok(not _placement.start_build("bloco_grama_florido"),
 		"sem recursos nao posiciona")
 	var estado: Dictionary = _resources.get_survival_book_state(
-		_resources.get_survival_book_entry("bloco_grama"))
+		_resources.get_survival_book_entry("bloco_grama_florido"))
 	_ok(String(estado.get("estado", "")) == "falta",
 		"Livro avisa que faltam materiais")
 

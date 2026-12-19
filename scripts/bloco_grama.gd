@@ -1,14 +1,17 @@
 extends RefCounted
-## Bloco de grama florido (variante D da previa aprovada
-## 2026-12-19, nota cega 8,78) como construcao do Livro.
-## Fluxo: stack open-source em teste separado (ArrayMesh por
-## codigo + atlas pintado por codigo), revisao de qualidade
-## nas previas; Marcelo ordenou adicionar ao jogo.
-## Bloco 1x1x1 m, base em y=0, 1 no de desenho, malha e
-## material partilhados em cache (rotacao da variedade).
-## Destinos do atlas 4x2 (celula 512, margem 32):
-## 0 topo vivo, 1 lateral viva, 2 terra, 3 fundo,
-## 4 topo seco, 5 lateral seca, 6 pedra/musgo, 7 folha/flor.
+## Blocos de grama: 8 variantes evoluidas da previa
+## 2026-12-19 (media cega 8,66; soma 5.904 tris) como
+## construcoes selecionaveis do Livro. Fluxo: stack
+## open-source em teste separado (ArrayMesh por codigo +
+## atlas pintado por codigo), revisao de qualidade nas
+## previas; Marcelo ordenou aplicar ao jogo. O kind antigo
+## "bloco_grama" continua a ser o D florido (save compativel).
+## Bloco 1x1x1 m, base em y=0, 1 no de desenho por bloco,
+## malha de cada variante e material partilhados em cache.
+## Destinos do atlas 4x4 (celula 512, margem 32):
+## 0/1 vivo, 2 terra, 3 fundo, 4/5 seco, 6 pedra/musgo,
+## 7 folha/flor, 8/9 musgo, 10/11 sombra, 12/13 outono,
+## 14/15 areia-grama.
 
 const CEL_TOPO := 0
 const CEL_LATERAL := 1
@@ -18,6 +21,30 @@ const CEL_TOPO_SECO := 4
 const CEL_LATERAL_SECA := 5
 const CEL_PEDRA := 6
 const CEL_FOLHA := 7
+const CEL_TOPO_MUSGO := 8
+const CEL_LAT_MUSGO := 9
+const CEL_TOPO_SOMBRA := 10
+const CEL_LAT_SOMBRA := 11
+const CEL_TOPO_OUTONO := 12
+const CEL_LAT_OUTONO := 13
+const CEL_TOPO_AREIA := 14
+const CEL_LAT_AREIA := 15
+# kind do Livro/placement/save -> variante da previa.
+# "bloco_grama" (save antigo) = D florido, sem migracao.
+const VARIANTES_POR_KIND := {
+	"bloco_grama_premium": "A_premium",
+	"bloco_grama_classico": "B_classico",
+	"bloco_grama_seco": "C_seco",
+	"bloco_grama": "D_florido",
+	"bloco_grama_florido": "D_florido",
+	"bloco_grama_musgo": "E_musgo",
+	"bloco_grama_sombra": "F_sombra",
+	"bloco_grama_outono": "G_outono",
+	"bloco_grama_areia": "H_areia_grama",
+}
+const VARIANTES := ["A_premium", "B_classico", "C_seco",
+	"D_florido", "E_musgo", "F_sombra", "G_outono",
+	"H_areia_grama"]
 const AtlasDados := preload("res://scripts/bloco_grama_atlas_dados.gd")
 const ShaderBloco := preload("res://shaders/bloco_grama.gdshader")
 
@@ -32,19 +59,74 @@ static func material() -> ShaderMaterial:
 	_cache["material"] = m
 	return m
 
-static func dados() -> Dictionary:
-	if _cache.has("dados"):
-		return _cache["dados"]
+static func eh_bloco_grama(kind: String) -> bool:
+	return VARIANTES_POR_KIND.has(kind)
+
+
+static func variante_do_kind(kind: String) -> String:
+	return String(VARIANTES_POR_KIND.get(kind, "D_florido"))
+
+
+static func dados(variante: String = "D_florido") -> Dictionary:
+	if not VARIANTES.has(variante):
+		variante = "D_florido"
+	var chave := "dados_" + variante
+	if _cache.has(chave):
+		return _cache[chave]
 	var rng := RandomNumberGenerator.new()
-	# Mesma seed da variante D da previa aprovada.
-	rng.seed = hash("D_florido") + 1812
+	# Mesma seed de cada variante da previa aprovada.
+	rng.seed = hash(variante) + 1812
 	var cb := Construtor.new()
-	_nucleo(cb, CEL_TOPO, CEL_LATERAL, rng, true)
-	_franja(cb, rng, 8, Color(0.55, 0.68, 0.55))
-	_laminas(cb, rng, 36, Color(0.74, 0.88, 0.72), 0.04, 0.08)
-	_pedrinhas(cb, rng, 8)
-	_raizes(cb, rng, 3)
-	_flores(cb, rng, 10)
+	match variante:
+		"A_premium":
+			_nucleo(cb, CEL_TOPO, CEL_LATERAL, rng, true)
+			_franja(cb, rng, 12, Color(0.55, 0.68, 0.55))
+			_laminas(cb, rng, 84, Color(0.72, 0.86, 0.70), 0.045, 0.095)
+			_pedrinhas(cb, rng, 12)
+			_raizes(cb, rng, 7)
+		"B_classico":
+			_nucleo(cb, CEL_TOPO, CEL_LATERAL, rng, true)
+		"C_seco":
+			_nucleo(cb, CEL_TOPO_SECO, CEL_LATERAL_SECA, rng, true)
+			# seco amostra a celula seca (tinta verde saturada
+			# lia lamina viva sobre topo seco)
+			_franja(cb, rng, 8, Color(1.0, 0.98, 0.92), CEL_TOPO_SECO)
+			_laminas(cb, rng, 40, Color(1.0, 0.98, 0.90),
+					0.09, 0.17, CEL_TOPO_SECO)
+			_pedrinhas(cb, rng, 8)
+		"E_musgo":
+			_nucleo(cb, CEL_TOPO_MUSGO, CEL_LAT_MUSGO, rng, true)
+			_franja(cb, rng, 12, Color(0.42, 0.62, 0.48))
+			_laminas(cb, rng, 44, Color(0.52, 0.74, 0.56), 0.03, 0.065)
+			_pedrinhas(cb, rng, 16)
+			_raizes(cb, rng, 4)
+			_folhas_caidas(cb, rng, 6, CEL_TOPO_MUSGO)
+		"F_sombra":
+			_nucleo(cb, CEL_TOPO_SOMBRA, CEL_LAT_SOMBRA, rng, true)
+			_franja(cb, rng, 10, Color(0.38, 0.60, 0.52))
+			_laminas(cb, rng, 60, Color(0.50, 0.76, 0.64), 0.06, 0.12)
+			_pedrinhas(cb, rng, 8)
+			_raizes(cb, rng, 6)
+		"G_outono":
+			_nucleo(cb, CEL_TOPO_OUTONO, CEL_LAT_OUTONO, rng, true)
+			_franja(cb, rng, 10, Color(1.0, 0.92, 0.85), CEL_TOPO_OUTONO)
+			_laminas(cb, rng, 40, Color(1.0, 0.95, 0.88),
+					0.05, 0.10, CEL_TOPO_OUTONO)
+			_pedrinhas(cb, rng, 6)
+			_raizes(cb, rng, 3)
+			_folhas_caidas(cb, rng, 16, CEL_TOPO_OUTONO)
+		"H_areia_grama":
+			_nucleo(cb, CEL_TOPO_AREIA, CEL_LAT_AREIA, rng, true)
+			_franja(cb, rng, 4, Color(0.78, 0.95, 0.70), CEL_FOLHA, 0.55)
+			_laminas(cb, rng, 24, Color(0.78, 0.92, 0.66), 0.07, 0.14)
+			_pedrinhas(cb, rng, 10)
+		_:  # D_florido (kind antigo "bloco_grama")
+			_nucleo(cb, CEL_TOPO, CEL_LATERAL, rng, true)
+			_franja(cb, rng, 8, Color(0.55, 0.68, 0.55))
+			_laminas(cb, rng, 36, Color(0.74, 0.88, 0.72), 0.04, 0.08)
+			_pedrinhas(cb, rng, 8)
+			_raizes(cb, rng, 3)
+			_flores(cb, rng, 8)
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = cb.verts
@@ -56,17 +138,20 @@ static func dados() -> Dictionary:
 	var mesh := ArrayMesh.new()
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var d := {"mesh": mesh, "tris": cb.triangulos(),
-		"uv_fora_celula": cb.uv_fora, "aabb": mesh.get_aabb()}
-	_cache["dados"] = d
+		"uv_fora_celula": cb.uv_fora, "aabb": mesh.get_aabb(),
+		"variante": variante}
+	_cache[chave] = d
 	return d
 
-static func construir(pai: Node, material_fantasma: Material = null) -> Dictionary:
-	# Fantasma e solido usam a mesma malha; o fantasma so
-	# troca o material pelo verde/vermelho translucido e nao
-	# projeta sombra. Colisao e do placement.gd (caixa 1x1x1).
-	var d := dados()
+static func construir(pai: Node, material_fantasma: Material = null,
+		variante: String = "D_florido") -> Dictionary:
+	# Fantasma e solido usam a mesma malha da variante; o
+	# fantasma so troca o material pelo verde/vermelho
+	# translucido e nao projeta sombra. Colisao e do
+	# placement.gd (caixa 1x1x1).
+	var d := dados(variante)
 	var mi := MeshInstance3D.new()
-	mi.name = "BlocoGrama"
+	mi.name = "BlocoGrama_" + variante
 	mi.mesh = d["mesh"]
 	mi.material_override = material_fantasma \
 		if material_fantasma != null else material()
@@ -74,12 +159,13 @@ static func construir(pai: Node, material_fantasma: Material = null) -> Dictiona
 		if material_fantasma != null \
 		else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	pai.add_child(mi)
-	return {"modelo": mi, "tris": d["tris"]}
+	return {"modelo": mi, "tris": d["tris"], "variante": variante}
 
-static func metricas() -> Dictionary:
-	var d := dados()
+static func metricas(variante: String = "D_florido") -> Dictionary:
+	var d := dados(variante)
 	return {"tris": d["tris"], "aabb": d["aabb"],
-		"uv_fora_celula": d["uv_fora_celula"]}
+		"uv_fora_celula": d["uv_fora_celula"],
+		"variante": variante}
 
 class Construtor:
 	var verts := PackedVector3Array()
@@ -91,14 +177,14 @@ class Construtor:
 	var uv_fora := 0
 
 	func _uv_celula(cel: int, u: float, v: float) -> Vector2:
-		# atlas 2304x1152: passo 576, conteúdo 512, margem extrapolada 32
+		# atlas 2304x2304: passo 576, conteúdo 512, margem extrapolada 32
 		var uu := clampf(u, 0.0, 1.0)
 		var vv := clampf(v, 0.0, 1.0)
 		if u < -0.001 or u > 1.001 or v < -0.001 or v > 1.001:
 			uv_fora += 1
 		var px := float(cel % 4) * 576.0 + 32.0 + uu * 512.0
 		var py := float(cel / 4) * 576.0 + 32.0 + vv * 512.0
-		return Vector2(px / 2304.0, py / 1152.0)
+		return Vector2(px / 2304.0, py / 2304.0)
 
 	func quad(a: Vector3, b: Vector3, c: Vector3, d: Vector3, n: Vector3,
 			cel: int, uv: Rect2, cols: Array, vento: Array = [0.0, 0.0, 0.0, 0.0],
@@ -258,7 +344,8 @@ static func _nucleo(cb: Construtor, cel_topo: int, cel_lat: int, rng: RandomNumb
 			[0.0, 0.0, 0.0, 0.0], false, true)
 
 static func _franja(cb: Construtor, rng: RandomNumberGenerator, n_por_lado: int,
-		cor_base: Color) -> void:
+		cor_base: Color, cel: int = CEL_FOLHA,
+		escala: float = 1.0) -> void:
 	# tiras de folha planas penduradas (escamas, sem domo/bola)
 	var lados := [
 		[Vector3(0, 0, 1), Vector3(1, 0, 0)],
@@ -275,7 +362,7 @@ static func _franja(cb: Construtor, rng: RandomNumberGenerator, n_por_lado: int,
 			# antes flutuava no rim e reforçava a leitura de tampa aberta
 			var centro := n * 0.502 + tang * t
 			var larg := rng.randf_range(0.085, 0.130)
-			var comp := rng.randf_range(0.050, 0.085)
+			var comp := rng.randf_range(0.050, 0.085) * escala
 			var y_topo := rng.randf_range(0.935, 0.97)
 			var a := centro + tang * -larg + Vector3(0, y_topo, 0)
 			var b := centro + tang * larg + Vector3(0, y_topo, 0)
@@ -288,18 +375,19 @@ static func _franja(cb: Construtor, rng: RandomNumberGenerator, n_por_lado: int,
 			var uvpts: Array = [Vector2(u, 0.1), Vector2(u + 0.16, 0.1)]
 			var cols: Array = [col * 0.85, col * 0.85]
 			var ventos: Array = [0.0, 0.0]
-			for k in 5:
-				var tt := float(k) / 4.0
+			for k in 3:
+				var tt := float(k) / 2.0
 				var ang := PI * tt
 				pts.append(centro + fora + tang * cos(ang) * larg
 						+ Vector3(0, y_topo - comp * (0.55 + 0.45 * sin(ang)), 0))
 				uvpts.append(Vector2(u + 0.16 * (1.0 - tt), 0.35 + 0.55 * sin(ang)))
 				cols.append(col * (0.95 + 0.13 * sin(ang)))
 				ventos.append(0.35)
-			cb.poligono(pts, n, CEL_FOLHA, uvpts, cols, ventos)
+			cb.poligono(pts, n, cel, uvpts, cols, ventos)
 
 static func _laminas(cb: Construtor, rng: RandomNumberGenerator, quantidade: int,
-		cor_base: Color, alt_min: float, alt_max: float) -> void:
+		cor_base: Color, alt_min: float, alt_max: float,
+		cel: int = CEL_FOLHA) -> void:
 	var centros: Array = []
 	for c in 14:
 		centros.append(Vector2(rng.randf_range(-0.36, 0.36),
@@ -324,19 +412,19 @@ static func _laminas(cb: Construtor, rng: RandomNumberGenerator, quantidade: int
 		var meio := base + perp * incl * 0.55 + Vector3(0, alt * 0.62, 0)
 		var topo := base + perp * incl + Vector3(0, alt, 0)
 		var pts: Array = [base - dir * larg, base + dir * larg,
-				meio + dir * larg * 0.72, topo + dir * larg * 0.38,
-				topo + perp * 0.012 + Vector3(0, alt * 0.05, 0),
-				topo - dir * larg * 0.38, meio - dir * larg * 0.72]
+				meio + dir * larg * 0.78,
+				topo + perp * 0.014 + Vector3(0, alt * 0.06, 0),
+				meio - dir * larg * 0.78]
 		var uvpts: Array = []
 		var cols: Array = []
 		var ventos: Array = []
-		var pesos := [0.0, 0.0, 0.55, 0.92, 1.0, 0.92, 0.55]
+		var pesos := [0.0, 0.0, 0.58, 1.0, 0.58]
 		for j in pts.size():
 			uvpts.append(Vector2(u + 0.12 * (0.5 + 0.5 * sin(j * 1.7)),
 					0.15 + 0.75 * pesos[j]))
 			cols.append(col * (0.8 + 0.32 * pesos[j]))
 			ventos.append(pesos[j])
-		cb.poligono(pts, n, CEL_FOLHA, uvpts, cols, ventos)
+		cb.poligono(pts, n, cel, uvpts, cols, ventos)
 
 static func _pedrinhas(cb: Construtor, rng: RandomNumberGenerator, quantidade: int) -> void:
 	# embutidas na face (centro dentro do bloco): nunca flutuam fora
@@ -423,9 +511,9 @@ static func _flores(cb: Construtor, rng: RandomNumberGenerator, quantidade: int)
 				Rect2(0.2, 0.2, 0.15, 0.4),
 				[Color(0.45, 0.66, 0.42), Color(0.55, 0.76, 0.48),
 				Color(0.50, 0.71, 0.45)], [0.1, 0.4, 0.4])
-		# 6 pétalas arredondadas (arco externo rombo, sem ponta)
-		for k in 6:
-			var ang := giro + k * TAU / 6.0
+		# 5 pétalas arredondadas (arco externo rombo, sem ponta)
+		for k in 5:
+			var ang := giro + k * TAU / 5.0
 			var dir := Vector3(cos(ang), 0, sin(ang))
 			var perp := Vector3(-dir.z, 0, dir.x)
 			var r0 := 0.014
@@ -461,3 +549,29 @@ static func _flores(cb: Construtor, rng: RandomNumberGenerator, quantidade: int)
 					[Color(1, 0.78, 0.25), Color(1, 0.78, 0.25),
 					Color(1, 0.86, 0.35)], [0.7, 0.7, 0.85])
 
+
+static func _folhas_caidas(cb: Construtor, rng: RandomNumberGenerator,
+		quantidade: int, cel: int) -> void:
+	# folhas planas sobre o topo (outono/musgo), arco rombo
+	# de 4 pontos, vento leve; amostram o topo da variante
+	for i in quantidade:
+		var x := rng.randf_range(-0.40, 0.40)
+		var z := rng.randf_range(-0.40, 0.40)
+		var ang := rng.randf_range(0.0, TAU)
+		var dir := Vector3(cos(ang), 0, sin(ang))
+		var perp := Vector3(-dir.z, 0, dir.x)
+		var comp := rng.randf_range(0.09, 0.15)
+		var larg := comp * 0.42
+		var centro := Vector3(x, 1.012 + rng.randf_range(0.0, 0.008), z)
+		var pts: Array = [centro - dir * comp * 0.5,
+				centro - dir * comp * 0.1 + perp * larg,
+				centro + dir * comp * 0.5 + Vector3(0, 0.006, 0),
+				centro - dir * comp * 0.1 - perp * larg]
+		var u := rng.randf_range(0.05, 0.8)
+		var uvpts: Array = [Vector2(u, 0.5), Vector2(u + 0.08, 0.35),
+				Vector2(u + 0.16, 0.5), Vector2(u + 0.08, 0.65)]
+		var tom := rng.randf_range(0.85, 1.15)
+		var cols: Array = [_cinza(tom), _cinza(tom),
+				_cinza(tom * 1.05), _cinza(tom)]
+		cb.poligono(pts, Vector3.UP, cel, uvpts, cols,
+				[0.05, 0.1, 0.2, 0.1])

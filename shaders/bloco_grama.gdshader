@@ -24,5 +24,8 @@ void fragment() {
 	ROUGHNESS = 0.92;
 	// rim noturno discreto para leitura à noite
 	float fres = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 3.0);
-	EMISSION = vec3(0.35, 0.48, 0.72) * fres * rim_noite * 0.28;
+	// lift noturno do próprio albedo: variantes escuras (musgo/sombra)
+	// continuam legíveis sem lavar as claras; rim reforça a silhueta
+	EMISSION = ALBEDO * rim_noite * 0.16
+			+ vec3(0.35, 0.48, 0.72) * fres * rim_noite * 0.30;
 }

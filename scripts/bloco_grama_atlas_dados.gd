@@ -1,9 +1,9 @@
 extends RefCounted
-## Atlas do bloco de grama florido: 2304x1152, celula 512,
-## margem extrapolada 32, pitch 576, em PNG base64 em
+## Atlas dos blocos de grama (8 variantes): 2304x2304,
+## celula 512, margem extrapolada 32, pitch 576, PNG b64 em
 ## bloco_grama_atlas.b64.txt (texto, para push/CI sem
 ## binario solto; parse de GDScript gigante bloquearia o
-## loading). SHA256 do atlas PNG: d687643637f4e2bf08976cf2fd1c9d274614ab522d7ca4a255d080e8298368d9
+## loading). SHA256 do atlas PNG: e52a0743fcab492d589695996d75f1183dfef87d11550db1ed34e6ef0552e812
 
 static var _tex: Texture2D
 

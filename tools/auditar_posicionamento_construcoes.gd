@@ -16,10 +16,10 @@ extends SceneTree
 const SAIDA := "/home/hatch/workspace/godot/posicionamento-capturas/"
 const Terreno := preload("res://scripts/terreno_migracao.gd")
 const TIPOS := ["fogueira", "abrigo", "cama", "tenda",
-	"caverna", "mesa", "arvore", "bloco_grama"]
+	"caverna", "mesa", "arvore", "bloco_grama_florido"]
 const DIST := {"fogueira": 2.0, "abrigo": 2.8, "cama": 2.0,
 	"tenda": 3.3, "caverna": 3.4, "mesa": 2.6, "arvore": 3.4,
-	"bloco_grama": 2.0}
+	"bloco_grama_florido": 2.0}
 
 var _checks := 0
 var _erros := 0

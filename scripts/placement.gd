@@ -76,6 +76,12 @@ const BED_IN_TENT_LOCAL := Vector2(-0.55, 0.0)
 # z=2,10), corredor livre a leste para entrar/acordar.
 const BED_IN_CAVE_LOCAL := Vector2(-1.05, -0.55)
 
+const BLOCOS_GRAMA := ["bloco_grama_premium",
+	"bloco_grama_classico", "bloco_grama_seco",
+	"bloco_grama_florido", "bloco_grama_musgo",
+	"bloco_grama_sombra", "bloco_grama_outono",
+	"bloco_grama_areia"]
+
 const BUILD_DEFS := {
 	"fogueira": {"name": "Fogueira", "cost": {"madeira": 3, "pedra": 2}, "half": Vector2(0.9, 0.9)},
 	# "valid_half" (correcao 2026-12-17): pegada que a
@@ -114,11 +120,21 @@ const BUILD_DEFS := {
 	# largura, manivela no +X. Interagir enche o balde
 	# (visual + aviso; sem mecanica de sede).
 	"poco": {"name": "Poço", "cost": {"pedra": 8, "madeira": 4, "sucata": 1}, "half": Vector2(1.50, 1.35), "valid_half": Vector2(1.35, 1.25)},
-	# Bloco de grama florido (2026-12-19, variante D da
-	# previa aprovada): decoracao 1x1x1 colocavel; blocos
-	# encostam um no outro sem a margem de 0,15 (ver
-	# _validate) para dar para fazer canteiros/muretas.
-	"bloco_grama": {"name": "Bloco de grama", "cost": {"folhas": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
+	# Blocos de grama (2026-12-19, 8 variantes evoluidas da
+	# previa, media cega 8,66): decoracao 1x1x1 selecionavel
+	# no Livro; encostam um no outro sem a margem de 0,15
+	# (ver _validate) para canteiros/muretas/mosaicos. O kind
+	# antigo "bloco_grama" (= florido) fica so para saves
+	# antigos carregarem sem migracao; nao aparece no Livro.
+	"bloco_grama_premium": {"name": "Grama premium", "cost": {"folhas": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
+	"bloco_grama_classico": {"name": "Grama clássica", "cost": {"folhas": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
+	"bloco_grama_seco": {"name": "Grama seca", "cost": {"folhas": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
+	"bloco_grama_florido": {"name": "Grama florida", "cost": {"folhas": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
+	"bloco_grama_musgo": {"name": "Grama musgo", "cost": {"folhas": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
+	"bloco_grama_sombra": {"name": "Grama sombra", "cost": {"folhas": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
+	"bloco_grama_outono": {"name": "Grama outono", "cost": {"folhas": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
+	"bloco_grama_areia": {"name": "Areia com grama", "cost": {"folhas": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
+	"bloco_grama": {"name": "Grama florida", "cost": {"folhas": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
 }
 
 static func _shelter_spec(kind: String) -> Dictionary:
@@ -215,8 +231,10 @@ static func _body_y(kind: String, pos := Vector2.ZERO) -> float:
 	# (local y=0,06) rente; cabana/fogueira já trazem
 	# y≈1 nas peças, por isso h-1.
 	var h := Terreno.altura(pos.x, pos.y)
+	if BlocoGrama.eh_bloco_grama(kind):
+		return h
 	match kind:
-		"cama", "tenda", "mesa", "arvore", "poco", "bloco_grama":
+		"cama", "tenda", "mesa", "arvore", "poco":
 			return h
 		"caverna":
 			return h - 0.06
@@ -610,6 +628,15 @@ func get_placed_count(kind: String) -> int:
 	return n
 
 
+func get_placed_grama_count() -> int:
+	# Todas as variantes + kind antigo do save.
+	var n := 0
+	for p in _placed:
+		if BlocoGrama.eh_bloco_grama(String(p["kind"])):
+			n += 1
+	return n
+
+
 func can_build(kind: String) -> bool:
 	if not BUILD_DEFS.has(kind):
 		return false
@@ -743,12 +770,14 @@ func _build_poco_parts(parent: Node, ghost: bool) -> Dictionary:
 	return Poco.construir(parent, _ghost_mat if ghost else null)
 
 
-func _build_bloco_grama_parts(parent: Node, ghost: bool) -> Dictionary:
-	# Bloco de grama florido D (scripts/bloco_grama.gd):
-	# mesma malha no fantasma e no solido; o solido leva
-	# colisao caixa 1x1x1 (base em y=0, topo em y=1).
+func _build_bloco_grama_parts(parent: Node, ghost: bool,
+		kind: String = "bloco_grama") -> Dictionary:
+	# Bloco de grama da variante escolhida (scripts/
+	# bloco_grama.gd): mesma malha no fantasma e no solido;
+	# o solido leva colisao caixa 1x1x1 (base y=0, topo y=1).
 	var refs := BlocoGrama.construir(parent,
-		_ghost_mat if ghost else null)
+		_ghost_mat if ghost else null,
+		BlocoGrama.variante_do_kind(kind))
 	if not ghost:
 		var shape := CollisionShape3D.new()
 		var box_shape := BoxShape3D.new()
@@ -805,6 +834,10 @@ func _build_bed_parts(parent: Node, ghost: bool) -> void:
 func _build_ghost(kind: String) -> Node3D:
 	var g := Node3D.new()
 	g.name = "Fantasma"
+	if BlocoGrama.eh_bloco_grama(kind):
+		_build_bloco_grama_parts(g, true, kind)
+		_main.add_child(g)
+		return g
 	match kind:
 		"abrigo":
 			_build_shelter_parts(g, true)
@@ -818,8 +851,6 @@ func _build_ghost(kind: String) -> Node3D:
 			_build_arvore_parts(g, true)
 		"poco":
 			_build_poco_parts(g, true)
-		"bloco_grama":
-			_build_bloco_grama_parts(g, true)
 		"fogueira":
 			_build_campfire_parts(g, true)
 		"cama":
@@ -875,11 +906,13 @@ func _build_solid(kind: String, cell: Vector2i, rot_deg: int = 0, pos_override :
 	elif kind == "caverna":
 		_build_cave_parts(body, false)
 		_shelters.append({"pos": pos, "node": body, "rot": rot_deg, "kind": kind})
-	elif kind == "mesa" or kind == "arvore" or kind == "poco" or kind == "bloco_grama":
+	elif kind == "mesa" or kind == "arvore" or kind == "poco" \
+			or BlocoGrama.eh_bloco_grama(kind):
 		var refs := _build_mesa_parts(body, false) \
 				if kind == "mesa" else _build_arvore_parts(body, false) \
 				if kind == "arvore" else _build_poco_parts(body, false) \
-				if kind == "poco" else _build_bloco_grama_parts(body, false)
+				if kind == "poco" else _build_bloco_grama_parts(
+					body, false, kind)
 		if kind == "poco" and balde_cheio:
 			# Estado do save aplicado quando o modelo
 			# entrar na arvore (_ready le "cheio").
@@ -1014,8 +1047,9 @@ func _validate(cell: Vector2i, kind: String, rot_deg: int = 0, resolved: Diction
 		var ph: Vector2 = _rotated_half(String(p["kind"]), int(p.get("rot", 0)))
 		# Bloco de grama encosta em bloco de grama (canteiro
 		# continuo); com o resto mantem a margem de 0,15.
-		var margem := Vector2.ZERO if kind == "bloco_grama" \
-				and String(p["kind"]) == "bloco_grama" \
+		var margem := Vector2.ZERO \
+				if BlocoGrama.eh_bloco_grama(kind) \
+				and BlocoGrama.eh_bloco_grama(String(p["kind"])) \
 			else Vector2(0.15, 0.15)
 		if _rects_overlap(c, half + margem, Vector2(b.position.x, b.position.z), ph):
 			return false
@@ -1499,7 +1533,7 @@ func remove_placed(entry: Dictionary) -> bool:
 		_resources.refund(refund)
 	if _resources != null:
 		_resources.play_sound("craft")
-		_resources.show_toast("%s removido — metade dos materiais de volta" if kind in ["poco", "bloco_grama"] else "%s removida — metade dos materiais de volta" % String(BUILD_DEFS[kind]["name"]))
+		_resources.show_toast("%s removido — metade dos materiais de volta" if kind == "poco" else "%s removida — metade dos materiais de volta" % String(BUILD_DEFS[kind]["name"]))
 	fechar_opcoes_construcao()
 	return true
 
@@ -1650,7 +1684,7 @@ func _execute_pending() -> void:
 		if kind == "fogueira" and _resources != null and _resources.has_method("set_fire_pos"):
 			_resources.set_fire_pos(Vector3(float(cell.x), Terreno.altura(cell.x, cell.y), float(cell.y)))
 		if _resources != null:
-			_resources.show_toast("%s movido!" % label if kind in ["poco", "bloco_grama"] else "%s movida!" % label)
+			_resources.show_toast("%s movido!" % label if kind == "poco" else "%s movida!" % label)
 	else:
 		# Construir: a versão sólida (recursos já gastos no Confirmar),
 		# com a rotação escolhida no fantasma.
@@ -1667,7 +1701,7 @@ func _execute_pending() -> void:
 			_resources.update_bed_position(_pending_adopt_bed_orig, new_bed_pos)
 		if _resources != null:
 			_resources.play_sound("craft")
-			_resources.show_toast("%s construído!" % label if kind in ["poco", "bloco_grama"] else "%s construída!" % label)
+			_resources.show_toast("%s construído!" % label if kind == "poco" else "%s construída!" % label)
 	_pending_active = false
 	_pending_kind = ""
 	_pending_move_node = null
@@ -1892,7 +1926,8 @@ func _process(delta: float) -> void:
 		nf = _day_night.get_night_factor()
 	# Bloco de grama: rim azul da noite segue o ciclo
 	# (material partilhado; so quando ha bloco/fantasma).
-	if _kind == "bloco_grama" or get_placed_count("bloco_grama") > 0:
+	if BlocoGrama.eh_bloco_grama(_kind) \
+			or get_placed_grama_count() > 0:
 		BlocoGrama.material().set_shader_parameter(
 			"rim_noite", nf)
 	# Mesa de Trabalho: gaveta abre com o Nino perto

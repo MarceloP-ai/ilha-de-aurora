@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Atlas pintado por destino do bloco de grama florido (producao).
-Grade 4x2, célula 512px, desenho com wrap para costura seamless.
+"""Atlas pintado por destino dos blocos de grama (producao).
+Grade 4x4, célula 512px, desenho com wrap para costura seamless.
 Destinos: 0 topo vivo, 1 lateral viva, 2 terra, 3 fundo,
-4 topo seco, 5 lateral seca, 6 pedra/musgo, 7 folha/flor.
+4 topo seco, 5 lateral seca, 6 pedra/musgo, 7 folha/flor,
+8 topo musgo, 9 lateral musgo, 10 topo sombra, 11 lateral sombra,
+12 topo outono, 13 lateral outono, 14 topo areia-grama, 15 lateral areia.
 """
 import json, math, random
 from PIL import Image, ImageDraw
@@ -11,7 +13,7 @@ C = 512
 rng = random.Random(1812)
 MARGEM = 32
 PASSO = C + 2 * MARGEM
-atlas = Image.new("RGB", (PASSO * 4, PASSO * 2), (0, 0, 0))
+atlas = Image.new("RGB", (PASSO * 4, PASSO * 4), (0, 0, 0))
 
 def cell_img(idx):
     return Image.new("RGB", (C, C), (0, 0, 0))
@@ -92,12 +94,12 @@ TERRA = [(104, 70, 42), (140, 98, 60), (92, 60, 38), (156, 112, 70),
 def topo(base, pal, seed):
     img = Image.new("RGB", (C, C), base)
     clusters(img, pal, 150, 24, 54, seed)
-    leaf_marks(img, pal, 520, seed + 1, 24, 54)
-    leaf_marks(img, pal, 320, seed + 2, 13, 26)
-    speckles(img, pal, 420, seed + 3, 4, 9)
+    leaf_marks(img, pal, 430, seed + 1, 30, 64)
+    leaf_marks(img, pal, 200, seed + 2, 16, 30)
+    speckles(img, pal, 180, seed + 3, 5, 10)
     return img
 
-def terra(seed, base=TERRA_BASE, pal=TERRA):
+def terra(seed, base=TERRA_BASE, pal=TERRA, fissura=(78, 52, 34), n_fissura=46, larg_fissura=4):
     img = Image.new("RGB", (C, C), base)
     clusters(img, pal, 240, 16, 44, seed)
     # pedrinhas
@@ -107,24 +109,24 @@ def terra(seed, base=TERRA_BASE, pal=TERRA):
     # fissuras curtas
     r = random.Random(seed + 7)
     lines = []
-    for _ in range(46):
+    for _ in range(n_fissura):
         x, y = r.uniform(0, C), r.uniform(0, C)
         ang = r.uniform(0, math.tau); ln = r.uniform(24, 70)
         lines.append((x, y, x + math.cos(ang) * ln, y + math.sin(ang) * ln))
     def fn(d, dx, dy):
         for x1, y1, x2, y2 in lines:
             d.line([x1 + dx, y1 + dy, x2 + dx, y2 + dy],
-                   fill=(78, 52, 34), width=4)
+                   fill=fissura, width=larg_fissura)
     wrap_draw(img, fn)
     return img
 
-def lateral(grass_base, grass_pal, seed):
-    img = terra(seed)
+def lateral(grass_base, grass_pal, seed, terra_base=TERRA_BASE, terra_pal=TERRA, franja=1.0, fissura=(78, 52, 34), n_fissura=46, larg_fissura=4):
+    img = terra(seed, terra_base, terra_pal, fissura, n_fissura, larg_fissura)
     d = ImageDraw.Draw(img)
     r = random.Random(seed + 20)
     # franja de grama no topo com pingos irregulares (wrap em x)
     depth = []
-    base_depth = 72
+    base_depth = int(72 * franja)
     for x in range(C + 1):
         depth.append(base_depth + 20 * math.sin(x / C * math.tau * 3 + seed)
                      + 12 * math.sin(x / C * math.tau * 7 + seed * 2))
@@ -155,7 +157,7 @@ def lateral(grass_base, grass_pal, seed):
     md.polygon(pts, fill=255)
     img.paste(leaf_img, (0, 0), mask)
     # raízes finas descendo da franja
-    roots = [(r.uniform(0, C), r.uniform(50, 130), r.uniform(-18, 18))
+    roots = [(r.uniform(0, C), r.uniform(50, 130) * franja, r.uniform(-18, 18))
              for _ in range(18)]
     def fn2(dd, dx, dy):
         if dy != 0:
@@ -202,6 +204,39 @@ d = ImageDraw.Draw(img)
 d.rectangle([C - 112, C - 112, C - 16, C - 16], fill=(248, 244, 232))
 d.ellipse([C - 104, C - 104, C - 24, C - 24], fill=(252, 248, 238))
 cells.append(img)
+
+
+MUSGO_BASE = (54, 106, 50)
+MUSGO = [(40, 86, 38), (68, 124, 56), (86, 144, 66), (48, 98, 46),
+         (100, 154, 74), (60, 116, 58)]
+SOMBRA_BASE = (56, 104, 80)
+SOMBRA = [(42, 84, 66), (68, 120, 90), (86, 142, 106), (52, 96, 84),
+          (100, 156, 120), (46, 90, 76)]
+OUTONO_BASE = (168, 104, 44)
+OUTONO = [(142, 78, 34), (188, 120, 48), (208, 148, 62), (124, 88, 36),
+          (196, 96, 40), (164, 132, 54)]
+AREIA_BASE = (222, 196, 142)
+AREIA = [(206, 178, 122), (234, 210, 158), (196, 166, 110),
+         (240, 220, 172), (214, 186, 130)]
+TERRA_UMIDA = [(70, 58, 40), (88, 72, 50), (58, 48, 34), (98, 82, 56)]
+TERRA_FRIA = [(74, 66, 54), (92, 84, 68), (62, 56, 46), (104, 94, 76)]
+TERRA_QUENTE = [(110, 70, 40), (132, 88, 52), (96, 58, 34), (146, 102, 62)]
+
+cells.append(topo(MUSGO_BASE, MUSGO, 909))                  # 8 topo musgo
+cells.append(lateral(MUSGO_BASE, MUSGO, 1010, (82, 68, 46), TERRA_UMIDA, 1.25))  # 9
+cells.append(topo(SOMBRA_BASE, SOMBRA, 1111))               # 10 topo sombra
+cells.append(lateral(SOMBRA_BASE, SOMBRA, 1212, (84, 76, 62), TERRA_FRIA, 1.1))  # 11
+cells.append(topo(OUTONO_BASE, OUTONO, 1313))               # 12 topo outono
+cells.append(lateral(OUTONO_BASE, OUTONO, 1414, (122, 80, 48), TERRA_QUENTE))    # 13
+# 14 topo areia-grama: areia com manchas de grama rala
+img = topo(AREIA_BASE, AREIA, 1515)
+clusters(img, [(104, 152, 72), (84, 134, 60), (124, 168, 84)], 46, 18, 42, 1516)
+leaf_marks(img, [(96, 146, 66), (118, 164, 78), (76, 124, 54)], 200, 1517, 16, 36)
+cells.append(img)
+# 15 lateral areia: corpo de areia, franja de grama rala e curta
+cells.append(lateral((96, 146, 66), [(84, 134, 60), (118, 164, 78),
+                     (70, 118, 52)], 1616, AREIA_BASE, AREIA, 0.30,
+                     fissura=(188, 160, 112), n_fissura=16, larg_fissura=2))
 
 def com_margem(c):
     # margem extrapolada das bordas: anti-sangramento em mipmap
