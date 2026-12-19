@@ -261,10 +261,15 @@ func _tocar_pilula(chave: String) -> void:
 func _texto_detalhe(chave: String) -> String:
 	match chave:
 		"objetivo":
+			var alvo := ""
+			if _missions != null and _missions.has_method("texto_alvo_objetivo"):
+				var t := String(_missions.call("texto_alvo_objetivo"))
+				if t != "":
+					alvo = " · Bússola: " + t
 			if _missions != null and bool(_missions.call("is_done")):
-				return "«A primeira noite» completa — primeira noite passada!"
+				return "«A primeira noite» completa — primeira noite passada!" + alvo
 			var passo := int(_missions.call("get_step_index")) if _missions != null else 0
-			return "Passo %d de 5 — «A primeira noite» · %s" % [passo + 1, String(_missions.call("get_step_text")) if _missions != null else ""]
+			return "Passo %d de 5 — «A primeira noite» · %s%s" % [passo + 1, String(_missions.call("get_step_text")) if _missions != null else "", alvo]
 		"relogio":
 			var hora := float(_day_night.call("get_hour")) if _day_night != null else 8.0
 			var fase := String(_day_night.call("get_phase_name")) if _day_night != null else ""

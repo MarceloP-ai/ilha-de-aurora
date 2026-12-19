@@ -631,6 +631,8 @@ func _etapa_clima() -> void:
 		_gotas_tela.setup(_clima, _gotas_on)
 		if _warmth != null and _warmth.has_method("set_clima"):
 			_warmth.set_clima(_clima)
+		if _missions != null and _missions.has_method("set_clima"):
+			_missions.set_clima(_clima)
 		if _vagalumes != null and _vagalumes.has_method("set_clima"):
 			_vagalumes.set_clima(_clima)
 	# Aura azul do monolito (aprovada 2026-12-17): mistério

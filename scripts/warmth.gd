@@ -57,6 +57,7 @@ var _warmth := 100.0
 var _zero_t := 0.0
 var _cold_warned := false
 var _was_night := false
+var _aviso_entardecer_feito := false
 # Desmaio: 0 = nada, 1 = a deitar, 2 = fade para preto,
 # 3 = a acordar no abrigo (fade de volta).
 var _faint_state := 0
@@ -420,12 +421,56 @@ func _update_faint(delta: float) -> void:
 	_update_hud()
 
 
+func _verificar_aviso_entardecer() -> void:
+	# Preparação antes da punição: uma vez por entardecer,
+	# entre 18:30 e 20:59, diz exatamente o que falta para a
+	# noite (abrigo/fogueira/tocha/cama) e o risco do clima.
+	if _day_night == null or _resources == null:
+		return
+	var hora := float(_day_night.get_hour())
+	if hora >= 6.0 and hora < 12.0:
+		_aviso_entardecer_feito = false
+		return
+	if _aviso_entardecer_feito or hora < 18.5 or hora >= 21.0:
+		return
+	if _blocked() or (_missions != null and _missions.is_sleeping()):
+		return
+	_aviso_entardecer_feito = true
+	var faltas: Array[String] = []
+	var tem_abrigo: bool = _placement != null \
+		and not _placement.get_shelter_infos().is_empty()
+	var tem_fogueira: bool = _placement != null \
+		and not _placement.get_fire_positions().is_empty()
+	if not tem_abrigo:
+		faltas.append("abrigo")
+	if not tem_fogueira:
+		faltas.append("fogueira")
+	if not _resources.has_torch():
+		faltas.append("tocha")
+	if not _resources.bed_built():
+		faltas.append("cama")
+	var previsao := ""
+	if _clima != null and _clima.has_method("get_previsao_texto"):
+		previsao = String(_clima.get_previsao_texto())
+	if faltas.is_empty():
+		if previsao.contains("tempestade") \
+				or previsao.contains("chuva"):
+			_resources.show_toast(
+				"Noite preparada · %s. Fica perto do abrigo." % previsao)
+		return
+	var texto := "A noite vem aí: falta %s." % ", ".join(faltas)
+	if previsao != "":
+		texto += " Clima: %s." % previsao
+	_resources.show_toast(texto)
+
+
 func _process(delta: float) -> void:
 	if _faint_state != 0:
 		_update_faint(delta)
 		return
 	if _day_night == null or _nino == null:
 		return
+	_verificar_aviso_entardecer()
 	var night := is_night()
 	if not night:
 		# De dia: calor sempre cheio — nada muda, nada cai.

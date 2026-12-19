@@ -112,6 +112,7 @@ var _suprimir_coleta_ate_quadro := -1
 var _toast: Label = null
 var _toast_panel: PanelContainer = null
 var _toast_timer := 0.0
+var _toast_fila: Array[String] = []
 
 func setup(nino: Node3D, canvas: CanvasLayer) -> void:
 	_nino = nino
@@ -378,10 +379,15 @@ func show_toast(text: String) -> void:
 	_show_toast(text)
 
 
+func get_toast_fila() -> Array:
+	return _toast_fila.duplicate()
+
+
 func hide_toast_if(text: String) -> void:
 	# Apaga ja um aviso especifico (ex.: "Local invalido"
 	# do posicionamento quando o fantasma volta a valido),
 	# sem tocar noutro aviso que entretanto o substituiu.
+	_toast_fila.erase(text)
 	if _toast != null and _toast.text == text:
 		_toast_timer = 0.0
 		if _toast_panel != null:
@@ -1158,11 +1164,29 @@ func apply_safe_area(m: Vector4) -> void:
 	IlhaGohud.shift_edge(_toast_panel, "bottom_center", m)
 
 
+func _toast_eh_coleta(text: String) -> bool:
+	return text.begins_with("+") or " (" in text and "/" in text
+
+
 func _show_toast(text: String) -> void:
+	if _toast == null:
+		return
+	# Avisos importantes não se apagam uns aos outros: objetivo,
+	# frio, ferramenta e clima entram numa fila curta. O spam
+	# de coleta continua imediato e nunca fica preso na fila.
+	if _toast_timer > 0.4 and _toast.text != text \
+			and not _toast_eh_coleta(text) \
+			and text not in _toast_fila and _toast_fila.size() < 3:
+		_toast_fila.append(text)
+		return
+	if _toast_timer > 0.4 and _toast_eh_coleta(text) \
+			and not _toast_eh_coleta(_toast.text):
+		return
 	_toast.text = text
 	if _toast_panel != null:
 		_toast_panel.modulate = Color(1, 1, 1, 1)
-	_toast_timer = 2.5
+	_toast_timer = clampf(2.5 + float(text.length()) / 55.0,
+		2.5, 4.5)
 
 
 func _horizontal_dist(a: Vector3, b: Vector3) -> float:
@@ -1191,6 +1215,119 @@ func _nearest_node() -> Dictionary:
 			best_d = d
 			best = n
 	return best
+
+const FONTES_POR_RECURSO := {
+	"madeira": ["madeira", "tabuas", "arbusto", "palmeira",
+		"coqueiro", "arvore_bosque"],
+	"folhas": ["folhas", "arbusto", "palmeira", "coqueiro",
+		"arvore_bosque"],
+	"pedra": ["pedrinhas", "pedra", "rocha_praia", "rocha",
+		"areia"],
+	"sucata": ["sucata", "areia"],
+	"minerio": ["rocha"],
+}
+
+
+func _fonte_acessivel(n: Dictionary) -> bool:
+	var req := _required_tool(String(n["type"]))
+	return req == "" or (_tools != null and _tools.has_tool(req))
+
+
+func fonte_mais_proxima(recurso: String) -> Dictionary:
+	# Fonte ativa mais próxima que rende o recurso pedido.
+	# Prefere sempre uma fonte utilizável com as ferramentas
+	# atuais; só aponta uma bloqueada se não houver alternativa.
+	if _nino == null or not FONTES_POR_RECURSO.has(recurso):
+		return {}
+	var tipos: Array = FONTES_POR_RECURSO[recurso]
+	var melhor := {}
+	var melhor_pontos := 1.0e9
+	for n in _nodes:
+		if not bool(n["active"]) or String(n["type"]) not in tipos:
+			continue
+		var dist := _horizontal_dist(_nino.position, n["pos"])
+		var acessivel := _fonte_acessivel(n)
+		var pontos := dist + (0.0 if acessivel else 1000.0)
+		if pontos < melhor_pontos:
+			melhor_pontos = pontos
+			melhor = {
+				"pos": n["pos"], "dist": dist,
+				"tipo": String(n["type"]),
+				"rotulo": String(TYPE_NAMES.get(
+					String(n["type"]), String(n["type"]))),
+				"ferramenta": _required_tool(String(n["type"])),
+				"acessivel": acessivel,
+			}
+	return melhor
+
+
+func fonte_coleta_mais_proxima() -> Dictionary:
+	# Para o passo "coletar": qualquer fonte utilizável agora,
+	# sem mandar o jogador a uma árvore/rocha sem ferramenta.
+	if _nino == null:
+		return {}
+	var melhor := {}
+	var melhor_dist := 1.0e9
+	for n in _nodes:
+		if not bool(n["active"]) or not _fonte_acessivel(n):
+			continue
+		var dist := _horizontal_dist(_nino.position, n["pos"])
+		if dist < melhor_dist:
+			melhor_dist = dist
+			melhor = {
+				"pos": n["pos"], "dist": dist,
+				"tipo": String(n["type"]),
+				"rotulo": String(TYPE_NAMES.get(
+					String(n["type"]), String(n["type"]))),
+				"ferramenta": _required_tool(String(n["type"])),
+				"acessivel": true,
+			}
+	return melhor
+
+
+static func rumo_ecra(de: Vector3, para: Vector3) -> Dictionary:
+	# Câmara isométrica fixa a partir de (+x,+z): direita do
+	# ecrã ~= (+x,-z), cima do ecrã no chão ~= (-x,-z).
+	var d := Vector2(para.x - de.x, para.z - de.z)
+	var dist := d.length()
+	if dist < 0.05:
+		return {"dist": dist, "angulo": 0.0, "texto": "aqui"}
+	var direita := (d.x - d.y) / sqrt(2.0)
+	var cima := (-d.x - d.y) / sqrt(2.0)
+	var angulo := atan2(-cima, direita)
+	var setores := ["para a direita", "para baixo e à direita",
+		"para baixo", "para baixo e à esquerda",
+		"para a esquerda", "para cima e à esquerda",
+		"para cima", "para cima e à direita"]
+	var idx := posmod(int(round(angulo / (PI / 4.0))), 8)
+	return {"dist": dist, "angulo": angulo,
+		"texto": setores[idx]}
+
+
+func texto_falta_com_fonte(cost: Dictionary) -> String:
+	var falta := _missing_for_cost(cost)
+	if falta == "":
+		return ""
+	var partes: Array[String] = []
+	for recurso in cost:
+		if int(_inventory.get(recurso, 0)) >= int(cost[recurso]):
+			continue
+		var fonte := fonte_mais_proxima(String(recurso))
+		if fonte.is_empty():
+			partes.append("sem fonte ativa de %s" %
+				String(TYPE_NAMES.get(recurso, recurso)))
+			continue
+		var rumo := rumo_ecra(_nino.position, fonte["pos"])
+		var ferramenta := String(fonte.get("ferramenta", ""))
+		var nota_tool := ""
+		if ferramenta != "" and not bool(fonte["acessivel"]):
+			nota_tool = " (precisa de %s)" % ferramenta
+		partes.append("%s a %.0f m, %s%s" % [
+			String(fonte["rotulo"]), float(fonte["dist"]),
+			String(rumo["texto"]), nota_tool])
+	return "Faltam %s. Fonte mais próxima: %s." % [
+		falta, "; ".join(partes)]
+
 
 func is_placing() -> bool:
 	return _placing
@@ -1748,7 +1885,8 @@ func get_survival_book_state(entry: Dictionary) -> Dictionary:
 			return {"estado": "mesa",
 				"nota": "Coloca uma Fogueira primeiro — a forte evolui a que já tens."}
 		if not can_afford(get_craft_cost(entry)):
-			return {"estado": "falta", "nota": "Faltam materiais."}
+			return {"estado": "falta",
+				"nota": texto_falta_com_fonte(get_craft_cost(entry))}
 		return {"estado": "ok",
 			"nota": "Mesa por perto: craft avançado destravado!"}
 	if kind == "tool" and _tools != null and _tools.has_tool(id):
@@ -1763,7 +1901,8 @@ func get_survival_book_state(entry: Dictionary) -> Dictionary:
 			and not _placement.can_build(id) and can_afford(cost):
 		return {"estado": "tens", "nota": "Limite atingido."}
 	if not can_afford(cost):
-		return {"estado": "falta", "nota": "Faltam materiais."}
+		return {"estado": "falta",
+				"nota": texto_falta_com_fonte(get_craft_cost(entry))}
 	return {"estado": "ok", "nota": "Tens todos os materiais!"}
 
 
@@ -1990,7 +2129,11 @@ func _process(delta: float) -> void:
 	# Mensagem some devagar (o fade é na pílula, não no texto).
 	if _toast_timer > 0.0:
 		_toast_timer -= delta
-		if _toast_panel != null:
+		if _toast_timer <= 0.0 and not _toast_fila.is_empty():
+			var proximo: String = _toast_fila.pop_front()
+			_toast_timer = 0.0
+			_show_toast(proximo)
+		elif _toast_panel != null:
 			if _toast_timer <= 0.0:
 				_toast_panel.modulate = Color(1, 1, 1, 0)
 			elif _toast_timer < 0.5:

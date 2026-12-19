@@ -17,6 +17,8 @@ extends Node
 ## ocupado: sem dormir, desmaiar, posicionar ou painéis abertos).
 
 const SAVE_PATH := "user://ilha_save.cfg"
+const SAVE_BACKUP_PATH := "user://ilha_save.cfg.bak"
+const SAVE_TEMP_PATH := "user://ilha_save.cfg.tmp"
 # Fase 1 (ilha 60x60) — MIGRAÇÃO DE SAVE (decisão registada):
 # os saves v1 NÃO são invalidados. Ao carregar um save v1, a
 # posição do Nino é escalada ×2,5 (e limitada ao novo limite da
@@ -52,6 +54,12 @@ var _clima: Node = null
 var _viking: Node = null
 var _lobo: Node = null
 var _autosave_t := 0.0
+# Caminhos substituíveis só pela auditoria (produção usa os
+# constantes acima e o formato/versão do save não muda).
+var _save_path := SAVE_PATH
+var _backup_path := SAVE_BACKUP_PATH
+var _temp_path := SAVE_TEMP_PATH
+var _ultimo_carregamento_recuperado := false
 
 
 func setup(nino: Node3D, resources_node: Node, tools_node: Node, missions_node: Node, day_night_node: Node, placement_node: Node, warmth_node: Node, main_node: Node, livro_node: Node = null, clima_node: Node = null, viking_node: Node = null, lobo_node: Node = null) -> void:
@@ -70,7 +78,42 @@ func setup(nino: Node3D, resources_node: Node, tools_node: Node, missions_node: 
 
 
 func has_save() -> bool:
-	return FileAccess.file_exists(SAVE_PATH)
+	return _cfg_valido(_save_path) != null \
+		or _cfg_valido(_backup_path) != null
+
+
+func ultimo_carregamento_recuperado() -> bool:
+	return _ultimo_carregamento_recuperado
+
+
+func _cfg_valido(path: String) -> ConfigFile:
+	if not FileAccess.file_exists(path):
+		return null
+	var cfg := ConfigFile.new()
+	if cfg.load(path) != OK:
+		return null
+	var ver := int(cfg.get_value("meta", "version", 0))
+	if ver < 1 or ver > SAVE_VERSION:
+		return null
+	# Estrutura mínima: um ficheiro truncado/estranho não pode
+	# apagar a sessão atual nem ser tratado como progresso.
+	if not cfg.has_section_key("nino", "x") \
+			or not cfg.has_section_key("nino", "z") \
+			or not cfg.has_section_key("time", "hour"):
+		return null
+	return cfg
+
+
+func _copiar_ficheiro(origem: String, destino: String) -> bool:
+	var bytes := FileAccess.get_file_as_bytes(origem)
+	if bytes.is_empty():
+		return false
+	var f := FileAccess.open(destino, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.store_buffer(bytes)
+	f.close()
+	return _cfg_valido(destino) != null
 
 
 func save_game(quiet: bool = false) -> bool:
@@ -116,8 +159,29 @@ func save_game(quiet: bool = false) -> bool:
 		cfg.set_value("clima", "nuvem", float(clima.get("nuvem", 0.0)))
 		cfg.set_value("clima", "vento", float(clima.get("vento", 0.0)))
 		cfg.set_value("clima", "rng_state", int(clima.get("rng_state", 0)))
-	var err: int = cfg.save(SAVE_PATH)
+	# Escrita segura: grava e valida um temporário; só depois
+	# preserva o save anterior válido como .bak e promove o
+	# novo. Se a app fechar a meio, pelo menos um dos dois
+	# ficheiros continua íntegro e carregável.
+	var err: int = cfg.save(_temp_path)
+	if err != OK or _cfg_valido(_temp_path) == null:
+		DirAccess.remove_absolute(_temp_path)
+		return false
+	if _cfg_valido(_save_path) != null \
+			and not _copiar_ficheiro(_save_path, _backup_path):
+		DirAccess.remove_absolute(_temp_path)
+		return false
+	if FileAccess.file_exists(_save_path):
+		DirAccess.remove_absolute(_save_path)
+	err = DirAccess.rename_absolute(_temp_path, _save_path)
 	if err != OK:
+		# Alguns sistemas de ficheiros recusam rename entre
+		# nomes user://; copiar o temporário já validado mantém
+		# o mesmo resultado sem tocar no .bak.
+		if not _copiar_ficheiro(_temp_path, _save_path):
+			return false
+		DirAccess.remove_absolute(_temp_path)
+	if _cfg_valido(_save_path) == null:
 		return false
 	if not quiet and _resources.has_method("show_toast"):
 		_resources.show_toast("Progresso guardado!")
@@ -125,16 +189,16 @@ func save_game(quiet: bool = false) -> bool:
 
 
 func load_game() -> bool:
-	if not has_save():
-		return false
-	var cfg := ConfigFile.new()
-	if cfg.load(SAVE_PATH) != OK:
+	var cfg := _cfg_valido(_save_path)
+	_ultimo_carregamento_recuperado = false
+	if cfg == null:
+		cfg = _cfg_valido(_backup_path)
+		_ultimo_carregamento_recuperado = cfg != null
+	if cfg == null:
 		return false
 	# v1 = ilha 32x32 (migra, ver SAVE_VERSION_OLD); v2 = ilha
 	# 60x60; qualquer outra versão é rejeitada (não se adivinha).
 	var ver := int(cfg.get_value("meta", "version", 0))
-	if ver < 1 or ver > SAVE_VERSION:
-		return false
 	var migrating := ver < SAVE_VERSION
 	# Ordem: hora primeiro (o calor e as missões dependem dela),
 	# depois recursos (camas e nós), ferramentas, missões,
@@ -242,13 +306,17 @@ func load_game() -> bool:
 	if _warmth != null and _warmth.has_method("debug_set_warmth"):
 		_warmth.debug_set_warmth(float(cfg.get_value("warmth", "value", 100.0)))
 	if _resources != null and _resources.has_method("show_toast"):
-		_resources.show_toast("Progresso carregado!")
+		_resources.show_toast(
+			"Save recuperado da cópia de segurança!" \
+			if _ultimo_carregamento_recuperado \
+			else "Progresso carregado!")
 	return true
 
 
 func delete_save() -> void:
-	if has_save():
-		DirAccess.remove_absolute(SAVE_PATH)
+	for path in [_save_path, _backup_path, _temp_path]:
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)
 
 
 func _busy() -> bool:

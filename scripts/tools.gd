@@ -169,7 +169,8 @@ func use_hit() -> bool:
 	if _equipped == "":
 		return true
 	var cost: int = int((TOOL_DEFS[_equipped] as Dictionary)["dur_cost"])
-	_owned[_equipped] = int(_owned[_equipped]) - cost
+	var antes := int(_owned[_equipped])
+	_owned[_equipped] = antes - cost
 	if int(_owned[_equipped]) <= 0:
 		var name: String = get_tool_name(_equipped)
 		_owned.erase(_equipped)
@@ -179,6 +180,17 @@ func use_hit() -> bool:
 			_resources.vibrate(120)
 			_resources.show_toast("O %s partiu-se!" % name.to_lower())
 		return false
+	# Aviso antes da quebra: ao cruzar 20, diz quantos golpes
+	# restam e como reparar, em vez de a ferramenta sumir sem
+	# preparação. Só uma vez por cruzamento.
+	if antes > 20 and int(_owned[_equipped]) <= 20 \
+			and _resources != null:
+		var golpes := int(ceil(float(_owned[_equipped]) / float(cost)))
+		var reparo := "repara no Livro (2 Madeira + 1 Minério)"
+		if not _resources.can_afford(REPAIR_COST):
+			reparo = _resources.texto_falta_com_fonte(REPAIR_COST)
+		_resources.show_toast("%s quase a partir: %d golpes. %s" % [
+			get_tool_name(_equipped), golpes, reparo])
 	_resources.refresh_tool_ui()
 	return true
 

@@ -71,6 +71,11 @@ var _sleep_panel: Control = null
 
 
 var _placement: Node = null
+var _clima: Node = null
+var _compass: Control = null
+var _compass_arrow: Polygon2D = null
+var _compass_dot: Polygon2D = null
+var _compass_frame := 0
 
 
 func setup(nino: Node3D, canvas: CanvasLayer, resources_node: Node, day_night_node: Node) -> void:
@@ -78,6 +83,10 @@ func setup(nino: Node3D, canvas: CanvasLayer, resources_node: Node, day_night_no
 	_resources = resources_node
 	_day_night = day_night_node
 	_build_hud(canvas)
+
+
+func set_clima(clima_node: Node) -> void:
+	_clima = clima_node
 
 
 func set_placement(p: Node) -> void:
@@ -164,6 +173,118 @@ func apply_save_data(d: Dictionary) -> void:
 	_step = clampi(int(d.get("step", 0)), 0, STEPS.size())
 	_done = bool(d.get("done", false))
 	_update_hud()
+	_atualizar_bussola(true)
+
+
+func _alvo_de_custo(cost: Dictionary, rotulo: String) -> Dictionary:
+	if _resources == null:
+		return {}
+	var inv: Dictionary = _resources.get_inventory()
+	for recurso in cost:
+		if int(inv.get(recurso, 0)) < int(cost[recurso]):
+			var fonte: Dictionary = _resources.fonte_mais_proxima(
+				String(recurso))
+			if not fonte.is_empty():
+				fonte["rotulo"] = "%s para %s" % [
+					String(fonte["rotulo"]), rotulo]
+				return fonte
+	return {}
+
+
+func _alvo_seguro() -> Dictionary:
+	if _nino == null:
+		return {}
+	var candidatos: Array = []
+	if _placement != null:
+		for info in _placement.get_shelter_infos():
+			var c: Vector2 = info["pos"]
+			candidatos.append({"pos": Vector3(c.x, _nino.position.y, c.y),
+				"rotulo": "abrigo"})
+		for fp in _placement.get_fire_positions():
+			candidatos.append({"pos": fp, "rotulo": "fogueira"})
+	if _resources != null:
+		for bp in _resources.get_bed_positions():
+			candidatos.append({"pos": bp, "rotulo": "cama"})
+	var melhor := {}
+	var melhor_dist := 1.0e9
+	for c in candidatos:
+		var dist := _horizontal_dist(_nino.position, c["pos"])
+		if dist < melhor_dist:
+			melhor_dist = dist
+			melhor = c.duplicate()
+			melhor["dist"] = dist
+	return melhor
+
+
+func alvo_objetivo() -> Dictionary:
+	# Alvo espacial do passo atual para a bússola. Sem alvo
+	# quando a ação é abrir o Livro/posicionar; depois da
+	# primeira noite, ao entardecer/noite aponta segurança.
+	if _nino == null:
+		return {}
+	var alvo := {}
+	if _done:
+		var hora := float(_day_night.get_hour()) \
+			if _day_night != null else 12.0
+		if hora >= 18.5 or hora < 6.0:
+			alvo = _alvo_seguro()
+			if not alvo.is_empty():
+				alvo["rotulo"] = "segurança: " + String(alvo["rotulo"])
+	elif _step == 0:
+		alvo = {"pos": WRECKAGE_POS, "rotulo": "destroços"}
+	elif _step == 1 and _resources != null:
+		alvo = _resources.fonte_coleta_mais_proxima()
+	elif _step == 2 and _resources != null:
+		alvo = _alvo_de_custo(
+			(_resources.get_recipe("tocha").get("cost", {}) as Dictionary),
+			"a tocha")
+	elif _step == 3 and _resources != null:
+		var custo_cama: Dictionary = {}
+		if _placement != null:
+			custo_cama = _placement.get_cost("cama")
+		alvo = _alvo_de_custo(custo_cama, "a cama")
+	elif _step == 4:
+		var cama := _nearest_bed_info()
+		if not cama.is_empty():
+			alvo = {"pos": cama["pos"], "rotulo": "cama"}
+	if alvo.is_empty():
+		return {}
+	var rumo: Dictionary = _resources.rumo_ecra(
+		_nino.position, alvo["pos"]) if _resources != null else {}
+	alvo["dist"] = float(rumo.get("dist",
+		_horizontal_dist(_nino.position, alvo["pos"])))
+	alvo["angulo"] = float(rumo.get("angulo", 0.0))
+	alvo["rumo"] = String(rumo.get("texto", ""))
+	return alvo
+
+
+func texto_alvo_objetivo() -> String:
+	var alvo := alvo_objetivo()
+	if alvo.is_empty():
+		return ""
+	if float(alvo["dist"]) <= 2.0:
+		return "%s aqui" % String(alvo["rotulo"])
+	return "%s a %.0f m, %s" % [String(alvo["rotulo"]),
+		float(alvo["dist"]), String(alvo["rumo"])]
+
+
+func _atualizar_bussola(forcar := false) -> void:
+	if _compass_arrow == null:
+		return
+	# A procura da fonte é barata, mas não precisa de correr
+	# a cada quadro: 4x/s chega para uma seta de orientação.
+	_compass_frame += 1
+	if not forcar and _compass_frame % 15 != 0:
+		return
+	var alvo := alvo_objetivo()
+	var tem_alvo := not alvo.is_empty() and float(alvo["dist"]) > 2.0
+	_compass_arrow.visible = tem_alvo
+	if _compass_dot != null:
+		_compass_dot.visible = not alvo.is_empty() and not tem_alvo
+	if tem_alvo:
+		_compass_arrow.rotation = float(alvo["angulo"])
+	if _compass != null:
+		_compass.tooltip_text = texto_alvo_objetivo()
 
 
 func is_night() -> bool:
@@ -294,11 +415,35 @@ func _build_hud(canvas: CanvasLayer) -> void:
 	obj_row.alignment = BoxContainer.ALIGNMENT_BEGIN
 	panel.add_child(obj_row)
 	var compass := Control.new()
-	compass.custom_minimum_size = Vector2(22, 22)
+	compass.name = "BussolaObjetivo"
+	compass.custom_minimum_size = Vector2(26, 26)
 	compass.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	compass.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	obj_row.add_child(compass)
-	ThemedButtons._draw_icon(compass, "bussola", Vector2(0, 0), 22.0)
+	_compass = compass
+	var fundo := Polygon2D.new()
+	fundo.polygon = PackedVector2Array([
+		Vector2(13, 1), Vector2(25, 13), Vector2(13, 25),
+		Vector2(1, 13)])
+	fundo.color = Color(0.16, 0.22, 0.30, 0.95)
+	compass.add_child(fundo)
+	_compass_arrow = Polygon2D.new()
+	_compass_arrow.name = "SetaObjetivo"
+	_compass_arrow.position = Vector2(13, 13)
+	_compass_arrow.polygon = PackedVector2Array([
+		Vector2(10, 0), Vector2(-7, -6), Vector2(-3, 0),
+		Vector2(-7, 6)])
+	_compass_arrow.color = Color(1.0, 0.78, 0.28)
+	compass.add_child(_compass_arrow)
+	_compass_dot = Polygon2D.new()
+	_compass_dot.name = "PontoObjetivo"
+	_compass_dot.position = Vector2(13, 13)
+	_compass_dot.polygon = PackedVector2Array([
+		Vector2(0, -5), Vector2(5, 0), Vector2(0, 5),
+		Vector2(-5, 0)])
+	_compass_dot.color = Color(0.55, 0.95, 0.55)
+	_compass_dot.visible = false
+	compass.add_child(_compass_dot)
 	_hud_label = Label.new()
 	# Novo HUD: objetivo curto na barra superior (308 px) com
 	# elipse — o texto completo vive na faixa de detalhe
@@ -434,6 +579,7 @@ func _update_hud() -> void:
 		_hud_label.text = "Objetivo: Coletar 3 recursos (%d/%d)" % [mini(total, COLLECT_GOAL), COLLECT_GOAL]
 	else:
 		_hud_label.text = "Objetivo: " + get_step_text_curto()
+	_atualizar_bussola()
 
 
 func _complete_step() -> void:
@@ -445,6 +591,7 @@ func _complete_step() -> void:
 	if _resources != null:
 		_resources.show_toast("Objetivo cumprido!")
 	_update_hud()
+	_atualizar_bussola(true)
 
 
 func _horizontal_dist(a: Vector3, b: Vector3) -> float:
@@ -533,9 +680,17 @@ func _process(delta: float) -> void:
 				_update_hud()
 				if _resources != null:
 					_resources.show_toast("Primeira noite passada!")
+					if _clima != null and _clima.has_method("get_resumo_amanhecer"):
+						_resources.show_toast(
+							_clima.get_resumo_amanhecer())
 			else:
 				if _resources != null:
 					_resources.show_toast("Acordaste às %02d:%02d" % [int(end_hour), int((end_hour - int(end_hour)) * 60.0)])
+					if end_hour >= 5.5 and end_hour < 12.0 \
+							and _clima != null \
+							and _clima.has_method("get_resumo_amanhecer"):
+						_resources.show_toast(
+							_clima.get_resumo_amanhecer())
 			if _nino != null and _nino.has_method("wake_up_to"):
 				# Acordar AO LADO da cama, num sítio LIVRE: o
 				# placement.gd testa os 4 lados da cama e escolhe

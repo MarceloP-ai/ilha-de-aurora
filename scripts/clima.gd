@@ -208,6 +208,39 @@ func is_sheltered(pos: Vector3) -> bool:
 	return false
 
 
+func _nome_tipo(tipo: String) -> String:
+	match tipo:
+		"tempestade":
+			return "tempestade"
+		"garoa":
+			return "garoa"
+		"chuva_fria":
+			return "chuva fria"
+		"chuva":
+			return "chuva"
+	return "céu limpo"
+
+
+func get_previsao_texto() -> String:
+	# Previsão honesta a partir do estado já decidido pelo
+	# sistema (não inventa um segundo sorteio): nublado é
+	# chuva a chegar; limpo com próximo tipo é risco próximo.
+	if is_raining():
+		return "%s agora" % get_estado_nome().to_lower()
+	if _estado == "nublado":
+		var tipo := _proximo_tipo if _proximo_tipo != "" \
+			else String(_perfil()["tipo"])
+		return "%s a chegar" % _nome_tipo(tipo)
+	if _proximo_tipo != "" and _timer <= 120.0:
+		return "risco de %s em breve" % _nome_tipo(_proximo_tipo)
+	return "sem chuva prevista já"
+
+
+func get_resumo_amanhecer() -> String:
+	return "Dia %d · %s · %s" % [_dia + 1,
+		get_estacao_nome(), get_previsao_texto()]
+
+
 func get_save_data() -> Dictionary:
 	return {
 		"dia": _dia,
