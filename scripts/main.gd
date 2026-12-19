@@ -1102,39 +1102,67 @@ func _on_coleta_modo_toggle() -> void:
 	_update_settings_labels()
 
 
+func _atualizar_botao_config(b: Button, rotulo: String,
+		estado: String, ligado: int = -1) -> void:
+	# Interface V2: rotulo a esquerda, estado/valor a direita e
+	# pilula nos interruptores. O texto completo continua
+	# legivel sem depender so da cor da pilula.
+	if b == null:
+		return
+	ThemedButtons.set_text(b, rotulo)
+	var estado_lab := b.find_child("EstadoConfig", true, false) as Label
+	if estado_lab != null:
+		estado_lab.text = estado
+		if ligado >= 0:
+			estado_lab.add_theme_color_override("font_color",
+				Color(0.55, 0.88, 0.95) if ligado == 1 else Color(0.80, 0.80, 0.76))
+	var pilula := b.find_child("PilulaConfig", true, false) as PanelContainer
+	if pilula != null and ligado >= 0:
+		pilula.add_theme_stylebox_override("panel", _estilo_config_v2(
+			Color(0.05, 0.55, 0.68) if ligado == 1 else Color(0.22, 0.25, 0.27),
+			Color(0.45, 0.90, 1.0) if ligado == 1 else Color(0.55, 0.58, 0.58), 15))
+		var knob := pilula.find_child("KnobConfig", true, false) as PanelContainer
+		if knob != null:
+			knob.position = Vector2(29, 3) if ligado == 1 else Vector2(3, 3)
+
+
 func _update_settings_labels() -> void:
-	if _sound_btn != null:
-		ThemedButtons.set_text(_sound_btn, "Som: Ligado" if _sound_on else "Som: Desligado")
-	if _fps_btn != null:
-		ThemedButtons.set_text(_fps_btn, "FPS: Ligado" if _fps_on else "FPS: Desligado")
-	if _gotas_btn != null:
-		ThemedButtons.set_text(_gotas_btn, "Gotas na tela: Ligado" if _gotas_on else "Gotas na tela: Desligado")
-	if _prova_btn != null:
-		ThemedButtons.set_text(_prova_btn, "Prova: Ligada" if _prova_on else "Prova: Desligada")
-	if _limite_fps_btn != null:
-		ThemedButtons.set_text(_limite_fps_btn, "Limite %d FPS" % _limite_fps)
-	if _vibracao_btn != null:
-		ThemedButtons.set_text(_vibracao_btn, "Vibração: Ligada" if _vibracao_on else "Vibração: Desligada")
-	if _texto_btn != null:
-		ThemedButtons.set_text(_texto_btn, "Texto: %d%%" % int(round(_texto_escala * 100.0)))
-	if _contraste_btn != null:
-		ThemedButtons.set_text(_contraste_btn, "Alto contraste: Ligado" if _alto_contraste else "Alto contraste: Desligado")
-	if _icones_texto_btn != null:
-		ThemedButtons.set_text(_icones_texto_btn, "Ícones + texto: Ligado" if _icones_texto else "Ícones + texto: Desligado")
-	if _movimento_btn != null:
-		ThemedButtons.set_text(_movimento_btn, "Reduzir movimento: Ligado" if _reduzir_movimento else "Reduzir movimento: Desligado")
-	if _chuva_suave_btn != null:
-		ThemedButtons.set_text(_chuva_suave_btn, "Chuva suave: Ligada" if _chuva_suave else "Chuva suave: Desligada")
-	if _coleta_btn != null:
-		var modos := ["Segurar", "Toque a toque", "Alternância"]
-		ThemedButtons.set_text(_coleta_btn, "Coleta: " + modos[_coleta_modo])
+	_atualizar_botao_config(_sound_btn, "Som",
+		"Ligado" if _sound_on else "Desligado", 1 if _sound_on else 0)
+	_atualizar_botao_config(_fps_btn, "Exibir FPS",
+		"Ligado" if _fps_on else "Desligado", 1 if _fps_on else 0)
+	_atualizar_botao_config(_gotas_btn, "Gotas na tela",
+		"Ligado" if _gotas_on else "Desligado", 1 if _gotas_on else 0)
+	_atualizar_botao_config(_prova_btn,
+		"Desligar" if _prova_on else "Ligar", "")
+	_atualizar_botao_config(_limite_fps_btn, "Limite de FPS",
+		"‹  %d FPS  ›" % _limite_fps)
+	_atualizar_botao_config(_vibracao_btn, "Vibração",
+		"Ligada" if _vibracao_on else "Desligada", 1 if _vibracao_on else 0)
+	_atualizar_botao_config(_texto_btn, "Tamanho do texto",
+		"‹  %d%%  ›" % int(round(_texto_escala * 100.0)))
+	_atualizar_botao_config(_contraste_btn, "Alto contraste",
+		"Ligado" if _alto_contraste else "Desligado",
+		1 if _alto_contraste else 0)
+	_atualizar_botao_config(_icones_texto_btn, "Ícones + texto",
+		"Ligado" if _icones_texto else "Desligado",
+		1 if _icones_texto else 0)
+	_atualizar_botao_config(_movimento_btn, "Reduzir movimento",
+		"Ligado" if _reduzir_movimento else "Desligado",
+		1 if _reduzir_movimento else 0)
+	_atualizar_botao_config(_chuva_suave_btn, "Chuva suave",
+		"Ligada" if _chuva_suave else "Desligada",
+		1 if _chuva_suave else 0)
+	var modos := ["Segurar", "Toque a toque", "Alternância"]
+	_atualizar_botao_config(_coleta_btn, "Coleta",
+		"‹  " + modos[_coleta_modo] + "  ›")
 	if _restart_btn != null:
-		ThemedButtons.set_text(_restart_btn, "Toca outra vez para confirmar" if _restart_armed else "Reiniciar sessão")
+		ThemedButtons.set_text(_restart_btn,
+			"Tocar outra vez" if _restart_armed else "Reiniciar sessão")
 	if _load_btn != null:
 		var has := _save_game != null and _save_game.has_method("has_save") and bool(_save_game.has_save())
 		_load_btn.disabled = not has
-		ThemedButtons.set_text(_load_btn, "Carregar progresso" if has else "Carregar progresso (sem save)")
-
+		ThemedButtons.set_text(_load_btn, "Carregar" if has else "Sem save")
 
 func _on_sound_toggle() -> void:
 	_sound_on = not _sound_on
@@ -1226,22 +1254,137 @@ func _close_settings() -> void:
 			_settings_root.visible = false
 
 
+func _estilo_config_v2(fundo: Color, borda: Color, raio: int) -> StyleBoxFlat:
+	var st := StyleBoxFlat.new()
+	st.bg_color = fundo
+	st.border_color = borda
+	st.set_border_width_all(1)
+	st.set_corner_radius_all(raio)
+	st.content_margin_left = 14
+	st.content_margin_right = 14
+	st.content_margin_top = 6
+	st.content_margin_bottom = 6
+	return st
+
+
 func _botao_config(nome: String, texto: String, largura: float,
-		icone: String, metodo: Callable, tipo: String = "wood") -> Button:
+		icone: String, metodo: Callable, tipo: String = "wood",
+		modo: String = "acao") -> Button:
+	# Interface V2 (referencia do Marcelo, recriada por codigo):
+	# linha escura azul-petroleo, icone da familia do jogo a
+	# esquerda, rotulo, estado/valor a direita e pilula nos
+	# interruptores. Nomes e handlers sao os mesmos de antes.
 	var b := Button.new()
 	b.name = nome
 	b.text = texto
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(largura, 46)
-	b.add_theme_font_size_override("font_size", 18)
+	b.custom_minimum_size = Vector2(largura, 52 if modo in ["perigo", "continuar"] else 46)
+	b.add_theme_font_size_override("font_size", 16 if modo == "pequeno" else 19)
 	ThemedButtons.style_button(b, tipo, icone)
+	if icone == "":
+		# Sem icone: esconder o quadrado verde de fallback do
+		# ThemedButtons (o x de fechar lia-se com um certo verde).
+		for filho in b.get_children():
+			if filho is Control and filho.name != "ThemedLabel":
+				(filho as Control).visible = false
+	var fundo := Color(0.09, 0.15, 0.18, 0.96)
+	var borda := Color(0.25, 0.38, 0.42)
+	if modo == "perigo":
+		fundo = Color(0.32, 0.13, 0.10)
+		borda = Color(0.72, 0.35, 0.25)
+	elif modo == "continuar":
+		fundo = Color(0.05, 0.42, 0.27)
+		borda = Color(0.25, 0.85, 0.55)
+	elif modo == "pequeno":
+		fundo = Color(0.16, 0.13, 0.10)
+		borda = Color(0.55, 0.42, 0.27)
+	b.add_theme_stylebox_override("normal", _estilo_config_v2(fundo, borda, 9))
+	b.add_theme_stylebox_override("hover",
+		_estilo_config_v2(fundo.lightened(0.08), borda.lightened(0.25), 9))
+	b.add_theme_stylebox_override("pressed",
+		_estilo_config_v2(fundo.lightened(0.16), Color(0.35, 0.85, 0.95), 9))
+	b.add_theme_stylebox_override("disabled",
+		_estilo_config_v2(Color(0.10, 0.11, 0.11, 0.85), Color(0.35, 0.36, 0.36), 9))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	var lab := b.find_child("ThemedLabel", true, false) as Label
+	if lab != null:
+		lab.offset_left = 56.0
+		lab.clip_text = true
+		if modo == "toggle":
+			lab.offset_right = -196.0
+		elif modo == "valor":
+			lab.offset_right = -190.0
+		elif modo == "acao":
+			lab.offset_right = -112.0
+		else:
+			# Botao pequeno/rodape: texto depois do icone, nunca
+			# centrado por cima dele (defeito visto na captura).
+			lab.offset_left = 40.0 if icone != "" else 10.0
+			lab.offset_right = -8.0
+			lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if modo in ["toggle", "valor", "acao"]:
+		var estado := Label.new()
+		estado.name = "EstadoConfig"
+		estado.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		estado.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+		estado.offset_left = -192.0 if modo == "toggle" else -186.0
+		estado.offset_right = -78.0 if modo == "toggle" else -16.0
+		estado.offset_top = -14.0
+		estado.offset_bottom = 14.0
+		estado.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		estado.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		estado.clip_text = true
+		estado.add_theme_font_size_override("font_size", 17)
+		estado.add_theme_color_override("font_color", Color(0.94, 0.90, 0.80))
+		b.add_child(estado)
+	if modo == "toggle":
+		var pilula := PanelContainer.new()
+		pilula.name = "PilulaConfig"
+		pilula.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pilula.set_anchors_preset(Control.PRESET_CENTER_RIGHT)
+		pilula.offset_left = -72.0
+		pilula.offset_right = -14.0
+		pilula.offset_top = -15.0
+		pilula.offset_bottom = 15.0
+		pilula.add_theme_stylebox_override("panel", _estilo_config_v2(
+			Color(0.22, 0.25, 0.27), Color(0.55, 0.58, 0.58), 15))
+		b.add_child(pilula)
+		var knob := PanelContainer.new()
+		knob.name = "KnobConfig"
+		knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		knob.position = Vector2(3, 3)
+		knob.size = Vector2(24, 24)
+		knob.add_theme_stylebox_override("panel", _estilo_config_v2(
+			Color(0.86, 0.88, 0.84), Color(1, 1, 1, 0.5), 12))
+		pilula.add_child(knob)
 	b.pressed.connect(metodo)
 	return b
 
 
+func _linha_dupla_config(rotulo: String, icone: String,
+		a: Button, b: Button) -> HBoxContainer:
+	var linha := HBoxContainer.new()
+	linha.add_theme_constant_override("separation", 10)
+	linha.custom_minimum_size = Vector2(503, 46)
+	var lab := Label.new()
+	lab.text = rotulo
+	lab.custom_minimum_size = Vector2(185, 46)
+	lab.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	lab.clip_text = true
+	lab.add_theme_font_size_override("font_size", 19)
+	lab.add_theme_color_override("font_color", Color(0.94, 0.92, 0.86))
+	linha.add_child(lab)
+	linha.add_child(a)
+	linha.add_child(b)
+	return linha
+
+
 func _build_settings() -> void:
-	# Painel em duas colunas (Jogo | Acessibilidade), dentro dos
-	# 720 px: alvos de toque de 46 px, sem scroll escondido.
+	# Interface V2 aprovada pelo Marcelo: painel largo azul-
+	# petroleo, Jogo | Acessibilidade, linhas com estado e
+	# pilula, progresso/prova em linha dupla e rodape com
+	# Reiniciar/Continuar. Prova/exportar e limite 60/120
+	# continuam; acessibilidade inteira continua.
 	_load_settings()
 	var canvas: CanvasLayer = $CanvasLayer
 	_settings_btn = BotaoCircularScene.instantiate() as BotaoCircular
@@ -1265,120 +1408,136 @@ func _build_settings() -> void:
 	_settings_root.visible = false
 	canvas.add_child(_settings_root)
 	var dim := ColorRect.new()
-	dim.color = Color(0.10, 0.12, 0.10, 0.45)
+	dim.color = Color(0.01, 0.03, 0.04, 0.48)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_settings_root.add_child(dim)
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_settings_root.add_child(center)
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(884, 692)
+	panel.name = "PainelConfigV2"
+	panel.custom_minimum_size = Vector2(1100, 680)
 	_settings_panel = panel
-	var style := IlhaGohud.hud_panel_style(16, 0.97)
-	style.content_margin_left = 22.0
-	style.content_margin_right = 22.0
-	style.content_margin_top = 16.0
-	style.content_margin_bottom = 16.0
+	var style := _estilo_config_v2(Color(0.055, 0.105, 0.13, 0.985),
+		Color(0.48, 0.36, 0.22), 14)
+	style.set_border_width_all(2)
+	style.content_margin_left = 30.0
+	style.content_margin_right = 30.0
+	style.content_margin_top = 20.0
+	style.content_margin_bottom = 20.0
 	panel.add_theme_stylebox_override("panel", style)
 	center.add_child(panel)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 7)
+	v.add_theme_constant_override("separation", 5)
 	panel.add_child(v)
+	var topo := HBoxContainer.new()
+	v.add_child(topo)
 	var title := Label.new()
 	title.text = "Configurações"
-	title.add_theme_font_size_override("font_size", 28)
-	title.add_theme_color_override("font_color", Color(1.0, 0.97, 0.88))
-	v.add_child(title)
+	title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title.add_theme_font_size_override("font_size", 34)
+	title.add_theme_color_override("font_color", Color(0.98, 0.93, 0.82))
+	topo.add_child(title)
+	var fechar := _botao_config("BotaoFecharConfig", "×", 48,
+		"", _close_settings, "dark", "pequeno")
+	fechar.custom_minimum_size = Vector2(48, 48)
+	fechar.tooltip_text = "Fechar"
+	var fechar_lab := fechar.find_child("ThemedLabel", true, false) as Label
+	if fechar_lab != null:
+		fechar_lab.add_theme_font_size_override("font_size", 30)
+	topo.add_child(fechar)
 	var sub := Label.new()
-	sub.text = "Jogo à esquerda; acessibilidade à direita. Preferências ficam guardadas neste aparelho."
+	sub.text = "Jogo à esquerda; acessibilidade à direita. Preferências salvas neste aparelho."
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	sub.add_theme_font_size_override("font_size", 15)
-	sub.add_theme_color_override("font_color", Color(0.85, 0.80, 0.70))
+	sub.add_theme_font_size_override("font_size", 17)
+	sub.add_theme_color_override("font_color", Color(0.82, 0.80, 0.72))
 	v.add_child(sub)
 	var colunas := HBoxContainer.new()
-	colunas.add_theme_constant_override("separation", 16)
+	colunas.add_theme_constant_override("separation", 34)
 	v.add_child(colunas)
 	var esquerda := VBoxContainer.new()
-	esquerda.add_theme_constant_override("separation", 7)
+	esquerda.custom_minimum_size.x = 503
+	esquerda.add_theme_constant_override("separation", 6)
 	colunas.add_child(esquerda)
 	var direita := VBoxContainer.new()
-	direita.add_theme_constant_override("separation", 7)
+	direita.custom_minimum_size.x = 503
+	direita.add_theme_constant_override("separation", 6)
 	colunas.add_child(direita)
 	for dados in [[esquerda, "Jogo"], [direita, "Acessibilidade"]]:
 		var cab := Label.new()
 		cab.text = String(dados[1])
-		cab.add_theme_font_size_override("font_size", 20)
-		cab.add_theme_color_override("font_color", Color(1.0, 0.90, 0.62))
+		cab.custom_minimum_size.y = 34
+		cab.add_theme_font_size_override("font_size", 22)
+		cab.add_theme_color_override("font_color", Color(0.98, 0.78, 0.45))
 		(dados[0] as VBoxContainer).add_child(cab)
-	_sound_btn = _botao_config("BotaoSom", "Som: Ligado", 404,
-		"config", _on_sound_toggle)
+	_sound_btn = _botao_config("BotaoSom", "Som", 503,
+		"config", _on_sound_toggle, "wood", "toggle")
 	esquerda.add_child(_sound_btn)
-	var fps_row := HBoxContainer.new()
-	fps_row.add_theme_constant_override("separation", 8)
-	_fps_btn = _botao_config("BotaoFps", "FPS: Ligado", 198,
-		"config", _on_fps_toggle)
-	fps_row.add_child(_fps_btn)
-	_limite_fps_btn = _botao_config("BotaoLimiteFps", "Limite 60 FPS",
-		198, "config", _on_limite_fps_toggle)
-	fps_row.add_child(_limite_fps_btn)
-	esquerda.add_child(fps_row)
-	var prova_row := HBoxContainer.new()
-	prova_row.add_theme_constant_override("separation", 8)
-	_prova_btn = _botao_config("BotaoProvaAparelho",
-		"Prova: Desligada", 252, "config", _on_prova_toggle)
-	prova_row.add_child(_prova_btn)
-	_prova_export_btn = _botao_config("BotaoExportarProva",
-		"Exportar", 144, "confirmar", _on_prova_export_pressed,
-		"leaf")
-	prova_row.add_child(_prova_export_btn)
-	esquerda.add_child(prova_row)
-	_gotas_btn = _botao_config("BotaoGotas", "Gotas na tela: Ligado",
-		404, "config", _on_gotas_toggle)
+	_fps_btn = _botao_config("BotaoFps", "Exibir FPS", 503,
+		"sol", _on_fps_toggle, "wood", "toggle")
+	esquerda.add_child(_fps_btn)
+	_limite_fps_btn = _botao_config("BotaoLimiteFps", "Limite de FPS",
+		503, "lua", _on_limite_fps_toggle, "wood", "valor")
+	esquerda.add_child(_limite_fps_btn)
+	_gotas_btn = _botao_config("BotaoGotas", "Gotas na tela",
+		503, "floco", _on_gotas_toggle, "wood", "toggle")
 	esquerda.add_child(_gotas_btn)
-	_save_btn = _botao_config("BotaoGuardar", "Guardar progresso", 404,
-		"criar", _on_save_pressed)
-	esquerda.add_child(_save_btn)
-	_load_btn = _botao_config("BotaoCarregar", "Carregar progresso", 404,
-		"criar", _on_load_pressed)
-	esquerda.add_child(_load_btn)
-	_editar_hud_btn = _botao_config("BotaoEditarHud", "Editar HUD", 404,
-		"config", _on_editar_hud_pressed)
+	_editar_hud_btn = _botao_config("BotaoEditarHud", "Editar HUD",
+		503, "config", _on_editar_hud_pressed, "wood", "acao")
 	esquerda.add_child(_editar_hud_btn)
-	_restart_btn = _botao_config("BotaoReiniciar", "Reiniciar sessão", 404,
-		"cancelar", _on_restart_pressed, "dark")
-	esquerda.add_child(_restart_btn)
-	var cont_btn := _botao_config("BotaoContinuar", "Continuar", 404,
-		"confirmar", _close_settings, "leaf")
-	esquerda.add_child(cont_btn)
-	_texto_btn = _botao_config("BotaoTextoEscala", "Texto: 100%", 404,
-		"config", _on_texto_escala_toggle)
+	_atualizar_botao_config(_editar_hud_btn, "Editar HUD", "Editar")
+	_save_btn = _botao_config("BotaoGuardar", "Guardar", 149,
+		"criar", _on_save_pressed, "wood", "pequeno")
+	_load_btn = _botao_config("BotaoCarregar", "Carregar", 149,
+		"criar", _on_load_pressed, "wood", "pequeno")
+	esquerda.add_child(_linha_dupla_config("Progresso", "criar",
+		_save_btn, _load_btn))
+	_prova_btn = _botao_config("BotaoProvaAparelho", "Ligar",
+		149, "config", _on_prova_toggle, "wood", "pequeno")
+	_prova_export_btn = _botao_config("BotaoExportarProva", "Exportar",
+		149, "confirmar", _on_prova_export_pressed, "leaf", "pequeno")
+	esquerda.add_child(_linha_dupla_config("Prova aparelho",
+		"config", _prova_btn, _prova_export_btn))
+	var rodape := HBoxContainer.new()
+	rodape.add_theme_constant_override("separation", 12)
+	esquerda.add_child(rodape)
+	_restart_btn = _botao_config("BotaoReiniciar", "Reiniciar sessão",
+		245, "cancelar", _on_restart_pressed, "dark", "perigo")
+	rodape.add_child(_restart_btn)
+	var cont_btn := _botao_config("BotaoContinuar", "Continuar", 245,
+		"confirmar", _close_settings, "leaf", "continuar")
+	rodape.add_child(cont_btn)
+	_texto_btn = _botao_config("BotaoTextoEscala", "Tamanho do texto",
+		503, "mochila", _on_texto_escala_toggle, "wood", "valor")
 	direita.add_child(_texto_btn)
 	_contraste_btn = _botao_config("BotaoAltoContraste",
-		"Alto contraste: Desligado", 404, "config", _on_contraste_toggle)
+		"Alto contraste", 503, "sol", _on_contraste_toggle,
+		"wood", "toggle")
 	direita.add_child(_contraste_btn)
 	_icones_texto_btn = _botao_config("BotaoIconesTexto",
-		"Ícones + texto: Desligado", 404, "config",
-		_on_icones_texto_toggle)
+		"Ícones + texto", 503, "config", _on_icones_texto_toggle,
+		"wood", "toggle")
 	direita.add_child(_icones_texto_btn)
 	_movimento_btn = _botao_config("BotaoReduzirMovimento",
-		"Reduzir movimento: Desligado", 404, "config",
-		_on_movimento_toggle)
+		"Reduzir movimento", 503, "mover", _on_movimento_toggle,
+		"wood", "toggle")
 	direita.add_child(_movimento_btn)
 	_chuva_suave_btn = _botao_config("BotaoChuvaSuave",
-		"Chuva suave: Desligada", 404, "config", _on_chuva_suave_toggle)
+		"Chuva suave", 503, "floco", _on_chuva_suave_toggle,
+		"wood", "toggle")
 	direita.add_child(_chuva_suave_btn)
-	_vibracao_btn = _botao_config("BotaoVibracao", "Vibração: Ligada",
-		404, "config", _on_vibracao_toggle)
+	_vibracao_btn = _botao_config("BotaoVibracao", "Vibração",
+		503, "calor", _on_vibracao_toggle, "wood", "toggle")
 	direita.add_child(_vibracao_btn)
-	_coleta_btn = _botao_config("BotaoColetaModo", "Coleta: Segurar", 404,
-		"coletar", _on_coleta_modo_toggle)
+	_coleta_btn = _botao_config("BotaoColetaModo", "Coleta", 503,
+		"coletar", _on_coleta_modo_toggle, "wood", "valor")
 	direita.add_child(_coleta_btn)
 	var nota := Label.new()
 	nota.text = "Coleta por alternância: um toque começa a repetir no recurso; outro toque para. Chuva suave e reduzir movimento mudam só a apresentação."
 	nota.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	nota.custom_minimum_size = Vector2(404, 74)
-	nota.add_theme_font_size_override("font_size", 15)
-	nota.add_theme_color_override("font_color", Color(0.85, 0.80, 0.70))
+	nota.custom_minimum_size = Vector2(503, 58)
+	nota.add_theme_font_size_override("font_size", 16)
+	nota.add_theme_color_override("font_color", Color(0.82, 0.80, 0.72))
 	direita.add_child(nota)
 	_update_settings_labels()
 	_aplicar_acessibilidade()

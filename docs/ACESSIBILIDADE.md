@@ -43,3 +43,19 @@ Auditoria `tools/auditar_acessibilidade.gd` com toque real
 alternância, painel dentro de 1280×720 e alvos ≥44 px.
 Resultados e limites ficam registados na entrega da fase;
 validação de leitura/toque no S24 continua pendente.
+
+## Interface Configurações V2 (2026-12-19)
+
+A referência enviada pelo Marcelo foi recriada por código, sem
+colar a imagem: painel largo azul-petróleo, **Jogo** à esquerda
+e **Acessibilidade** à direita, linhas com ícone da família do
+jogo, estado escrito e pílula nos interruptores, seletores com
+valor entre ‹ ›, Progresso e Prova do aparelho em linha dupla,
+Reiniciar sessão/Continuar no rodapé e × para fechar.
+
+Mantidos da produção: **Prova do aparelho/Exportar**, limite
+como seletor **60/120 FPS** (não interruptor), confirmação em
+dois toques para reiniciar e todas as opções de acessibilidade
+acima. Auditoria: `tools/auditar_configuracoes_v2.gd`, com
+toque real, painel em 1280×720 a 100% e 130%, alvos ≥44 px e
+sem sobreposição. Leitura/toque no S24 continuam pendentes.
