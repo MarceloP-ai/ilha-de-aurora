@@ -725,7 +725,7 @@ func _etapa_hud() -> void:
 		_save_game = preload("res://scripts/save_game.gd").new()
 		_save_game.name = "GuardarJogo"
 		add_child(_save_game)
-		_save_game.setup(nino, _resources, _tools, _missions, _day_night, _placement, _warmth, self, _livro_templo, _clima, _missao_viking, _lobo_noturno)
+		_save_game.setup(nino, _resources, _tools, _missions, _day_night, _placement, _warmth, self, _livro_templo, _clima, _missao_viking, _lobo_noturno, _inventory)
 	# Botões de ação do Nino: Pular (Espaço) e Agachar (segurar,
 	# Q/Ctrl) — no canto inferior direito, por cima do Mover
 	# (-426..-358), sem tapar o joystick (canto inferior esquerdo).
@@ -825,6 +825,9 @@ func _load_settings() -> void:
 
 func _save_settings() -> void:
 	var cfg := ConfigFile.new()
+	# Carrega primeiro: a ordem da Mochila (secção mochila)
+	# vive no mesmo ficheiro e não pode ser apagada aqui.
+	cfg.load(_settings_cfg_path())
 	cfg.set_value("hud", "som", _sound_on)
 	cfg.set_value("hud", "fps", _fps_on)
 	cfg.set_value("hud", "gotas", _gotas_on)

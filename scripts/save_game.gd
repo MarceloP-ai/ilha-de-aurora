@@ -59,6 +59,7 @@ var _livro: Node = null
 var _clima: Node = null
 var _viking: Node = null
 var _lobo: Node = null
+var _inventario: Node = null
 var _autosave_t := 0.0
 # Caminhos substituíveis só pela auditoria (produção usa os
 # constantes acima e o formato/versão do save não muda).
@@ -69,7 +70,7 @@ var _ultimo_carregamento_recuperado := false
 var _autosave_task_id := -1
 
 
-func setup(nino: Node3D, resources_node: Node, tools_node: Node, missions_node: Node, day_night_node: Node, placement_node: Node, warmth_node: Node, main_node: Node, livro_node: Node = null, clima_node: Node = null, viking_node: Node = null, lobo_node: Node = null) -> void:
+func setup(nino: Node3D, resources_node: Node, tools_node: Node, missions_node: Node, day_night_node: Node, placement_node: Node, warmth_node: Node, main_node: Node, livro_node: Node = null, clima_node: Node = null, viking_node: Node = null, lobo_node: Node = null, inventario_node: Node = null) -> void:
 	_nino = nino
 	_resources = resources_node
 	_tools = tools_node
@@ -82,6 +83,7 @@ func setup(nino: Node3D, resources_node: Node, tools_node: Node, missions_node: 
 	_clima = clima_node
 	_viking = viking_node
 	_lobo = lobo_node
+	_inventario = inventario_node
 
 
 func has_save() -> bool:
@@ -205,6 +207,12 @@ func save_game(quiet: bool = false, assincrono: bool = false) -> bool:
 		cfg.set_value("game", "resources", _resources.get_save_data())
 	if _tools != null and _tools.has_method("get_save_data"):
 		cfg.set_value("game", "tools", _tools.get_save_data())
+	if _inventario != null and _inventario.has_method("get_save_data"):
+		# Ordem dos espacos da Mochila (2026-12-19). Chave nova
+		# dentro da versao 3: save antigo sem ela carrega na
+		# ordem inicial; versao antiga ignora a chave.
+		cfg.set_value("game", "inventory_order",
+			_inventario.get_save_data())
 	if _missions.has_method("get_save_data"):
 		cfg.set_value("game", "missions", _missions.get_save_data())
 	if _placement != null and _placement.has_method("get_save_data"):
@@ -279,6 +287,10 @@ func load_game() -> bool:
 		_resources.apply_save_data(res_data)
 	if _tools != null and _tools.has_method("apply_save_data"):
 		_tools.apply_save_data(cfg.get_value("game", "tools", {}))
+	if _inventario != null and _inventario.has_method("apply_save_data"):
+		# Sem a chave (save antigo): {} = ordem inicial.
+		_inventario.apply_save_data(
+			cfg.get_value("game", "inventory_order", {}))
 	if _missions != null and _missions.has_method("apply_save_data"):
 		_missions.apply_save_data(cfg.get_value("game", "missions", {}))
 	if _placement != null and _placement.has_method("apply_save_data"):

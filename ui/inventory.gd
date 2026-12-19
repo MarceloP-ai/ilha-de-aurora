@@ -23,8 +23,14 @@ extends Node3D
 ## SLOTS DO INVENTÁRIO (regra do Marcelo, 2026-12-13): começam
 ## VAZIOS (sem ícone, nome nem contagem) e só ficam ocupados
 ## depois de o item ser obtido/criado; ao voltar a zero, o slot
-## esvazia outra vez. A grelha é estável: cada item tem sempre o
-## mesmo lugar. Ferramenta equipada sai do slot (está na mão).
+## esvazia outra vez. Ferramenta equipada sai do slot (está na
+## mão). ORGANIZÁVEL (2026-12-19): arrastar um item para outro
+## espaço troca os dois de lugar (inclusive espaço vazio); os
+## botões Mover ◀ ▶ fazem o mesmo sem arrastar e "Repor ordem"
+## volta à ordem inicial. A ordem guarda-se na preferência
+## (ilha_settings.cfg, secção mochila) e no save do jogo
+## (game/inventory_order); save antigo sem a chave carrega na
+## ordem inicial, sem perder nada.
 ## EQUIPAR: toque curto seleciona; arrastar da grade até à mão
 ## equipa (verde se cabe, vermelho se não).
 ## REGRA 2026-12-13: TODO item equipado tem DESEQUIPAR e volta
@@ -157,6 +163,13 @@ var _drag_from := ""
 var _drag_pos := Vector2.ZERO
 var _drag_preview: Control = null
 var _drag_hover_slot := ""
+var _drag_hover_key := ""
+# Ordem atual dos espaços da grelha (permutação de INV_ORDER).
+var _ordem: Array = INV_ORDER.duplicate()
+var _ordem_cfg_path := "user://ilha_settings.cfg"
+var _mover_row: HBoxContainer = null
+var _mover_esq: Button = null
+var _mover_dir: Button = null
 var _flash_slot := ""
 var _flash_timer := 0.0
 
@@ -169,7 +182,9 @@ func setup(canvas: CanvasLayer, resources_node: Node, placement_node: Node,
 	_missions = missions_node
 	_tools = tools_node
 	_nino_ref = nino
+	_carregar_ordem_preferencia()
 	_build_ui(canvas)
+	_aplicar_ordem_grade()
 
 
 func set_tools(t: Node) -> void:
@@ -304,6 +319,7 @@ func estado() -> Dictionary:
 		if _slot_occupied(k):
 			ocupados.append(k)
 	return {"aba": _aba, "sel_item": _selected_key, "sel_craft": _sel_craft,
+		"ordem": _ordem.duplicate(),
 		"slots_ocupados": ocupados,
 		"sel_ocupado": _slot_occupied(_selected_key),
 		"craft_estado": String(st.get("estado", "")),
@@ -326,6 +342,130 @@ func set_filter(tab: String) -> void:
 
 func get_filter() -> String:
 	return _filter
+
+
+## --- Organização da grelha (2026-12-19) ---
+
+func ordem_inventario() -> Array:
+	return _ordem.duplicate()
+
+
+## Sanitiza qualquer entrada (save antigo/corrompido/futuro):
+## só itens conhecidos, sem duplicados, em falta no fim na
+## ordem inicial. Nunca perde um item.
+func _ordem_sanitizada(entrada: Variant) -> Array:
+	var out: Array = []
+	if entrada is Array:
+		for k in entrada:
+			var key := String(k)
+			if key in INV_ORDER and key not in out:
+				out.append(key)
+	for k in INV_ORDER:
+		if k not in out:
+			out.append(k)
+	return out
+
+
+func definir_ordem_inventario(entrada: Variant,
+		persistir: bool = true) -> bool:
+	var nova := _ordem_sanitizada(entrada)
+	var mudou := nova != _ordem
+	_ordem = nova
+	_aplicar_ordem_grade()
+	if persistir:
+		_guardar_ordem_preferencia()
+	_refresh(true)
+	return mudou
+
+
+func repor_ordem_padrao() -> bool:
+	var mudou := definir_ordem_inventario(INV_ORDER.duplicate())
+	_set_feedback("Ordem inicial reposta.")
+	_refresh(true)
+	return mudou
+
+
+## Troca dois espaços de lugar (o gesto de arrastar e os
+## botões Mover passam os dois por aqui).
+func trocar_slots(a: String, b: String) -> bool:
+	if a == b or a not in INV_ORDER or b not in INV_ORDER:
+		return false
+	var ia := _ordem.find(a)
+	var ib := _ordem.find(b)
+	if ia < 0 or ib < 0:
+		return false
+	_ordem[ia] = b
+	_ordem[ib] = a
+	_selected_key = a
+	_aplicar_ordem_grade()
+	_guardar_ordem_preferencia()
+	if _slot_occupied(b):
+		_set_feedback("%s ↔ %s — lugares trocados." % [
+			String(ITEM_NAMES.get(a, a)),
+			String(ITEM_NAMES.get(b, b))])
+	else:
+		_set_feedback("%s movido para o novo lugar." % String(
+			ITEM_NAMES.get(a, a)))
+	_refresh(true)
+	return true
+
+
+## Alternativa sem arrastar: move o item selecionado um espaço
+## visível para a esquerda/direita (respeita o filtro ativo).
+func _vizinho_visivel(key: String, direcao: int) -> String:
+	var i := _ordem.find(key)
+	if i < 0:
+		return ""
+	var j := i + direcao
+	while j >= 0 and j < _ordem.size():
+		if _is_key_visible(String(_ordem[j])):
+			return String(_ordem[j])
+		j += direcao
+	return ""
+
+
+func mover_selecionado(direcao: int) -> bool:
+	if _selected_key == "" or not _slot_occupied(_selected_key):
+		return false
+	var vizinho := _vizinho_visivel(_selected_key, direcao)
+	if vizinho == "":
+		return false
+	return trocar_slots(_selected_key, vizinho)
+
+
+func _aplicar_ordem_grade() -> void:
+	if _grid == null:
+		return
+	for i in _ordem.size():
+		var panel: Control = _slot_panels.get(String(_ordem[i]))
+		if panel != null and panel.get_parent() == _grid:
+			_grid.move_child(panel, i)
+
+
+func _carregar_ordem_preferencia() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(_ordem_cfg_path) == OK:
+		_ordem = _ordem_sanitizada(
+			cfg.get_value("mochila", "ordem", INV_ORDER))
+
+
+func _guardar_ordem_preferencia() -> void:
+	# Carrega primeiro para não apagar as preferências do HUD
+	# que vivem no mesmo ficheiro (ilha_settings.cfg).
+	var cfg := ConfigFile.new()
+	cfg.load(_ordem_cfg_path)
+	cfg.set_value("mochila", "ordem", _ordem.duplicate())
+	cfg.save(_ordem_cfg_path)
+
+
+## Save do jogo: a ordem viaja com o progresso. Save antigo
+## sem a chave ({} ou sem "ordem") carrega na ordem inicial.
+func get_save_data() -> Dictionary:
+	return {"ordem": _ordem.duplicate()}
+
+
+func apply_save_data(d: Dictionary) -> void:
+	definir_ordem_inventario(d.get("ordem", INV_ORDER))
 
 
 func get_visible_item_count() -> int:
@@ -487,7 +627,8 @@ func _selected_craft_entry() -> Dictionary:
 
 
 func _state_signature() -> String:
-	var parts: Array = [_aba, _filter, _selected_key, _sel_craft, _feedback]
+	var parts: Array = [_aba, _filter, _selected_key, _sel_craft, _feedback,
+		",".join(PackedStringArray(_ordem))]
 	if _resources != null:
 		var inv: Dictionary = _resources.get_inventory()
 		for k in ["madeira", "folhas", "pedra", "sucata", "minerio"]:
@@ -641,7 +782,7 @@ func _label(texto: String, tamanho: int, cor: Color = COL_TEXT) -> Label:
 func _celula(key: String, nome: String) -> Button:
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(118, 124)
+	b.custom_minimum_size = Vector2(118, 104)
 	var col := VBoxContainer.new()
 	col.set_anchors_preset(Control.PRESET_FULL_RECT)
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -650,9 +791,9 @@ func _celula(key: String, nome: String) -> Button:
 	b.add_child(col)
 	var ic := CenterContainer.new()
 	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ic.add_child(_icone(key, 68))
+	ic.add_child(_icone(key, 56))
 	col.add_child(ic)
-	var lab := _label(nome, 16)
+	var lab := _label(nome, 15)
 	lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	lab.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(lab)
@@ -848,6 +989,14 @@ func _linha_ingrediente(key: String, have: int, need: int) -> HBoxContainer:
 func _refresh_detalhe() -> void:
 	if _det_title == null:
 		return
+	if _mover_row != null:
+		var pode_mover: bool = _aba == "inventario" \
+			and _slot_occupied(_selected_key)
+		_mover_row.visible = _aba == "inventario"
+		_mover_esq.disabled = not pode_mover \
+			or _vizinho_visivel(_selected_key, -1) == ""
+		_mover_dir.disabled = not pode_mover \
+			or _vizinho_visivel(_selected_key, 1) == ""
 	for c in _det_icon_box.get_children():
 		c.queue_free()
 	for c in _det_ing.get_children():
@@ -856,7 +1005,7 @@ func _refresh_detalhe() -> void:
 		var sel := _selected_craft_entry()
 		if sel.is_empty():
 			return
-		_det_icon_box.add_child(_icone(String(sel.get("icon", _sel_craft)), 128))
+		_det_icon_box.add_child(_icone(String(sel.get("icon", _sel_craft)), 96))
 		_det_title.text = String(sel.get("name", _sel_craft)).to_upper()
 		_det_desc.text = String(sel.get("desc", ""))
 		var cost: Dictionary = _resources.get_craft_cost(sel)
@@ -888,7 +1037,7 @@ func _refresh_detalhe() -> void:
 		_det_action.disabled = true
 		ThemedButtons.set_text(_det_action, "VAZIO")
 	else:
-		_det_icon_box.add_child(_icone(_selected_key, 128))
+		_det_icon_box.add_child(_icone(_selected_key, 96))
 		_det_title.text = String(
 			ITEM_NAMES.get(_selected_key, _selected_key)).to_upper()
 		_det_desc.text = String(ITEM_DESCS.get(_selected_key, ""))
@@ -1161,6 +1310,17 @@ func _equip_slot_style(state: String) -> StyleBoxFlat:
 
 
 func _update_drag_highlight() -> void:
+	# Grelha: destino destacado, origem esbatida enquanto arrasta.
+	for k in _slot_panels:
+		var celula: Button = _slot_panels[k]
+		if _dragging and k == _drag_hover_key and k != _drag_key:
+			_estilo_celula(celula, true, false)
+		elif _dragging and k == _drag_key:
+			_estilo_celula(celula, false, false)
+			celula.modulate = Color(1, 1, 1, 0.45)
+		else:
+			_estilo_celula(celula, k == _selected_key,
+				not _slot_occupied(k))
 	for slot in _equip_slot_panels:
 		var panel: PanelContainer = _equip_slot_panels[slot]
 		if not _dragging:
@@ -1181,11 +1341,12 @@ func _start_drag(key: String, from: String, pos: Vector2) -> void:
 	_drag_from = from
 	_drag_pos = pos
 	_drag_hover_slot = ""
+	_drag_hover_key = ""
 	if _drag_preview == null:
 		_drag_preview = Control.new()
 		_drag_preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_drag_preview.size = Vector2(72, 72)
-		_drag_preview.custom_minimum_size = Vector2(72, 72)
+		_drag_preview.size = Vector2(84, 96)
+		_drag_preview.custom_minimum_size = Vector2(84, 96)
 		_root.add_child(_drag_preview)
 	_drag_preview.visible = true
 	for c in _drag_preview.get_children():
@@ -1196,9 +1357,15 @@ func _start_drag(key: String, from: String, pos: Vector2) -> void:
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_drag_preview.add_child(bg)
 	var icon := _make_icon(key)
-	icon.position = Vector2(6, 6)
+	icon.position = Vector2(12, 2)
 	_drag_preview.add_child(icon)
-	_drag_preview.position = pos - Vector2(36, 36)
+	var nome := _label(String(ITEM_NAMES.get(key, key)), 14)
+	nome.position = Vector2(2, 64)
+	nome.size = Vector2(80, 28)
+	nome.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	nome.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_drag_preview.add_child(nome)
+	_drag_preview.position = pos - Vector2(42, 48)
 	_update_drag_highlight()
 
 
@@ -1210,6 +1377,7 @@ func _cancel_drag() -> void:
 	_press_from = ""
 	_press_slot = ""
 	_drag_hover_slot = ""
+	_drag_hover_key = ""
 	if _drag_preview != null:
 		_drag_preview.visible = false
 	_update_drag_highlight()
@@ -1225,13 +1393,32 @@ func _finish_drag(pos: Vector2) -> void:
 		if panel.get_global_rect().has_point(pos):
 			target = slot
 			break
+	# Destino na grelha: organizar (trocar de lugar). Da mão
+	# para a grelha: desequipa e, se largar noutro espaço,
+	# fica nesse lugar (troca com o que lá estava).
+	var destino_grade := ""
+	if _aba == "inventario":
+		for k in _slot_panels:
+			var celula: Control = _slot_panels[k]
+			if celula.visible \
+					and celula.get_global_rect().has_point(pos):
+				destino_grade = k
+				break
 	_cancel_drag()
 	if target != "":
 		_drop_on_slot(key, target)
 		return
+	if from == "grid" and destino_grade != "":
+		if destino_grade == key:
+			_select_slot(key)
+		else:
+			trocar_slots(key, destino_grade)
+		return
 	if from == "slot" and _aba == "inventario" and _grid != null \
 			and _grid.get_global_rect().has_point(pos):
-		desequipar_item(key)
+		if desequipar_item(key) and destino_grade != "" \
+				and destino_grade != key:
+			trocar_slots(key, destino_grade)
 		return
 
 
@@ -1331,6 +1518,14 @@ func _input(event: InputEvent) -> void:
 				if panel.get_global_rect().has_point(mpos):
 					_drag_hover_slot = slot
 					break
+			_drag_hover_key = ""
+			if _drag_hover_slot == "":
+				for k in _slot_panels:
+					var celula: Control = _slot_panels[k]
+					if celula.visible and celula \
+							.get_global_rect().has_point(mpos):
+						_drag_hover_key = k
+						break
 			_update_drag_highlight()
 			return
 		if _press_key != "" and mpos.distance_to(_press_pos) > 14.0 \
@@ -1492,20 +1687,21 @@ func _build_left(main_row: HBoxContainer) -> void:
 	left.add_child(sub)
 	left.add_child(HSeparator.new())
 	var area := Control.new()
-	area.custom_minimum_size = Vector2(336, 452)
+	area.custom_minimum_size = Vector2(336, 404)
 	area.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	left.add_child(area)
 	_build_viewport(area)
 	_equip_slot(area, "cabeca", "Cabeça", "chapeu", Vector2(8, 6))
 	_equip_slot(area, "peito", "Peito", "camisa", Vector2(250, 6))
 	_equip_slot(area, "mao_esquerda", "Mão\nEsquerda", "escudo",
-		Vector2(8, 322))
-	_equip_slot(area, "mao_direita", "Mão Direita", "", Vector2(250, 322))
+		Vector2(8, 272))
+	_equip_slot(area, "mao_direita", "Mão Direita", "", Vector2(250, 272))
 	var nota_margem := MarginContainer.new()
 	nota_margem.add_theme_constant_override("margin_left", 10)
 	nota_margem.add_theme_constant_override("margin_right", 6)
 	nota_margem.add_theme_constant_override("margin_bottom", 6)
-	var nota := _label("Toque em um item para inspecionar ou equipar.",
+	var nota := _label("Toque para inspecionar ou equipar. " \
+		+ "Arraste um item para outro espaço para organizar.",
 		15, COL_MUTED)
 	nota.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	nota_margem.add_child(nota)
@@ -1604,11 +1800,43 @@ func _cabecalho_seccao(texto: String) -> PanelContainer:
 	return p
 
 
+## Botão pequeno de madeira sem ícone: o style_button reserva
+## 56 px para o ícone e apertava o texto nestes botões.
+func _estilo_botao_pequeno(b: Button) -> void:
+	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
+		var st := IlhaGohud.estilo_box("BotaoMadeira", state)
+		if st is StyleBoxFlat:
+			(st as StyleBoxFlat).set_corner_radius_all(12)
+		b.add_theme_stylebox_override(state, st)
+	b.add_theme_color_override("font_color", Color(1, 0.97, 0.88))
+	b.add_theme_color_override("font_hover_color", Color.WHITE)
+	b.add_theme_color_override("font_disabled_color",
+		Color(1, 0.97, 0.88, 0.45))
+	b.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
+	b.add_theme_constant_override("shadow_offset_x", 1)
+	b.add_theme_constant_override("shadow_offset_y", 1)
+
+
 func _build_grade_inventario() -> Control:
 	var page := VBoxContainer.new()
 	page.add_theme_constant_override("separation", 10)
 	page.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	page.add_child(_cabecalho_seccao("Inventário"))
+	var cabecalho := _cabecalho_seccao("Inventário")
+	page.add_child(cabecalho)
+	var linha_cab: HBoxContainer = cabecalho.get_child(0)
+	var espaco_cab := Control.new()
+	espaco_cab.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	espaco_cab.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	linha_cab.add_child(espaco_cab)
+	var repor := Button.new()
+	repor.name = "BotaoReporOrdem"
+	repor.text = "Repor ordem"
+	repor.focus_mode = Control.FOCUS_NONE
+	repor.custom_minimum_size = Vector2(152, 40)
+	repor.add_theme_font_size_override("font_size", 15)
+	_estilo_botao_pequeno(repor)
+	repor.pressed.connect(repor_ordem_padrao)
+	linha_cab.add_child(repor)
 	_grid = GridContainer.new()
 	_grid.columns = 4
 	_grid.add_theme_constant_override("h_separation", 10)
@@ -1631,7 +1859,7 @@ func _build_grade_inventario() -> Control:
 			bar.min_value = 0.0
 			bar.max_value = 100.0
 			bar.show_percentage = false
-			bar.position = Vector2(12, 114)
+			bar.position = Vector2(12, 92)
 			bar.size = Vector2(94, 7)
 			bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			bar.add_theme_stylebox_override("background",
@@ -1679,7 +1907,7 @@ func _build_detalhe() -> Control:
 	col.add_theme_constant_override("separation", 8)
 	panel.add_child(col)
 	var inset := PanelContainer.new()
-	inset.custom_minimum_size = Vector2(0, 150)
+	inset.custom_minimum_size = Vector2(0, 112)
 	var st := StyleBoxFlat.new()
 	st.bg_color = Color(0.93, 0.86, 0.68)
 	st.set_corner_radius_all(12)
@@ -1710,12 +1938,37 @@ func _build_detalhe() -> Control:
 	col.add_child(_det_note)
 	_det_action = Button.new()
 	_det_action.text = "CRIAR"
-	_det_action.custom_minimum_size = Vector2(0, 58)
+	_det_action.custom_minimum_size = Vector2(0, 54)
 	_det_action.add_theme_font_size_override("font_size", 22)
 	ThemedButtons.style_button(_det_action, "leaf", "confirmar")
 	_det_action.pressed.connect(_acao_detalhe)
 	col.add_child(_det_action)
 	_equip_btn = _det_action
+	# Organizar sem arrastar (acessibilidade): mover o item
+	# selecionado um espaço visível para cada lado.
+	_mover_row = HBoxContainer.new()
+	_mover_row.add_theme_constant_override("separation", 8)
+	col.add_child(_mover_row)
+	_mover_esq = Button.new()
+	_mover_esq.name = "BotaoMoverEsquerda"
+	_mover_esq.text = "◀ Mover"
+	_mover_esq.focus_mode = Control.FOCUS_NONE
+	_mover_esq.custom_minimum_size = Vector2(0, 44)
+	_mover_esq.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_mover_esq.add_theme_font_size_override("font_size", 16)
+	_estilo_botao_pequeno(_mover_esq)
+	_mover_esq.pressed.connect(mover_selecionado.bind(-1))
+	_mover_row.add_child(_mover_esq)
+	_mover_dir = Button.new()
+	_mover_dir.name = "BotaoMoverDireita"
+	_mover_dir.text = "Mover ▶"
+	_mover_dir.focus_mode = Control.FOCUS_NONE
+	_mover_dir.custom_minimum_size = Vector2(0, 44)
+	_mover_dir.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_mover_dir.add_theme_font_size_override("font_size", 16)
+	_estilo_botao_pequeno(_mover_dir)
+	_mover_dir.pressed.connect(mover_selecionado.bind(1))
+	_mover_row.add_child(_mover_dir)
 	return panel
 
 
@@ -1751,7 +2004,7 @@ func _process(delta: float) -> void:
 		for e in _vp_eyes:
 			(e as MeshInstance3D).scale.y = eye_scale
 		if _dragging and _drag_preview != null:
-			_drag_preview.position = _drag_pos - Vector2(36, 36)
+			_drag_preview.position = _drag_pos - Vector2(42, 48)
 		if _flash_timer > 0.0:
 			_flash_timer -= delta
 			if _flash_timer <= 0.0 and _flash_slot != "":
