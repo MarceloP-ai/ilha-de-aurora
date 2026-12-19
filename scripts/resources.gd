@@ -759,7 +759,7 @@ func _make_node(rtype: String, pos: Vector3,
 				frag.cast_shadow = \
 					GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 				frag.visibility_range_end = 34.0
-				frag.visibility_range_end_margin = 4.0
+				frag.visibility_range_end_margin = 0.0
 				frag.visibility_range_fade_mode = \
 					GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 				visual.add_child(frag)
@@ -858,7 +858,7 @@ func _make_node(rtype: String, pos: Vector3,
 		for filho in visual.get_children():
 			if filho is GeometryInstance3D:
 				(filho as GeometryInstance3D).visibility_range_end = 40.0
-				(filho as GeometryInstance3D).visibility_range_end_margin = 4.0
+				(filho as GeometryInstance3D).visibility_range_end_margin = 0.0
 	_nodes.append({
 		"type": rtype, "pos": pos, "body": body, "visual": visual,
 		"shape": shape, "active": true, "hits": 0,

@@ -199,13 +199,13 @@ func _criar_grupo(variante: int, estagio: int, longe: bool,
 	mmi.custom_aabb = AABB(Vector3(qx, -2, qz),
 		Vector3(26, 16, 26))
 	if longe:
-		mmi.visibility_range_begin = 27.0
-		mmi.visibility_range_begin_margin = 3.0
+		mmi.visibility_range_begin = 28.5
+		mmi.visibility_range_begin_margin = 0.0
 		mmi.visibility_range_end = 46.0
-		mmi.visibility_range_end_margin = 4.0
+		mmi.visibility_range_end_margin = 0.0
 	else:
-		mmi.visibility_range_end = 30.0
-		mmi.visibility_range_end_margin = 3.0
+		mmi.visibility_range_end = 28.5
+		mmi.visibility_range_end_margin = 0.0
 	mmi.visibility_range_fade_mode = \
 		GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 	mmi.visible = false

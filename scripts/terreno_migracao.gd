@@ -2071,9 +2071,9 @@ static func construir_passo(pai: Node3D,
 			# do alcance da câmara ortográfica (offset
 			# ~20 m + meia-vista ~13 m), com fade.
 			mi.visibility_range_end = 38.0
-			mi.visibility_range_end_margin = 4.0
+			mi.visibility_range_end_margin = 0.0
 			mi.visibility_range_fade_mode = \
-				GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+				GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 			raiz.add_child(mi)
 			(estado["chunks"] as Array).append(mi)
 			estado["indice_chunk"] = \
@@ -2090,7 +2090,7 @@ static func construir_passo(pai: Node3D,
 		agua.cast_shadow = \
 			GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		agua.visibility_range_end = 44.0
-		agua.visibility_range_end_margin = 4.0
+		agua.visibility_range_end_margin = 0.0
 		raiz.add_child(agua)
 		estado["agua"] = agua
 		estado["fase"] = 3

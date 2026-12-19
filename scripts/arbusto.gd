@@ -400,19 +400,19 @@ static func construir_com_lod(pai: Node3D, estagio: int) -> Array:
 	# com margem para a troca não saltar à vista.
 	var perto := construir(pai, estagio)
 	perto.name = "ArbustoPerto"
-	perto.visibility_range_end = 30.0
-	perto.visibility_range_end_margin = 3.0
+	perto.visibility_range_end = 28.5
+	perto.visibility_range_end_margin = 0.0
 	perto.visibility_range_fade_mode = \
-		GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 	var longe := MeshInstance3D.new()
 	longe.name = "ArbustoLonge"
 	longe.mesh = dados(estagio, true)["malha"]
 	longe.material_override = material()
-	longe.visibility_range_begin = 27.0
-	longe.visibility_range_begin_margin = 3.0
+	longe.visibility_range_begin = 28.5
+	longe.visibility_range_begin_margin = 0.0
 	longe.visibility_range_end = 44.0
-	longe.visibility_range_end_margin = 4.0
+	longe.visibility_range_end_margin = 0.0
 	longe.visibility_range_fade_mode = \
-		GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 	pai.add_child(longe)
 	return [perto, longe]

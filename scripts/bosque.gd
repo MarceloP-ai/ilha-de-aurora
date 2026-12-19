@@ -624,15 +624,15 @@ static func _multimesh(pai: Node3D, nome: String,
 	mmi.set_meta("tris_destino", coletor.tris_destino)
 	mmi.set_meta("tris_instancia", coletor.tris())
 	if longe:
-		mmi.visibility_range_begin = 27.0
-		mmi.visibility_range_begin_margin = 3.0
+		mmi.visibility_range_begin = 28.5
+		mmi.visibility_range_begin_margin = 0.0
 		mmi.visibility_range_end = 46.0
-		mmi.visibility_range_end_margin = 4.0
+		mmi.visibility_range_end_margin = 0.0
 	else:
-		mmi.visibility_range_end = 30.0
-		mmi.visibility_range_end_margin = 3.0
+		mmi.visibility_range_end = 28.5
+		mmi.visibility_range_end_margin = 0.0
 	mmi.visibility_range_fade_mode = \
-		GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 	pai.add_child(mmi)
 	return mmi
 
@@ -665,13 +665,13 @@ static func _multimesh_malha(pai: Node3D, nome: String,
 	mmi.set_meta("tris_destino", {})
 	mmi.set_meta("tris_instancia", Rocha.tris(malha))
 	if longe:
-		mmi.visibility_range_begin = 27.0
-		mmi.visibility_range_begin_margin = 3.0
+		mmi.visibility_range_begin = 28.5
+		mmi.visibility_range_begin_margin = 0.0
 		mmi.visibility_range_end = 46.0
-		mmi.visibility_range_end_margin = 4.0
+		mmi.visibility_range_end_margin = 0.0
 	else:
-		mmi.visibility_range_end = 30.0
-		mmi.visibility_range_end_margin = 3.0
+		mmi.visibility_range_end = 28.5
+		mmi.visibility_range_end_margin = 0.0
 	mmi.visibility_range_fade_mode = \
 		GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 	pai.add_child(mmi)
@@ -929,9 +929,9 @@ func montar() -> Dictionary:
 		mi.cast_shadow = \
 			GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.visibility_range_end = 46.0
-		mi.visibility_range_end_margin = 4.0
+		mi.visibility_range_end_margin = 0.0
 		mi.visibility_range_fade_mode = \
-			GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 		mi.set_meta("tris_destino", coletor.tris_destino)
 		mi.set_meta("tris_instancia", coletor.tris())
 		raiz.add_child(mi)

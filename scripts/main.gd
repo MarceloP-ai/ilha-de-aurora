@@ -158,6 +158,12 @@ var _save_game: Node = null
 # do telefone; no S24 é o valor da pílula que vale.
 var _fps_on := true
 var _fps_btn: Button = null
+# Limite de FPS (log S24 2026-12-19): sem limite o jogo
+# corria a ~105 FPS medios, bateria -8% em 9 min e termico
+# severo (41,3 C). Padrao 60 (a meta do projeto); 120 fica
+# como opcao de quem prefere fluidez a bateria/temperatura.
+var _limite_fps := 60
+var _limite_fps_btn: Button = null
 # Gotas na tela: overlay shader abaixo do HUD,
 # interruptor nas Configuracoes (ui/gotas_tela.gd).
 var _gotas_on := true
@@ -782,6 +788,8 @@ func _load_settings() -> void:
 		_gotas_on = bool(cfg.get_value("hud", "gotas", true))
 		_vibracao_on = bool(cfg.get_value("hud", "vibracao", true))
 		_prova_on = bool(cfg.get_value("hud", "prova_aparelho", false))
+		_limite_fps = 120 if int(cfg.get_value("hud", "limite_fps", 60)) >= 120 else 60
+	Engine.max_fps = _limite_fps
 	if _sound != null and _sound.has_method("set_enabled"):
 		_sound.set_enabled(_sound_on)
 	if _gotas_tela != null and _gotas_tela.has_method("set_ligado"):
@@ -797,6 +805,7 @@ func _save_settings() -> void:
 	cfg.set_value("hud", "gotas", _gotas_on)
 	cfg.set_value("hud", "vibracao", _vibracao_on)
 	cfg.set_value("hud", "prova_aparelho", _prova_on)
+	cfg.set_value("hud", "limite_fps", _limite_fps)
 	cfg.save(_settings_cfg_path())
 
 
@@ -926,6 +935,18 @@ func _on_vibracao_toggle() -> void:
 		vibrate(35)
 
 
+func _on_limite_fps_toggle() -> void:
+	play_sound("click")
+	_limite_fps = 120 if _limite_fps <= 60 else 60
+	Engine.max_fps = _limite_fps
+	_save_settings()
+	_update_settings_labels()
+
+
+func limite_fps() -> int:
+	return _limite_fps
+
+
 func is_vibration_on() -> bool:
 	return _vibracao_on
 
@@ -939,6 +960,8 @@ func _update_settings_labels() -> void:
 		ThemedButtons.set_text(_gotas_btn, "Gotas na tela: Ligado" if _gotas_on else "Gotas na tela: Desligado")
 	if _prova_btn != null:
 		ThemedButtons.set_text(_prova_btn, "Prova aparelho: Ligada" if _prova_on else "Prova aparelho: Desligada")
+	if _limite_fps_btn != null:
+		ThemedButtons.set_text(_limite_fps_btn, "Limite: %d FPS" % _limite_fps)
 	if _vibracao_btn != null:
 		ThemedButtons.set_text(_vibracao_btn, "Vibração: Ligada" if _vibracao_on else "Vibração: Desligada")
 	if _restart_btn != null:
@@ -1105,14 +1128,26 @@ func _build_settings() -> void:
 	# centro, com FPS médio + tempo de quadro + pior quadro.
 	# Ligado por omissão nesta fase de teste; o valor em
 	# headless na VM (~1 FPS) não é o do telefone.
+	var fps_row := HBoxContainer.new()
+	fps_row.add_theme_constant_override("separation", 8)
 	_fps_btn = Button.new()
 	_fps_btn.text = "FPS: Ligado"
 	_fps_btn.focus_mode = Control.FOCUS_NONE
-	_fps_btn.custom_minimum_size = Vector2(480, 50)
-	_fps_btn.add_theme_font_size_override("font_size", 20)
+	_fps_btn.custom_minimum_size = Vector2(236, 50)
+	_fps_btn.add_theme_font_size_override("font_size", 18)
 	ThemedButtons.style_button(_fps_btn, "wood", "config")
 	_fps_btn.pressed.connect(_on_fps_toggle)
-	v.add_child(_fps_btn)
+	fps_row.add_child(_fps_btn)
+	_limite_fps_btn = Button.new()
+	_limite_fps_btn.name = "BotaoLimiteFps"
+	_limite_fps_btn.text = "Limite: 60 FPS"
+	_limite_fps_btn.focus_mode = Control.FOCUS_NONE
+	_limite_fps_btn.custom_minimum_size = Vector2(236, 50)
+	_limite_fps_btn.add_theme_font_size_override("font_size", 18)
+	ThemedButtons.style_button(_limite_fps_btn, "wood", "config")
+	_limite_fps_btn.pressed.connect(_on_limite_fps_toggle)
+	fps_row.add_child(_limite_fps_btn)
+	v.add_child(fps_row)
 	# Prova no aparelho: ligar a sessao + exportar log
 	# (CSV/JSON/resumo copiado). Dois botoes numa linha
 	# para o painel continuar dentro dos 720 px.

@@ -73,3 +73,35 @@ travada percebida (com o minuto aproximado).
 
 Sem os três resumos, a fase não fecha: o próximo passo
 (primeiros 10 minutos com testadores) depende desta prova.
+
+## Resultado S24 — 2026-12-19 (sessão prova_20261219_134123)
+
+548 s no SM-S921B: FPS médio 105,3, 1% pior ~59,9, quadro
+médio 9,50 ms, p95 14,0, p99 16,7 (meta OK no limite), pior
+146,0 ms; travadas >25/33/50/100 ms: 55/44/22/13. Draw
+calls médio 428 (max 590), primitivas max 280.750, memória
+134 MB, VRAM 354 MB. Bateria 26%→18% em 9 min (~52%/h),
+temp max 41,3 °C, térmico severo. Setor mais caro:
+ruinas_templo 84,4 FPS; restantes 95–117 FPS.
+
+Diagnóstico e correções aplicadas a seguir:
+
+1. **Sem limite de FPS** o jogo corria a ~105 FPS num ecrã de
+   120 Hz: fluidez acima da meta de 60 a pagar em bateria e
+   calor. Novo padrão **60 FPS** (Configurações → Limite,
+   120 opcional, guardado em `hud/limite_fps`).
+2. **LOD perto/longe sobreposto com fade**: perto até 30 m
+   (margem 3) e longe desde 27 m (margem 3) desenhavam os
+   dois na faixa 24–33 m — exatamente a distância da câmara
+   ortográfica (20 m) aos objetos do fundo do ecrã. Agora
+   encontram-se em 28,5 m, sem margem e sem fade, em cerca
+   das ruínas, arbustos, bosque, rochas, amontoados, recursos
+   e terreno.
+3. **Log sem marcador de travada**: o resumo passa a trazer
+   setor/tempo/posição do pior quadro, limite de FPS ativo e
+   bateria em %/h, para a próxima sessão atribuir as
+   travadas >100 ms em vez de as contar.
+
+Repetir a sessão no S24 com o limite de 60: espera-se p99
+folgado, bateria/h muito menor e térmico abaixo de severo;
+ruínas devem subir com o fim do LOD duplo.

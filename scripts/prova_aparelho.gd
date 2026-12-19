@@ -49,6 +49,9 @@ var _draw_calls_max := 0
 var _draw_calls_soma := 0
 var _amostras := 0
 var _primitivas_max := 0
+var _pior_setor := ""
+var _pior_tempo_s := 0.0
+var _pior_pos := Vector3.ZERO
 
 # Bateria/temperatura (Android; -1 = indisponivel).
 var _bateria_pct := -1.0
@@ -107,6 +110,9 @@ func _iniciar_sessao() -> void:
 	_draw_calls_soma = 0
 	_amostras = 0
 	_primitivas_max = 0
+	_pior_setor = ""
+	_pior_tempo_s = 0.0
+	_pior_pos = Vector3.ZERO
 	_bateria_inicio = -1.0
 	_bateria_fim = -1.0
 	_temp_inicio = -1.0
@@ -194,7 +200,11 @@ func registrar_quadro(ms: float, pos: Vector3) -> void:
 	_janela_hist[idx] += 1
 	_total_quadros += 1
 	_total_soma_ms += ms
-	_total_pior_ms = maxf(_total_pior_ms, ms)
+	if ms > _total_pior_ms:
+		_total_pior_ms = ms
+		_pior_setor = setor_para(pos)
+		_pior_tempo_s = _tempo_sessao
+		_pior_pos = pos
 	_total_hist[idx] += 1
 	for limiar in [25, 33, 50, 100]:
 		if ms > float(limiar):
@@ -426,6 +436,10 @@ func resumo() -> Dictionary:
 		"quadro_p99_ms": p99,
 		"fps_1pct_pior_aprox": snappedf(1000.0 / maxf(p99, 0.001), 0.1),
 		"quadro_pior_ms": snappedf(_total_pior_ms, 0.1),
+		"pior_setor": _pior_setor,
+		"pior_tempo_s": snappedf(_pior_tempo_s, 0.1),
+		"pior_pos": [snappedf(_pior_pos.x, 0.1), snappedf(_pior_pos.z, 0.1)],
+		"limite_fps": Engine.max_fps,
 		"travadas": {"25ms": int(_total_travadas[25]),
 			"33ms": int(_total_travadas[33]),
 			"50ms": int(_total_travadas[50]),
@@ -441,6 +455,7 @@ func resumo() -> Dictionary:
 		"bateria_fim_pct": _bateria_fim,
 		"bateria_delta_pct": snappedf(_bateria_fim
 			- _bateria_inicio, 0.1) if _bateria_inicio >= 0.0 else -1.0,
+		"bateria_pct_por_hora": snappedf((_bateria_inicio - _bateria_fim) * 3600.0 / maxf(_tempo_sessao, 1.0), 0.1) if _bateria_inicio >= 0.0 and _tempo_sessao > 30.0 else -1.0,
 		"carregando": _bateria_carregando,
 		"temp_bateria_inicio_c": _temp_inicio,
 		"temp_bateria_max_c": _temp_max,
@@ -464,15 +479,21 @@ func resumo_texto(r: Dictionary) -> String:
 	linhas.append("Travadas >25/33/50/100 ms: %d/%d/%d/%d" % [
 		int(t["25ms"]), int(t["33ms"]), int(t["50ms"]),
 		int(t["100ms"])])
+	linhas.append("Pior quadro em %s aos %.0f s (x %.1f, z %.1f) · limite %d FPS" % [
+		String(r.get("pior_setor", "")), float(r.get("pior_tempo_s", 0.0)),
+		float((r.get("pior_pos", [0.0, 0.0]) as Array)[0]),
+		float((r.get("pior_pos", [0.0, 0.0]) as Array)[1]),
+		int(r.get("limite_fps", 0))])
 	linhas.append("Draw calls medio %d (max %d) · primitivas max %d · memoria max %.1f MB · VRAM max %.1f MB" % [
 		int(r["draw_calls_medio"]), int(r["draw_calls_max"]),
 		int(r["primitivas_max"]), float(r["memoria_max_mb"]),
 		float(r["vram_max_mb"])])
 	if float(r["bateria_inicio_pct"]) >= 0.0:
-		linhas.append("Bateria %.0f%% -> %.0f%% (delta %.1f) · temp max %.1f C · termico max %s" % [
+		linhas.append("Bateria %.0f%% -> %.0f%% (delta %.1f · %.1f%%/h) · temp max %.1f C · termico max %s" % [
 			float(r["bateria_inicio_pct"]),
 			float(r["bateria_fim_pct"]),
 			float(r["bateria_delta_pct"]),
+			float(r.get("bateria_pct_por_hora", -1.0)),
 			float(r["temp_bateria_max_c"]),
 			String(r["estado_termico_max"])])
 	else:

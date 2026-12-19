@@ -320,8 +320,8 @@ static func construir(parent: Node, pos: Vector3,
 	perto.scale = Vector3.ONE * escala
 	perto.rotation.y = _rumo(pos)
 	perto.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	perto.visibility_range_end = 30.0
-	perto.visibility_range_end_margin = 3.0
+	perto.visibility_range_end = 28.5
+	perto.visibility_range_end_margin = 0.0
 	perto.visibility_range_fade_mode = \
 		GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 	perto.set_meta("escala_base", escala)
@@ -333,10 +333,10 @@ static func construir(parent: Node, pos: Vector3,
 	longe.scale = Vector3.ONE * escala
 	longe.rotation.y = _rumo(pos)
 	longe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	longe.visibility_range_begin = 27.0
-	longe.visibility_range_begin_margin = 3.0
+	longe.visibility_range_begin = 28.5
+	longe.visibility_range_begin_margin = 0.0
 	longe.visibility_range_end = 46.0
-	longe.visibility_range_end_margin = 4.0
+	longe.visibility_range_end_margin = 0.0
 	longe.visibility_range_fade_mode = \
 		GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
 	parent.add_child(longe)
