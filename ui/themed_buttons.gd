@@ -498,6 +498,15 @@ static func _draw_icon(parent: Control, icon: String, pos: Vector2, size: float)
 		"pa":
 			_r(c, Vector2(15, 4) * u, Vector2(6, 20) * u, COL_WOOD_DARK)
 			_r(c, Vector2(10, 24) * u, Vector2(16, 10) * u, COL_METAL)
+		"foto":
+			# Câmara do modo foto: corpo areia, topo turquesa,
+			# lente escura com brilho e ponto do obturador.
+			_r(c, Vector2(3, 11) * u, Vector2(30, 20) * u, COL_SAND)
+			_r(c, Vector2(12, 6) * u, Vector2(12, 7) * u, COL_TEAL)
+			_r(c, Vector2(11, 15) * u, Vector2(14, 14) * u, COL_WOOD_DARK)
+			_r(c, Vector2(14, 18) * u, Vector2(8, 8) * u, COL_TEAL)
+			_r(c, Vector2(16, 20) * u, Vector2(3, 3) * u, COL_CREAM)
+			_r(c, Vector2(27, 8) * u, Vector2(5, 4) * u, COL_FLAME)
 		"config":
 			# Engrenagem: braços em cruz + centro + furo.
 			_r(c, Vector2(14, 2) * u, Vector2(8, 32) * u, COL_SAND)

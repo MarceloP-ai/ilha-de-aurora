@@ -40,6 +40,14 @@ Sessão longa instrumentada: ver `docs/PROVA_APARELHO.md`
 - [ ] Editor de HUD: arrastar botões e guardar
 - [ ] Mochila: equipar/desequipar tudo volta ao inventário
 
+## Modo foto
+- [ ] Botão Modo foto entra, HUD some e mundo pausa
+- [ ] Arrastar, pinça, Girar, Inclinação e Recentrar com o polegar
+- [ ] Postal/Retrato/Quadrado/Livre e grade leem-se bem
+- [ ] Guardar aparece em Pictures/LUME na galeria
+- [ ] Compartilhar abre a folha do Android e envia o PNG
+- [ ] Fechar repõe câmara/HUD; texto 130% sem cortes
+
 ## Som e vibração
 - [ ] Sons gerados (coleta, fogueira, lobo, martelo do viking)
 - [ ] Interruptor Som guarda; vibração ao coletar/confirmar

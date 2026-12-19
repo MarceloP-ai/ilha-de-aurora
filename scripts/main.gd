@@ -141,6 +141,7 @@ var _settings_btn: BotaoCircular = null
 var _settings_root: Control = null
 var _settings_panel: PanelContainer = null
 var _settings_open := false
+var _modo_foto: Node = null
 var _sound_on := true
 var _restart_armed := false
 var _sound_btn: Button = null
@@ -736,6 +737,15 @@ func _etapa_hud() -> void:
 		add_child(_prova)
 		_prova.setup(nino, _day_night, _clima)
 	_build_settings()
+	# Modo foto (2026-12-19): botao circular sob Configuracoes;
+	# o modulo pausa o mundo, esconde a HUD e repoe a camara
+	# aprovada ao sair. Sem save/economia novos.
+	if not _embed_mode:
+		_modo_foto = preload("res://ui/modo_foto.gd").new()
+		_modo_foto.name = "ModoFoto"
+		add_child(_modo_foto)
+		_modo_foto.setup(self, $CanvasLayer, camera, nino,
+			_day_night, _clima)
 	if _prova != null and _prova_on:
 		_prova.set_ativo(true)
 	_build_fps_monitor()
@@ -1030,6 +1040,9 @@ func _aplicar_acessibilidade() -> void:
 			_gotas_tela.set_ligado(_gotas_on and not _chuva_suave)
 	if _hud_novo != null and _hud_novo.has_method("set_texto_escala"):
 		_hud_novo.set_texto_escala(_texto_escala)
+	if _modo_foto != null and _modo_foto.has_method("set_acessibilidade"):
+		_modo_foto.set_acessibilidade(_texto_escala,
+			_alto_contraste, _reduzir_movimento)
 	var canvas := get_node_or_null("CanvasLayer")
 	if canvas != null:
 		Acessibilidade.aplicar(canvas, _texto_escala, _alto_contraste)
@@ -1766,6 +1779,9 @@ func _apply_safe_area_margins(m: Vector4) -> void:
 	if _hud_novo != null and _hud_novo.has_method("apply_safe_area"):
 		_hud_novo.apply_safe_area(m)
 	IlhaGohud.shift_edge(_settings_btn, "top_right", m)
+	if _modo_foto != null:
+		IlhaGohud.shift_edge(_modo_foto.botao_entrada(), "top_right", m)
+		_modo_foto.apply_safe_area(m)
 	# Pular/Agachar NÃO usam shift_edge: o arco já inclui as
 	# margens da área segura (ver _layout_action_buttons) — um
 	# shift por cima deslocava-os duas vezes.
@@ -2722,6 +2738,37 @@ func is_inventory_open() -> bool:
 	return _inventory != null and _inventory.is_open()
 
 
+func is_modo_foto_ativo() -> bool:
+	return _modo_foto != null and _modo_foto.is_active()
+
+
+func camera_foco_atual() -> Vector3:
+	return _camera_foco if _camera_foco_iniciado else nino.position
+
+
+func modo_foto_bloqueado() -> bool:
+	if _settings_open or is_inventory_open() or is_fainting():
+		return true
+	if _resources != null and _resources.has_method("is_crafting_open") \
+			and bool(_resources.is_crafting_open()):
+		return true
+	if _placement != null and _placement.has_method("is_placing") \
+			and bool(_placement.is_placing()):
+		return true
+	if _missions != null and _missions.has_method("is_sleeping") \
+			and bool(_missions.is_sleeping()):
+		return true
+	if _editar_hud != null and _editar_hud.has_method("esta_editando") \
+			and bool(_editar_hud.esta_editando()):
+		return true
+	return false
+
+
+func avisar_modo_foto(texto: String) -> void:
+	if _resources != null and _resources.has_method("show_toast"):
+		_resources.show_toast(texto)
+
+
 func is_fainting() -> bool:
 	# A desmaiar de frio (warmth.gd): os botões de ação escondem-se.
 	return _warmth != null and _warmth.has_method("is_fainting") and bool(_warmth.is_fainting())
@@ -2742,12 +2789,12 @@ func _physics_process(_delta: float) -> void:
 	var input_vector: Vector2 = joystick.get_value()
 	if input_vector.length() < 0.05:
 		input_vector = Input.get_vector("move_left", "move_right", "move_up", "move_down")
-	if is_inventory_open() or _settings_open or (_resources != null and _resources.has_method("is_crafting_open") and _resources.is_crafting_open()):
+	if is_modo_foto_ativo() or is_inventory_open() or _settings_open or (_resources != null and _resources.has_method("is_crafting_open") and _resources.is_crafting_open()):
 		input_vector = Vector2.ZERO
 	nino.move(input_vector, _delta)
 
 func _process(delta: float) -> void:
-	if not _montado:
+	if not _montado or is_modo_foto_ativo():
 		return
 	_time += delta
 	# Controles criados depois (Mochila, dialogos) herdam texto/
@@ -2780,6 +2827,9 @@ func _process(delta: float) -> void:
 		_crouch_btn.visible = not hide_actions
 	if joystick != null:
 		joystick.visible = not (is_inventory_open() or crafting_open or is_fainting())
+	if _modo_foto != null and _modo_foto.botao_entrada() != null:
+		_modo_foto.botao_entrada().visible = not hide_actions \
+			and not (_placement != null and _placement.has_method("is_placing") and bool(_placement.is_placing()))
 	# Novo HUD: a faixa de detalhe esconde-se com
 	# Mochila/Configurações abertas.
 	if _hud_novo != null and _hud_novo.has_method("set_detalhe_visivel"):

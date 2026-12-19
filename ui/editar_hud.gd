@@ -63,6 +63,7 @@ const DEFS := [
 	{"id": "joystick", "no": "Joystick", "rotulo": "Joystick", "grupo": "", "min": 0.65, "max": 1.30, "ancora": Control.PRESET_BOTTOM_LEFT, "tipo": "joystick"},
 	{"id": "config", "no": "BotaoConfig", "rotulo": "Configurações", "grupo": "", "min": 0.70, "max": 1.50, "ancora": Control.PRESET_TOP_RIGHT, "tipo": "botao"},
 	{"id": "mochila", "no": "BotaoMochila", "rotulo": "Mochila", "grupo": "", "min": 0.70, "max": 1.50, "ancora": Control.PRESET_TOP_RIGHT, "tipo": "botao"},
+	{"id": "foto", "no": "BotaoFoto", "rotulo": "Modo foto", "grupo": "", "min": 0.70, "max": 1.50, "ancora": Control.PRESET_TOP_RIGHT, "tipo": "botao"},
 	{"id": "interagir", "no": "BotaoInteragir", "rotulo": "Interagir", "grupo": "arco", "min": 0.70, "max": 1.50, "ancora": Control.PRESET_BOTTOM_RIGHT, "tipo": "botao"},
 	{"id": "confirmar", "no": "BotaoConfirmar", "rotulo": "Confirmar", "grupo": "arco", "min": 0.70, "max": 1.50, "ancora": Control.PRESET_BOTTOM_RIGHT, "tipo": "botao"},
 	{"id": "cancelar", "no": "BotaoCancelar", "rotulo": "Cancelar", "grupo": "arco", "min": 0.70, "max": 1.50, "ancora": Control.PRESET_BOTTOM_RIGHT, "tipo": "botao"},
