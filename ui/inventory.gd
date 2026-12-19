@@ -508,7 +508,7 @@ func _state_signature() -> String:
 				if _tools.has_tool(tid) else "-")
 	if _placement != null:
 		for kind in ["fogueira", "abrigo", "tenda", "caverna",
-				"mesa", "arvore", "poco", "cama"]:
+				"mesa", "arvore", "poco", "bloco_grama", "cama"]:
 			parts.append(str(_placement.get_placed_count(kind)))
 	return "|".join(parts)
 
@@ -596,6 +596,11 @@ func _icone(key: String, lado: int) -> Control:
 	c.custom_minimum_size = Vector2(lado, lado)
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var tex := ThemedButtons._textura_para(nome)
+	if tex == null:
+		# Sem textura: desenho por codigo da mesma familia
+		# (bloco_grama e poco nao tem PNG; antes ficava vazio).
+		ThemedButtons._draw_icon(c, nome, Vector2.ZERO, float(lado))
+		return c
 	if tex != null:
 		var tr := TextureRect.new()
 		tr.texture = tex

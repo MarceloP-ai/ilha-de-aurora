@@ -1797,6 +1797,8 @@ func get_survival_book_entries() -> Array:
 			"Árvore com lanternas para posicionar. As lanternas acendem à noite."],
 		["poco", "Poço", "poco",
 			"Poço de pedra para posicionar. Interage para encher o balde de água."],
+		["bloco_grama", "Bloco de grama", "bloco_grama",
+			"Bloco de grama florido para posicionar. Decora e encosta noutros blocos para fazer canteiros."],
 		["cama", "Cama de folhas", "cama",
 			"Cama de folhas para posicionar. Dormir passa a noite."],
 	]:

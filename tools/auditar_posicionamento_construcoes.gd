@@ -16,9 +16,10 @@ extends SceneTree
 const SAIDA := "/home/hatch/workspace/godot/posicionamento-capturas/"
 const Terreno := preload("res://scripts/terreno_migracao.gd")
 const TIPOS := ["fogueira", "abrigo", "cama", "tenda",
-	"caverna", "mesa", "arvore"]
+	"caverna", "mesa", "arvore", "bloco_grama"]
 const DIST := {"fogueira": 2.0, "abrigo": 2.8, "cama": 2.0,
-	"tenda": 3.3, "caverna": 3.4, "mesa": 2.6, "arvore": 3.4}
+	"tenda": 3.3, "caverna": 3.4, "mesa": 2.6, "arvore": 3.4,
+	"bloco_grama": 2.0}
 
 var _checks := 0
 var _erros := 0
@@ -378,8 +379,8 @@ func _run() -> void:
 				_resources.get_survival_book_entry(tipo))
 		print("SEM_RECURSOS ", tipo, " estado=", estado)
 		_ok(String(estado.get("estado", "")) == "falta"
-			and String(estado.get("nota", "")) \
-				== "Faltam materiais.",
+			and String(estado.get("nota", "")).begins_with("Faltam ")
+			and "Fonte mais próxima" in String(estado.get("nota", "")),
 			nome + ": Livro avisa que faltam materiais")
 
 	# Cama dentro da tenda + Mover tenda mantem a cama.

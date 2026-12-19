@@ -300,6 +300,25 @@ static func _draw_icon(parent: Control, icon: String, pos: Vector2, size: float)
 				Color(0.55, 0.57, 0.55))
 			_r(c, Vector2(9, 23) * u, Vector2(18, 4) * u,
 				Color(0.16, 0.72, 0.78))
+		"bloco_grama":
+			# Bloco isometrico: topo verde florido, faces de
+			# terra com franja de relva (mesmo sistema).
+			_r(c, Vector2(6, 14) * u, Vector2(24, 18) * u,
+				Color(0.48, 0.32, 0.18))
+			_r(c, Vector2(6, 14) * u, Vector2(12, 18) * u,
+				Color(0.56, 0.38, 0.22))
+			_r(c, Vector2(6, 8) * u, Vector2(24, 9) * u,
+				COL_LEAF)
+			_r(c, Vector2(10, 4) * u, Vector2(16, 7) * u,
+				Color(0.45, 0.78, 0.35))
+			_r(c, Vector2(12, 5) * u, Vector2(4, 4) * u,
+				Color(0.98, 0.55, 0.65))
+			_r(c, Vector2(22, 7) * u, Vector2(4, 4) * u,
+				Color(0.98, 0.85, 0.40))
+			_r(c, Vector2(9, 19) * u, Vector2(4, 6) * u,
+				Color(0.35, 0.62, 0.28))
+			_r(c, Vector2(23, 21) * u, Vector2(4, 6) * u,
+				Color(0.35, 0.62, 0.28))
 		"cama":
 			_r(c, Vector2(3, 22) * u, Vector2(30, 8) * u, COL_LEAF)
 			_r(c, Vector2(5, 15) * u, Vector2(11, 7) * u, Color(0.55, 0.75, 0.40))

@@ -25,6 +25,7 @@ const Caverna := preload("res://scripts/abrigo_caverna.gd")
 const Mesa := preload("res://scripts/mesa_trabalho.gd")
 const Arvore := preload("res://scripts/arvore_colocavel.gd")
 const Poco := preload("res://scripts/poco.gd")
+const BlocoGrama := preload("res://scripts/bloco_grama.gd")
 const Terreno := preload("res://scripts/terreno_migracao.gd")
 const Cruzeiro := preload("res://scripts/cruzeiro.gd")
 
@@ -113,6 +114,11 @@ const BUILD_DEFS := {
 	# largura, manivela no +X. Interagir enche o balde
 	# (visual + aviso; sem mecanica de sede).
 	"poco": {"name": "Poço", "cost": {"pedra": 8, "madeira": 4, "sucata": 1}, "half": Vector2(1.50, 1.35), "valid_half": Vector2(1.35, 1.25)},
+	# Bloco de grama florido (2026-12-19, variante D da
+	# previa aprovada): decoracao 1x1x1 colocavel; blocos
+	# encostam um no outro sem a margem de 0,15 (ver
+	# _validate) para dar para fazer canteiros/muretas.
+	"bloco_grama": {"name": "Bloco de grama", "cost": {"folhas": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
 }
 
 static func _shelter_spec(kind: String) -> Dictionary:
@@ -210,7 +216,7 @@ static func _body_y(kind: String, pos := Vector2.ZERO) -> float:
 	# y≈1 nas peças, por isso h-1.
 	var h := Terreno.altura(pos.x, pos.y)
 	match kind:
-		"cama", "tenda", "mesa", "arvore", "poco":
+		"cama", "tenda", "mesa", "arvore", "poco", "bloco_grama":
 			return h
 		"caverna":
 			return h - 0.06
@@ -737,6 +743,22 @@ func _build_poco_parts(parent: Node, ghost: bool) -> Dictionary:
 	return Poco.construir(parent, _ghost_mat if ghost else null)
 
 
+func _build_bloco_grama_parts(parent: Node, ghost: bool) -> Dictionary:
+	# Bloco de grama florido D (scripts/bloco_grama.gd):
+	# mesma malha no fantasma e no solido; o solido leva
+	# colisao caixa 1x1x1 (base em y=0, topo em y=1).
+	var refs := BlocoGrama.construir(parent,
+		_ghost_mat if ghost else null)
+	if not ghost:
+		var shape := CollisionShape3D.new()
+		var box_shape := BoxShape3D.new()
+		box_shape.size = Vector3.ONE
+		shape.shape = box_shape
+		shape.position = Vector3(0, 0.5, 0)
+		parent.add_child(shape)
+	return refs
+
+
 func _build_campfire_parts(parent: Node, ghost: bool) -> Array:
 	# Nova fogueira das folhas do Marcelo (2026-12-14): anel de
 	# pedras, troncos cruzados, brasas, chama pixel e faiscas/
@@ -796,6 +818,8 @@ func _build_ghost(kind: String) -> Node3D:
 			_build_arvore_parts(g, true)
 		"poco":
 			_build_poco_parts(g, true)
+		"bloco_grama":
+			_build_bloco_grama_parts(g, true)
 		"fogueira":
 			_build_campfire_parts(g, true)
 		"cama":
@@ -851,10 +875,11 @@ func _build_solid(kind: String, cell: Vector2i, rot_deg: int = 0, pos_override :
 	elif kind == "caverna":
 		_build_cave_parts(body, false)
 		_shelters.append({"pos": pos, "node": body, "rot": rot_deg, "kind": kind})
-	elif kind == "mesa" or kind == "arvore" or kind == "poco":
+	elif kind == "mesa" or kind == "arvore" or kind == "poco" or kind == "bloco_grama":
 		var refs := _build_mesa_parts(body, false) \
 				if kind == "mesa" else _build_arvore_parts(body, false) \
-				if kind == "arvore" else _build_poco_parts(body, false)
+				if kind == "arvore" else _build_poco_parts(body, false) \
+				if kind == "poco" else _build_bloco_grama_parts(body, false)
 		if kind == "poco" and balde_cheio:
 			# Estado do save aplicado quando o modelo
 			# entrar na arvore (_ready le "cheio").
@@ -987,7 +1012,12 @@ func _validate(cell: Vector2i, kind: String, rot_deg: int = 0, resolved: Diction
 		if b == inside_shelter or b == _move_node:
 			continue
 		var ph: Vector2 = _rotated_half(String(p["kind"]), int(p.get("rot", 0)))
-		if _rects_overlap(c, half + Vector2(0.15, 0.15), Vector2(b.position.x, b.position.z), ph):
+		# Bloco de grama encosta em bloco de grama (canteiro
+		# continuo); com o resto mantem a margem de 0,15.
+		var margem := Vector2.ZERO if kind == "bloco_grama" \
+				and String(p["kind"]) == "bloco_grama" \
+			else Vector2(0.15, 0.15)
+		if _rects_overlap(c, half + margem, Vector2(b.position.x, b.position.z), ph):
 			return false
 	for s in _shelters:
 		var node: Node3D = s["node"]
@@ -1469,7 +1499,7 @@ func remove_placed(entry: Dictionary) -> bool:
 		_resources.refund(refund)
 	if _resources != null:
 		_resources.play_sound("craft")
-		_resources.show_toast("%s removida — metade dos materiais de volta" % String(BUILD_DEFS[kind]["name"]))
+		_resources.show_toast("%s removido — metade dos materiais de volta" if kind in ["poco", "bloco_grama"] else "%s removida — metade dos materiais de volta" % String(BUILD_DEFS[kind]["name"]))
 	fechar_opcoes_construcao()
 	return true
 
@@ -1620,7 +1650,7 @@ func _execute_pending() -> void:
 		if kind == "fogueira" and _resources != null and _resources.has_method("set_fire_pos"):
 			_resources.set_fire_pos(Vector3(float(cell.x), Terreno.altura(cell.x, cell.y), float(cell.y)))
 		if _resources != null:
-			_resources.show_toast("%s movida!" % label)
+			_resources.show_toast("%s movido!" % label if kind in ["poco", "bloco_grama"] else "%s movida!" % label)
 	else:
 		# Construir: a versão sólida (recursos já gastos no Confirmar),
 		# com a rotação escolhida no fantasma.
@@ -1637,7 +1667,7 @@ func _execute_pending() -> void:
 			_resources.update_bed_position(_pending_adopt_bed_orig, new_bed_pos)
 		if _resources != null:
 			_resources.play_sound("craft")
-			_resources.show_toast("%s construído!" % label if kind == "poco" else "%s construída!" % label)
+			_resources.show_toast("%s construído!" % label if kind in ["poco", "bloco_grama"] else "%s construída!" % label)
 	_pending_active = false
 	_pending_kind = ""
 	_pending_move_node = null
@@ -1860,6 +1890,11 @@ func _process(delta: float) -> void:
 	var nf := 0.0
 	if _day_night != null:
 		nf = _day_night.get_night_factor()
+	# Bloco de grama: rim azul da noite segue o ciclo
+	# (material partilhado; so quando ha bloco/fantasma).
+	if _kind == "bloco_grama" or get_placed_count("bloco_grama") > 0:
+		BlocoGrama.material().set_shader_parameter(
+			"rim_noite", nf)
 	# Mesa de Trabalho: gaveta abre com o Nino perto
 	# (uso), manivela gira enquanto abre/fecha e a bolsa
 	# oscila de leve sempre. Arvore: vento na copa e nas
