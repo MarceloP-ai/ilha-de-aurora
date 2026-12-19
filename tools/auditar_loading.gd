@@ -101,6 +101,13 @@ func _correr() -> void:
 		_ok(sat_iguais, "satelites identicos ao calculo")
 
 	# --- cena de loading ---
+	# Atlas b64 (cerca/blocos/arvores) nao sao recursos
+	# importados: sem include_filter ficam fora do APK e
+	# os objetos aparecem sem textura no S24 (2026-12-19).
+	_ok(FileAccess.get_file_as_string(
+			"res://export_presets.cfg").contains(
+			"include_filter=\"*.b64.txt\""),
+		"preset Android inclui atlas *.b64.txt")
 	_ok(String(ProjectSettings.get_setting(
 		"application/run/main_scene", ""))
 		== "res://scenes/loading.tscn",
