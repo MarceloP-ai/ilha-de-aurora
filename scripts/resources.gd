@@ -109,6 +109,8 @@ var _interact_label: Label = null
 var _interact_panel: PanelContainer = null
 var _contexto_atual := {}
 var _suprimir_coleta_ate_quadro := -1
+var _buffer_interagir_t := 0.0
+var _repetir_interagir_t := 0.0
 var _toast: Label = null
 var _toast_panel: PanelContainer = null
 var _toast_timer := 0.0
@@ -2021,7 +2023,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		var contexto := contexto_interacao_atual()
 		if String(contexto.get("origem", "")) == "recurso":
-			collect_nearest()
+			if not collect_nearest():
+				# Toque durante o golpe anterior fica em buffer
+				# curto em vez de se perder.
+				_buffer_interagir_t = 0.30
 
 
 func _update_nodes(delta: float) -> void:
@@ -2099,6 +2104,25 @@ func preaquecer_passo() -> void:
 
 func _process(delta: float) -> void:
 	_time += delta
+	# Acessibilidade/coletas repetidas: segurar Interagir repete
+	# apenas sobre recurso, ao ritmo do golpe; um toque em buffer
+	# tambem executa quando o golpe anterior termina. Dialogos,
+	# construcoes e ruinas continuam a exigir toque deliberado.
+	_buffer_interagir_t = maxf(_buffer_interagir_t - delta, 0.0)
+	_repetir_interagir_t = maxf(_repetir_interagir_t - delta, 0.0)
+	if not _placing and not _inventory_open and not _interacao_bloqueada():
+		var quer_repetir := _buffer_interagir_t > 0.0 or \
+			(Input.is_action_pressed("interagir") and _repetir_interagir_t <= 0.0)
+		if quer_repetir:
+			var ctx_rep := contexto_interacao_atual()
+			if String(ctx_rep.get("origem", "")) == "recurso":
+				var a_golpear: bool = _nino != null and _nino.has_method("is_swinging") and bool(_nino.is_swinging())
+				if not a_golpear:
+					collect_nearest()
+					_buffer_interagir_t = 0.0
+					# Mesmo sem ferramenta, segurar nao repete o aviso
+					# a cada quadro.
+					_repetir_interagir_t = 0.35
 	preaquecer_passo()
 	_update_nodes(delta)
 	# A tocha fica sempre vertical no mundo: compensa a rotação do

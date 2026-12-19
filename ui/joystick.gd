@@ -7,6 +7,8 @@ extends Control
 const RADIUS := 110.0
 const KNOB_RADIUS := 48.0
 const TAMANHO_BASE := 240.0
+const ZONA_MORTA := 0.12
+const EXPOENTE_RESPOSTA := 1.25
 
 ## TESTE (2026-12-12): arte do direcional enviada pelo Marcelo
 ## (anel castanho/dourado com octógono central). Base e manopla
@@ -33,8 +35,27 @@ var _knob_offset := Vector2.ZERO
 var _base_art: Texture2D
 var _knob_art: Texture2D
 
+static func processar_valor(bruto: Vector2) -> Vector2:
+	# Zona morta reescalada + curva suave: toque leve nao faz o
+	# Nino derivar, meio curso da controlo fino e a borda continua
+	# a valer velocidade maxima (magnitude 1).
+	var magnitude := clampf(bruto.length(), 0.0, 1.0)
+	if magnitude <= ZONA_MORTA:
+		return Vector2.ZERO
+	var util := (magnitude - ZONA_MORTA) / (1.0 - ZONA_MORTA)
+	return bruto.normalized() * pow(util, EXPOENTE_RESPOSTA)
+
+
 func get_value() -> Vector2:
+	return processar_valor(_knob_offset / (RADIUS * _escala))
+
+
+func get_raw_value() -> Vector2:
 	return _knob_offset / (RADIUS * _escala)
+
+
+func is_dragging() -> bool:
+	return _dragging
 
 
 func set_escala(escala: float) -> void:
@@ -128,5 +149,10 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_MOUSE_EXIT:
-		pass
+	# Esconder a meio do arrasto (Mochila/criar/desmaio) pode
+	# engolir o evento de largar: sem isto a manopla ficava presa
+	# e o Nino voltava a andar sozinho ao reabrir o HUD.
+	if what == NOTIFICATION_VISIBILITY_CHANGED and not visible:
+		_release()
+	elif what == NOTIFICATION_EXIT_TREE:
+		_release()

@@ -74,6 +74,11 @@ const SPEED := 5.0
 const CROUCH_SPEED := 2.5
 const GRAVITY := 20.0
 const JUMP_VELOCITY := 7.5
+const ACELERACAO := 18.0
+const DESACELERACAO := 24.0
+const CONTROLO_AR := 10.0
+const JANELA_BUFFER_SALTO := 0.15
+const JANELA_COYOTE := 0.12
 # Segurança: fora da água (a água bloqueia antes, em |x|,|z| ~ 29.5).
 # Exportado (Tarefa 5D): a ilha principal usa 30.5 em todos os
 # lados (Fase 1, ilha 60x60: era 12.5); a cena de exploração
@@ -160,6 +165,8 @@ var _pickup_t := 0.0
 var _place_t := 0.0
 var _crouch_held := false
 var _jump_requested := false
+var _buffer_salto_t := 0.0
+var _coyote_t := 0.0
 var _squash_t := 0.0
 var _was_on_floor := true
 # Subir para a cama: deslize suave (0,7 s) da posição atual até
@@ -239,6 +246,7 @@ func begin_book_pickup(yaw: float) -> bool:
 	_book_arms = true
 	_crouch_held = false
 	_jump_requested = false
+	_buffer_salto_t = 0.0
 	velocity = Vector3.ZERO
 	move_direction = Vector3.ZERO
 	return true
@@ -276,6 +284,7 @@ func begin_push(yaw: float) -> bool:
 	_push_t = 0.0
 	_crouch_held = false
 	_jump_requested = false
+	_buffer_salto_t = 0.0
 	velocity = Vector3.ZERO
 	move_direction = Vector3.ZERO
 	return true
@@ -400,11 +409,13 @@ func set_crouch(v: bool) -> void:
 
 
 func try_jump() -> void:
-	# O salto em si acontece no próximo move() (física): só se
-	# marca o pedido aqui — o botão/tecla não está no _physics_process.
+	# Buffer curto: tocar um instante antes de aterrar ja nao
+	# perde o salto. O pedido expira depressa para nunca virar
+	# salto atrasado sem intencao.
 	if _intro_lying or _waking or _sleeping or _crouch_held or _place_t > 0.0 or _book_block or _push_block:
 		return
 	_jump_requested = true
+	_buffer_salto_t = JANELA_BUFFER_SALTO
 
 
 @onready var leg_left: Node3D = $PernaEsquerda
@@ -756,17 +767,42 @@ func move(input_direction: Vector2, delta: float) -> void:
 		rotation.y = lerp_angle(rotation.y, _push_yaw, minf(delta * 12.0, 1.0))
 	move_direction = direction
 	var speed := CROUCH_SPEED if (_crouch_held and _lie_amount < 0.05 and _place_t <= 0.0) else SPEED
-	velocity.x = direction.x * speed
-	velocity.z = direction.z * speed
-	# Salto com física de verdade: só no chão, sem agachar/deitar.
+	# Aceleracao/desaceleracao exponenciais independentes da taxa
+	# de quadros: arranque e paragem deixam de ser instantaneos,
+	# sem baixar a velocidade maxima nem criar deslize longo.
+	var alvo_horizontal := Vector2(direction.x, direction.z) * speed
+	var atual_horizontal := Vector2(velocity.x, velocity.z)
+	var taxa := ACELERACAO if direction.length() > 0.01 else DESACELERACAO
+	if not is_on_floor():
+		taxa = CONTROLO_AR
+	var peso := 1.0 - exp(-taxa * delta)
+	var novo_horizontal := atual_horizontal.lerp(alvo_horizontal, peso)
+	if direction.length() <= 0.01 and novo_horizontal.length() < 0.03:
+		novo_horizontal = Vector2.ZERO
+	velocity.x = novo_horizontal.x
+	velocity.z = novo_horizontal.y
+	# Salto com buffer + coyote: tolera tocar antes de aterrar e
+	# sair de uma beira por poucos centesimos, sem salto duplo.
 	var on_floor := is_on_floor()
 	if on_floor:
-		velocity.y = -0.5
-		if _jump_requested:
+		_coyote_t = JANELA_COYOTE
+	else:
+		_coyote_t = maxf(_coyote_t - delta, 0.0)
+	_buffer_salto_t = maxf(_buffer_salto_t - delta, 0.0)
+	if _buffer_salto_t <= 0.0:
+		_jump_requested = false
+	if on_floor or _coyote_t > 0.0:
+		if _jump_requested and not _crouch_held:
 			velocity.y = JUMP_VELOCITY
+			_jump_requested = false
+			_buffer_salto_t = 0.0
+			_coyote_t = 0.0
+		elif on_floor:
+			velocity.y = -0.5
+		else:
+			velocity.y -= GRAVITY * delta
 	else:
 		velocity.y -= GRAVITY * delta
-	_jump_requested = false
 	move_and_slide()
 	# Aterragem: squash curto ao tocar no chão depois de um salto.
 	if not _was_on_floor and is_on_floor():
@@ -789,7 +825,7 @@ func move(input_direction: Vector2, delta: float) -> void:
 	# Virar de frente para a direção do movimento, com giro suave.
 	if direction.length() > 0.1:
 		var target_yaw := atan2(direction.x, direction.z)
-		rotation.y = lerp_angle(rotation.y, target_yaw, minf(delta * 10.0, 1.0))
+		rotation.y = lerp_angle(rotation.y, target_yaw, 1.0 - exp(-10.0 * delta))
 	_animate(delta)
 
 # Altura do quadril para os pés ficarem PLANTADOS com as

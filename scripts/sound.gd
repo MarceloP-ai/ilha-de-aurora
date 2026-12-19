@@ -12,6 +12,7 @@ extends Node
 const SAMPLE_RATE := 22050
 
 var _enabled := true
+var _vibration_enabled := true
 var _streams := {}
 var _players: Array = []
 var _next_player := 0
@@ -81,6 +82,14 @@ func is_enabled() -> bool:
 	return _enabled
 
 
+func set_vibration_enabled(v: bool) -> void:
+	_vibration_enabled = v
+
+
+func is_vibration_enabled() -> bool:
+	return _vibration_enabled
+
+
 func play(sound_name: String) -> void:
 	if not _enabled:
 		return
@@ -95,7 +104,7 @@ func play(sound_name: String) -> void:
 
 func vibrate(ms: int = 60) -> void:
 	# Só existe em telemóvel; no computador não faz nada.
-	if OS.has_feature("mobile"):
+	if _vibration_enabled and OS.has_feature("mobile"):
 		Input.vibrate_handheld(ms)
 
 

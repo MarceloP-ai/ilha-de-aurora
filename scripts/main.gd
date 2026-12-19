@@ -161,6 +161,10 @@ var _fps_btn: Button = null
 # Gotas na tela: overlay shader abaixo do HUD,
 # interruptor nas Configuracoes (ui/gotas_tela.gd).
 var _gotas_on := true
+var _vibracao_on := true
+var _vibracao_btn: Button = null
+var _camera_foco := Vector3.ZERO
+var _camera_foco_iniciado := false
 var _gotas_btn: Button = null
 var _gotas_tela: Node = null
 var _fps_panel: PanelContainer = null
@@ -746,6 +750,8 @@ func _etapa_final() -> void:
 	if dust != null and dust.draw_pass_1 != null:
 		_dust_mat = (dust.draw_pass_1 as SphereMesh).material as StandardMaterial3D
 		dust.position = nino.position + Vector3(0, 1.5, 0)
+	_camera_foco = nino.position
+	_camera_foco_iniciado = true
 	camera.position = nino.position + CAMERA_OFFSET
 	camera.look_at(nino.position, Vector3.UP)
 
@@ -759,10 +765,13 @@ func _load_settings() -> void:
 		_sound_on = bool(cfg.get_value("hud", "som", true))
 		_fps_on = bool(cfg.get_value("hud", "fps", true))
 		_gotas_on = bool(cfg.get_value("hud", "gotas", true))
+		_vibracao_on = bool(cfg.get_value("hud", "vibracao", true))
 	if _sound != null and _sound.has_method("set_enabled"):
 		_sound.set_enabled(_sound_on)
 	if _gotas_tela != null and _gotas_tela.has_method("set_ligado"):
 		_gotas_tela.set_ligado(_gotas_on)
+	if _sound != null and _sound.has_method("set_vibration_enabled"):
+		_sound.set_vibration_enabled(_vibracao_on)
 
 
 func _save_settings() -> void:
@@ -770,6 +779,7 @@ func _save_settings() -> void:
 	cfg.set_value("hud", "som", _sound_on)
 	cfg.set_value("hud", "fps", _fps_on)
 	cfg.set_value("hud", "gotas", _gotas_on)
+	cfg.set_value("hud", "vibracao", _vibracao_on)
 	cfg.save(_settings_cfg_path())
 
 
@@ -859,6 +869,21 @@ func _on_gotas_toggle() -> void:
 	_update_settings_labels()
 
 
+func _on_vibracao_toggle() -> void:
+	play_sound("click")
+	_vibracao_on = not _vibracao_on
+	_save_settings()
+	if _sound != null and _sound.has_method("set_vibration_enabled"):
+		_sound.set_vibration_enabled(_vibracao_on)
+	_update_settings_labels()
+	if _vibracao_on:
+		vibrate(35)
+
+
+func is_vibration_on() -> bool:
+	return _vibracao_on
+
+
 func _update_settings_labels() -> void:
 	if _sound_btn != null:
 		ThemedButtons.set_text(_sound_btn, "Som: Ligado" if _sound_on else "Som: Desligado")
@@ -866,6 +891,8 @@ func _update_settings_labels() -> void:
 		ThemedButtons.set_text(_fps_btn, "FPS: Ligado" if _fps_on else "FPS: Desligado")
 	if _gotas_btn != null:
 		ThemedButtons.set_text(_gotas_btn, "Gotas na tela: Ligado" if _gotas_on else "Gotas na tela: Desligado")
+	if _vibracao_btn != null:
+		ThemedButtons.set_text(_vibracao_btn, "Vibração: Ligada" if _vibracao_on else "Vibração: Desligada")
 	if _restart_btn != null:
 		ThemedButtons.set_text(_restart_btn, "Toca outra vez para confirmar" if _restart_armed else "Reiniciar sessão")
 	if _load_btn != null:
@@ -995,7 +1022,7 @@ func _build_settings() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_settings_root.add_child(center)
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(540, 608)
+	panel.custom_minimum_size = Vector2(540, 664)
 	_settings_panel = panel
 	var style := IlhaGohud.hud_panel_style(16, 0.97)
 	style.content_margin_left = 24.0
@@ -1021,7 +1048,7 @@ func _build_settings() -> void:
 	_sound_btn = Button.new()
 	_sound_btn.text = "Som: Ligado"
 	_sound_btn.focus_mode = Control.FOCUS_NONE
-	_sound_btn.custom_minimum_size = Vector2(480, 56)
+	_sound_btn.custom_minimum_size = Vector2(480, 50)
 	_sound_btn.add_theme_font_size_override("font_size", 20)
 	ThemedButtons.style_button(_sound_btn, "wood", "config")
 	_sound_btn.pressed.connect(_on_sound_toggle)
@@ -1033,7 +1060,7 @@ func _build_settings() -> void:
 	_fps_btn = Button.new()
 	_fps_btn.text = "FPS: Ligado"
 	_fps_btn.focus_mode = Control.FOCUS_NONE
-	_fps_btn.custom_minimum_size = Vector2(480, 56)
+	_fps_btn.custom_minimum_size = Vector2(480, 50)
 	_fps_btn.add_theme_font_size_override("font_size", 20)
 	ThemedButtons.style_button(_fps_btn, "wood", "config")
 	_fps_btn.pressed.connect(_on_fps_toggle)
@@ -1041,15 +1068,23 @@ func _build_settings() -> void:
 	_gotas_btn = Button.new()
 	_gotas_btn.text = "Gotas na tela: Ligado"
 	_gotas_btn.focus_mode = Control.FOCUS_NONE
-	_gotas_btn.custom_minimum_size = Vector2(480, 56)
+	_gotas_btn.custom_minimum_size = Vector2(480, 50)
 	_gotas_btn.add_theme_font_size_override("font_size", 20)
 	ThemedButtons.style_button(_gotas_btn, "wood", "config")
 	_gotas_btn.pressed.connect(_on_gotas_toggle)
 	v.add_child(_gotas_btn)
+	_vibracao_btn = Button.new()
+	_vibracao_btn.text = "Vibração: Ligada"
+	_vibracao_btn.focus_mode = Control.FOCUS_NONE
+	_vibracao_btn.custom_minimum_size = Vector2(480, 50)
+	_vibracao_btn.add_theme_font_size_override("font_size", 20)
+	ThemedButtons.style_button(_vibracao_btn, "wood", "config")
+	_vibracao_btn.pressed.connect(_on_vibracao_toggle)
+	v.add_child(_vibracao_btn)
 	_restart_btn = Button.new()
 	_restart_btn.text = "Reiniciar sessão"
 	_restart_btn.focus_mode = Control.FOCUS_NONE
-	_restart_btn.custom_minimum_size = Vector2(480, 56)
+	_restart_btn.custom_minimum_size = Vector2(480, 50)
 	_restart_btn.add_theme_font_size_override("font_size", 20)
 	ThemedButtons.style_button(_restart_btn, "dark", "cancelar")
 	_restart_btn.pressed.connect(_on_restart_pressed)
@@ -1060,7 +1095,7 @@ func _build_settings() -> void:
 	_save_btn = Button.new()
 	_save_btn.text = "Guardar progresso"
 	_save_btn.focus_mode = Control.FOCUS_NONE
-	_save_btn.custom_minimum_size = Vector2(480, 56)
+	_save_btn.custom_minimum_size = Vector2(480, 50)
 	_save_btn.add_theme_font_size_override("font_size", 20)
 	ThemedButtons.style_button(_save_btn, "wood", "criar")
 	_save_btn.pressed.connect(_on_save_pressed)
@@ -1068,7 +1103,7 @@ func _build_settings() -> void:
 	_load_btn = Button.new()
 	_load_btn.text = "Carregar progresso"
 	_load_btn.focus_mode = Control.FOCUS_NONE
-	_load_btn.custom_minimum_size = Vector2(480, 56)
+	_load_btn.custom_minimum_size = Vector2(480, 50)
 	_load_btn.add_theme_font_size_override("font_size", 20)
 	ThemedButtons.style_button(_load_btn, "wood", "criar")
 	_load_btn.pressed.connect(_on_load_pressed)
@@ -1079,7 +1114,7 @@ func _build_settings() -> void:
 	_editar_hud_btn.name = "BotaoEditarHud"
 	_editar_hud_btn.text = "Editar HUD"
 	_editar_hud_btn.focus_mode = Control.FOCUS_NONE
-	_editar_hud_btn.custom_minimum_size = Vector2(480, 56)
+	_editar_hud_btn.custom_minimum_size = Vector2(480, 50)
 	_editar_hud_btn.add_theme_font_size_override("font_size", 20)
 	ThemedButtons.style_button(_editar_hud_btn, "wood", "config")
 	_editar_hud_btn.pressed.connect(_on_editar_hud_pressed)
@@ -1087,7 +1122,7 @@ func _build_settings() -> void:
 	var cont_btn := Button.new()
 	cont_btn.text = "Continuar"
 	cont_btn.focus_mode = Control.FOCUS_NONE
-	cont_btn.custom_minimum_size = Vector2(480, 56)
+	cont_btn.custom_minimum_size = Vector2(480, 50)
 	cont_btn.add_theme_font_size_override("font_size", 20)
 	ThemedButtons.style_button(cont_btn, "leaf", "confirmar")
 	cont_btn.pressed.connect(_close_settings)
@@ -2334,8 +2369,22 @@ func _process(delta: float) -> void:
 	# foi removido com ela (_fire_flames fica vazio — só o
 	# construtor preservado _build_campfire o preencheria). As
 	# chamas das fogueiras COLOCADAS tremeluzem em placement.gd.
-	# Câmara segue o Nino suavemente, mantendo o mesmo deslocamento
-	# isométrico (45° de rotação, ~45° de inclinação).
-	var target_position: Vector3 = nino.position + CAMERA_OFFSET
-	camera.position = camera.position.lerp(target_position, minf(delta * 5.0, 1.0))
-	camera.look_at(nino.position, Vector3.UP)
+	# Camara com antecipacao curta na direcao do movimento e
+	# suavizacao exponencial independente da taxa de quadros.
+	# O foco avanca no maximo 1,4 m: mostra mais caminho a frente
+	# sem tirar o Nino do centro util nem mudar o angulo aprovado.
+	var antecipacao := Vector3.ZERO
+	if nino is CharacterBody3D:
+		var vel := (nino as CharacterBody3D).velocity
+		antecipacao = Vector3(vel.x, 0.0, vel.z) * 0.30
+		if antecipacao.length() > 1.4:
+			antecipacao = antecipacao.normalized() * 1.4
+	var foco_alvo: Vector3 = nino.position + antecipacao
+	if not _camera_foco_iniciado or _camera_foco.distance_to(foco_alvo) > 8.0:
+		_camera_foco = foco_alvo
+		_camera_foco_iniciado = true
+	else:
+		_camera_foco = _camera_foco.lerp(foco_alvo, 1.0 - exp(-7.0 * delta))
+	var target_position: Vector3 = _camera_foco + CAMERA_OFFSET
+	camera.position = camera.position.lerp(target_position, 1.0 - exp(-8.0 * delta))
+	camera.look_at(_camera_foco, Vector3.UP)
