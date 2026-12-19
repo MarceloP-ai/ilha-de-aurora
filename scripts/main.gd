@@ -33,6 +33,7 @@ const Cabana := preload("res://scripts/cabana.gd")
 const Terreno := preload("res://scripts/terreno_migracao.gd")
 const Bosque := preload("res://scripts/bosque.gd")
 const IlhaGeometria := preload("res://scripts/main_ilha_geometria.gd")
+const Acessibilidade := preload("res://ui/acessibilidade.gd")
 
 const ISLAND_HALF := 36
 
@@ -173,6 +174,21 @@ var _camera_foco := Vector3.ZERO
 var _camera_foco_iniciado := false
 var _gotas_btn: Button = null
 var _gotas_tela: Node = null
+# Acessibilidade (2026-12-19): preferencias so de apresentacao
+# e entrada, guardadas em hud/* sem tocar no save do jogo.
+var _texto_escala := 1.0
+var _alto_contraste := false
+var _icones_texto := false
+var _reduzir_movimento := false
+var _chuva_suave := false
+var _coleta_modo := 0
+var _texto_btn: Button = null
+var _contraste_btn: Button = null
+var _icones_texto_btn: Button = null
+var _movimento_btn: Button = null
+var _chuva_suave_btn: Button = null
+var _coleta_btn: Button = null
+var _acessibilidade_t := 0.0
 var _fps_panel: PanelContainer = null
 var _fps_label: Label = null
 var _fps_frames := 0
@@ -763,6 +779,7 @@ func _etapa_final() -> void:
 		add_child(_editar_hud)
 		_editar_hud.setup(self, $CanvasLayer)
 	get_viewport().size_changed.connect(_on_viewport_resized)
+	_aplicar_acessibilidade()
 	# Poeira flutuante: material unshaded baixa o alfa à
 	# noite (ver _process). Esfera simples e sem sombra
 	# na cena (correção 2026-12-16: custava ~101 mil
@@ -789,6 +806,12 @@ func _load_settings() -> void:
 		_vibracao_on = bool(cfg.get_value("hud", "vibracao", true))
 		_prova_on = bool(cfg.get_value("hud", "prova_aparelho", false))
 		_limite_fps = 120 if int(cfg.get_value("hud", "limite_fps", 60)) >= 120 else 60
+		_texto_escala = clampf(float(cfg.get_value("hud", "texto_escala", 1.0)), 1.0, 1.30)
+		_alto_contraste = bool(cfg.get_value("hud", "alto_contraste", false))
+		_icones_texto = bool(cfg.get_value("hud", "icones_texto", false))
+		_reduzir_movimento = bool(cfg.get_value("hud", "reduzir_movimento", false))
+		_chuva_suave = bool(cfg.get_value("hud", "chuva_suave", false))
+		_coleta_modo = clampi(int(cfg.get_value("hud", "coleta_modo", 0)), 0, 2)
 	Engine.max_fps = _limite_fps
 	if _sound != null and _sound.has_method("set_enabled"):
 		_sound.set_enabled(_sound_on)
@@ -796,6 +819,7 @@ func _load_settings() -> void:
 		_gotas_tela.set_ligado(_gotas_on)
 	if _sound != null and _sound.has_method("set_vibration_enabled"):
 		_sound.set_vibration_enabled(_vibracao_on)
+	_aplicar_acessibilidade()
 
 
 func _save_settings() -> void:
@@ -806,6 +830,12 @@ func _save_settings() -> void:
 	cfg.set_value("hud", "vibracao", _vibracao_on)
 	cfg.set_value("hud", "prova_aparelho", _prova_on)
 	cfg.set_value("hud", "limite_fps", _limite_fps)
+	cfg.set_value("hud", "texto_escala", _texto_escala)
+	cfg.set_value("hud", "alto_contraste", _alto_contraste)
+	cfg.set_value("hud", "icones_texto", _icones_texto)
+	cfg.set_value("hud", "reduzir_movimento", _reduzir_movimento)
+	cfg.set_value("hud", "chuva_suave", _chuva_suave)
+	cfg.set_value("hud", "coleta_modo", _coleta_modo)
 	cfg.save(_settings_cfg_path())
 
 
@@ -920,7 +950,7 @@ func _on_gotas_toggle() -> void:
 	_gotas_on = not _gotas_on
 	_save_settings()
 	if _gotas_tela != null and _gotas_tela.has_method("set_ligado"):
-		_gotas_tela.set_ligado(_gotas_on)
+		_gotas_tela.set_ligado(_gotas_on and not _chuva_suave)
 	_update_settings_labels()
 
 
@@ -951,6 +981,127 @@ func is_vibration_on() -> bool:
 	return _vibracao_on
 
 
+func texto_escala() -> float:
+	return _texto_escala
+
+
+func is_alto_contraste() -> bool:
+	return _alto_contraste
+
+
+func is_icones_texto() -> bool:
+	return _icones_texto
+
+
+func is_reduzir_movimento() -> bool:
+	return _reduzir_movimento
+
+
+func is_chuva_suave() -> bool:
+	return _chuva_suave
+
+
+func coleta_modo() -> int:
+	return _coleta_modo
+
+
+func _aplicar_acessibilidade() -> void:
+	# Um unico ponto de verdade: cada sistema dono recebe a sua
+	# preferencia; texto/contraste varrem o CanvasLayer inteiro
+	# (inclui Mochila/dialogos criados depois, na reaplicacao).
+	if _resources != null:
+		if _resources.has_method("set_coleta_modo"):
+			_resources.set_coleta_modo(_coleta_modo)
+		if _resources.has_method("set_icones_texto"):
+			_resources.set_icones_texto(_icones_texto)
+	if _clima != null:
+		if _clima.has_method("set_chuva_suave"):
+			_clima.set_chuva_suave(_chuva_suave)
+		if _clima.has_method("set_reduzir_movimento"):
+			_clima.set_reduzir_movimento(_reduzir_movimento)
+	if _gotas_tela != null:
+		if _gotas_tela.has_method("set_reduzir_movimento"):
+			_gotas_tela.set_reduzir_movimento(_reduzir_movimento)
+		if _gotas_tela.has_method("set_ligado"):
+			_gotas_tela.set_ligado(_gotas_on and not _chuva_suave)
+	if _hud_novo != null and _hud_novo.has_method("set_texto_escala"):
+		_hud_novo.set_texto_escala(_texto_escala)
+	var canvas := get_node_or_null("CanvasLayer")
+	if canvas != null:
+		Acessibilidade.aplicar(canvas, _texto_escala, _alto_contraste)
+		_aplicar_rotulos_botoes(canvas)
+
+
+func _aplicar_rotulos_botoes(raiz: Node) -> void:
+	var fila: Array[Node] = [raiz]
+	while not fila.is_empty():
+		var no: Node = fila.pop_back()
+		if no is BotaoCircular:
+			var b := no as BotaoCircular
+			b.reduzir_movimento = _reduzir_movimento
+			var texto := b.tooltip_text.strip_edges()
+			if texto == "" or texto in ["Interagir", "Coletar"]:
+				texto = String(b.icone_nome).capitalize()
+			# Interagir ja tem pilula de contexto propria.
+			var mostrar := _icones_texto and b.name != "BotaoInteragir"
+			b.set_rotulo_acessibilidade(texto, mostrar)
+		for filho in no.get_children():
+			fila.append(filho)
+
+
+func _on_texto_escala_toggle() -> void:
+	play_sound("click")
+	if _texto_escala < 1.10:
+		_texto_escala = 1.15
+	elif _texto_escala < 1.22:
+		_texto_escala = 1.30
+	else:
+		_texto_escala = 1.0
+	_save_settings()
+	_aplicar_acessibilidade()
+	_update_settings_labels()
+
+
+func _on_contraste_toggle() -> void:
+	play_sound("click")
+	_alto_contraste = not _alto_contraste
+	_save_settings()
+	_aplicar_acessibilidade()
+	_update_settings_labels()
+
+
+func _on_icones_texto_toggle() -> void:
+	play_sound("click")
+	_icones_texto = not _icones_texto
+	_save_settings()
+	_aplicar_acessibilidade()
+	_update_settings_labels()
+
+
+func _on_movimento_toggle() -> void:
+	play_sound("click")
+	_reduzir_movimento = not _reduzir_movimento
+	_save_settings()
+	_aplicar_acessibilidade()
+	_update_settings_labels()
+
+
+func _on_chuva_suave_toggle() -> void:
+	play_sound("click")
+	_chuva_suave = not _chuva_suave
+	_save_settings()
+	_aplicar_acessibilidade()
+	_update_settings_labels()
+
+
+func _on_coleta_modo_toggle() -> void:
+	play_sound("click")
+	_coleta_modo = (_coleta_modo + 1) % 3
+	_save_settings()
+	_aplicar_acessibilidade()
+	_update_settings_labels()
+
+
 func _update_settings_labels() -> void:
 	if _sound_btn != null:
 		ThemedButtons.set_text(_sound_btn, "Som: Ligado" if _sound_on else "Som: Desligado")
@@ -959,11 +1110,24 @@ func _update_settings_labels() -> void:
 	if _gotas_btn != null:
 		ThemedButtons.set_text(_gotas_btn, "Gotas na tela: Ligado" if _gotas_on else "Gotas na tela: Desligado")
 	if _prova_btn != null:
-		ThemedButtons.set_text(_prova_btn, "Prova aparelho: Ligada" if _prova_on else "Prova aparelho: Desligada")
+		ThemedButtons.set_text(_prova_btn, "Prova: Ligada" if _prova_on else "Prova: Desligada")
 	if _limite_fps_btn != null:
-		ThemedButtons.set_text(_limite_fps_btn, "Limite: %d FPS" % _limite_fps)
+		ThemedButtons.set_text(_limite_fps_btn, "Limite %d FPS" % _limite_fps)
 	if _vibracao_btn != null:
 		ThemedButtons.set_text(_vibracao_btn, "Vibração: Ligada" if _vibracao_on else "Vibração: Desligada")
+	if _texto_btn != null:
+		ThemedButtons.set_text(_texto_btn, "Texto: %d%%" % int(round(_texto_escala * 100.0)))
+	if _contraste_btn != null:
+		ThemedButtons.set_text(_contraste_btn, "Alto contraste: Ligado" if _alto_contraste else "Alto contraste: Desligado")
+	if _icones_texto_btn != null:
+		ThemedButtons.set_text(_icones_texto_btn, "Ícones + texto: Ligado" if _icones_texto else "Ícones + texto: Desligado")
+	if _movimento_btn != null:
+		ThemedButtons.set_text(_movimento_btn, "Reduzir movimento: Ligado" if _reduzir_movimento else "Reduzir movimento: Desligado")
+	if _chuva_suave_btn != null:
+		ThemedButtons.set_text(_chuva_suave_btn, "Chuva suave: Ligada" if _chuva_suave else "Chuva suave: Desligada")
+	if _coleta_btn != null:
+		var modos := ["Segurar", "Toque a toque", "Alternância"]
+		ThemedButtons.set_text(_coleta_btn, "Coleta: " + modos[_coleta_modo])
 	if _restart_btn != null:
 		ThemedButtons.set_text(_restart_btn, "Toca outra vez para confirmar" if _restart_armed else "Reiniciar sessão")
 	if _load_btn != null:
@@ -1012,7 +1176,10 @@ func _toggle_settings() -> void:
 	if _settings_root != null:
 		if _settings_open:
 			_settings_root.visible = true
-			if _settings_panel != null:
+			if _reduzir_movimento and _settings_panel != null:
+				_settings_panel.scale = Vector2.ONE
+				_settings_panel.modulate = Color.WHITE
+			elif _settings_panel != null:
 				IlhaGohud.panel_open_tween(_settings_panel)
 		elif _settings_panel != null:
 			IlhaGohud.panel_close_tween(_settings_panel, _settings_root)
@@ -1048,17 +1215,33 @@ func _close_settings() -> void:
 	play_sound("click")
 	_settings_open = false
 	if _settings_root != null:
-		if _settings_panel != null:
+		if _reduzir_movimento:
+			if _settings_panel != null:
+				_settings_panel.scale = Vector2.ONE
+				_settings_panel.modulate = Color.WHITE
+			_settings_root.visible = false
+		elif _settings_panel != null:
 			IlhaGohud.panel_close_tween(_settings_panel, _settings_root)
 		else:
 			_settings_root.visible = false
 
 
+func _botao_config(nome: String, texto: String, largura: float,
+		icone: String, metodo: Callable, tipo: String = "wood") -> Button:
+	var b := Button.new()
+	b.name = nome
+	b.text = texto
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(largura, 46)
+	b.add_theme_font_size_override("font_size", 18)
+	ThemedButtons.style_button(b, tipo, icone)
+	b.pressed.connect(metodo)
+	return b
+
+
 func _build_settings() -> void:
-	# Botão circular de configurações (engrenagem) no canto
-	# superior direito, à esquerda da Mochila, e painel pequeno
-	# e funcional: Som, Reiniciar sessão, Guardar/Carregar, Continuar.
-	# (A "Dica inicial" saiu: a linha de dica do HUD foi removida.)
+	# Painel em duas colunas (Jogo | Acessibilidade), dentro dos
+	# 720 px: alvos de toque de 46 px, sem scroll escondido.
 	_load_settings()
 	var canvas: CanvasLayer = $CanvasLayer
 	_settings_btn = BotaoCircularScene.instantiate() as BotaoCircular
@@ -1069,10 +1252,6 @@ func _build_settings() -> void:
 	_settings_btn.mouse_filter = Control.MOUSE_FILTER_STOP
 	_settings_btn.custom_minimum_size = Vector2(68, 68)
 	_settings_btn.icone_nome = "config"
-	# Configurações não tem tecla: sem acao_input, mantém o
-	# sinal "pressed" (o BotaoCircular só anima a escala).
-	# Por baixo da barra superior do novo HUD (12..88), à
-	# esquerda da Mochila — mesmo tamanho de toque (68 px).
 	_settings_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_settings_btn.offset_left = -174.0
 	_settings_btn.offset_top = 96.0
@@ -1093,17 +1272,17 @@ func _build_settings() -> void:
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_settings_root.add_child(center)
 	var panel := PanelContainer.new()
-	panel.custom_minimum_size = Vector2(540, 692)
+	panel.custom_minimum_size = Vector2(884, 692)
 	_settings_panel = panel
 	var style := IlhaGohud.hud_panel_style(16, 0.97)
-	style.content_margin_left = 24.0
-	style.content_margin_right = 24.0
-	style.content_margin_top = 20.0
-	style.content_margin_bottom = 20.0
+	style.content_margin_left = 22.0
+	style.content_margin_right = 22.0
+	style.content_margin_top = 16.0
+	style.content_margin_bottom = 16.0
 	panel.add_theme_stylebox_override("panel", style)
 	center.add_child(panel)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
+	v.add_theme_constant_override("separation", 7)
 	panel.add_child(v)
 	var title := Label.new()
 	title.text = "Configurações"
@@ -1111,130 +1290,98 @@ func _build_settings() -> void:
 	title.add_theme_color_override("font_color", Color(1.0, 0.97, 0.88))
 	v.add_child(title)
 	var sub := Label.new()
-	sub.text = "Efeitos de som gerados no jogo (coletar, criar, virar folha, dormir). A vibração só funciona no telemóvel."
+	sub.text = "Jogo à esquerda; acessibilidade à direita. Preferências ficam guardadas neste aparelho."
 	sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sub.add_theme_font_size_override("font_size", 15)
 	sub.add_theme_color_override("font_color", Color(0.85, 0.80, 0.70))
 	v.add_child(sub)
-	_sound_btn = Button.new()
-	_sound_btn.text = "Som: Ligado"
-	_sound_btn.focus_mode = Control.FOCUS_NONE
-	_sound_btn.custom_minimum_size = Vector2(480, 50)
-	_sound_btn.add_theme_font_size_override("font_size", 20)
-	ThemedButtons.style_button(_sound_btn, "wood", "config")
-	_sound_btn.pressed.connect(_on_sound_toggle)
-	v.add_child(_sound_btn)
-	# Monitor de FPS (Item 4): pílula discreta no topo, ao
-	# centro, com FPS médio + tempo de quadro + pior quadro.
-	# Ligado por omissão nesta fase de teste; o valor em
-	# headless na VM (~1 FPS) não é o do telefone.
+	var colunas := HBoxContainer.new()
+	colunas.add_theme_constant_override("separation", 16)
+	v.add_child(colunas)
+	var esquerda := VBoxContainer.new()
+	esquerda.add_theme_constant_override("separation", 7)
+	colunas.add_child(esquerda)
+	var direita := VBoxContainer.new()
+	direita.add_theme_constant_override("separation", 7)
+	colunas.add_child(direita)
+	for dados in [[esquerda, "Jogo"], [direita, "Acessibilidade"]]:
+		var cab := Label.new()
+		cab.text = String(dados[1])
+		cab.add_theme_font_size_override("font_size", 20)
+		cab.add_theme_color_override("font_color", Color(1.0, 0.90, 0.62))
+		(dados[0] as VBoxContainer).add_child(cab)
+	_sound_btn = _botao_config("BotaoSom", "Som: Ligado", 404,
+		"config", _on_sound_toggle)
+	esquerda.add_child(_sound_btn)
 	var fps_row := HBoxContainer.new()
 	fps_row.add_theme_constant_override("separation", 8)
-	_fps_btn = Button.new()
-	_fps_btn.text = "FPS: Ligado"
-	_fps_btn.focus_mode = Control.FOCUS_NONE
-	_fps_btn.custom_minimum_size = Vector2(236, 50)
-	_fps_btn.add_theme_font_size_override("font_size", 18)
-	ThemedButtons.style_button(_fps_btn, "wood", "config")
-	_fps_btn.pressed.connect(_on_fps_toggle)
+	_fps_btn = _botao_config("BotaoFps", "FPS: Ligado", 198,
+		"config", _on_fps_toggle)
 	fps_row.add_child(_fps_btn)
-	_limite_fps_btn = Button.new()
-	_limite_fps_btn.name = "BotaoLimiteFps"
-	_limite_fps_btn.text = "Limite: 60 FPS"
-	_limite_fps_btn.focus_mode = Control.FOCUS_NONE
-	_limite_fps_btn.custom_minimum_size = Vector2(236, 50)
-	_limite_fps_btn.add_theme_font_size_override("font_size", 18)
-	ThemedButtons.style_button(_limite_fps_btn, "wood", "config")
-	_limite_fps_btn.pressed.connect(_on_limite_fps_toggle)
+	_limite_fps_btn = _botao_config("BotaoLimiteFps", "Limite 60 FPS",
+		198, "config", _on_limite_fps_toggle)
 	fps_row.add_child(_limite_fps_btn)
-	v.add_child(fps_row)
-	# Prova no aparelho: ligar a sessao + exportar log
-	# (CSV/JSON/resumo copiado). Dois botoes numa linha
-	# para o painel continuar dentro dos 720 px.
+	esquerda.add_child(fps_row)
 	var prova_row := HBoxContainer.new()
 	prova_row.add_theme_constant_override("separation", 8)
-	_prova_btn = Button.new()
-	_prova_btn.name = "BotaoProvaAparelho"
-	_prova_btn.text = "Prova aparelho: Desligada"
-	_prova_btn.focus_mode = Control.FOCUS_NONE
-	_prova_btn.custom_minimum_size = Vector2(300, 50)
-	_prova_btn.add_theme_font_size_override("font_size", 17)
-	ThemedButtons.style_button(_prova_btn, "wood", "config")
-	_prova_btn.pressed.connect(_on_prova_toggle)
+	_prova_btn = _botao_config("BotaoProvaAparelho",
+		"Prova: Desligada", 252, "config", _on_prova_toggle)
 	prova_row.add_child(_prova_btn)
-	_prova_export_btn = Button.new()
-	_prova_export_btn.name = "BotaoExportarProva"
-	_prova_export_btn.text = "Exportar log"
-	_prova_export_btn.focus_mode = Control.FOCUS_NONE
-	_prova_export_btn.custom_minimum_size = Vector2(172, 50)
-	_prova_export_btn.add_theme_font_size_override("font_size", 17)
-	ThemedButtons.style_button(_prova_export_btn, "leaf", "confirmar")
-	_prova_export_btn.pressed.connect(_on_prova_export_pressed)
+	_prova_export_btn = _botao_config("BotaoExportarProva",
+		"Exportar", 144, "confirmar", _on_prova_export_pressed,
+		"leaf")
 	prova_row.add_child(_prova_export_btn)
-	v.add_child(prova_row)
-	_gotas_btn = Button.new()
-	_gotas_btn.text = "Gotas na tela: Ligado"
-	_gotas_btn.focus_mode = Control.FOCUS_NONE
-	_gotas_btn.custom_minimum_size = Vector2(480, 50)
-	_gotas_btn.add_theme_font_size_override("font_size", 20)
-	ThemedButtons.style_button(_gotas_btn, "wood", "config")
-	_gotas_btn.pressed.connect(_on_gotas_toggle)
-	v.add_child(_gotas_btn)
-	_vibracao_btn = Button.new()
-	_vibracao_btn.text = "Vibração: Ligada"
-	_vibracao_btn.focus_mode = Control.FOCUS_NONE
-	_vibracao_btn.custom_minimum_size = Vector2(480, 50)
-	_vibracao_btn.add_theme_font_size_override("font_size", 20)
-	ThemedButtons.style_button(_vibracao_btn, "wood", "config")
-	_vibracao_btn.pressed.connect(_on_vibracao_toggle)
-	v.add_child(_vibracao_btn)
-	_restart_btn = Button.new()
-	_restart_btn.text = "Reiniciar sessão"
-	_restart_btn.focus_mode = Control.FOCUS_NONE
-	_restart_btn.custom_minimum_size = Vector2(480, 50)
-	_restart_btn.add_theme_font_size_override("font_size", 20)
-	ThemedButtons.style_button(_restart_btn, "dark", "cancelar")
-	_restart_btn.pressed.connect(_on_restart_pressed)
-	v.add_child(_restart_btn)
-	# Guardar / Carregar (save_game.gd, ConfigFile nativo):
-	# guarda inventário, nós, ferramentas, missões, hora, calor,
-	# construções e posição do Nino. Sem carregamento automático.
-	_save_btn = Button.new()
-	_save_btn.text = "Guardar progresso"
-	_save_btn.focus_mode = Control.FOCUS_NONE
-	_save_btn.custom_minimum_size = Vector2(480, 50)
-	_save_btn.add_theme_font_size_override("font_size", 20)
-	ThemedButtons.style_button(_save_btn, "wood", "criar")
-	_save_btn.pressed.connect(_on_save_pressed)
-	v.add_child(_save_btn)
-	_load_btn = Button.new()
-	_load_btn.text = "Carregar progresso"
-	_load_btn.focus_mode = Control.FOCUS_NONE
-	_load_btn.custom_minimum_size = Vector2(480, 50)
-	_load_btn.add_theme_font_size_override("font_size", 20)
-	ThemedButtons.style_button(_load_btn, "wood", "criar")
-	_load_btn.pressed.connect(_on_load_pressed)
-	v.add_child(_load_btn)
-	# Editar HUD: reposicionar/redimensionar ícones e botões
-	# (ui/editar_hud.gd, grupo do arco por padrão).
-	_editar_hud_btn = Button.new()
-	_editar_hud_btn.name = "BotaoEditarHud"
-	_editar_hud_btn.text = "Editar HUD"
-	_editar_hud_btn.focus_mode = Control.FOCUS_NONE
-	_editar_hud_btn.custom_minimum_size = Vector2(480, 50)
-	_editar_hud_btn.add_theme_font_size_override("font_size", 20)
-	ThemedButtons.style_button(_editar_hud_btn, "wood", "config")
-	_editar_hud_btn.pressed.connect(_on_editar_hud_pressed)
-	v.add_child(_editar_hud_btn)
-	var cont_btn := Button.new()
-	cont_btn.text = "Continuar"
-	cont_btn.focus_mode = Control.FOCUS_NONE
-	cont_btn.custom_minimum_size = Vector2(480, 50)
-	cont_btn.add_theme_font_size_override("font_size", 20)
-	ThemedButtons.style_button(cont_btn, "leaf", "confirmar")
-	cont_btn.pressed.connect(_close_settings)
-	v.add_child(cont_btn)
+	esquerda.add_child(prova_row)
+	_gotas_btn = _botao_config("BotaoGotas", "Gotas na tela: Ligado",
+		404, "config", _on_gotas_toggle)
+	esquerda.add_child(_gotas_btn)
+	_save_btn = _botao_config("BotaoGuardar", "Guardar progresso", 404,
+		"criar", _on_save_pressed)
+	esquerda.add_child(_save_btn)
+	_load_btn = _botao_config("BotaoCarregar", "Carregar progresso", 404,
+		"criar", _on_load_pressed)
+	esquerda.add_child(_load_btn)
+	_editar_hud_btn = _botao_config("BotaoEditarHud", "Editar HUD", 404,
+		"config", _on_editar_hud_pressed)
+	esquerda.add_child(_editar_hud_btn)
+	_restart_btn = _botao_config("BotaoReiniciar", "Reiniciar sessão", 404,
+		"cancelar", _on_restart_pressed, "dark")
+	esquerda.add_child(_restart_btn)
+	var cont_btn := _botao_config("BotaoContinuar", "Continuar", 404,
+		"confirmar", _close_settings, "leaf")
+	esquerda.add_child(cont_btn)
+	_texto_btn = _botao_config("BotaoTextoEscala", "Texto: 100%", 404,
+		"config", _on_texto_escala_toggle)
+	direita.add_child(_texto_btn)
+	_contraste_btn = _botao_config("BotaoAltoContraste",
+		"Alto contraste: Desligado", 404, "config", _on_contraste_toggle)
+	direita.add_child(_contraste_btn)
+	_icones_texto_btn = _botao_config("BotaoIconesTexto",
+		"Ícones + texto: Desligado", 404, "config",
+		_on_icones_texto_toggle)
+	direita.add_child(_icones_texto_btn)
+	_movimento_btn = _botao_config("BotaoReduzirMovimento",
+		"Reduzir movimento: Desligado", 404, "config",
+		_on_movimento_toggle)
+	direita.add_child(_movimento_btn)
+	_chuva_suave_btn = _botao_config("BotaoChuvaSuave",
+		"Chuva suave: Desligada", 404, "config", _on_chuva_suave_toggle)
+	direita.add_child(_chuva_suave_btn)
+	_vibracao_btn = _botao_config("BotaoVibracao", "Vibração: Ligada",
+		404, "config", _on_vibracao_toggle)
+	direita.add_child(_vibracao_btn)
+	_coleta_btn = _botao_config("BotaoColetaModo", "Coleta: Segurar", 404,
+		"coletar", _on_coleta_modo_toggle)
+	direita.add_child(_coleta_btn)
+	var nota := Label.new()
+	nota.text = "Coleta por alternância: um toque começa a repetir no recurso; outro toque para. Chuva suave e reduzir movimento mudam só a apresentação."
+	nota.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	nota.custom_minimum_size = Vector2(404, 74)
+	nota.add_theme_font_size_override("font_size", 15)
+	nota.add_theme_color_override("font_color", Color(0.85, 0.80, 0.70))
+	direita.add_child(nota)
 	_update_settings_labels()
+	_aplicar_acessibilidade()
 
 func _build_action_buttons() -> void:
 	# Pular e Agachar no ARCO de ações do canto inferior direito
@@ -2408,6 +2555,14 @@ func _process(delta: float) -> void:
 	if not _montado:
 		return
 	_time += delta
+	# Controles criados depois (Mochila, dialogos) herdam texto/
+	# contraste/rotulos sem cada dono conhecer a preferencia.
+	# 2x/s e barato e nao corre por quadro.
+	_acessibilidade_t -= delta
+	if _acessibilidade_t <= 0.0:
+		_acessibilidade_t = 0.5
+		if _texto_escala != 1.0 or _alto_contraste or _icones_texto:
+			_aplicar_acessibilidade()
 	_update_fps_monitor(delta)
 	_update_roof_fade(delta)
 	# Botões de ação (Pular/Agachar): escondem-se com a Mochila
@@ -2469,7 +2624,7 @@ func _process(delta: float) -> void:
 	# Nuvens à deriva, voltando do outro lado quando saem do quadro.
 	for i in _cloud_nodes.size():
 		var cloud: Node3D = _cloud_nodes[i]
-		cloud.position.x += _cloud_speeds[i] * (1.0 + _weather_wind * 5.0) * delta
+		cloud.position.x += _cloud_speeds[i] * (1.0 + _weather_wind * 5.0) * delta * (0.25 if _reduzir_movimento else 1.0)
 		if cloud.position.x > 32.0:
 			cloud.position.x = -32.0
 	# Tarefa 6B: o tremeluzir das chamas da fogueira ORIGINAL
@@ -2481,7 +2636,7 @@ func _process(delta: float) -> void:
 	# O foco avanca no maximo 1,4 m: mostra mais caminho a frente
 	# sem tirar o Nino do centro util nem mudar o angulo aprovado.
 	var antecipacao := Vector3.ZERO
-	if nino is CharacterBody3D:
+	if nino is CharacterBody3D and not _reduzir_movimento:
 		var vel := (nino as CharacterBody3D).velocity
 		antecipacao = Vector3(vel.x, 0.0, vel.z) * 0.30
 		if antecipacao.length() > 1.4:
@@ -2491,7 +2646,7 @@ func _process(delta: float) -> void:
 		_camera_foco = foco_alvo
 		_camera_foco_iniciado = true
 	else:
-		_camera_foco = _camera_foco.lerp(foco_alvo, 1.0 - exp(-7.0 * delta))
+		_camera_foco = _camera_foco.lerp(foco_alvo, 1.0 - exp(-(4.5 if _reduzir_movimento else 7.0) * delta))
 	var target_position: Vector3 = _camera_foco + CAMERA_OFFSET
-	camera.position = camera.position.lerp(target_position, 1.0 - exp(-8.0 * delta))
+	camera.position = camera.position.lerp(target_position, 1.0 - exp(-(5.0 if _reduzir_movimento else 8.0) * delta))
 	camera.look_at(_camera_foco, Vector3.UP)

@@ -1,0 +1,45 @@
+# Acessibilidade — fase inicial (2026-12-19)
+
+Objetivo: não deixar leitura, cor, movimento, chuva ou coleta
+repetida decidirem quem consegue jogar o LUME. Todas as opções
+vivem em **Configurações → Acessibilidade**, ficam guardadas em
+`user://ilha_settings.cfg` (`hud/*`) e não mudam save, economia,
+custos, dano, clima nem progresso.
+
+## Opções
+
+- **Texto: 100% / 115% / 130%** — escala fontes do HUD,
+  Configurações, Mochila, diálogos e avisos. Controles criados
+  depois herdam a regra; voltar a 100% repõe a base aprovada.
+- **Alto contraste** — texto branco quente com contorno e sombra
+  pretos; desligar repõe as cores originais guardadas por
+  controle.
+- **Ícones + texto** — botões circulares ganham rótulo escrito
+  (Pular, Agachar, Mochila, Configurações…), o Interagir ganha
+  símbolo por origem (◆ recurso, ! viking, ▲ ruínas, ■
+  construção, ▶ coleta automática) e o fantasma já diz
+  “✓ local válido / ✕ local inválido”, sem depender só de
+  verde/vermelho.
+- **Reduzir movimento** — sem antecipação da câmera, câmera mais
+  lenta, nuvens a 25%, sem pulso do Interagir, sem gotas na tela,
+  sem clarão/fita de raio, vento visual a 30% e painéis de
+  Configurações sem tween.
+- **Chuva suave** — partículas de chuva/respingos a 35%, sem
+  gotas na tela, sem clarão e som de chuva a 55%. Probabilidade,
+  duração, frio, estações e save da chuva não mudam.
+- **Vibração: Ligada/Desligada** — separada do som, como já
+  existia, agora na coluna de acessibilidade.
+- **Coleta: Segurar / Toque a toque / Alternância** —
+  segurar é o padrão aprovado; toque a toque desliga a
+  repetição ao segurar; alternância liga a repetição sobre o
+  recurso com um toque e desliga com outro toque, ao sair do
+  recurso ou ao abrir Mochila/posicionamento. Diálogos,
+  construções e ruínas continuam a exigir toque deliberado.
+
+## Verificação
+
+Auditoria `tools/auditar_acessibilidade.gd` com toque real
+(`InputEventScreenTouch`) em cada interruptor e na coleta por
+alternância, painel dentro de 1280×720 e alvos ≥44 px.
+Resultados e limites ficam registados na entrega da fase;
+validação de leitura/toque no S24 continua pendente.

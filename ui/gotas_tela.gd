@@ -15,6 +15,7 @@ var _rect: ColorRect = null
 var _mat: ShaderMaterial = null
 var _clima: Node = null
 var _ligado := true
+var _reduzir_movimento := false
 var _tempo := 0.0
 var _intensidade_suave := 0.0
 # Para a auditoria: congelar tempo/intensidade.
@@ -52,6 +53,16 @@ func is_ligado() -> bool:
 	return _ligado
 
 
+func set_reduzir_movimento(v: bool) -> void:
+	_reduzir_movimento = v
+	if v:
+		visible = false
+
+
+func is_reduzir_movimento() -> bool:
+	return _reduzir_movimento
+
+
 func get_intensidade_suave() -> float:
 	return _intensidade_suave
 
@@ -70,7 +81,7 @@ func _process(delta: float) -> void:
 	# so nao deixar as gotas piscarem em mudancas bruscas.
 	_intensidade_suave = move_toward(_intensidade_suave, alvo,
 			delta * 0.45)
-	var ativo := _ligado and _intensidade_suave > 0.02
+	var ativo := _ligado and not _reduzir_movimento and _intensidade_suave > 0.02
 	visible = ativo
 	if not ativo:
 		return

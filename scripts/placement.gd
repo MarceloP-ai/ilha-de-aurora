@@ -1404,8 +1404,8 @@ func _update_hint() -> void:
 	var label: String = String(BUILD_DEFS[_kind]["name"])
 	var verb := "A mover" if _move_node != null else "A posicionar"
 	if _hint_label != null:
-		var estado := "local válido" if _ghost_valid else \
-			"local inválido"
+		var estado := "✓ local válido" if _ghost_valid else \
+			"✕ local inválido"
 		_hint_label.text = "%s: %s — %d° — %s" % [verb, label, _rotation_deg, estado]
 	_hint_rot = _rotation_deg
 	_hint_valid = 1 if _ghost_valid else 0

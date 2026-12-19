@@ -111,6 +111,12 @@ var _contexto_atual := {}
 var _suprimir_coleta_ate_quadro := -1
 var _buffer_interagir_t := 0.0
 var _repetir_interagir_t := 0.0
+# Acessibilidade da coleta: 0 segurar (padrao aprovado),
+# 1 toque a toque, 2 alternancia (um toque liga a repeticao
+# sobre o recurso atual, outro toque desliga).
+var _coleta_modo := 0
+var _coleta_automatica := false
+var _icones_texto := false
 var _toast: Label = null
 var _toast_panel: PanelContainer = null
 var _toast_timer := 0.0
@@ -215,6 +221,31 @@ func _registar_tabuas() -> void:
 
 func set_placement(p: Node) -> void:
 	_placement = p
+
+
+func set_coleta_modo(modo: int) -> void:
+	var novo := clampi(modo, 0, 2)
+	if novo == _coleta_modo:
+		return
+	_coleta_modo = novo
+	_coleta_automatica = false
+	_buffer_interagir_t = 0.0
+
+
+func coleta_modo() -> int:
+	return _coleta_modo
+
+
+func coleta_automatica_ativa() -> bool:
+	return _coleta_automatica
+
+
+func set_icones_texto(v: bool) -> void:
+	_icones_texto = v
+
+
+func is_icones_texto() -> bool:
+	return _icones_texto
 
 
 func set_tools(t: Node) -> void:
@@ -2071,6 +2102,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			return
 		var contexto := contexto_interacao_atual()
 		if String(contexto.get("origem", "")) == "recurso":
+			if _coleta_modo == 2 and _coleta_automatica:
+				_coleta_automatica = false
+				_buffer_interagir_t = 0.0
+				_show_toast("Coleta automática desligada")
+				return
+			if _coleta_modo == 2:
+				_coleta_automatica = true
 			if not collect_nearest():
 				# Toque durante o golpe anterior fica em buffer
 				# curto em vez de se perder.
@@ -2158,9 +2196,17 @@ func _process(delta: float) -> void:
 	# construcoes e ruinas continuam a exigir toque deliberado.
 	_buffer_interagir_t = maxf(_buffer_interagir_t - delta, 0.0)
 	_repetir_interagir_t = maxf(_repetir_interagir_t - delta, 0.0)
+	if _coleta_automatica and (_placing or _inventory_open \
+			or _interacao_bloqueada()):
+		_coleta_automatica = false
 	if not _placing and not _inventory_open and not _interacao_bloqueada():
+		var segurar_repete := _coleta_modo == 0 \
+			and Input.is_action_pressed("interagir")
+		var alternancia_repete := _coleta_modo == 2 \
+			and _coleta_automatica
 		var quer_repetir := _buffer_interagir_t > 0.0 or \
-			(Input.is_action_pressed("interagir") and _repetir_interagir_t <= 0.0)
+			((segurar_repete or alternancia_repete) \
+			and _repetir_interagir_t <= 0.0)
 		if quer_repetir:
 			var ctx_rep := contexto_interacao_atual()
 			if String(ctx_rep.get("origem", "")) == "recurso":
@@ -2171,6 +2217,10 @@ func _process(delta: float) -> void:
 					# Mesmo sem ferramenta, segurar nao repete o aviso
 					# a cada quadro.
 					_repetir_interagir_t = 0.35
+	if _coleta_automatica:
+		var ctx_auto := contexto_interacao_atual()
+		if String(ctx_auto.get("origem", "")) != "recurso":
+			_coleta_automatica = false
 	preaquecer_passo()
 	_update_nodes(delta)
 	# A tocha fica sempre vertical no mundo: compensa a rotação do
@@ -2194,6 +2244,18 @@ func _process(delta: float) -> void:
 		_interact_panel.visible = not _contexto_atual.is_empty()
 	if _interact_btn.visible:
 		var rotulo := String(_contexto_atual.get("rotulo", "Interagir"))
+		if _icones_texto:
+			var simbolo := "◆ "
+			match String(_contexto_atual.get("origem", "")):
+				"viking":
+					simbolo = "! "
+				"ruinas":
+					simbolo = "▲ "
+				"construcao":
+					simbolo = "■ "
+			if _coleta_automatica:
+				simbolo = "▶ "
+			rotulo = simbolo + rotulo
 		if _interact_label.text != rotulo:
 			_interact_label.text = rotulo
 		if _interact_btn.tooltip_text != rotulo:

@@ -70,6 +70,7 @@ var _detalhe_rotulo: Label = null
 var _detalhe_aberto := ""
 var _margens := Vector4.ZERO
 var _fps_ligado := true
+var _texto_escala := 1.0
 var _lugar_fps: Control = null
 
 
@@ -186,11 +187,24 @@ func _ignorar_filhos(no: Node) -> void:
 		_ignorar_filhos(filho)
 
 
+func set_texto_escala(v: float) -> void:
+	# Acessibilidade: a pilula do objetivo cresce com a fonte
+	# para o texto nao elipsar a 115/130%.
+	_texto_escala = clampf(v, 1.0, 1.30)
+	_escalar_conteudo_barra()
+	if _barra != null and not _barra_personalizada:
+		_aplicar_margens()
+	elif _barra != null:
+		_barra.offset_right = _barra.offset_left \
+			+ _largura_barra() * _escala_barra
+
+
 func _largura_barra() -> float:
 	# 784 com FPS, 608 sem (objetivo+relógio+calor+gaps+
 	# margens). O calor mantém o lugar reservado (a barra
 	# não salta entre dia/noite); só o FPS colapsa.
-	return 784.0 if _fps_ligado else 608.0
+	var base := 784.0 if _fps_ligado else 608.0
+	return base + 308.0 * (_texto_escala - 1.0)
 
 
 func _aplicar_fps() -> void:
@@ -374,6 +388,8 @@ func _escalar_conteudo_barra() -> void:
 			estilo.content_margin_bottom = 6.0 * s
 	for entrada in _pilulas:
 		var tamanho: Vector2 = (entrada["tamanho"] as Vector2) * s
+		if (entrada["no"] as Control).name == "MissoesHUD":
+			tamanho.x += 308.0 * (_texto_escala - 1.0) * s
 		(entrada["no"] as Control).custom_minimum_size = tamanho
 		if entrada["inv"] != null:
 			(entrada["inv"] as Control).custom_minimum_size = tamanho

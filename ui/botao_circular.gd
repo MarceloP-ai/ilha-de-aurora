@@ -74,6 +74,8 @@ const BUTTON_ART := {
 var _tempo_pulso := 0.0
 
 var _tween: Tween
+var _rotulo_acess: Label = null
+var reduzir_movimento := false
 var _acao_premida := false
 var _icone_base_offsets := Vector4.ZERO
 var _icone_base_guardado := false
@@ -290,10 +292,61 @@ func _atualizar_estado_arte() -> void:
 		ic.modulate = Color.WHITE
 
 
+func set_rotulo_acessibilidade(texto: String, mostrar: bool) -> void:
+	# Icone + texto: o rotulo nunca recebe toque nem muda a area
+	# do botao. Botoes da metade inferior rotulam por cima para
+	# nao sair do ecra; os do topo, por baixo.
+	if _rotulo_acess == null:
+		_rotulo_acess = Label.new()
+		_rotulo_acess.name = "RotuloAcessibilidade"
+		_rotulo_acess.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_rotulo_acess.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_rotulo_acess.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_rotulo_acess.add_theme_font_size_override("font_size", 14)
+		_rotulo_acess.add_theme_color_override("font_color",
+			Color(1.0, 0.97, 0.88))
+		_rotulo_acess.add_theme_color_override("font_shadow_color",
+			Color(0, 0, 0, 0.9))
+		_rotulo_acess.add_theme_constant_override("shadow_offset_x", 1)
+		_rotulo_acess.add_theme_constant_override("shadow_offset_y", 1)
+		var fundo := StyleBoxFlat.new()
+		fundo.bg_color = Color(0.08, 0.07, 0.05, 0.82)
+		fundo.set_corner_radius_all(9)
+		fundo.content_margin_left = 6.0
+		fundo.content_margin_right = 6.0
+		_rotulo_acess.add_theme_stylebox_override("normal", fundo)
+		_rotulo_acess.z_index = 20
+		add_child(_rotulo_acess)
+	_rotulo_acess.text = texto
+	_rotulo_acess.visible = mostrar and texto != ""
+	var largura := maxf(104.0, size.x + 28.0)
+	var centro_x := size.x * 0.5
+	# Encostado a direita (Config/Mochila): o rotulo entra para
+	# dentro do ecra e os dois escalonam na vertical.
+	var vp := get_viewport_rect().size
+	var direita_global := global_position.x + centro_x + largura * 0.5
+	if direita_global > vp.x - 4.0:
+		centro_x -= direita_global - (vp.x - 4.0)
+	_rotulo_acess.offset_left = centro_x - largura * 0.5
+	_rotulo_acess.offset_right = centro_x + largura * 0.5
+	if global_position.y + size.y * 0.5 > vp.y * 0.55:
+		_rotulo_acess.offset_top = -30.0
+		_rotulo_acess.offset_bottom = -4.0
+	elif name == "BotaoMochila":
+		_rotulo_acess.offset_top = size.y + 34.0
+		_rotulo_acess.offset_bottom = size.y + 60.0
+	else:
+		_rotulo_acess.offset_top = size.y + 4.0
+		_rotulo_acess.offset_bottom = size.y + 30.0
+
+
 func _process(delta: float) -> void:
 	if not pulso or not visible or not _arte_botao or button_pressed:
 		return
 	if not has_node("Icone"):
+		return
+	if reduzir_movimento:
+		($Icone as TextureRect).modulate = Color(1.08, 1.08, 1.08)
 		return
 	_tempo_pulso += delta
 	var brilho := 1.0 + 0.10 * (0.5 + 0.5 * sin(_tempo_pulso * 4.2))

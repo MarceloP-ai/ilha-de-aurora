@@ -75,6 +75,8 @@ var _nuvem := 0.0
 var _nuvem_alvo := 0.0
 var _vento := 0.0
 var _vento_alvo := 0.0
+var _chuva_suave := false
+var _reduzir_movimento := false
 var _hora_anterior := 8.0
 var _tempo := 0.0
 var _raio_timer := 9.0
@@ -180,6 +182,30 @@ func get_nuvem() -> float:
 
 func get_vento() -> float:
 	return _vento
+
+
+func set_chuva_suave(v: bool) -> void:
+	# So apresentacao: probabilidade, duracao, frio, save e
+	# mecanicas da chuva nao mudam.
+	_chuva_suave = v
+	_aplicar_fatores(true)
+
+
+func is_chuva_suave() -> bool:
+	return _chuva_suave
+
+
+func set_reduzir_movimento(v: bool) -> void:
+	_reduzir_movimento = v
+	if v:
+		_clarao = 0.0
+		if _clarao_rect != null:
+			_clarao_rect.visible = false
+	_aplicar_fatores(true)
+
+
+func is_reduzir_movimento() -> bool:
+	return _reduzir_movimento
 
 
 func is_raining() -> bool:
@@ -481,6 +507,9 @@ func _seguir_nino() -> void:
 
 func _aplicar_fatores(forcar: bool) -> void:
 	var ratio := clampf(_intensidade, 0.0, 1.0)
+	if _chuva_suave:
+		ratio *= 0.35
+	var vento_visual := _vento * (0.30 if _reduzir_movimento else 1.0)
 	if _gotas != null:
 		_gotas.amount_ratio = ratio
 		_gotas.visible = ratio > 0.01
@@ -488,21 +517,29 @@ func _aplicar_fatores(forcar: bool) -> void:
 		_respingos.amount_ratio = ratio
 		_respingos.visible = ratio > 0.01
 	if _mat_gotas != null:
-		_mat_gotas.gravity = Vector3(_vento * 5.5, -23.0, _vento * 1.9)
-		_mat_gotas.initial_velocity_min = 1.5 + _vento * 1.5
-		_mat_gotas.initial_velocity_max = 2.5 + _vento * 2.0
+		_mat_gotas.gravity = Vector3(vento_visual * 5.5, -23.0, vento_visual * 1.9)
+		_mat_gotas.initial_velocity_min = 1.5 + vento_visual * 1.5
+		_mat_gotas.initial_velocity_max = 2.5 + vento_visual * 2.0
 	if _day_night != null and _day_night.has_method("set_weather_factors"):
-		_day_night.set_weather_factors(_nuvem, _intensidade, _clarao, get_estacao())
-	RenderingServer.global_shader_parameter_set("clima_vento", _vento)
-	RenderingServer.global_shader_parameter_set("clima_chuva", _intensidade)
+		_day_night.set_weather_factors(_nuvem, _intensidade, 0.0 if (_reduzir_movimento or _chuva_suave) else _clarao, get_estacao())
+	RenderingServer.global_shader_parameter_set("clima_vento", vento_visual)
+	RenderingServer.global_shader_parameter_set("clima_chuva", ratio)
 	if _main != null and _main.has_method("set_weather_wind"):
-		_main.set_weather_wind(_vento)
+		_main.set_weather_wind(vento_visual)
 	if _sound != null and _sound.has_method("set_rain"):
 		var abrigado := _nino != null and is_sheltered(_nino.position)
-		_sound.set_rain(_intensidade * (0.45 if abrigado else 1.0))
+		_sound.set_rain(_intensidade * (0.45 if abrigado else 1.0) * (0.55 if _chuva_suave else 1.0))
 
 
 func _atualizar_raios(delta: float) -> void:
+	if _reduzir_movimento or _chuva_suave:
+		# Sem clarão nem fita visual; trovão continua como aviso
+		# sonoro e a tempestade continua a existir no mundo.
+		_clarao = 0.0
+		if _clarao_rect != null:
+			_clarao_rect.visible = false
+		if _raio_mesh != null:
+			_raio_mesh.visible = false
 	if _raio_visivel_t > 0.0:
 		_raio_visivel_t -= delta
 		if _raio_visivel_t <= 0.0 and _raio_mesh != null:
