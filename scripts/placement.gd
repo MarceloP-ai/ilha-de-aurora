@@ -28,6 +28,7 @@ const Poco := preload("res://scripts/poco.gd")
 const BlocoGrama := preload("res://scripts/bloco_grama.gd")
 const BlocoAreia := preload("res://scripts/bloco_areia.gd")
 const BlocoPedra := preload("res://scripts/bloco_pedra.gd")
+const BlocoAgua := preload("res://scripts/bloco_agua.gd")
 const ArvoresNovas := preload("res://scripts/arvores_novas.gd")
 const Muros := preload("res://scripts/muros.gd")
 const Terreno := preload("res://scripts/terreno_migracao.gd")
@@ -98,6 +99,11 @@ const BLOCOS_PEDRA := ["bloco_pedra_rustica",
 	"bloco_pedra_musgo", "bloco_pedra_rachada",
 	"bloco_pedra_seixos", "bloco_pedra_ardosia",
 	"bloco_pedra_arenito"]
+const BLOCOS_AGUA := ["bloco_agua_turquesa",
+	"bloco_agua_classica", "bloco_agua_profunda",
+	"bloco_agua_rasa", "bloco_agua_correnteza",
+	"bloco_agua_espuma", "bloco_agua_lume",
+	"bloco_agua_queda"]
 const ARVORES_NOVAS := ["arvore_carvalho",
 	"arvore_pinheiro", "arvore_palmeira", "arvore_ipe",
 	"arvore_frutifera", "arvore_outono", "arvore_mangue",
@@ -184,6 +190,23 @@ const BUILD_DEFS := {
 	"bloco_pedra_seixos": {"name": "Pedra de seixos", "cost": {"pedra": 3}, "half": Vector2(0.5, 0.5)},
 	"bloco_pedra_ardosia": {"name": "Ardósia", "cost": {"pedra": 3}, "half": Vector2(0.5, 0.5)},
 	"bloco_pedra_arenito": {"name": "Arenito", "cost": {"pedra": 3}, "half": Vector2(0.5, 0.5)},
+	# Blocos de agua (2026-12-19, 8 variantes auditadas da
+	# previa, media cega 8,53 e massa 8,61): decoracao
+	# solida 1x1x1 selecionavel no Livro; encostam um no
+	# outro e nos blocos de grama/areia/pedra sem a margem
+	# de 0,15 (ver _validate) e as faces entre dois blocos
+	# de agua somem (vizinhos reconstruidos ao posicionar/
+	# mover/remover/fantasma). Custo no padrao da grama
+	# (2 Folhas + 1 Madeira; reembolso metade = 1 Folha).
+	# Nadar/flutuar nao foi decidido: colisao caixa 1x1x1.
+	"bloco_agua_turquesa": {"name": "Água turquesa", "cost": {"folhas": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
+	"bloco_agua_classica": {"name": "Água clássica", "cost": {"folhas": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
+	"bloco_agua_profunda": {"name": "Água profunda", "cost": {"folhas": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
+	"bloco_agua_rasa": {"name": "Água rasa", "cost": {"folhas": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
+	"bloco_agua_correnteza": {"name": "Água correnteza", "cost": {"folhas": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
+	"bloco_agua_espuma": {"name": "Água com espuma", "cost": {"folhas": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
+	"bloco_agua_lume": {"name": "Água lume", "cost": {"folhas": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
+	"bloco_agua_queda": {"name": "Água de queda", "cost": {"folhas": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
 	# Arvores novas (2026-12-19, 8 variantes auditadas da
 	# previa, media cega 8,63): decoracao selecionavel no
 	# Livro, vento na copa e colisao de tronco; sem coleta
@@ -349,6 +372,7 @@ static func _body_y(kind: String, pos := Vector2.ZERO) -> float:
 	if BlocoGrama.eh_bloco_grama(kind) \
 			or BlocoAreia.eh_bloco_areia(kind) \
 			or BlocoPedra.eh_bloco_pedra(kind) \
+			or BlocoAgua.eh_bloco_agua(kind) \
 			or ArvoresNovas.eh_arvore_nova(kind) \
 			or Muros.eh_muro(kind):
 		return h
@@ -672,6 +696,18 @@ var _pending_pos := Vector2.ZERO
 var _pending_adopt_bed: Node3D = null
 var _pending_adopt_bed_orig := Vector3.ZERO
 var _pending_move_orig_rot := 0.0
+# Agua ciente de vizinhos: o fantasma e a construcao
+# pendente (0,4 s da animacao) contam como ocupacao
+# para os vizinhos ja nascerem sem a face interna;
+# cancelar repoe as faces, confirmar mantem-nas.
+var _ghost_agua_refs := {}
+var _ghost_agua_assinatura := ""
+var _agua_fantasma_ativo := false
+var _agua_fantasma_cell := Vector2i.ZERO
+var _agua_fantasma_y := 0.0
+var _agua_pendente_ativo := false
+var _agua_pendente_cell := Vector2i.ZERO
+var _agua_pendente_y := 0.0
 
 var _confirm_btn: BotaoCircular = null
 var _cancel_btn: BotaoCircular = null
@@ -810,6 +846,14 @@ func get_placed_pedra_count() -> int:
 	return n
 
 
+func get_placed_agua_count() -> int:
+	var n := 0
+	for p in _placed:
+		if BlocoAgua.eh_bloco_agua(String(p["kind"])):
+			n += 1
+	return n
+
+
 func get_placed_muros_count() -> int:
 	var n := 0
 	for p in _placed:
@@ -819,10 +863,12 @@ func get_placed_muros_count() -> int:
 
 
 static func _eh_bloco_terreno(kind: String) -> bool:
-	# Blocos de terreno (grama/areia/pedra) encostam entre si.
+	# Blocos de terreno (grama/areia/pedra/agua) encostam
+	# entre si, sem a margem de 0,15.
 	return BlocoGrama.eh_bloco_grama(kind) \
 			or BlocoAreia.eh_bloco_areia(kind) \
-			or BlocoPedra.eh_bloco_pedra(kind)
+			or BlocoPedra.eh_bloco_pedra(kind) \
+			or BlocoAgua.eh_bloco_agua(kind)
 
 
 func can_build(kind: String) -> bool:
@@ -1012,6 +1058,109 @@ func _build_bloco_pedra_parts(parent: Node, ghost: bool,
 	return refs
 
 
+func _semente_agua(cell: Vector2i) -> int:
+	# Variacao subtil deterministica por celula
+	# (espuma/bolhas/tom), igual no fantasma e no
+	# solido da mesma celula.
+	return absi(cell.x * 31 + cell.y * 17) % 4
+
+
+func _agua_ocupado(cell: Vector2i, base_y: float) -> bool:
+	# Ha agua nesta celula a esta altura? Conta os
+	# solidos colocados (menos o que se esta a mover,
+	# escondido), o fantasma e a pendente. Altura
+	# diferente nao omite face: sem fenda em declive.
+	for p in _placed:
+		if not BlocoAgua.eh_bloco_agua(String(p["kind"])):
+			continue
+		var body: Node3D = p["body"]
+		if body == null or body == _move_node \
+				or body == _pending_move_node:
+			continue
+		if Vector2i(p["cell"]) == cell \
+				and absf(body.position.y - base_y) <= 0.02:
+			return true
+	if _agua_fantasma_ativo and _agua_fantasma_cell == cell \
+			and absf(_agua_fantasma_y - base_y) <= 0.02:
+		return true
+	if _agua_pendente_ativo and _agua_pendente_cell == cell \
+			and absf(_agua_pendente_y - base_y) <= 0.02:
+		return true
+	return false
+
+
+func _agua_vizinhos_locais(cell: Vector2i, base_y: float,
+		rot_deg: int) -> Dictionary:
+	var mundo := {
+		"px": _agua_ocupado(cell + Vector2i(1, 0), base_y),
+		"nx": _agua_ocupado(cell + Vector2i(-1, 0), base_y),
+		"pz": _agua_ocupado(cell + Vector2i(0, 1), base_y),
+		"nz": _agua_ocupado(cell + Vector2i(0, -1), base_y),
+		"py": false, "ny": false,
+	}
+	var quartos := ((rot_deg / 90) % 4 + 4) % 4
+	return BlocoAgua.vizinhos_locais(mundo, quartos)
+
+
+func _reconstruir_agua_entry(entry: Dictionary) -> void:
+	var kind := String(entry.get("kind", ""))
+	if not BlocoAgua.eh_bloco_agua(kind):
+		return
+	var body: Node3D = entry.get("body")
+	var refs: Dictionary = entry.get("refs", {})
+	if body == null or refs.is_empty():
+		return
+	var cell: Vector2i = entry["cell"]
+	BlocoAgua.reconstruir(refs,
+			BlocoAgua.variante_do_kind(kind),
+			_agua_vizinhos_locais(cell, body.position.y,
+					int(entry.get("rot", 0))),
+			_semente_agua(cell))
+
+
+func _reconstruir_agua_celulas(cells: Array) -> void:
+	# Reconstroi os blocos de agua nestas celulas e os
+	# vizinhos ortogonais deles (so quem pode ter
+	# ganho/perdido uma face interna).
+	var feitos := {}
+	for p in _placed:
+		if not BlocoAgua.eh_bloco_agua(String(p["kind"])):
+			continue
+		var cell: Vector2i = p["cell"]
+		for c in cells:
+			var alvo: Vector2i = c
+			if absi(cell.x - alvo.x) + absi(cell.y - alvo.y) <= 1:
+				var body: Node3D = p["body"]
+				if body != null and not feitos.has(body.get_instance_id()):
+					feitos[body.get_instance_id()] = true
+					_reconstruir_agua_entry(p)
+				break
+
+
+func _build_bloco_agua_parts(parent: Node, ghost: bool,
+		kind: String = "bloco_agua_turquesa",
+		cell: Vector2i = Vector2i.ZERO, rot_deg: int = 0,
+		base_y: float = 0.0) -> Dictionary:
+	# Bloco de agua da variante escolhida (scripts/
+	# bloco_agua.gd): malha ciente de vizinhos no
+	# fantasma e no solido; o solido leva colisao
+	# caixa 1x1x1 (base y=0, topo y=1). Sem sombra
+	# solida e com ordenacao AABB (no construtor).
+	var refs := BlocoAgua.construir(parent,
+			_ghost_mat if ghost else null,
+			BlocoAgua.variante_do_kind(kind),
+			_agua_vizinhos_locais(cell, base_y, rot_deg),
+			_semente_agua(cell))
+	if not ghost:
+		var shape := CollisionShape3D.new()
+		var box_shape := BoxShape3D.new()
+		box_shape.size = Vector3.ONE
+		shape.shape = box_shape
+		shape.position = Vector3(0, 0.5, 0)
+		parent.add_child(shape)
+	return refs
+
+
 func _build_arvores_novas_parts(parent: Node, ghost: bool,
 		kind: String = "arvore_carvalho") -> Dictionary:
 	# Arvore nova da variante escolhida (scripts/
@@ -1089,6 +1238,13 @@ func _build_ghost(kind: String) -> Node3D:
 		return g
 	if BlocoPedra.eh_bloco_pedra(kind):
 		_build_bloco_pedra_parts(g, true, kind)
+		_main.add_child(g)
+		return g
+	if BlocoAgua.eh_bloco_agua(kind):
+		_ghost_agua_refs = _build_bloco_agua_parts(g, true,
+				kind, _ghost_cell, _rotation_deg,
+				_body_y(kind, Vector2(_ghost_cell)))
+		_ghost_agua_assinatura = ""
 		_main.add_child(g)
 		return g
 	if ArvoresNovas.eh_arvore_nova(kind):
@@ -1171,6 +1327,7 @@ func _build_solid(kind: String, cell: Vector2i, rot_deg: int = 0, pos_override :
 			or BlocoGrama.eh_bloco_grama(kind) \
 			or BlocoAreia.eh_bloco_areia(kind) \
 			or BlocoPedra.eh_bloco_pedra(kind) \
+			or BlocoAgua.eh_bloco_agua(kind) \
 			or ArvoresNovas.eh_arvore_nova(kind) \
 			or Muros.eh_muro(kind):
 		var refs := _build_mesa_parts(body, false) \
@@ -1183,6 +1340,9 @@ func _build_solid(kind: String, cell: Vector2i, rot_deg: int = 0, pos_override :
 				if BlocoAreia.eh_bloco_areia(kind) \
 				else _build_bloco_pedra_parts(body, false, kind) \
 				if BlocoPedra.eh_bloco_pedra(kind) \
+				else _build_bloco_agua_parts(body, false, kind,
+						cell, rot_deg, body.position.y) \
+				if BlocoAgua.eh_bloco_agua(kind) \
 				else _build_arvores_novas_parts(body, false, kind) \
 				if ArvoresNovas.eh_arvore_nova(kind) \
 				else _build_muros_parts(body, false, kind)
@@ -1198,6 +1358,9 @@ func _build_solid(kind: String, cell: Vector2i, rot_deg: int = 0, pos_override :
 		_placed.append({"kind": kind, "body": body, "cell": cell,
 			"rot": rot_deg, "refs": refs,
 			"phase": float(n) * 1.37})
+		if BlocoAgua.eh_bloco_agua(kind):
+			# Vizinhos perdem a face interna ja.
+			_reconstruir_agua_celulas([cell])
 		return body
 	elif kind == "fogueira":
 		var flames := _build_campfire_parts(body, false)
@@ -1857,7 +2020,11 @@ func remove_placed(entry: Dictionary) -> bool:
 			var flame: Node = f["node"]
 			if flame != null and body.is_ancestor_of(flame):
 				_placed_flames.erase(f)
+	var celula_removida: Vector2i = entry.get("cell", Vector2i.ZERO)
 	body.queue_free()
+	if BlocoAgua.eh_bloco_agua(kind):
+		# Vizinhos recuperam a face que estava omitida.
+		_reconstruir_agua_celulas([celula_removida])
 	var refund := {}
 	for k in BUILD_DEFS[kind]["cost"]:
 		var v := int(BUILD_DEFS[kind]["cost"][k]) / 2
@@ -1873,6 +2040,8 @@ func remove_placed(entry: Dictionary) -> bool:
 
 
 func _nome_masculino(kind: String) -> bool:
+	if BlocoAgua.eh_bloco_agua(kind):
+		return false
 	if BlocoPedra.eh_bloco_pedra(kind):
 		# Pedra/Ardosia (feminino) vs Arenito (masculino).
 		return kind == "bloco_pedra_arenito"
@@ -1973,6 +2142,12 @@ func start_move(kind: String, node: StaticBody3D, entry: Dictionary = {}) -> boo
 	# Esconder o original enquanto se move: sem colisão, sem luz.
 	node.visible = false
 	_set_collisions(node, false)
+	if BlocoAgua.eh_bloco_agua(kind):
+		# Vizinhos do sitio original recuperam a face
+		# interna enquanto o bloco esta escondido.
+		_reconstruir_agua_celulas([Vector2i(
+				int(round(_move_orig_pos.x)),
+				int(round(_move_orig_pos.z)))])
 	_ghost = _build_ghost(kind)
 	_ghost_cell = Vector2i.ZERO
 	_ghost_valid = false
@@ -1994,6 +2169,8 @@ func _cleanup_ghost(keep_placing_flags: bool = false) -> void:
 	if _ghost != null:
 		_ghost.queue_free()
 		_ghost = null
+	_ghost_agua_refs = {}
+	_ghost_agua_assinatura = ""
 	_placing = false
 	_kind = ""
 	_move_node = null
@@ -2022,6 +2199,12 @@ func _execute_pending() -> void:
 		node.rotation.y = deg_to_rad(_pending_rotation)
 		node.visible = true
 		_set_collisions(node, true)
+		if BlocoAgua.eh_bloco_agua(kind):
+			_agua_pendente_ativo = false
+			_pending_move_node = null
+			_reconstruir_agua_celulas([Vector2i(
+					int(round(_pending_move_orig.x)),
+					int(round(_pending_move_orig.z))), cell])
 		if _is_shelter_kind(kind):
 			for s in _shelters:
 				if s["node"] == node:
@@ -2044,6 +2227,7 @@ func _execute_pending() -> void:
 		# Construir: a versão sólida (recursos já gastos no Confirmar),
 		# com a rotação escolhida no fantasma.
 		_build_solid(kind, cell, _pending_rotation, _pending_pos)
+		_agua_pendente_ativo = false
 		if _is_shelter_kind(kind) and _pending_adopt_bed != null:
 			# A cama que estava na pegada fica dentro, no
 			# encaixe do abrigo (fundos da Cabana / agua oeste
@@ -2097,6 +2281,14 @@ func confirm_placement() -> bool:
 	_pending_kind = kind
 	_pending_cell = cell
 	_pending_active = true
+	if BlocoAgua.eh_bloco_agua(kind):
+		# A ocupacao passa do fantasma para a pendente:
+		# os vizinhos mantem a face interna omitida
+		# durante a animacao de colocar.
+		_agua_pendente_ativo = true
+		_agua_pendente_cell = cell
+		_agua_pendente_y = _ghost.position.y
+		_agua_fantasma_ativo = false
 	if _move_node == null and Muros.eh_muro(kind):
 		_continuar_kind = kind
 		_continuar_rot = _rotation_deg
@@ -2114,6 +2306,9 @@ func cancel_placement() -> void:
 	_continuar_kind = ""
 	if not _placing:
 		return
+	var era_agua := BlocoAgua.eh_bloco_agua(_kind)
+	var celula_fantasma := _agua_fantasma_cell
+	_agua_fantasma_ativo = false
 	if _move_node != null:
 		# Voltar ao local original, sólido, com a rotação original.
 		var node := _move_node
@@ -2123,6 +2318,16 @@ func cancel_placement() -> void:
 		_set_collisions(node, true)
 		if _move_bed_body != null:
 			_move_bed_body.position = _move_bed_orig_pos
+		if era_agua:
+			# Original de volta: vizinhos dos dois sitios
+			# voltam a omitir/recuperar as faces certas.
+			_move_node = null
+			_reconstruir_agua_celulas([Vector2i(
+					int(round(_move_orig_pos.x)),
+					int(round(_move_orig_pos.z))),
+					celula_fantasma])
+	elif era_agua:
+		_reconstruir_agua_celulas([celula_fantasma])
 	_cleanup_ghost()
 
 
@@ -2190,6 +2395,32 @@ func _update_ghost() -> void:
 	# fantasma verde com o Confirmar desativado.
 	_ghost_valid = valid
 	_set_ghost_tint(valid)
+	if BlocoAgua.eh_bloco_agua(_kind):
+		# Fantasma ciente de vizinhos: a malha omite as
+		# faces encostadas e os vizinhos solidos omitem
+		# a face virada para o fantasma (massa final,
+		# sem parede interna de aquario). So reconstroi
+		# quando celula/rotacao/vizinhanca mudam.
+		var celula_antes := _agua_fantasma_cell
+		var estava_ativo := _agua_fantasma_ativo
+		_agua_fantasma_ativo = true
+		_agua_fantasma_cell = cell
+		_agua_fantasma_y = ghost_y
+		var vizinhos := _agua_vizinhos_locais(cell, ghost_y,
+				_rotation_deg)
+		var assinatura := "%s|%d,%d|%d|%d" % [_kind,
+				cell.x, cell.y, _rotation_deg,
+				BlocoAgua.mascara(vizinhos)]
+		if assinatura != _ghost_agua_assinatura \
+				and not _ghost_agua_refs.is_empty():
+			_ghost_agua_assinatura = assinatura
+			BlocoAgua.reconstruir(_ghost_agua_refs,
+					BlocoAgua.variante_do_kind(_kind),
+					vizinhos, _semente_agua(cell))
+		if not estava_ativo or celula_antes != cell:
+			_reconstruir_agua_celulas(
+					[celula_antes, cell] if estava_ativo
+					else [cell])
 	_sincronizar_aviso(valid)
 	_confirm_btn.disabled = not valid
 	if _hint_rot != _rotation_deg \
@@ -2310,6 +2541,9 @@ func _process(delta: float) -> void:
 	if BlocoPedra.eh_bloco_pedra(_kind) \
 			or get_placed_pedra_count() > 0:
 		BlocoPedra.definir_rim_noite(nf)
+	if BlocoAgua.eh_bloco_agua(_kind) \
+			or get_placed_agua_count() > 0:
+		BlocoAgua.definir_rim_noite(nf)
 	if ArvoresNovas.eh_arvore_nova(_kind) \
 			or get_placed_arvores_count() > 0:
 		ArvoresNovas.definir_rim_noite(nf)

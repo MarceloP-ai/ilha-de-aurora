@@ -33,6 +33,10 @@ Sessão longa instrumentada: ver `docs/PROVA_APARELHO.md`
 - [ ] Plantas: vento, flores à distância da câmara, rim à noite
 - [ ] Poço: Encher balde pelo botão de interação
 - [ ] Tábuas da praia: coletar à mão, leitura sobre a areia
+- [ ] Blocos de água: 8 variantes no Livro, fantasma encosta
+      sem margem, massa sem parede interna de aquário,
+      transparência/ordenação em massa, lume à noite,
+      Mover/Remover reconstrói vizinhos, save/load
 - [ ] Muros: seletor de peça no Livro (Reto/Canto/Junção T/
       Extremidade/Portão), fantasma encosta sem margem,
       continuar a posicionar após Confirmar, Abrir/Fechar

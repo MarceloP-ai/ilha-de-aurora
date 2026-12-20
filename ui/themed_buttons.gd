@@ -549,6 +549,81 @@ static func _draw_icon(parent: Control, icon: String, pos: Vector2, size: float)
 					_r(c, Vector2(9, 6) * u, Vector2(10, 3) * u, topo_claro)
 					_r(c, Vector2(19, 10) * u, Vector2(9, 3) * u, topo)
 					_r(c, Vector2(8, 22) * u, Vector2(12, 3) * u, topo)
+		"bloco_agua_turquesa", "bloco_agua_classica", \
+				"bloco_agua_profunda", "bloco_agua_rasa", \
+				"bloco_agua_correnteza", "bloco_agua_espuma", \
+				"bloco_agua_lume", "bloco_agua_queda":
+			# Bloco isometrico de agua por variante: topo
+			# ondulado e faces translucidas na cor da
+			# variante, detalhe proprio (mesmo sistema
+			# dos blocos de grama/areia/pedra).
+			var topo := Color(0.20, 0.78, 0.82, 0.92)
+			var topo_claro := Color(0.45, 0.90, 0.92, 0.95)
+			var lado := Color(0.12, 0.62, 0.72, 0.88)
+			var lado_claro := Color(0.25, 0.74, 0.80, 0.90)
+			match icon:
+				"bloco_agua_classica":
+					topo = Color(0.18, 0.62, 0.84, 0.92)
+					topo_claro = Color(0.42, 0.78, 0.94, 0.95)
+					lado = Color(0.12, 0.48, 0.72, 0.88)
+					lado_claro = Color(0.24, 0.62, 0.84, 0.90)
+				"bloco_agua_profunda":
+					topo = Color(0.10, 0.38, 0.66, 0.96)
+					topo_claro = Color(0.22, 0.54, 0.82, 0.96)
+					lado = Color(0.07, 0.28, 0.54, 0.94)
+					lado_claro = Color(0.15, 0.42, 0.70, 0.94)
+				"bloco_agua_rasa":
+					topo = Color(0.55, 0.90, 0.88, 0.82)
+					topo_claro = Color(0.78, 0.97, 0.94, 0.88)
+					lado = Color(0.42, 0.80, 0.80, 0.80)
+					lado_claro = Color(0.62, 0.90, 0.88, 0.84)
+				"bloco_agua_lume":
+					topo = Color(0.12, 0.42, 0.62, 0.94)
+					topo_claro = Color(0.25, 0.62, 0.82, 0.94)
+					lado = Color(0.09, 0.32, 0.54, 0.92)
+					lado_claro = Color(0.18, 0.50, 0.72, 0.92)
+			_r(c, Vector2(6, 14) * u, Vector2(24, 18) * u, lado)
+			_r(c, Vector2(6, 14) * u, Vector2(12, 18) * u, lado_claro)
+			_r(c, Vector2(6, 8) * u, Vector2(24, 9) * u, topo)
+			_r(c, Vector2(10, 4) * u, Vector2(16, 7) * u, topo_claro)
+			match icon:
+				"bloco_agua_turquesa", "bloco_agua_classica", \
+						"bloco_agua_rasa":
+					_r(c, Vector2(9, 7) * u, Vector2(9, 3) * u,
+							Color(0.92, 1.0, 0.99, 0.95))
+					_r(c, Vector2(20, 10) * u, Vector2(7, 3) * u,
+							Color(0.92, 1.0, 0.99, 0.85))
+				"bloco_agua_profunda":
+					_r(c, Vector2(11, 20) * u, Vector2(4, 4) * u,
+							Color(0.75, 0.92, 1.0, 0.80))
+					_r(c, Vector2(21, 25) * u, Vector2(3, 3) * u,
+							Color(0.75, 0.92, 1.0, 0.70))
+				"bloco_agua_correnteza":
+					_r(c, Vector2(8, 7) * u, Vector2(15, 3) * u,
+							Color(0.94, 1.0, 0.99, 0.95))
+					_r(c, Vector2(21, 5) * u, Vector2(7, 3) * u,
+							Color(0.94, 1.0, 0.99, 0.95), 0.6)
+					_r(c, Vector2(21, 10) * u, Vector2(7, 3) * u,
+							Color(0.94, 1.0, 0.99, 0.95), -0.6)
+				"bloco_agua_espuma", "bloco_agua_queda":
+					_r(c, Vector2(8, 5) * u, Vector2(7, 5) * u,
+							Color(0.97, 1.0, 0.99, 0.96))
+					_r(c, Vector2(18, 7) * u, Vector2(8, 5) * u,
+							Color(0.97, 1.0, 0.99, 0.92))
+					_r(c, Vector2(12, 11) * u, Vector2(6, 4) * u,
+							Color(0.97, 1.0, 0.99, 0.88))
+					if icon == "bloco_agua_queda":
+						_r(c, Vector2(11, 16) * u, Vector2(3, 13) * u,
+								Color(0.88, 0.98, 1.0, 0.85))
+						_r(c, Vector2(20, 16) * u, Vector2(3, 13) * u,
+								Color(0.88, 0.98, 1.0, 0.75))
+				"bloco_agua_lume":
+					_r(c, Vector2(10, 6) * u, Vector2(4, 4) * u,
+							Color(0.45, 1.0, 0.92, 0.98))
+					_r(c, Vector2(21, 9) * u, Vector2(3, 3) * u,
+							Color(0.45, 1.0, 0.92, 0.95))
+					_r(c, Vector2(15, 21) * u, Vector2(3, 3) * u,
+							Color(0.45, 1.0, 0.92, 0.90))
 		"cama":
 			_r(c, Vector2(3, 22) * u, Vector2(30, 8) * u, COL_LEAF)
 			_r(c, Vector2(5, 15) * u, Vector2(11, 7) * u, Color(0.55, 0.75, 0.40))
