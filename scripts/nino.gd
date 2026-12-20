@@ -1112,8 +1112,10 @@ func _animate(delta: float) -> void:
 		body_group.scale = body_scale
 	arm_left.rotation.x = lerpf(arm_left.rotation.x, arm_l, t)
 	arm_right.rotation.x = lerpf(arm_right.rotation.x, arm_r, t)
-	arm_left.rotation.z = lerpf(arm_left.rotation.z, 0.16 * _book_amount + 0.12 * _push_amount, t)
-	arm_right.rotation.z = lerpf(arm_right.rotation.z, -0.16 * _book_amount - 0.12 * _push_amount, t)
+	# Repouso com bracos ligeiramente abertos: a mao nao entra
+	# na bolsa do cinto; livro/empurrar fecham por cima.
+	arm_left.rotation.z = lerpf(arm_left.rotation.z, -0.12 + 0.28 * _book_amount + 0.24 * _push_amount, t)
+	arm_right.rotation.z = lerpf(arm_right.rotation.z, 0.12 - 0.28 * _book_amount - 0.24 * _push_amount, t)
 	body_group.rotation.y = lerpf(body_group.rotation.y, body_twist, t)
 	# PIVÔS SEGUEM O TRONCO: braços, cabeça e pernas são
 	# filhos diretos do Nino, NÃO do CorpoGrupo; cada pivô é o

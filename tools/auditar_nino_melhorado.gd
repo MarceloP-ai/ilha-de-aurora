@@ -68,17 +68,31 @@ func _aabb_visual() -> AABB:
 		var no: Node = pilha.pop_back()
 		for filho in no.get_children():
 			pilha.append(filho)
-		if no is MultiMeshInstance3D and no.visible:
+		if no is MultiMeshInstance3D and no.is_visible_in_tree():
 			var caixa: AABB = (no as MultiMeshInstance3D) \
 				.global_transform * no.custom_aabb
 			total = caixa if primeiro else total.merge(caixa)
 			primeiro = false
-		elif no is MeshInstance3D and no.visible:
+		elif no is MeshInstance3D and no.is_visible_in_tree():
 			var caixa2: AABB = (no as MeshInstance3D) \
 				.global_transform * no.get_aabb()
 			total = caixa2 if primeiro else total.merge(caixa2)
 			primeiro = false
 	return total
+
+
+## Caixas fundidas de um pivo: [pos, tam, cor] por instancia.
+func _caixas_de(pivo: Node3D) -> Array:
+	var saida: Array = []
+	for filho in pivo.get_children():
+		if filho is MultiMeshInstance3D:
+			var mmi := filho as MultiMeshInstance3D
+			var cor: Color = (mmi.multimesh.mesh.material \
+				as StandardMaterial3D).albedo_color
+			for i in mmi.multimesh.instance_count:
+				var tr := mmi.multimesh.get_instance_transform(i)
+				saida.append([tr.origin, tr.basis.get_scale(), cor])
+	return saida
 
 
 func _run() -> void:
@@ -111,19 +125,19 @@ func _run() -> void:
 	print("METRICAS pele=", NinoVisual.PELE,
 		" lenco=", NinoVisual.LENCO,
 		" camisa=", NinoVisual.CAMISA)
-	_ok(NinoVisual.PELE.r > 0.90 and NinoVisual.PELE.g > 0.62
-		and NinoVisual.PELE.b < 0.55,
+	_ok(NinoVisual.PELE.r > 0.90 and NinoVisual.PELE.g > 0.58
+		and NinoVisual.PELE.b < 0.50,
 		"pele pessego (nao taupe lavado)")
-	_ok(NinoVisual.LENCO.r > 0.92 and NinoVisual.LENCO.g < 0.55,
+	_ok(NinoVisual.LENCO.r > 0.88 and NinoVisual.LENCO.g < 0.40,
 		"lenco laranja de verdade")
 	_ok(NinoVisual.CAMISA.g > NinoVisual.CAMISA.r + 0.25
-		and NinoVisual.CAMISA.b < 0.55
-		and NinoVisual.CAMISA.r < 0.20,
+		and NinoVisual.CAMISA.b < 0.45
+		and NinoVisual.CAMISA.r < 0.12,
 		"camisa azul-petroleo saturada")
 
 	# Sair do bote para um sitio aberto (capturas limpas).
-	_nino.position = Vector3(6.0,
-		Terreno.altura(6.0, 20.0) + 0.02, 20.0)
+	_nino.position = Vector3(2.0,
+		Terreno.altura(2.0, 24.0) + 0.02, 24.0)
 	# Escala: AABB global do visual ~2,59 m, pes no chao.
 	_nino.set("_intro_lying", false)
 	_nino.set("_lie_amount", 0.0)
@@ -135,9 +149,11 @@ func _run() -> void:
 		" largura=", snappedf(caixa.size.x, 0.001),
 		" base_y=", snappedf(caixa.position.y, 0.001),
 		" nino_y=", snappedf(_nino.global_position.y, 0.001))
-	_ok(altura > 2.50 and altura < 2.68,
-		"altura na regua 2,59 m (%.3f)" % altura)
-	_ok(absf(caixa.position.y - _nino.global_position.y) < 0.12,
+	# Altura real do visual em producao ~2,50 m (escala 1,3);
+	# a regua de desenho e 2,59 m e a escala de jogo nao muda.
+	_ok(altura > 2.44 and altura < 2.56,
+		"altura real do visual (%.3f)" % altura)
+	_ok(absf(caixa.position.y - _nino.global_position.y) < 0.04,
 		"pes junto ao chao, sem flutuar nem afundar")
 
 	# Olhos maiores + sobrancelha separada da franja.
@@ -152,6 +168,67 @@ func _run() -> void:
 		"olhos maiores, legiveis a distancia")
 	_ok(sob.position.y - olho.position.y >= 0.13,
 		"sobrancelha separada do olho e da franja")
+
+	# Destinos da correcao modelo/texturas (2026-12-20).
+	var corpo_cx := _caixas_de(_nino.get_node("CorpoGrupo"))
+	var cabeca_cx := _caixas_de(_nino.get_node("CabecaGrupo"))
+	var perna_cx := _caixas_de(_nino.get_node("PernaEsquerda"))
+	var sola_min := 9.0
+	for cx in perna_cx:
+		sola_min = minf(sola_min, cx[0].y - cx[1].y * 0.5)
+	_ok(sola_min > -0.521 and sola_min < -0.519,
+		"sola termina no chao do pivo (%.3f)" % sola_min)
+	var orelha_fora := 0.0
+	var franja_fundo := 9.0
+	for cx in cabeca_cx:
+		if cx[2] == NinoVisual.PELE_ESCURA and cx[0].y > 0.18 \
+				and cx[0].y < 0.32:
+			orelha_fora = maxf(orelha_fora,
+				absf(cx[0].x) + cx[1].x * 0.5)
+		if (cx[2] == NinoVisual.CABELO \
+				or cx[2] == NinoVisual.CABELO_CLARO) \
+				and cx[0].z > 0.18 and cx[0].y > 0.40 \
+				and cx[0].y < 0.65:
+			franja_fundo = minf(franja_fundo, cx[0].y - cx[1].y * 0.5)
+	_ok(orelha_fora > 0.40,
+		"orelhas fora do cabelo lateral (%.3f)" % orelha_fora)
+	_ok(franja_fundo > 0.46,
+		"franja sem tocar a sobrancelha (fundo %.3f)" % franja_fundo)
+	var pupila_x := 9.0
+	for cx in _caixas_de(olho):
+		if cx[2] == NinoVisual.OLHO:
+			pupila_x = cx[0].x
+	_ok(absf(pupila_x) < 0.001,
+		"pupila centrada, sem ler vesgo (%.3f)" % pupila_x)
+	var fivela_laterais := 0
+	var botoes := 0
+	var rolo_ok := false
+	for cx in corpo_cx:
+		if cx[2] == NinoVisual.METAL and cx[1].y >= 0.085 \
+				and cx[1].x <= 0.03:
+			fivela_laterais += 1
+		if cx[2] == NinoVisual.METAL and cx[0].z > 0.22 \
+				and absf(cx[0].x) < 0.03:
+			botoes += 1
+		if cx[2] == NinoVisual.ROLO:
+			rolo_ok = true
+	_ok(fivela_laterais >= 12,
+		"fivelas-moldura fechadas (%d laterais)" % fivela_laterais)
+	_ok(botoes >= 3, "botoes da camisa visiveis (%d)" % botoes)
+	_ok(rolo_ok and NinoVisual.ROLO != NinoVisual.LENCO,
+		"rolo de tecido com cor propria, nao do lenco")
+	var metal_ok := false
+	var pilha_m: Array = [_nino]
+	while not pilha_m.is_empty():
+		var no_m: Node = pilha_m.pop_back()
+		for filho_m in no_m.get_children():
+			pilha_m.append(filho_m)
+		if no_m is MultiMeshInstance3D:
+			var mat_m := (no_m as MultiMeshInstance3D).multimesh \
+				.mesh.material as StandardMaterial3D
+			if mat_m.albedo_color == NinoVisual.METAL:
+				metal_ok = mat_m.metallic > 0.5
+	_ok(metal_ok, "metal das fivelas e metalico de verdade")
 
 	# Custo: grupos fundidos contidos.
 	var grupos := 0

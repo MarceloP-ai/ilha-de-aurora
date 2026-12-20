@@ -13,6 +13,10 @@ extends RefCounted
 ## dosada (pele pessego, lenco laranja, azul-petroleo),
 ## silhueta afunilada, botas com sola/biqueira e mochila
 ## com fivelas-moldura e rolo de tecido.
+## Correcao 2026-12-20 (modelo/texturas): material por
+## destino, bolso escondido removido, fivelas fechadas,
+## orelhas fora do cabelo, franja sem tocar sobrancelha,
+## pupila centrada, rolo com cor propria e sola no chao.
 ##
 ## Abordagem: reconstruir as malhas em caixas sob os MESMOS pivôs
 ## de produção (CorpoGrupo, CabecaGrupo, Perna*, Braco*) e
@@ -28,25 +32,26 @@ extends RefCounted
 ##
 ## Paleta amostrada das amostras da folha de referência.
 
-const PELE := Color(0.96, 0.68, 0.50)
-const PELE_ESCURA := Color(0.84, 0.55, 0.39)
-const CABELO := Color(0.30, 0.20, 0.13)
-const CABELO_CLARO := Color(0.43, 0.30, 0.18)
-const CAMISA := Color(0.10, 0.42, 0.45)
-const CAMISA_ESCURA := Color(0.07, 0.31, 0.35)
-const CALCA := Color(0.13, 0.20, 0.36)
-const CALCA_CLARA := Color(0.21, 0.31, 0.49)
-const MOCHILA := Color(0.56, 0.38, 0.23)
-const MOCHILA_ESCURA := Color(0.42, 0.27, 0.16)
-const LENCO := Color(0.93, 0.38, 0.06)
-const LENCO_ESCURO := Color(0.78, 0.28, 0.05)
-const BOTA := Color(0.48, 0.32, 0.18)
+const PELE := Color(0.94, 0.62, 0.44)
+const PELE_ESCURA := Color(0.80, 0.48, 0.33)
+const CABELO := Color(0.26, 0.17, 0.11)
+const CABELO_CLARO := Color(0.38, 0.26, 0.16)
+const CAMISA := Color(0.05, 0.34, 0.38)
+const CAMISA_ESCURA := Color(0.04, 0.24, 0.28)
+const CALCA := Color(0.10, 0.16, 0.31)
+const CALCA_CLARA := Color(0.17, 0.25, 0.42)
+const MOCHILA := Color(0.50, 0.33, 0.19)
+const MOCHILA_ESCURA := Color(0.37, 0.23, 0.13)
+const LENCO := Color(0.90, 0.32, 0.04)
+const LENCO_ESCURO := Color(0.74, 0.23, 0.03)
+const BOTA := Color(0.42, 0.27, 0.15)
 const BOTA_ESCURA := Color(0.26, 0.17, 0.10)
 const CINTO := Color(0.32, 0.21, 0.12)
 const METAL := Color(0.86, 0.68, 0.34)
 const OLHO := Color(0.10, 0.09, 0.09)
 const BRANCO := Color(0.97, 0.96, 0.93)
 const BOCA := Color(0.50, 0.28, 0.20)
+const ROLO := Color(0.82, 0.68, 0.46)
 
 static var _mats := {}
 
@@ -54,7 +59,22 @@ static func _mat(cor: Color) -> StandardMaterial3D:
 	if not _mats.has(cor):
 		var m := StandardMaterial3D.new()
 		m.albedo_color = cor
-		m.roughness = 0.65
+		# Material por destino: fivela metalica de verdade (antes
+		# lia osso/creme fosco), olho brilhante, pele suave e
+		# tecido/couro/cabelo foscos.
+		if cor == METAL:
+			m.metallic = 0.85
+			m.roughness = 0.35
+			m.specular = 0.6
+		elif cor == BRANCO or cor == OLHO:
+			m.roughness = 0.25
+			m.specular = 0.5
+		elif cor == PELE or cor == PELE_ESCURA:
+			m.roughness = 0.55
+			m.specular = 0.3
+		else:
+			m.roughness = 0.8
+			m.specular = 0.25
 		m.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
 		_mats[cor] = m
 	return _mats[cor]
@@ -136,65 +156,73 @@ static func aplicar(nino: Node3D) -> int:
 	_caixa(corpo, "NovoPeito", Vector3(0, 0.48, 0), Vector3(0.68, 0.32, 0.42), CAMISA)
 	_caixa(corpo, "NovaCintura", Vector3(0, 0.21, 0), Vector3(0.57, 0.26, 0.38), CAMISA)
 	_caixa(corpo, "NovoQuadril", Vector3(0, -0.05, 0), Vector3(0.60, 0.15, 0.40), CALCA)
-	_caixa(corpo, "NovoOmbroE", Vector3(-0.37, 0.59, 0), Vector3(0.15, 0.14, 0.40), CAMISA)
-	_caixa(corpo, "NovoOmbroD", Vector3(0.37, 0.59, 0), Vector3(0.15, 0.14, 0.40), CAMISA)
-	_caixa(corpo, "NovoTrapezio", Vector3(0, 0.65, -0.02), Vector3(0.44, 0.08, 0.36), CAMISA_ESCURA)
 	# Carcela de botões + bolso no peito.
-	_caixa(corpo, "NovoCarcela", Vector3(0, 0.36, 0.205), Vector3(0.05, 0.44, 0.02), CAMISA_ESCURA)
-	_caixa(corpo, "NovoBolsoPeito", Vector3(0.17, 0.44, 0.205), Vector3(0.16, 0.14, 0.02), CAMISA_ESCURA)
+	_caixa(corpo, "NovoCarcela", Vector3(0, 0.30, 0.215), Vector3(0.05, 0.36, 0.03), CAMISA_ESCURA)
+	for by in [0.16, 0.24, 0.32]:
+		_caixa(corpo, "NovoBotaoCamisa", Vector3(0, by, 0.235), Vector3(0.035, 0.035, 0.02), METAL)
 	# --- Lenço laranja: volta ao pescoço, nó e ponta em V ---
-	_caixa(corpo, "NovoLencoVolta", Vector3(0, 0.65, 0.01), Vector3(0.50, 0.12, 0.44), LENCO)
-	_caixa(corpo, "NovoLencoNo", Vector3(0, 0.585, 0.225), Vector3(0.17, 0.11, 0.05), LENCO_ESCURO)
-	_caixa(corpo, "NovoLencoPonta1", Vector3(0, 0.50, 0.215), Vector3(0.32, 0.09, 0.03), LENCO)
-	_caixa(corpo, "NovoLencoPonta2", Vector3(0, 0.425, 0.215), Vector3(0.21, 0.08, 0.03), LENCO_ESCURO)
-	_caixa(corpo, "NovoLencoPonta3", Vector3(0, 0.36, 0.215), Vector3(0.10, 0.07, 0.03), LENCO)
+	_caixa(corpo, "NovoLencoVolta", Vector3(0, 0.62, 0.01), Vector3(0.50, 0.12, 0.40), LENCO)
+	_caixa(corpo, "NovoLencoNo", Vector3(0, 0.565, 0.235), Vector3(0.17, 0.11, 0.05), LENCO_ESCURO)
+	_caixa(corpo, "NovoLencoPonta1", Vector3(0, 0.48, 0.225), Vector3(0.32, 0.09, 0.03), LENCO)
+	_caixa(corpo, "NovoLencoPonta2", Vector3(0, 0.405, 0.225), Vector3(0.21, 0.08, 0.03), LENCO_ESCURO)
+	_caixa(corpo, "NovoLencoPonta3", Vector3(0, 0.34, 0.225), Vector3(0.10, 0.07, 0.03), LENCO)
 	# --- Mochila castanha atrás (frente é +Z) ---
 	_caixa(corpo, "NovaMochila", Vector3(0, 0.36, -0.35), Vector3(0.58, 0.68, 0.27), MOCHILA)
-	_caixa(corpo, "NovaMochilaTampa", Vector3(0, 0.64, -0.36), Vector3(0.62, 0.17, 0.30), MOCHILA_ESCURA)
-	_caixa(corpo, "NovaMochilaBolso", Vector3(0, 0.22, -0.50), Vector3(0.38, 0.32, 0.05), MOCHILA_ESCURA)
-	_caixa(corpo, "NovaMochilaBolsoAba", Vector3(0, 0.36, -0.515), Vector3(0.38, 0.09, 0.03), MOCHILA)
-	_caixa(corpo, "NovaMochilaBotao", Vector3(0, 0.335, -0.535), Vector3(0.06, 0.06, 0.02), METAL)
+	_caixa(corpo, "NovaMochilaTampa", Vector3(0, 0.64, -0.37), Vector3(0.62, 0.17, 0.30), MOCHILA_ESCURA)
+	_caixa(corpo, "NovaMochilaBolso", Vector3(0, 0.22, -0.51), Vector3(0.38, 0.32, 0.06), MOCHILA_ESCURA)
+	_caixa(corpo, "NovaMochilaBolsoAba", Vector3(0, 0.36, -0.53), Vector3(0.38, 0.09, 0.04), CINTO)
+	_caixa(corpo, "NovaMochilaBotao", Vector3(0, 0.335, -0.555), Vector3(0.06, 0.06, 0.02), METAL)
 	# Rolo de tecido preso no topo da mochila.
-	_caixa(corpo, "NovoRoloTecido", Vector3(0, 0.755, -0.36), Vector3(0.50, 0.11, 0.24), LENCO_ESCURO)
-	_caixa(corpo, "NovoRoloTecidoMeio", Vector3(0, 0.765, -0.36), Vector3(0.34, 0.13, 0.26), LENCO)
+	_caixa(corpo, "NovoRoloTecido", Vector3(0, 0.72, -0.38), Vector3(0.50, 0.11, 0.22), ROLO)
+	_caixa(corpo, "NovoRoloTecidoMeio", Vector3(0, 0.73, -0.38), Vector3(0.34, 0.13, 0.24), ROLO)
+	for rx in [-0.15, 0.15]:
+		_caixa(corpo, "NovaTiraRolo", Vector3(rx, 0.725, -0.38), Vector3(0.06, 0.14, 0.25), MOCHILA_ESCURA)
 	for lado in [-1.0, 1.0]:
 		var s := "E" if lado < 0.0 else "D"
 		# Tiras verticais nas costas + fivelas-moldura douradas
 		# (moldura com pino, nao laje laranja).
-		_caixa(corpo, "NovaTiraCostas" + s, Vector3(0.17 * lado, 0.40, -0.50), Vector3(0.09, 0.58, 0.03), MOCHILA_ESCURA)
+		_caixa(corpo, "NovaTiraCostas" + s, Vector3(0.17 * lado, 0.40, -0.52), Vector3(0.09, 0.58, 0.07), CINTO)
 		for fy in [0.54, 0.26]:
-			_caixa(corpo, "NovaFivelaMolduraH" + s, Vector3(0.17 * lado, fy + 0.045, -0.52), Vector3(0.11, 0.025, 0.02), METAL)
-			_caixa(corpo, "NovaFivelaMolduraH2" + s, Vector3(0.17 * lado, fy - 0.045, -0.52), Vector3(0.11, 0.025, 0.02), METAL)
-			_caixa(corpo, "NovaFivelaPino" + s, Vector3(0.17 * lado, fy, -0.52), Vector3(0.025, 0.07, 0.02), METAL)
+			_caixa(corpo, "NovaFivelaMolduraH" + s, Vector3(0.17 * lado, fy + 0.045, -0.565), Vector3(0.11, 0.025, 0.025), METAL)
+			_caixa(corpo, "NovaFivelaMolduraH2" + s, Vector3(0.17 * lado, fy - 0.045, -0.565), Vector3(0.11, 0.025, 0.025), METAL)
+			for fx in [-0.045, 0.045]:
+				_caixa(corpo, "NovaFivelaMolduraV" + s, Vector3(0.17 * lado + fx, fy, -0.565), Vector3(0.025, 0.09, 0.025), METAL)
+			_caixa(corpo, "NovaFivelaPino" + s, Vector3(0.17 * lado, fy, -0.565), Vector3(0.025, 0.07, 0.025), METAL)
 		# Bolsos laterais da mochila.
-		_caixa(corpo, "NovaMochilaLado" + s, Vector3(0.34 * lado, 0.20, -0.35), Vector3(0.10, 0.26, 0.24), MOCHILA_ESCURA)
+		_caixa(corpo, "NovaMochilaLado" + s, Vector3(0.345 * lado, 0.20, -0.35), Vector3(0.10, 0.26, 0.24), MOCHILA_ESCURA)
 		# Alças sobre os ombros, visíveis à frente + fivela-moldura.
-		_caixa(corpo, "NovaAlcaFrente" + s, Vector3(0.21 * lado, 0.42, 0.21), Vector3(0.11, 0.50, 0.03), MOCHILA_ESCURA)
-		_caixa(corpo, "NovaFivelaFrenteH" + s, Vector3(0.21 * lado, 0.605, 0.23), Vector3(0.11, 0.025, 0.02), METAL)
-		_caixa(corpo, "NovaFivelaFrenteH2" + s, Vector3(0.21 * lado, 0.515, 0.23), Vector3(0.11, 0.025, 0.02), METAL)
-		_caixa(corpo, "NovaFivelaFrentePino" + s, Vector3(0.21 * lado, 0.56, 0.23), Vector3(0.025, 0.07, 0.02), METAL)
+		_caixa(corpo, "NovaAlcaFrente" + s, Vector3(0.22 * lado, 0.33, 0.20), Vector3(0.11, 0.52, 0.04), CINTO)
+		_caixa(corpo, "NovaFivelaFrenteH" + s, Vector3(0.22 * lado, 0.545, 0.225), Vector3(0.11, 0.025, 0.025), METAL)
+		_caixa(corpo, "NovaFivelaFrenteH2" + s, Vector3(0.22 * lado, 0.455, 0.225), Vector3(0.11, 0.025, 0.025), METAL)
+		for fx in [-0.045, 0.045]:
+			_caixa(corpo, "NovaFivelaFrenteV" + s, Vector3(0.22 * lado + fx, 0.50, 0.225), Vector3(0.025, 0.09, 0.025), METAL)
+		_caixa(corpo, "NovaFivelaFrentePino" + s, Vector3(0.22 * lado, 0.50, 0.225), Vector3(0.025, 0.07, 0.025), METAL)
 		# Bolsas do cinto.
-		_caixa(corpo, "NovaBolsaCinto" + s, Vector3(0.40 * lado, 0.0, 0.04), Vector3(0.15, 0.22, 0.24), MOCHILA)
-		_caixa(corpo, "NovaBolsaCintoAba" + s, Vector3(0.40 * lado, 0.09, 0.04), Vector3(0.16, 0.07, 0.25), MOCHILA_ESCURA)
+		_caixa(corpo, "NovaBolsaCinto" + s, Vector3(0.385 * lado, -0.02, -0.06), Vector3(0.15, 0.22, 0.20), MOCHILA)
+		_caixa(corpo, "NovaBolsaCintoAba" + s, Vector3(0.385 * lado, 0.07, -0.06), Vector3(0.16, 0.07, 0.21), MOCHILA_ESCURA)
 	# --- Cinto + fivela metálica ---
 	_caixa(corpo, "NovoCinto", Vector3(0, 0.05, 0), Vector3(0.68, 0.11, 0.42), CINTO)
-	_caixa(corpo, "NovoCintoFivela", Vector3(0, 0.05, 0.215), Vector3(0.14, 0.09, 0.02), METAL)
+	_caixa(corpo, "NovoCintoFivelaH", Vector3(0, 0.095, 0.225), Vector3(0.14, 0.025, 0.025), METAL)
+	_caixa(corpo, "NovoCintoFivelaH2", Vector3(0, 0.005, 0.225), Vector3(0.14, 0.025, 0.025), METAL)
+	for fx in [-0.06, 0.06]:
+		_caixa(corpo, "NovoCintoFivelaV", Vector3(fx, 0.05, 0.225), Vector3(0.025, 0.09, 0.025), METAL)
+	_caixa(corpo, "NovoCintoFivelaPino", Vector3(0, 0.05, 0.225), Vector3(0.025, 0.07, 0.025), METAL)
 
 	# --- Cabeça grande quadrada ---
 	_caixa(cabeca, "NovaCabeca", Vector3(0, 0.27, 0), Vector3(0.68, 0.56, 0.54), PELE)
 	for lado in [-1.0, 1.0]:
 		var s := "E" if lado < 0.0 else "D"
-		_caixa(cabeca, "NovaOrelha" + s, Vector3(0.36 * lado, 0.25, 0), Vector3(0.07, 0.15, 0.13), PELE_ESCURA)
+		_caixa(cabeca, "NovaOrelha" + s, Vector3(0.375 * lado, 0.25, 0), Vector3(0.08, 0.15, 0.13), PELE_ESCURA)
 	# Cabelo com volume varrido, em degraus voxel.
-	_caixa(cabeca, "NovoCabeloTopo", Vector3(0, 0.60, -0.02), Vector3(0.72, 0.17, 0.58), CABELO)
+	_caixa(cabeca, "NovoCabeloTopo", Vector3(0, 0.60, -0.03), Vector3(0.72, 0.17, 0.58), CABELO)
 	_caixa(cabeca, "NovoCabeloDegrau", Vector3(-0.03, 0.71, -0.07), Vector3(0.56, 0.10, 0.44), CABELO_CLARO)
-	_caixa(cabeca, "NovoCabeloDegrau2", Vector3(0.14, 0.735, -0.10), Vector3(0.30, 0.05, 0.36), CABELO)
 	# Franja em mechas com falhas e dois tons, acima da
 	# sobrancelha (antes era uma laje sobre ela).
+	_caixa(cabeca, "NovaFranjaBase", Vector3(0, 0.565, 0.23), Vector3(0.66, 0.11, 0.10), CABELO)
 	var mechas := [
-		[-0.27, 0.545, 0.13, 0.13], [-0.14, 0.525, 0.12, 0.17],
-		[-0.01, 0.55, 0.13, 0.12], [0.12, 0.52, 0.12, 0.18],
-		[0.25, 0.54, 0.13, 0.14],
+		[-0.27, 0.565, 0.11, 0.13], [-0.14, 0.555, 0.10, 0.15],
+		[-0.01, 0.575, 0.11, 0.11], [0.12, 0.55, 0.10, 0.16],
+		[0.25, 0.565, 0.11, 0.13],
 	]
 	for i in mechas.size():
 		var m: Array = mechas[i]
@@ -203,16 +231,16 @@ static func aplicar(nino: Node3D) -> int:
 			Vector3(m[2], m[3], 0.13),
 			CABELO_CLARO if i % 2 == 1 else CABELO)
 	_caixa(cabeca, "NovoCabeloTras", Vector3(0, 0.38, -0.27), Vector3(0.70, 0.42, 0.10), CABELO)
-	_caixa(cabeca, "NovoCabeloTrasDegrau", Vector3(0, 0.20, -0.26), Vector3(0.62, 0.10, 0.10), CABELO_CLARO)
+	_caixa(cabeca, "NovoCabeloTrasDegrau", Vector3(0, 0.18, -0.30), Vector3(0.62, 0.12, 0.10), CABELO_CLARO)
 	for lado in [-1.0, 1.0]:
 		var s := "E" if lado < 0.0 else "D"
-		_caixa(cabeca, "NovoCabeloLado" + s, Vector3(0.34 * lado, 0.42, -0.04), Vector3(0.09, 0.36, 0.50), CABELO)
+		_caixa(cabeca, "NovoCabeloLado" + s, Vector3(0.34 * lado, 0.42, -0.06), Vector3(0.09, 0.36, 0.46), CABELO)
 		# Costeleta curta a frente da orelha.
-		_caixa(cabeca, "NovaCosteleta" + s, Vector3(0.335 * lado, 0.33, 0.20), Vector3(0.08, 0.18, 0.10), CABELO)
+		_caixa(cabeca, "NovaCosteleta" + s, Vector3(0.36 * lado, 0.33, 0.21), Vector3(0.07, 0.18, 0.10), CABELO)
 	# Nariz em dois degraus + boca reta determinada.
-	_caixa(cabeca, "NovoNariz", Vector3(0, 0.205, 0.28), Vector3(0.07, 0.09, 0.04), PELE_ESCURA)
+	_caixa(cabeca, "NovoNariz", Vector3(0, 0.205, 0.28), Vector3(0.06, 0.09, 0.04), PELE_ESCURA)
 	_caixa(cabeca, "NovoNarizPonta", Vector3(0, 0.165, 0.285), Vector3(0.09, 0.035, 0.045), PELE_ESCURA)
-	_caixa(cabeca, "NovaBoca", Vector3(0, 0.08, 0.275), Vector3(0.18, 0.035, 0.02), BOCA)
+	_caixa(cabeca, "NovaBoca", Vector3(0, 0.085, 0.275), Vector3(0.16, 0.035, 0.02), BOCA)
 	# Olhos: reutilizar os nós (piscar em código), branco + pupila.
 	for lado in [-1.0, 1.0]:
 		var olho: MeshInstance3D = nino.get_node(
@@ -221,9 +249,9 @@ static func aplicar(nino: Node3D) -> int:
 		mesh.size = Vector3(0.16, 0.20, 0.03)
 		mesh.material = _mat(BRANCO)
 		olho.mesh = mesh
-		olho.position = Vector3(0.16 * lado, 0.28, 0.275)
-		_caixa(olho, "Pupila", Vector3(-0.015 * lado, 0, 0.02), Vector3(0.085, 0.145, 0.02), OLHO)
-		_caixa(olho, "Brilho", Vector3(-0.035 * lado, 0.04, 0.035), Vector3(0.03, 0.04, 0.01), BRANCO)
+		olho.position = Vector3(0.16 * lado, 0.28, 0.265)
+		_caixa(olho, "Pupila", Vector3(0, 0, 0.0175), Vector3(0.085, 0.145, 0.02), OLHO)
+		_caixa(olho, "Brilho", Vector3(-0.018 * lado, 0.045, 0.0325), Vector3(0.03, 0.04, 0.01), BRANCO)
 		# Sobrancelhas inclinadas (determinado), separadas da
 		# franja: lado interno baixo, sem tocar nas mechas.
 		var sob: MeshInstance3D = nino.get_node(
@@ -232,8 +260,8 @@ static func aplicar(nino: Node3D) -> int:
 		smesh.size = Vector3(0.18, 0.045, 0.03)
 		smesh.material = _mat(CABELO)
 		sob.mesh = smesh
-		sob.position = Vector3(0.16 * lado, 0.425, 0.28)
-		sob.rotation.z = 0.30 * lado
+		sob.position = Vector3(0.16 * lado, 0.43, 0.28)
+		sob.rotation.z = 0.26 * lado
 
 	# --- Pernas: cargo + bainha dobrada + botas ---
 	for lado in [-1.0, 1.0]:
@@ -241,16 +269,16 @@ static func aplicar(nino: Node3D) -> int:
 		var s := "E" if lado < 0.0 else "D"
 		# Coxa larga, canela estreita: perna afunilada.
 		_caixa(perna, "NovaCoxa" + s, Vector3(0, -0.13, 0), Vector3(0.28, 0.26, 0.35), CALCA)
-		_caixa(perna, "NovaCanela" + s, Vector3(0, -0.34, 0), Vector3(0.24, 0.20, 0.31), CALCA)
-		_caixa(perna, "NovoBolsoCargo" + s, Vector3(0.155 * lado, -0.27, 0.02), Vector3(0.05, 0.19, 0.22), CALCA_CLARA)
-		_caixa(perna, "NovoBolsoCargoAba" + s, Vector3(0.16 * lado, -0.19, 0.02), Vector3(0.05, 0.07, 0.23), CALCA)
-		_caixa(perna, "NovaBainha" + s, Vector3(0, -0.435, 0), Vector3(0.27, 0.08, 0.34), CALCA_CLARA)
+		_caixa(perna, "NovaCanela" + s, Vector3(0, -0.32, 0), Vector3(0.24, 0.18, 0.31), CALCA)
+		_caixa(perna, "NovoBolsoCargo" + s, Vector3(0.145 * lado, -0.27, 0.02), Vector3(0.05, 0.19, 0.22), CALCA_CLARA)
+		_caixa(perna, "NovoBolsoCargoAba" + s, Vector3(0.15 * lado, -0.19, 0.02), Vector3(0.05, 0.07, 0.23), CALCA)
+		_caixa(perna, "NovaBainha" + s, Vector3(0, -0.425, 0), Vector3(0.27, 0.07, 0.34), CALCA_CLARA)
 		# Bota com cano, tira, biqueira e sola escura grossa.
-		_caixa(perna, "NovaBota" + s, Vector3(0, -0.455, 0.05), Vector3(0.27, 0.11, 0.42), BOTA)
-		_caixa(perna, "NovaBotaBiqueira" + s, Vector3(0, -0.465, 0.245), Vector3(0.25, 0.09, 0.06), BOTA_ESCURA)
-		_caixa(perna, "NovaBotaSola" + s, Vector3(0, -0.51, 0.05), Vector3(0.29, 0.04, 0.45), BOTA_ESCURA)
-		_caixa(perna, "NovaBotaCano" + s, Vector3(0, -0.395, -0.03), Vector3(0.26, 0.10, 0.30), BOTA)
-		_caixa(perna, "NovaBotaTira" + s, Vector3(0, -0.425, -0.03), Vector3(0.275, 0.04, 0.315), BOTA_ESCURA)
+		_caixa(perna, "NovaBota" + s, Vector3(0, -0.46, 0.02), Vector3(0.27, 0.09, 0.38), BOTA)
+		_caixa(perna, "NovaBotaBiqueira" + s, Vector3(0, -0.46, 0.19), Vector3(0.25, 0.09, 0.05), BOTA_ESCURA)
+		_caixa(perna, "NovaBotaSola" + s, Vector3(0, -0.50, 0.02), Vector3(0.29, 0.04, 0.40), BOTA_ESCURA)
+		_caixa(perna, "NovaBotaCano" + s, Vector3(0, -0.445, -0.02), Vector3(0.28, 0.09, 0.34), BOTA)
+		_caixa(perna, "NovaBotaTira" + s, Vector3(0, -0.46, -0.02), Vector3(0.29, 0.035, 0.355), BOTA_ESCURA)
 
 	# --- Braços: manga curta + pele + relógio no esquerdo ---
 	for lado in [-1.0, 1.0]:

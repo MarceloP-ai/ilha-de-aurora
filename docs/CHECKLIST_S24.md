@@ -24,6 +24,7 @@ Sessão longa instrumentada: ver `docs/PROVA_APARELHO.md`
 
 ## Sistemas recentes
 - [ ] Nino melhorado (2026-12-20): rosto/paleta a distancia de jogo, piscar/respiro/balanco de cabeca sem distrair, ferramenta na mao
+- [ ] Nino corrigido modelo/texturas (2026-12-20): fivelas douradas fechadas, orelhas visiveis, pupila centrada, maos fora das bolsas do cinto, botas no chao sem afundar
 - [ ] Noite: leitura, rim no Nino/lobo/interagível, HUD curto
 - [ ] Chuva: gotas na tela subtis, sem cobrir objetivo/botões;
       interruptor nas Configurações funciona e guarda
