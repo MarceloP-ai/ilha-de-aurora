@@ -230,6 +230,46 @@ func _run() -> void:
 				metal_ok = mat_m.metallic > 0.5
 	_ok(metal_ok, "metal das fivelas e metalico de verdade")
 
+	# Nota maxima (2026-12-20): cabeca maior sem passar
+	# do vao de porta (1,10 m), topo sem placas e lenco
+	# leve. Medidas locais do pivo CabecaGrupo/CorpoGrupo;
+	# escala de producao 1,3.
+	var cabeca_larg := 0.0
+	var span_cabeca := 0.0
+	var placa_max := 0.0
+	var mechas_topo := 0
+	for cx in cabeca_cx:
+		span_cabeca = maxf(span_cabeca,
+			(absf(cx[0].x) + cx[1].x * 0.5) * 2.0)
+		if cx[2] == NinoVisual.PELE and cx[1].x > 0.5:
+			cabeca_larg = cx[1].x
+		if (cx[2] == NinoVisual.CABELO \
+				or cx[2] == NinoVisual.CABELO_CLARO) \
+				and cx[0].y > 0.60:
+			placa_max = maxf(placa_max, cx[1].x * cx[1].z)
+			if cx[1].x <= 0.24:
+				mechas_topo += 1
+	print("METRICAS cabeca_larg=", cabeca_larg,
+		" span_m=", snappedf(span_cabeca * 1.3, 0.001),
+		" placa_max=", snappedf(placa_max, 0.001),
+		" mechas_topo=", mechas_topo)
+	_ok(cabeca_larg >= 0.72,
+		"cabeca um pouco maior (%.2f local)" % cabeca_larg)
+	_ok(span_cabeca * 1.3 <= 1.10,
+		"cabeca/orelhas dentro do vao de porta 1,10 m (%.3f)"
+			% (span_cabeca * 1.3))
+	_ok(placa_max <= 0.08 and mechas_topo >= 8,
+		"topo em mechas, sem placas (%d mechas)" % mechas_topo)
+	var lenco_area := 0.0
+	for cx in corpo_cx:
+		if (cx[2] == NinoVisual.LENCO \
+				or cx[2] == NinoVisual.LENCO_ESCURO) \
+				and cx[0].z > 0.15:
+			lenco_area += cx[1].x * cx[1].y
+	print("METRICAS lenco_frente=", snappedf(lenco_area, 0.004))
+	_ok(lenco_area < 0.045,
+		"lenco leve, sem massa no peito (%.3f)" % lenco_area)
+
 	# Custo: grupos fundidos contidos.
 	var grupos := 0
 	var caixas := 0

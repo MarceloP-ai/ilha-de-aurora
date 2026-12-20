@@ -17,6 +17,10 @@ extends RefCounted
 ## destino, bolso escondido removido, fivelas fechadas,
 ## orelhas fora do cabelo, franja sem tocar sobrancelha,
 ## pupila centrada, rolo com cor propria e sola no chao.
+## Nota maxima 2026-12-20: topo do cabelo em mechas
+## varridas (sem placas), cabeca um pouco maior sem
+## passar do vao de porta das casas (1,10 m) e lenco
+## mais leve, sem massa laranja no peito.
 ##
 ## Abordagem: reconstruir as malhas em caixas sob os MESMOS pivôs
 ## de produção (CorpoGrupo, CabecaGrupo, Perna*, Braco*) e
@@ -160,12 +164,15 @@ static func aplicar(nino: Node3D) -> int:
 	_caixa(corpo, "NovoCarcela", Vector3(0, 0.30, 0.215), Vector3(0.05, 0.36, 0.03), CAMISA_ESCURA)
 	for by in [0.16, 0.24, 0.32]:
 		_caixa(corpo, "NovoBotaoCamisa", Vector3(0, by, 0.235), Vector3(0.035, 0.035, 0.02), METAL)
-	# --- Lenço laranja: volta ao pescoço, nó e ponta em V ---
-	_caixa(corpo, "NovoLencoVolta", Vector3(0, 0.62, 0.01), Vector3(0.50, 0.12, 0.40), LENCO)
-	_caixa(corpo, "NovoLencoNo", Vector3(0, 0.565, 0.235), Vector3(0.17, 0.11, 0.05), LENCO_ESCURO)
-	_caixa(corpo, "NovoLencoPonta1", Vector3(0, 0.48, 0.225), Vector3(0.32, 0.09, 0.03), LENCO)
-	_caixa(corpo, "NovoLencoPonta2", Vector3(0, 0.405, 0.225), Vector3(0.21, 0.08, 0.03), LENCO_ESCURO)
-	_caixa(corpo, "NovoLencoPonta3", Vector3(0, 0.34, 0.225), Vector3(0.10, 0.07, 0.03), LENCO)
+	# --- Lenço laranja leve: volta fina ao pescoço, nó
+	# pequeno e ponta curta em V com dobra (antes lia
+	# massa laranja cobrindo o peito). ---
+	_caixa(corpo, "NovoLencoVolta", Vector3(0, 0.63, 0.01), Vector3(0.48, 0.09, 0.38), LENCO)
+	_caixa(corpo, "NovoLencoVoltaDobra", Vector3(0, 0.585, 0.03), Vector3(0.42, 0.04, 0.36), LENCO_ESCURO)
+	_caixa(corpo, "NovoLencoNo", Vector3(0, 0.575, 0.225), Vector3(0.13, 0.08, 0.05), LENCO_ESCURO)
+	_caixa(corpo, "NovoLencoPonta1", Vector3(0, 0.505, 0.22), Vector3(0.22, 0.07, 0.03), LENCO)
+	_caixa(corpo, "NovoLencoPonta2", Vector3(0, 0.445, 0.22), Vector3(0.14, 0.06, 0.03), LENCO_ESCURO)
+	_caixa(corpo, "NovoLencoPonta3", Vector3(0, 0.395, 0.22), Vector3(0.07, 0.05, 0.03), LENCO)
 	# --- Mochila castanha atrás (frente é +Z) ---
 	_caixa(corpo, "NovaMochila", Vector3(0, 0.36, -0.35), Vector3(0.58, 0.68, 0.27), MOCHILA)
 	_caixa(corpo, "NovaMochilaTampa", Vector3(0, 0.64, -0.37), Vector3(0.62, 0.17, 0.30), MOCHILA_ESCURA)
@@ -208,48 +215,73 @@ static func aplicar(nino: Node3D) -> int:
 		_caixa(corpo, "NovoCintoFivelaV", Vector3(fx, 0.05, 0.225), Vector3(0.025, 0.09, 0.025), METAL)
 	_caixa(corpo, "NovoCintoFivelaPino", Vector3(0, 0.05, 0.225), Vector3(0.025, 0.07, 0.025), METAL)
 
-	# --- Cabeça grande quadrada ---
-	_caixa(cabeca, "NovaCabeca", Vector3(0, 0.27, 0), Vector3(0.68, 0.56, 0.54), PELE)
+	# --- Cabeça grande quadrada, um pouco maior (nota
+	# maxima): largura 0,68 -> 0,74 e altura 0,56 -> 0,60
+	# baixando o queixo, sem subir o topo. Orelhas e
+	# laterais do cabelo ficam dentro de 0,83 local
+	# (1,08 m na escala 1,3), abaixo do vao de porta das
+	# casas (1,10 m): nao raspa na ombreira ao entrar.
+	_caixa(cabeca, "NovaCabeca", Vector3(0, 0.26, 0), Vector3(0.74, 0.60, 0.56), PELE)
 	for lado in [-1.0, 1.0]:
 		var s := "E" if lado < 0.0 else "D"
-		_caixa(cabeca, "NovaOrelha" + s, Vector3(0.375 * lado, 0.25, 0), Vector3(0.08, 0.15, 0.13), PELE_ESCURA)
-	# Cabelo com volume varrido, em degraus voxel.
-	_caixa(cabeca, "NovoCabeloTopo", Vector3(0, 0.60, -0.03), Vector3(0.72, 0.17, 0.58), CABELO)
-	_caixa(cabeca, "NovoCabeloDegrau", Vector3(-0.03, 0.71, -0.07), Vector3(0.56, 0.10, 0.44), CABELO_CLARO)
+		_caixa(cabeca, "NovaOrelha" + s, Vector3(0.385 * lado, 0.24, 0), Vector3(0.06, 0.16, 0.13), PELE_ESCURA)
+	# Cabelo varrido em mechas sobrepostas, sem placas:
+	# base fina + fileiras de mechas desencontradas em
+	# altura, profundidade e tom (antes duas lajes
+	# grandes liam placas de cima e de tres quartos).
+	_caixa(cabeca, "NovoCabeloBase", Vector3(0, 0.575, -0.03), Vector3(0.78, 0.11, 0.60), CABELO)
+	var mechas_topo := [
+		# x, y, z, largura, altura, profundidade, claro
+		[-0.28, 0.645, 0.10, 0.20, 0.09, 0.30, 0],
+		[-0.09, 0.66, 0.12, 0.20, 0.10, 0.28, 1],
+		[0.10, 0.65, 0.10, 0.20, 0.09, 0.30, 0],
+		[0.28, 0.635, 0.08, 0.18, 0.08, 0.28, 1],
+		[-0.24, 0.68, -0.14, 0.22, 0.10, 0.30, 1],
+		[-0.03, 0.695, -0.12, 0.22, 0.11, 0.32, 0],
+		[0.19, 0.675, -0.15, 0.20, 0.09, 0.28, 1],
+		[-0.12, 0.715, -0.24, 0.24, 0.08, 0.22, 0],
+		[0.12, 0.705, -0.25, 0.22, 0.08, 0.20, 1],
+	]
+	for i in mechas_topo.size():
+		var mt: Array = mechas_topo[i]
+		_caixa(cabeca, "NovaMechaTopo" + str(i),
+			Vector3(mt[0], mt[1], mt[2]),
+			Vector3(mt[3], mt[4], mt[5]),
+			CABELO_CLARO if mt[6] == 1 else CABELO)
 	# Franja em mechas com falhas e dois tons, acima da
 	# sobrancelha (antes era uma laje sobre ela).
-	_caixa(cabeca, "NovaFranjaBase", Vector3(0, 0.565, 0.23), Vector3(0.66, 0.11, 0.10), CABELO)
+	_caixa(cabeca, "NovaFranjaBase", Vector3(0, 0.565, 0.24), Vector3(0.72, 0.11, 0.10), CABELO)
 	var mechas := [
-		[-0.27, 0.565, 0.11, 0.13], [-0.14, 0.555, 0.10, 0.15],
-		[-0.01, 0.575, 0.11, 0.11], [0.12, 0.55, 0.10, 0.16],
-		[0.25, 0.565, 0.11, 0.13],
+		[-0.30, 0.565, 0.11, 0.13], [-0.15, 0.555, 0.10, 0.15],
+		[-0.01, 0.575, 0.11, 0.11], [0.13, 0.55, 0.10, 0.16],
+		[0.28, 0.565, 0.11, 0.13],
 	]
 	for i in mechas.size():
 		var m: Array = mechas[i]
 		_caixa(cabeca, "NovaMecha" + str(i),
-			Vector3(m[0], m[1], 0.245),
+			Vector3(m[0], m[1], 0.255),
 			Vector3(m[2], m[3], 0.13),
 			CABELO_CLARO if i % 2 == 1 else CABELO)
-	_caixa(cabeca, "NovoCabeloTras", Vector3(0, 0.38, -0.27), Vector3(0.70, 0.42, 0.10), CABELO)
-	_caixa(cabeca, "NovoCabeloTrasDegrau", Vector3(0, 0.18, -0.30), Vector3(0.62, 0.12, 0.10), CABELO_CLARO)
+	_caixa(cabeca, "NovoCabeloTras", Vector3(0, 0.38, -0.28), Vector3(0.76, 0.42, 0.10), CABELO)
+	_caixa(cabeca, "NovoCabeloTrasDegrau", Vector3(0, 0.18, -0.31), Vector3(0.66, 0.12, 0.10), CABELO_CLARO)
 	for lado in [-1.0, 1.0]:
 		var s := "E" if lado < 0.0 else "D"
-		_caixa(cabeca, "NovoCabeloLado" + s, Vector3(0.34 * lado, 0.42, -0.06), Vector3(0.09, 0.36, 0.46), CABELO)
+		_caixa(cabeca, "NovoCabeloLado" + s, Vector3(0.37 * lado, 0.42, -0.06), Vector3(0.08, 0.36, 0.48), CABELO)
 		# Costeleta curta a frente da orelha.
-		_caixa(cabeca, "NovaCosteleta" + s, Vector3(0.36 * lado, 0.33, 0.21), Vector3(0.07, 0.18, 0.10), CABELO)
+		_caixa(cabeca, "NovaCosteleta" + s, Vector3(0.38 * lado, 0.32, 0.22), Vector3(0.06, 0.18, 0.10), CABELO)
 	# Nariz em dois degraus + boca reta determinada.
-	_caixa(cabeca, "NovoNariz", Vector3(0, 0.205, 0.28), Vector3(0.06, 0.09, 0.04), PELE_ESCURA)
-	_caixa(cabeca, "NovoNarizPonta", Vector3(0, 0.165, 0.285), Vector3(0.09, 0.035, 0.045), PELE_ESCURA)
-	_caixa(cabeca, "NovaBoca", Vector3(0, 0.085, 0.275), Vector3(0.16, 0.035, 0.02), BOCA)
+	_caixa(cabeca, "NovoNariz", Vector3(0, 0.20, 0.29), Vector3(0.06, 0.09, 0.04), PELE_ESCURA)
+	_caixa(cabeca, "NovoNarizPonta", Vector3(0, 0.16, 0.295), Vector3(0.09, 0.035, 0.045), PELE_ESCURA)
+	_caixa(cabeca, "NovaBoca", Vector3(0, 0.075, 0.285), Vector3(0.18, 0.035, 0.02), BOCA)
 	# Olhos: reutilizar os nós (piscar em código), branco + pupila.
 	for lado in [-1.0, 1.0]:
 		var olho: MeshInstance3D = nino.get_node(
 			"CabecaGrupo/OlhoEsquerdo" if lado < 0.0 else "CabecaGrupo/OlhoDireito")
 		var mesh := BoxMesh.new()
-		mesh.size = Vector3(0.16, 0.20, 0.03)
+		mesh.size = Vector3(0.17, 0.21, 0.03)
 		mesh.material = _mat(BRANCO)
 		olho.mesh = mesh
-		olho.position = Vector3(0.16 * lado, 0.28, 0.265)
+		olho.position = Vector3(0.175 * lado, 0.27, 0.275)
 		_caixa(olho, "Pupila", Vector3(0, 0, 0.0175), Vector3(0.085, 0.145, 0.02), OLHO)
 		_caixa(olho, "Brilho", Vector3(-0.018 * lado, 0.045, 0.0325), Vector3(0.03, 0.04, 0.01), BRANCO)
 		# Sobrancelhas inclinadas (determinado), separadas da
@@ -257,10 +289,10 @@ static func aplicar(nino: Node3D) -> int:
 		var sob: MeshInstance3D = nino.get_node(
 			"CabecaGrupo/SobrancelhaEsquerda" if lado < 0.0 else "CabecaGrupo/SobrancelhaDireita")
 		var smesh := BoxMesh.new()
-		smesh.size = Vector3(0.18, 0.045, 0.03)
+		smesh.size = Vector3(0.19, 0.045, 0.03)
 		smesh.material = _mat(CABELO)
 		sob.mesh = smesh
-		sob.position = Vector3(0.16 * lado, 0.43, 0.28)
+		sob.position = Vector3(0.175 * lado, 0.425, 0.29)
 		sob.rotation.z = 0.26 * lado
 
 	# --- Pernas: cargo + bainha dobrada + botas ---
