@@ -319,6 +319,78 @@ func _run() -> void:
 		"balanco de cabeca idle")
 	_ok(olhar_max > 0.1, "olhar ao redor parado mantido")
 
+	# Idle longo (2026-12-20): olhar amplo, alongar, bocejar
+	# e sentar, sem bloquear movimento. Tempo fixo por fase
+	# para a auditoria ser deterministica.
+	_nino.rotation.y = 0.0
+	_nino.set("move_direction", Vector3.ZERO)
+	var alvo_idle := _nino.global_position + Vector3(0, 1.15, 0)
+	_camera_para(alvo_idle, Vector3(5.6, 3.2, 6.8), 3.6)
+	for fase in [
+			[10.47, "olhar", "05-idle-olhar.png"],
+			[13.6, "alongar", "06-idle-alongar.png"],
+			[16.8, "bocejar", "07-idle-bocejar.png"],
+			[25.0, "sentado", "08-idle-sentado.png"]]:
+		for i in 150:
+			_nino.set("_idle_time", fase[0])
+			_nino._animate(1.0 / 60.0)
+		print("METRICAS idle_fase=", fase[1],
+			" fase_lida=", _nino.get_idle_longo_fase(),
+			" sentado=", snappedf(_nino.get_sentado_amount(), 0.001),
+			" cabeca_y=", snappedf(cabeca.rotation.y, 0.001),
+			" braco_e=", snappedf((_nino.get_node("BracoEsquerdo") as Node3D).rotation.x, 0.001),
+			" braco_d=", snappedf((_nino.get_node("BracoDireito") as Node3D).rotation.x, 0.001),
+			" perna_e=", snappedf((_nino.get_node("PernaEsquerda") as Node3D).rotation.x, 0.001),
+			" corpo_y=", snappedf(corpo.position.y, 0.001))
+		_ok(_nino.get_idle_longo_fase() == fase[1],
+			"idle longo chega a " + String(fase[1]))
+		if fase[1] == "olhar":
+			_ok(absf(cabeca.rotation.y) > 0.45,
+				"olhar longo amplo, sem virar o corpo")
+		elif fase[1] == "alongar":
+			_ok((_nino.get_node("BracoEsquerdo") as Node3D).rotation.x < -2.4
+				and (_nino.get_node("BracoDireito") as Node3D).rotation.x < -2.4,
+				"alongar com os dois bracos acima da cabeca")
+		elif fase[1] == "bocejar":
+			var boca: MeshInstance3D = _nino.get_node(
+				"CabecaGrupo/BocaBocejo")
+			_ok(boca.visible and boca.scale.y > 0.7
+				and olho.scale.y < 0.35,
+				"bocejo abre a boca e fecha os olhos")
+		elif fase[1] == "sentado":
+			_ok(_nino.get_sentado_amount() > 0.9
+				and (_nino.get_node("PernaEsquerda") as Node3D).rotation.x < -1.05
+				and corpo.position.y < 0.30,
+				"sentado no chao, pernas para a frente")
+		await _captura(fase[2])
+	# Andar desfaz o sentado depressa: controlo nunca espera.
+	_nino.set("move_direction", Vector3(0, 0, 1))
+	for i in 30:
+		_nino._animate(1.0 / 60.0)
+	_ok(_nino.get_sentado_amount() < 0.12,
+		"andar levanta do sentado em ~0,5 s (%.3f)"
+			% _nino.get_sentado_amount())
+	_nino.set("move_direction", Vector3.ZERO)
+	# Com ferramenta equipada nao senta nem alonga: so olha.
+	_nino.set("_tool_equipped", true)
+	for i in 120:
+		_nino.set("_idle_time", 25.0)
+		_nino._animate(1.0 / 60.0)
+	_ok(_nino.get_sentado_amount() < 0.05,
+		"ferramenta equipada nao entra no sentado")
+	_nino.set("_tool_equipped", false)
+	# Reduzir movimento: sem gestos grandes nem sentar sozinho.
+	_nino.set_reduzir_movimento(true)
+	for i in 120:
+		_nino.set("_idle_time", 25.0)
+		_nino._animate(1.0 / 60.0)
+	_ok(_nino.get_sentado_amount() < 0.05,
+		"reduzir movimento nao senta sozinho")
+	_nino.set_reduzir_movimento(false)
+	_nino.set("_idle_time", 0.0)
+	for i in 60:
+		_nino._animate(1.0 / 60.0)
+
 	# Ferramenta: braco direito levantado, mao livre.
 	_nino.set("_tool_equipped", true)
 	for i in 60:

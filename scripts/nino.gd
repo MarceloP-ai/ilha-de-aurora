@@ -42,6 +42,12 @@ extends CharacterBody3D
 ##   um pequeno "squash" ao aterrar. Não pula agachado, deitado,
 ##   a colocar, nem a acordar. A água continua bloqueada pela
 ##   colisão — não dá para pular por cima dela.
+## - IDLE LONGO (2026-12-20): parado e livre, olha ao redor
+##   com amplitude maior aos 8 s, alonga aos 12 s, boceja aos
+##   15,2 s e senta no chão a partir dos 21 s. É só pose visual:
+##   não bloqueia input, física, coleta nem construção; qualquer
+##   movimento/ação desfaz a pose depressa. Com ferramenta/tocha
+##   ou Reduzir movimento, fica só o olhar calmo.
 ## AnimationTree (Onda 2 item 3, faseado — só Parado/Andar/Pular):
 ## a árvore SÓ mistura as poses de locomoção e SÓ é dona das
 ## pernas e do tronco (rotação/posição/escala do CorpoGrupo). O
@@ -95,6 +101,22 @@ var _walk_phase := 0.0
 var _idle_time := 0.0
 var _blink_timer := 3.0
 var _blink_t := 0.0
+# Idle longo: quantidades 0..1 de cada gesto. São estado
+# próprio (não só função do relógio) para a pose sair suave
+# quando o jogador mexe, sem estalo nem atraso de controlo.
+const IDLE_OLHAR_LONGO_INICIO := 8.0
+const IDLE_ALONGAR_INICIO := 12.0
+const IDLE_ALONGAR_FIM := 15.2
+const IDLE_BOCEJAR_INICIO := 15.2
+const IDLE_BOCEJAR_FIM := 18.4
+const IDLE_SENTAR_INICIO := 21.0
+const IDLE_SENTADO_EM := 24.0
+var _olhar_longo_amount := 0.0
+var _alongar_amount := 0.0
+var _bocejar_amount := 0.0
+var _sentado_amount := 0.0
+var _reduzir_movimento := false
+var _boca_bocejo: MeshInstance3D
 # Tocha equipada: o braço direito segura-a levantada (ver _animate).
 var _has_torch := false
 # Ferramenta equipada: vai para a mão direita; a tocha passa para
@@ -204,6 +226,28 @@ const PUSH_SLIDE_END := 0.73
 
 func set_shivering(v: bool) -> void:
 	_shivering = v
+
+
+func set_reduzir_movimento(v: bool) -> void:
+	# Acessibilidade: sem gestos grandes nem sentar sozinho;
+	# o olhar calmo e o respiro continuam.
+	_reduzir_movimento = v
+
+
+func get_idle_longo_fase() -> String:
+	if _sentado_amount > 0.65:
+		return "sentado"
+	if _bocejar_amount > 0.35:
+		return "bocejar"
+	if _alongar_amount > 0.35:
+		return "alongar"
+	if _olhar_longo_amount > 0.35:
+		return "olhar"
+	return "parado"
+
+
+func get_sentado_amount() -> float:
+	return _sentado_amount
 var _bed_t := 0.0
 const BED_CLIMB_DUR := 0.7
 var _bed_from := Vector3.ZERO
@@ -453,6 +497,23 @@ func _ready() -> void:
 	# instância da Mochila (pedestal), que entra na árvore antes
 	# de o script ser retirado.
 	NinoVisual.aplicar(self)
+	# Boca do bocejo: sobreposição escondida sobre a boca reta
+	# fundida no visual; só abre no gesto de idle longo. Um nó,
+	# sem custo quando escondida e sem tocar no modelo aprovado.
+	_boca_bocejo = MeshInstance3D.new()
+	_boca_bocejo.name = "BocaBocejo"
+	var boca_mesh := BoxMesh.new()
+	boca_mesh.size = Vector3(0.11, 0.13, 0.018)
+	var boca_mat := StandardMaterial3D.new()
+	boca_mat.albedo_color = Color(0.24, 0.045, 0.05)
+	boca_mat.roughness = 0.85
+	boca_mesh.material = boca_mat
+	_boca_bocejo.mesh = boca_mesh
+	_boca_bocejo.position = Vector3(0.0, 0.065, 0.296)
+	_boca_bocejo.scale = Vector3(0.55, 0.08, 1.0)
+	_boca_bocejo.visible = false
+	_boca_bocejo.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	head_group.add_child(_boca_bocejo)
 	# O Nino é dinâmico, não pode ser assado na posição de spawn.
 	# As malhas agora vivem dentro de grupos (CorpoGrupo, CabecaGrupo,
 	# pivôs de braços/pernas), por isso o gi_mode é desligado de
@@ -842,6 +903,24 @@ func _quadril_para_pernas(a: float) -> float:
 	return clampf(-minf(fundo_perna, fundo_sapato), LIE_HIP_Y, HIP_Y + 0.03)
 
 
+func _suave01(v: float) -> float:
+	var x := clampf(v, 0.0, 1.0)
+	return x * x * (3.0 - 2.0 * x)
+
+
+func _envelope_idle(inicio: float, sobe_ate: float,
+		desce_desde: float, fim: float) -> float:
+	if _idle_time <= inicio or _idle_time >= fim:
+		return 0.0
+	if _idle_time < sobe_ate:
+		return _suave01((_idle_time - inicio)
+			/ maxf(sobe_ate - inicio, 0.001))
+	if _idle_time > desce_desde:
+		return 1.0 - _suave01((_idle_time - desce_desde)
+			/ maxf(fim - desce_desde, 0.001))
+	return 1.0
+
+
 func _animate(delta: float) -> void:
 	# Timers das animações curtas.
 	if _pickup_t > 0.0:
@@ -880,11 +959,58 @@ func _animate(delta: float) -> void:
 	_lie_amount = move_toward(_lie_amount, lie_target, delta * 2.5)
 	var lie := _lie_amount
 	var moving := move_direction.length() > 0.1 and lie < 0.05
+	# Idle longo só conta parado, no chão e sem outro estado a
+	# mandar na pose. Qualquer interrupção zera o relógio; as
+	# quantidades abaixo desfazem a pose sem bloquear o input.
+	var idle_livre := not moving and lie < 0.05 \
+		and is_on_floor() and not _intro_lying and not _waking \
+		and not _sleeping and not _going_to_bed \
+		and _pickup_t <= 0.0 and _place_t <= 0.0 \
+		and _swing_t <= 0.0 and not _book_block \
+		and _book_amount <= 0.01 and not _push_block \
+		and _push_amount <= 0.01 and not _crouch_held \
+		and not _shivering and _squash_t <= 0.0
+	var maos_livres := not _tool_equipped and not _has_torch \
+		and not _reduzir_movimento
 	if moving:
 		_walk_phase += delta * 10.0
 		_idle_time = 0.0
-	else:
+	elif idle_livre:
 		_idle_time += delta
+	else:
+		_idle_time = 0.0
+	var olhar_alvo := 0.0
+	var alongar_alvo := 0.0
+	var bocejar_alvo := 0.0
+	var sentado_alvo := 0.0
+	if idle_livre:
+		olhar_alvo = _suave01((_idle_time
+			- IDLE_OLHAR_LONGO_INICIO) / 1.2)
+		if maos_livres:
+			alongar_alvo = _envelope_idle(IDLE_ALONGAR_INICIO,
+				12.8, 14.35, IDLE_ALONGAR_FIM)
+			bocejar_alvo = _envelope_idle(IDLE_BOCEJAR_INICIO,
+				16.0, 17.55, IDLE_BOCEJAR_FIM)
+			sentado_alvo = _suave01((_idle_time
+				- IDLE_SENTAR_INICIO)
+				/ (IDLE_SENTADO_EM - IDLE_SENTAR_INICIO))
+	# Entrar acompanha o envelope; sair é mais rápido (mas
+	# ainda suave), para andar/coletar nunca esperar a pose.
+	var peso_idle := 1.0 - exp(-3.2 * delta)
+	_olhar_longo_amount = lerpf(_olhar_longo_amount,
+		olhar_alvo, peso_idle)
+	_alongar_amount = lerpf(_alongar_amount,
+		alongar_alvo, peso_idle)
+	_bocejar_amount = lerpf(_bocejar_amount,
+		bocejar_alvo, peso_idle)
+	if sentado_alvo >= _sentado_amount:
+		_sentado_amount = lerpf(_sentado_amount,
+			sentado_alvo, 1.0 - exp(-2.4 * delta))
+	else:
+		_sentado_amount = move_toward(_sentado_amount,
+			0.0, delta * 3.6)
+	var idle_longo_ativo := _alongar_amount > 0.02 \
+		or _bocejar_amount > 0.02 or _sentado_amount > 0.02
 	var swing := sin(_walk_phase) * 0.55 if moving else 0.0
 	var t := minf(delta * 10.0, 1.0)
 	# --- AnimationTree (Onda 2 item 3): o CÓDIGO decide, a
@@ -896,7 +1022,7 @@ func _animate(delta: float) -> void:
 	# Ao assumir, usa playback.start() no estado desejado — nunca
 	# travel() a partir da pose parada obsoleta — e só assume com
 	# a pose do código perto da pose da árvore (sem salto).
-	var arvore_pode := _usar_arvore and _playback != null and lie < 0.05 and not _intro_lying and not _waking and not _sleeping and not _going_to_bed and _pickup_t <= 0.0 and _place_t <= 0.0 and _swing_t <= 0.0 and not _book_block and _book_amount <= 0.01 and not _push_block and _push_amount <= 0.01 and not _crouch_held and not _shivering and _squash_t <= 0.0
+	var arvore_pode := _usar_arvore and _playback != null and lie < 0.05 and not _intro_lying and not _waking and not _sleeping and not _going_to_bed and _pickup_t <= 0.0 and _place_t <= 0.0 and _swing_t <= 0.0 and not _book_block and _book_amount <= 0.01 and not _push_block and _push_amount <= 0.01 and not _crouch_held and not _shivering and _squash_t <= 0.0 and not idle_longo_ativo
 	if arvore_pode:
 		var desejado := _estado_arvore_desejado(moving)
 		if not _arvore_ativa:
@@ -940,6 +1066,8 @@ func _animate(delta: float) -> void:
 	# sem ela, vêm do balanço do _walk_phase — o segurar é igual.)
 	var arm_l := TORCH_ARM_ROT_X if _torch_left else livre_l
 	var arm_r := TORCH_ARM_ROT_X if (_tool_equipped or (_has_torch and not _torch_left)) else livre_r
+	var arm_l_z := -0.12
+	var arm_r_z := 0.12
 	var body_rot := 0.07 if moving else 0.0
 	var body_twist := 0.0
 	# Tremer de frio: vibração leve do tronco (só de pé, parado
@@ -1046,6 +1174,40 @@ func _animate(delta: float) -> void:
 	# Squash ao aterrar: achata-se um instante e volta.
 	if _squash_t > 0.0:
 		body_scale = Vector3(1.08, 0.85, 1.08)
+	# IDLE LONGO: gestos por cima da pose parada. Alongar leva
+	# os dois braços acima da cabeça e arqueia de leve; bocejar
+	# traz a mão direita à boca; sentar baixa o quadril, estica
+	# as pernas para a frente e apoia as mãos atrás, ao lado do
+	# corpo. Sem joelho articulado, a perna reta sentada é a
+	# leitura toy-diorama certa e não atravessa o chão.
+	if _alongar_amount > 0.001:
+		var a := _alongar_amount
+		arm_l = lerpf(arm_l, -2.98, a)
+		arm_r = lerpf(arm_r, -2.98, a)
+		arm_l_z = lerpf(arm_l_z, -0.30, a)
+		arm_r_z = lerpf(arm_r_z, 0.30, a)
+		body_rot = lerpf(body_rot, -0.13, a)
+		body_y = lerpf(body_y, 0.045, a)
+		body_scale.y = lerpf(body_scale.y, 1.035, a)
+	if _bocejar_amount > 0.001:
+		var b := _bocejar_amount
+		arm_r = lerpf(arm_r, -1.62, b)
+		arm_r_z = lerpf(arm_r_z, -0.46, b)
+		arm_l = lerpf(arm_l, 0.16, b)
+		body_rot = lerpf(body_rot, -0.055, b)
+		body_y = lerpf(body_y, 0.018, b)
+	if _sentado_amount > 0.001:
+		var s := _sentado_amount
+		var balanco_pernas := sin(_idle_time * 1.7) * 0.035 \
+			if idle_livre else 0.0
+		leg_l = lerpf(leg_l, -1.28 + balanco_pernas, s)
+		leg_r = lerpf(leg_r, -1.28 - balanco_pernas, s)
+		arm_l = lerpf(arm_l, 0.58, s)
+		arm_r = lerpf(arm_r, 0.58, s)
+		arm_l_z = lerpf(arm_l_z, -0.34, s)
+		arm_r_z = lerpf(arm_r_z, 0.34, s)
+		body_rot = lerpf(body_rot, -0.07, s)
+		body_y = lerpf(body_y, -0.315, s)
 	# EMPURRAR O BLOCO: mãos na face do bloco (braços a -0,78
 	# rad, ligeiramente para dentro), tronco inclinado 0,40
 	# rad sobre o quadril, quadril baixo e pernas firmes —
@@ -1114,8 +1276,8 @@ func _animate(delta: float) -> void:
 	arm_right.rotation.x = lerpf(arm_right.rotation.x, arm_r, t)
 	# Repouso com bracos ligeiramente abertos: a mao nao entra
 	# na bolsa do cinto; livro/empurrar fecham por cima.
-	arm_left.rotation.z = lerpf(arm_left.rotation.z, -0.12 + 0.28 * _book_amount + 0.24 * _push_amount, t)
-	arm_right.rotation.z = lerpf(arm_right.rotation.z, 0.12 - 0.28 * _book_amount - 0.24 * _push_amount, t)
+	arm_left.rotation.z = lerpf(arm_left.rotation.z, arm_l_z + 0.28 * _book_amount + 0.24 * _push_amount, t)
+	arm_right.rotation.z = lerpf(arm_right.rotation.z, arm_r_z - 0.28 * _book_amount - 0.24 * _push_amount, t)
 	body_group.rotation.y = lerpf(body_group.rotation.y, body_twist, t)
 	# PIVÔS SEGUEM O TRONCO: braços, cabeça e pernas são
 	# filhos diretos do Nino, NÃO do CorpoGrupo; cada pivô é o
@@ -1123,11 +1285,24 @@ func _animate(delta: float) -> void:
 	# REAL do tronco (já com lerp / escrita pela árvore).
 	_seguir_tronco()
 	# Cabeça: rotação de deitado (olhar ao redor só de pé, abaixo).
-	head_group.rotation.x = lerpf(0.18 * _push_amount, -LIE_ROT, lie_pose)
+	var head_pitch := 0.18 * _push_amount
+	head_pitch = lerpf(head_pitch, -0.20, _alongar_amount)
+	head_pitch = lerpf(head_pitch, -0.16, _bocejar_amount)
+	head_pitch = lerpf(head_pitch, 0.05, _sentado_amount)
+	head_group.rotation.x = lerpf(head_pitch, -LIE_ROT, lie_pose)
 	# Olhar ao redor parado (só depois de 2 s parado e de pé).
+	# No idle longo a varredura abre para ~37° para cada lado,
+	# com pausa natural nas pontas (seno achatado); sentado,
+	# continua a olhar em volta sem levantar.
 	var head_target := 0.0
 	if not moving and _idle_time > 2.0 and lie < 0.05:
-		head_target = sin(_idle_time * 0.45) * 0.3
+		var varredura := sin(_idle_time * 0.45)
+		varredura = signf(varredura) \
+			* pow(absf(varredura), 0.72)
+		head_target = varredura * lerpf(0.3, 0.65,
+			_olhar_longo_amount)
+	head_target = lerpf(head_target, 0.0,
+		maxf(_alongar_amount, _bocejar_amount))
 	head_group.rotation.y = lerpf(head_group.rotation.y, head_target, minf(delta * 3.0, 1.0))
 	# Balanco de cabeca + respiro (2026-12-20): parado, a
 	# cabeca inclina de leve e sobe/desce com a respiracao;
@@ -1152,12 +1327,21 @@ func _animate(delta: float) -> void:
 		_blink_t = 0.12
 		_blink_timer = randf_range(2.5, 4.5)
 	var eye_target := 0.15 if (_blink_t > 0.0 or lie > 0.5) else 1.0
+	# Bocejo fecha os olhos no pico, sem apagar o piscar normal.
+	eye_target = minf(eye_target,
+		lerpf(1.0, 0.12, _bocejar_amount))
 	if _blink_t > 0.0:
 		_blink_t -= delta
 	var eye_scale := lerpf(eye_left.scale.y, eye_target,
 		minf(delta * 28.0, 1.0))
 	eye_left.scale.y = eye_scale
 	eye_right.scale.y = eye_scale
+	if _boca_bocejo != null:
+		_boca_bocejo.visible = _bocejar_amount > 0.03 \
+			and lie < 0.05
+		_boca_bocejo.scale = Vector3(
+			lerpf(0.55, 1.0, _bocejar_amount),
+			lerpf(0.08, 1.0, _bocejar_amount), 1.0)
 	# Sombra de contato: só no chão. Deitado (na areia ou na cama),
 	# a sombra ficava a flutuar como um quadrado escuro sobre a
 	# cama — esconde-se enquanto ele está deitado e volta ao levantar.

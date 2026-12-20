@@ -1033,6 +1033,8 @@ func _aplicar_acessibilidade() -> void:
 			_clima.set_chuva_suave(_chuva_suave)
 		if _clima.has_method("set_reduzir_movimento"):
 			_clima.set_reduzir_movimento(_reduzir_movimento)
+	if nino != null and nino.has_method("set_reduzir_movimento"):
+		nino.set_reduzir_movimento(_reduzir_movimento)
 	if _gotas_tela != null:
 		if _gotas_tela.has_method("set_reduzir_movimento"):
 			_gotas_tela.set_reduzir_movimento(_reduzir_movimento)

@@ -26,6 +26,7 @@ Sessão longa instrumentada: ver `docs/PROVA_APARELHO.md`
 - [ ] Nino melhorado (2026-12-20): rosto/paleta a distancia de jogo, piscar/respiro/balanco de cabeca sem distrair, ferramenta na mao
 - [ ] Nino corrigido modelo/texturas (2026-12-20): fivelas douradas fechadas, orelhas visiveis, pupila centrada, maos fora das bolsas do cinto, botas no chao sem afundar
 - [ ] Nino nota maxima (2026-12-20): cabelo em mechas sem placas de cima, cabeca maior sem raspar nas portas das casas, lenco leve sem massa no peito
+- [ ] Idle longo do Nino (2026-12-20): parado 8 s olha ao redor, 12 s alonga, 15 s boceja e 21 s senta; mexer/coletar levanta sem atraso, com ferramenta/tocha ou Reduzir movimento nao senta
 - [ ] Noite: leitura, rim no Nino/lobo/interagível, HUD curto
 - [ ] Chuva: gotas na tela subtis, sem cobrir objetivo/botões;
       interruptor nas Configurações funciona e guarda
