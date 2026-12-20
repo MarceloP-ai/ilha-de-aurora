@@ -485,6 +485,70 @@ static func _draw_icon(parent: Control, icon: String, pos: Vector2, size: float)
 				"bloco_areia_submersa":
 					_r(c, Vector2(10, 5) * u, Vector2(16, 3) * u,
 							Color(0.35, 0.78, 0.80))
+		"bloco_pedra_rustica", "bloco_pedra_classica", \
+				"bloco_pedra_aparelhada", "bloco_pedra_musgo", \
+				"bloco_pedra_rachada", "bloco_pedra_seixos", \
+				"bloco_pedra_ardosia", "bloco_pedra_arenito":
+			# Bloco isometrico de pedra por variante: topo e
+			# faces de pedra, detalhe da variante (mesmo sistema
+			# dos blocos de grama/areia).
+			var topo := Color(0.55, 0.57, 0.60)
+			var topo_claro := Color(0.68, 0.70, 0.72)
+			var lado := Color(0.44, 0.46, 0.50)
+			var lado_claro := Color(0.54, 0.56, 0.59)
+			match icon:
+				"bloco_pedra_classica":
+					topo = Color(0.60, 0.61, 0.63)
+					topo_claro = Color(0.72, 0.73, 0.74)
+				"bloco_pedra_aparelhada":
+					topo = Color(0.63, 0.64, 0.66)
+					topo_claro = Color(0.75, 0.76, 0.77)
+					lado = Color(0.52, 0.53, 0.56)
+					lado_claro = Color(0.62, 0.63, 0.65)
+				"bloco_pedra_musgo":
+					topo = Color(0.42, 0.56, 0.40)
+					topo_claro = Color(0.54, 0.68, 0.48)
+					lado = Color(0.38, 0.46, 0.38)
+					lado_claro = Color(0.48, 0.56, 0.46)
+				"bloco_pedra_ardosia":
+					topo = Color(0.32, 0.36, 0.44)
+					topo_claro = Color(0.44, 0.50, 0.60)
+					lado = Color(0.25, 0.29, 0.37)
+					lado_claro = Color(0.34, 0.39, 0.48)
+				"bloco_pedra_arenito":
+					topo = Color(0.80, 0.64, 0.44)
+					topo_claro = Color(0.89, 0.75, 0.55)
+					lado = Color(0.70, 0.54, 0.36)
+					lado_claro = Color(0.79, 0.64, 0.45)
+			_r(c, Vector2(6, 14) * u, Vector2(24, 18) * u, lado)
+			_r(c, Vector2(6, 14) * u, Vector2(12, 18) * u, lado_claro)
+			_r(c, Vector2(6, 8) * u, Vector2(24, 9) * u, topo)
+			_r(c, Vector2(10, 4) * u, Vector2(16, 7) * u, topo_claro)
+			match icon:
+				"bloco_pedra_rustica", "bloco_pedra_seixos":
+					_r(c, Vector2(10, 18) * u, Vector2(6, 5) * u, topo_claro)
+					_r(c, Vector2(21, 24) * u, Vector2(6, 5) * u, topo)
+					_r(c, Vector2(14, 6) * u, Vector2(5, 4) * u, lado_claro)
+				"bloco_pedra_aparelhada", "bloco_pedra_arenito":
+					_r(c, Vector2(6, 20) * u, Vector2(24, 2) * u, lado_claro)
+					_r(c, Vector2(6, 26) * u, Vector2(24, 2) * u, lado_claro)
+					_r(c, Vector2(17, 14) * u, Vector2(2, 6) * u, lado_claro)
+				"bloco_pedra_musgo":
+					_r(c, Vector2(9, 5) * u, Vector2(7, 5) * u,
+							Color(0.30, 0.52, 0.28))
+					_r(c, Vector2(21, 8) * u, Vector2(6, 4) * u,
+							Color(0.36, 0.60, 0.32))
+				"bloco_pedra_rachada":
+					_r(c, Vector2(15, 5) * u, Vector2(3, 9) * u,
+							Color(0.22, 0.23, 0.26))
+					_r(c, Vector2(12, 10) * u, Vector2(3, 6) * u,
+							Color(0.22, 0.23, 0.26))
+					_r(c, Vector2(18, 18) * u, Vector2(3, 10) * u,
+							Color(0.20, 0.21, 0.24))
+				"bloco_pedra_ardosia":
+					_r(c, Vector2(9, 6) * u, Vector2(10, 3) * u, topo_claro)
+					_r(c, Vector2(19, 10) * u, Vector2(9, 3) * u, topo)
+					_r(c, Vector2(8, 22) * u, Vector2(12, 3) * u, topo)
 		"cama":
 			_r(c, Vector2(3, 22) * u, Vector2(30, 8) * u, COL_LEAF)
 			_r(c, Vector2(5, 15) * u, Vector2(11, 7) * u, Color(0.55, 0.75, 0.40))

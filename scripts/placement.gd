@@ -27,6 +27,7 @@ const Arvore := preload("res://scripts/arvore_colocavel.gd")
 const Poco := preload("res://scripts/poco.gd")
 const BlocoGrama := preload("res://scripts/bloco_grama.gd")
 const BlocoAreia := preload("res://scripts/bloco_areia.gd")
+const BlocoPedra := preload("res://scripts/bloco_pedra.gd")
 const ArvoresNovas := preload("res://scripts/arvores_novas.gd")
 const Muros := preload("res://scripts/muros.gd")
 const Terreno := preload("res://scripts/terreno_migracao.gd")
@@ -92,6 +93,11 @@ const BLOCOS_AREIA := ["bloco_areia_praia",
 	"bloco_areia_duna", "bloco_areia_grossa",
 	"bloco_areia_conchas", "bloco_areia_submersa",
 	"bloco_areia_margem"]
+const BLOCOS_PEDRA := ["bloco_pedra_rustica",
+	"bloco_pedra_classica", "bloco_pedra_aparelhada",
+	"bloco_pedra_musgo", "bloco_pedra_rachada",
+	"bloco_pedra_seixos", "bloco_pedra_ardosia",
+	"bloco_pedra_arenito"]
 const ARVORES_NOVAS := ["arvore_carvalho",
 	"arvore_pinheiro", "arvore_palmeira", "arvore_ipe",
 	"arvore_frutifera", "arvore_outono", "arvore_mangue",
@@ -164,6 +170,20 @@ const BUILD_DEFS := {
 	"bloco_areia_conchas": {"name": "Areia com conchas", "cost": {"pedra": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
 	"bloco_areia_submersa": {"name": "Areia submersa", "cost": {"pedra": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
 	"bloco_areia_margem": {"name": "Areia de margem", "cost": {"pedra": 2, "madeira": 1}, "half": Vector2(0.5, 0.5)},
+	# Blocos de pedra (2026-12-19, 8 variantes auditadas da
+	# previa, media cega 8,56 pos procura de erros):
+	# decoracao 1x1x1 selecionavel no Livro; encostam um no
+	# outro e nos blocos de grama/areia sem a margem de 0,15
+	# (ver _validate) para mosaicos de terreno. Custo 3 Pedra
+	# (padrao do muro reto; reembolso metade = 1 Pedra).
+	"bloco_pedra_rustica": {"name": "Pedra rústica", "cost": {"pedra": 3}, "half": Vector2(0.5, 0.5)},
+	"bloco_pedra_classica": {"name": "Pedra clássica", "cost": {"pedra": 3}, "half": Vector2(0.5, 0.5)},
+	"bloco_pedra_aparelhada": {"name": "Pedra aparelhada", "cost": {"pedra": 3}, "half": Vector2(0.5, 0.5)},
+	"bloco_pedra_musgo": {"name": "Pedra com musgo", "cost": {"pedra": 3}, "half": Vector2(0.5, 0.5)},
+	"bloco_pedra_rachada": {"name": "Pedra rachada", "cost": {"pedra": 3}, "half": Vector2(0.5, 0.5)},
+	"bloco_pedra_seixos": {"name": "Pedra de seixos", "cost": {"pedra": 3}, "half": Vector2(0.5, 0.5)},
+	"bloco_pedra_ardosia": {"name": "Ardósia", "cost": {"pedra": 3}, "half": Vector2(0.5, 0.5)},
+	"bloco_pedra_arenito": {"name": "Arenito", "cost": {"pedra": 3}, "half": Vector2(0.5, 0.5)},
 	# Arvores novas (2026-12-19, 8 variantes auditadas da
 	# previa, media cega 8,63): decoracao selecionavel no
 	# Livro, vento na copa e colisao de tronco; sem coleta
@@ -328,6 +348,7 @@ static func _body_y(kind: String, pos := Vector2.ZERO) -> float:
 	var h := Terreno.altura(pos.x, pos.y)
 	if BlocoGrama.eh_bloco_grama(kind) \
 			or BlocoAreia.eh_bloco_areia(kind) \
+			or BlocoPedra.eh_bloco_pedra(kind) \
 			or ArvoresNovas.eh_arvore_nova(kind) \
 			or Muros.eh_muro(kind):
 		return h
@@ -781,6 +802,14 @@ func get_placed_areia_count() -> int:
 	return n
 
 
+func get_placed_pedra_count() -> int:
+	var n := 0
+	for p in _placed:
+		if BlocoPedra.eh_bloco_pedra(String(p["kind"])):
+			n += 1
+	return n
+
+
 func get_placed_muros_count() -> int:
 	var n := 0
 	for p in _placed:
@@ -790,9 +819,10 @@ func get_placed_muros_count() -> int:
 
 
 static func _eh_bloco_terreno(kind: String) -> bool:
-	# Blocos de terreno (grama/areia) encostam entre si.
+	# Blocos de terreno (grama/areia/pedra) encostam entre si.
 	return BlocoGrama.eh_bloco_grama(kind) \
-			or BlocoAreia.eh_bloco_areia(kind)
+			or BlocoAreia.eh_bloco_areia(kind) \
+			or BlocoPedra.eh_bloco_pedra(kind)
 
 
 func can_build(kind: String) -> bool:
@@ -964,6 +994,24 @@ func _build_bloco_areia_parts(parent: Node, ghost: bool,
 	return refs
 
 
+func _build_bloco_pedra_parts(parent: Node, ghost: bool,
+		kind: String = "bloco_pedra_rustica") -> Dictionary:
+	# Bloco de pedra da variante escolhida (scripts/
+	# bloco_pedra.gd): mesma malha no fantasma e no solido;
+	# o solido leva colisao caixa 1x1x1 (base y=0, topo y=1).
+	var refs := BlocoPedra.construir(parent,
+		_ghost_mat if ghost else null,
+		BlocoPedra.variante_do_kind(kind))
+	if not ghost:
+		var shape := CollisionShape3D.new()
+		var box_shape := BoxShape3D.new()
+		box_shape.size = Vector3.ONE
+		shape.shape = box_shape
+		shape.position = Vector3(0, 0.5, 0)
+		parent.add_child(shape)
+	return refs
+
+
 func _build_arvores_novas_parts(parent: Node, ghost: bool,
 		kind: String = "arvore_carvalho") -> Dictionary:
 	# Arvore nova da variante escolhida (scripts/
@@ -1037,6 +1085,10 @@ func _build_ghost(kind: String) -> Node3D:
 		return g
 	if BlocoAreia.eh_bloco_areia(kind):
 		_build_bloco_areia_parts(g, true, kind)
+		_main.add_child(g)
+		return g
+	if BlocoPedra.eh_bloco_pedra(kind):
+		_build_bloco_pedra_parts(g, true, kind)
 		_main.add_child(g)
 		return g
 	if ArvoresNovas.eh_arvore_nova(kind):
@@ -1118,6 +1170,7 @@ func _build_solid(kind: String, cell: Vector2i, rot_deg: int = 0, pos_override :
 	elif kind == "mesa" or kind == "arvore" or kind == "poco" \
 			or BlocoGrama.eh_bloco_grama(kind) \
 			or BlocoAreia.eh_bloco_areia(kind) \
+			or BlocoPedra.eh_bloco_pedra(kind) \
 			or ArvoresNovas.eh_arvore_nova(kind) \
 			or Muros.eh_muro(kind):
 		var refs := _build_mesa_parts(body, false) \
@@ -1128,6 +1181,8 @@ func _build_solid(kind: String, cell: Vector2i, rot_deg: int = 0, pos_override :
 				if BlocoGrama.eh_bloco_grama(kind) \
 				else _build_bloco_areia_parts(body, false, kind) \
 				if BlocoAreia.eh_bloco_areia(kind) \
+				else _build_bloco_pedra_parts(body, false, kind) \
+				if BlocoPedra.eh_bloco_pedra(kind) \
 				else _build_arvores_novas_parts(body, false, kind) \
 				if ArvoresNovas.eh_arvore_nova(kind) \
 				else _build_muros_parts(body, false, kind)
@@ -1818,6 +1873,9 @@ func remove_placed(entry: Dictionary) -> bool:
 
 
 func _nome_masculino(kind: String) -> bool:
+	if BlocoPedra.eh_bloco_pedra(kind):
+		# Pedra/Ardosia (feminino) vs Arenito (masculino).
+		return kind == "bloco_pedra_arenito"
 	if Muros.eh_muro(kind):
 		# Muro... (masculino) vs Cerca/Parede/Palicada.
 		return String(BUILD_DEFS[kind]["name"]).begins_with(
@@ -2249,6 +2307,9 @@ func _process(delta: float) -> void:
 	if BlocoAreia.eh_bloco_areia(_kind) \
 			or get_placed_areia_count() > 0:
 		BlocoAreia.definir_rim_noite(nf)
+	if BlocoPedra.eh_bloco_pedra(_kind) \
+			or get_placed_pedra_count() > 0:
+		BlocoPedra.definir_rim_noite(nf)
 	if ArvoresNovas.eh_arvore_nova(_kind) \
 			or get_placed_arvores_count() > 0:
 		ArvoresNovas.definir_rim_noite(nf)
