@@ -1127,15 +1127,33 @@ func _animate(delta: float) -> void:
 	if not moving and _idle_time > 2.0 and lie < 0.05:
 		head_target = sin(_idle_time * 0.45) * 0.3
 	head_group.rotation.y = lerpf(head_group.rotation.y, head_target, minf(delta * 3.0, 1.0))
-	# Piscar: a cada 2,5-4,5 s os olhos fecham por 0,12 s.
+	# Balanco de cabeca + respiro (2026-12-20): parado, a
+	# cabeca inclina de leve e sobe/desce com a respiracao;
+	# ao andar, balanca no ritmo dos passos. Some deitado e
+	# nas poses de esforco (empurrar/livro tem a sua pose).
+	var balanco := 0.0
+	var respiro_y := 0.0
+	if lie < 0.05 and _push_amount <= 0.01 and _book_amount <= 0.01:
+		if moving:
+			balanco = sin(_walk_phase) * 0.045
+		else:
+			balanco = sin(_idle_time * 1.1) * 0.035
+			respiro_y = sin(_idle_time * 2.2) * 0.008
+	head_group.rotation.z = lerpf(head_group.rotation.z,
+		balanco, minf(delta * 6.0, 1.0))
+	head_group.position.y += respiro_y
+	# Piscar: a cada 2,5-4,5 s os olhos fecham por 0,12 s,
+	# com fecho/abertura suaves (sem estalo de escala).
 	# Deitado (a dormir ou a acordar), os olhos ficam fechados.
 	_blink_timer -= delta
 	if _blink_timer <= 0.0:
 		_blink_t = 0.12
 		_blink_timer = randf_range(2.5, 4.5)
-	var eye_scale := 0.15 if (_blink_t > 0.0 or lie > 0.5) else 1.0
+	var eye_target := 0.15 if (_blink_t > 0.0 or lie > 0.5) else 1.0
 	if _blink_t > 0.0:
 		_blink_t -= delta
+	var eye_scale := lerpf(eye_left.scale.y, eye_target,
+		minf(delta * 28.0, 1.0))
 	eye_left.scale.y = eye_scale
 	eye_right.scale.y = eye_scale
 	# Sombra de contato: só no chão. Deitado (na areia ou na cama),
