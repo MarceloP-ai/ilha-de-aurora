@@ -211,6 +211,9 @@ static func _draw_icon(parent: Control, icon: String, pos: Vector2, size: float)
 	if icon.begins_with("muro_"):
 		_draw_icone_muro(c, icon, u)
 		return
+	if icon.begins_with("casa_telhado_"):
+		_draw_icone_casa(c, icon, u)
+		return
 	match icon:
 		"coletar":
 			# Mão (pele) a pegar num tronco castanho.
@@ -963,3 +966,71 @@ static func get_text(btn: Button) -> String:
 		if lab != null:
 			return lab.text
 	return btn.text
+
+
+static func _draw_icone_casa(c: Control, icon: String,
+		u: float) -> void:
+	# Casa com telhado por variante (mesmo sistema de
+	# retangulos): paredes creme/pedra, telhado na cor e
+	# forma da variante, porta e janela.
+	var resto := icon.trim_prefix("casa_telhado_")
+	var parede := Color(0.94, 0.88, 0.76)
+	var telhado := Color(0.78, 0.36, 0.22)
+	var telhado_claro := Color(0.90, 0.50, 0.30)
+	match resto:
+		"ardosia":
+			parede = Color(0.72, 0.70, 0.66)
+			telhado = Color(0.36, 0.42, 0.52)
+			telhado_claro = Color(0.52, 0.60, 0.72)
+		"palha", "piramide_palha":
+			parede = Color(0.92, 0.82, 0.62)
+			telhado = Color(0.82, 0.64, 0.30)
+			telhado_claro = Color(0.94, 0.78, 0.42)
+		"tabuas":
+			telhado = Color(0.58, 0.40, 0.20)
+			telhado_claro = Color(0.72, 0.52, 0.28)
+		"verde":
+			telhado = Color(0.16, 0.52, 0.38)
+			telhado_claro = Color(0.28, 0.68, 0.48)
+		"mansarda":
+			parede = Color(0.72, 0.70, 0.66)
+			telhado = Color(0.42, 0.32, 0.24)
+			telhado_claro = Color(0.78, 0.36, 0.22)
+	# paredes + fundacao
+	_r(c, Vector2(7, 18) * u, Vector2(22, 14) * u, parede)
+	_r(c, Vector2(5, 30) * u, Vector2(26, 3) * u,
+		Color(0.58, 0.54, 0.48))
+	# telhado: duas aguas (piramide/mansarda mais altas,
+	# uma agua inclinada, concavo com pontas levantadas)
+	if resto == "tabuas":
+		_r(c, Vector2(3, 8) * u, Vector2(30, 7) * u,
+			telhado, 0.22)
+		_r(c, Vector2(3, 8) * u, Vector2(30, 3) * u,
+			telhado_claro, 0.22)
+	elif resto in ["piramide_palha", "palha", "mansarda"]:
+		_r(c, Vector2(4, 12) * u, Vector2(20, 7) * u,
+			telhado, -0.62)
+		_r(c, Vector2(13, 12) * u, Vector2(20, 7) * u,
+			telhado_claro, 0.62)
+		_r(c, Vector2(16, 2) * u, Vector2(4, 5) * u,
+			telhado_claro)
+	else:
+		_r(c, Vector2(3, 13) * u, Vector2(19, 7) * u,
+			telhado, -0.48)
+		_r(c, Vector2(14, 13) * u, Vector2(19, 7) * u,
+			telhado_claro, 0.48)
+		if resto == "concavo":
+			_r(c, Vector2(1, 10) * u, Vector2(6, 4) * u,
+				telhado_claro, -0.7)
+			_r(c, Vector2(29, 10) * u, Vector2(6, 4) * u,
+				telhado_claro, 0.7)
+		if resto in ["ceramica", "ardosia"]:
+			_r(c, Vector2(25, 4) * u, Vector2(4, 8) * u,
+				Color(0.58, 0.54, 0.48))
+	# porta + janela
+	_r(c, Vector2(10, 22) * u, Vector2(6, 10) * u,
+		Color(0.58, 0.40, 0.20))
+	_r(c, Vector2(20, 21) * u, Vector2(6, 6) * u,
+		Color(0.55, 0.75, 0.95))
+	_r(c, Vector2(22, 21) * u, Vector2(2, 6) * u,
+		Color(0.58, 0.40, 0.20))

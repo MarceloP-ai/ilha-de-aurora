@@ -31,6 +31,7 @@ const BlocoPedra := preload("res://scripts/bloco_pedra.gd")
 const BlocoAgua := preload("res://scripts/bloco_agua.gd")
 const ArvoresNovas := preload("res://scripts/arvores_novas.gd")
 const Muros := preload("res://scripts/muros.gd")
+const CasasTelhado := preload("res://scripts/casas_telhado.gd")
 const Terreno := preload("res://scripts/terreno_migracao.gd")
 const Cruzeiro := preload("res://scripts/cruzeiro.gd")
 
@@ -58,6 +59,9 @@ const GHOST_DIST_POCO := 3.0
 # Arvores novas: copa larga (palmeira assimetrica) --
 # fantasma a 3,0 celulas para nao sobrepor o Nino.
 const GHOST_DIST_ARVORES_NOVAS := 3.0
+# Casas com telhado: pegada 4,64 x 3,84 (fundacao) --
+# fantasma a 3,1 celulas para nao sobrepor o Nino.
+const GHOST_DIST_CASA := 3.1
 # Raio (centro da mesa) para a gaveta abrir e para os
 # crafts avancados destravarem (resources.gd pergunta).
 const MESA_RAIO_USO := 3.5
@@ -147,6 +151,20 @@ const BUILD_DEFS := {
 	# largura, manivela no +X. Interagir enche o balde
 	# (visual + aviso; sem mecanica de sede).
 	"poco": {"name": "Poço", "cost": {"pedra": 8, "madeira": 4, "sucata": 1}, "half": Vector2(1.50, 1.35), "valid_half": Vector2(1.35, 1.25)},
+	# Casas com telhado (2026-12-20, 8 variantes da previa
+	# auditada 8,57, verde/palha melhorados): abrigos
+	# colocaveis 4,4x3,6 com interior vazio, vao de porta,
+	# cama encostada ao fundo e fade frente/leste/telhado.
+	# Custo premium acima da Cabana (6+4): casa fechada com
+	# telhado proprio; palha troca pedra por folhas.
+	"casa_telhado_ceramica": {"name": "Casa de telha cerâmica", "cost": {"madeira": 8, "pedra": 6}, "half": Vector2(2.32, 1.92), "valid_half": Vector2(2.20, 1.80)},
+	"casa_telhado_ardosia": {"name": "Casa de ardósia", "cost": {"madeira": 6, "pedra": 8}, "half": Vector2(2.32, 1.92), "valid_half": Vector2(2.20, 1.80)},
+	"casa_telhado_palha": {"name": "Casa de palha", "cost": {"madeira": 8, "folhas": 8}, "half": Vector2(2.32, 1.92), "valid_half": Vector2(2.20, 1.80)},
+	"casa_telhado_tabuas": {"name": "Casa de tábuas", "cost": {"madeira": 12, "pedra": 2}, "half": Vector2(2.32, 1.92), "valid_half": Vector2(2.20, 1.80)},
+	"casa_telhado_verde": {"name": "Casa verde esmaltada", "cost": {"madeira": 8, "pedra": 6, "sucata": 1}, "half": Vector2(2.32, 1.92), "valid_half": Vector2(2.20, 1.80)},
+	"casa_telhado_mansarda": {"name": "Casa mansarda", "cost": {"madeira": 10, "pedra": 8, "sucata": 1}, "half": Vector2(2.32, 1.92), "valid_half": Vector2(2.20, 1.80)},
+	"casa_telhado_piramide_palha": {"name": "Casa pirâmide de palha", "cost": {"madeira": 8, "folhas": 10}, "half": Vector2(2.32, 1.92), "valid_half": Vector2(2.20, 1.80)},
+	"casa_telhado_concavo": {"name": "Casa de beiral levantado", "cost": {"madeira": 8, "pedra": 6, "folhas": 2}, "half": Vector2(2.32, 1.92), "valid_half": Vector2(2.20, 1.80)},
 	# Blocos de grama (2026-12-19, 8 variantes evoluidas da
 	# previa, media cega 8,66): decoracao 1x1x1 selecionavel
 	# no Livro; encostam um no outro sem a margem de 0,15
@@ -284,6 +302,24 @@ static func _shelter_spec(kind: String) -> Dictionary:
 	# e a cabana desvanecia com ele no toldo). bed_y_offset
 	# = topo do piso acima do terreno (cabana e caverna
 	# 0,02; a cama assentava 0,02 abaixo do topo do piso).
+	if CasasTelhado.eh_casa(kind):
+		# Casa 4,4x3,6, paredes com 0,18: interior livre
+		# x=+-2,02, z=+-1,62; cama encostada ao fundo
+		# (centro z=-0,95), corredor a frente ate a porta
+		# (vao x -1,65..-0,55); acordar no corredor.
+		# Piso interior a +0,07 do terreno (corpo a -0,20).
+		return {
+			"interior_half": Vector2(2.02, 1.62),
+			"snap_half": Vector2(2.32, 1.92),
+			"bed_local": Vector2(0.0, -0.95),
+			"bed_rot_offset": 0,
+			"wake_local": Vector2(0.3, 0.55),
+			"wake_at_local": true,
+			"fade_half": Vector2(2.02, 1.62),
+			"bed_y_offset": 0.07,
+			"entrance_offset": 2.85,
+			"entrance_half": Vector2(1.60, 0.85),
+		}
 	match kind:
 		"caverna":
 			return {
@@ -326,7 +362,8 @@ static func _shelter_spec(kind: String) -> Dictionary:
 
 
 static func _is_shelter_kind(kind: String) -> bool:
-	return kind == "abrigo" or kind == "tenda" or kind == "caverna"
+	return kind == "abrigo" or kind == "tenda" or kind == "caverna" \
+		or CasasTelhado.eh_casa(kind)
 
 
 func _bed_y(pos: Vector2) -> float:
@@ -369,6 +406,11 @@ static func _body_y(kind: String, pos := Vector2.ZERO) -> float:
 	# (local y=0,06) rente; cabana/fogueira já trazem
 	# y≈1 nas peças, por isso h-1.
 	var h := Terreno.altura(pos.x, pos.y)
+	if CasasTelhado.eh_casa(kind):
+		# Fundacao/piso da previa: piso interior local
+		# y=0,27; assenta a -0,20 para o piso ficar a
+		# +0,07 do terreno (degrau vencivel, cama +0,07).
+		return h - 0.20
 	if BlocoGrama.eh_bloco_grama(kind) \
 			or BlocoAreia.eh_bloco_areia(kind) \
 			or BlocoPedra.eh_bloco_pedra(kind) \
@@ -854,6 +896,14 @@ func get_placed_agua_count() -> int:
 	return n
 
 
+func get_placed_casas_count() -> int:
+	var n := 0
+	for p in _placed:
+		if CasasTelhado.eh_casa(String(p["kind"])):
+			n += 1
+	return n
+
+
 func get_placed_muros_count() -> int:
 	var n := 0
 	for p in _placed:
@@ -978,6 +1028,20 @@ func _build_cave_parts(parent: Node, ghost: bool) -> void:
 	if not ghost:
 		_solid_shelters.append({"node": parent, "mats": fade_mats,
 			"half": _shelter_spec("caverna")["fade_half"]})
+
+
+func _build_casa_parts(parent: Node, ghost: bool,
+		kind: String) -> void:
+	# Casa com telhado da variante escolhida (scripts/
+	# casas_telhado.gd): interior vazio, vao de porta,
+	# colisores de parede; frente/leste/telhado desvanecem
+	# com o Nino dentro (main.gd _update_roof_fade).
+	var fade_mats := CasasTelhado.construir(parent,
+		_ghost_mat if ghost else null,
+		CasasTelhado.variante_do_kind(kind))
+	if not ghost:
+		_solid_shelters.append({"node": parent, "mats": fade_mats,
+			"half": _shelter_spec(kind)["fade_half"]})
 
 
 func _build_mesa_parts(parent: Node, ghost: bool) -> Dictionary:
@@ -1255,6 +1319,10 @@ func _build_ghost(kind: String) -> Node3D:
 		_build_muros_parts(g, true, kind)
 		_main.add_child(g)
 		return g
+	if CasasTelhado.eh_casa(kind):
+		_build_casa_parts(g, true, kind)
+		_main.add_child(g)
+		return g
 	match kind:
 		"abrigo":
 			_build_shelter_parts(g, true)
@@ -1322,6 +1390,9 @@ func _build_solid(kind: String, cell: Vector2i, rot_deg: int = 0, pos_override :
 		_shelters.append({"pos": pos, "node": body, "rot": rot_deg, "kind": kind})
 	elif kind == "caverna":
 		_build_cave_parts(body, false)
+		_shelters.append({"pos": pos, "node": body, "rot": rot_deg, "kind": kind})
+	elif CasasTelhado.eh_casa(kind):
+		_build_casa_parts(body, false, kind)
 		_shelters.append({"pos": pos, "node": body, "rot": rot_deg, "kind": kind})
 	elif kind == "mesa" or kind == "arvore" or kind == "poco" \
 			or BlocoGrama.eh_bloco_grama(kind) \
@@ -2355,6 +2426,8 @@ func _update_ghost() -> void:
 		dist = GHOST_DIST_POCO
 	elif ArvoresNovas.eh_arvore_nova(_kind):
 		dist = GHOST_DIST_ARVORES_NOVAS
+	elif CasasTelhado.eh_casa(_kind):
+		dist = GHOST_DIST_CASA
 	var target := _nino.position + fwd * dist
 	var cell := Vector2i(int(round(target.x)), int(round(target.z)))
 	_ghost_cell = cell
@@ -2549,6 +2622,8 @@ func _process(delta: float) -> void:
 		ArvoresNovas.definir_rim_noite(nf)
 	if Muros.eh_muro(_kind) or get_placed_muros_count() > 0:
 		Muros.definir_rim_noite(nf)
+	if CasasTelhado.eh_casa(_kind) or get_placed_casas_count() > 0:
+		CasasTelhado.definir_rim_noite(nf)
 	# Portoes: folha roda para o alvo em ~0,7 s (suave no
 	# angulo, ver Muros.definir_abertura).
 	for p in _placed:

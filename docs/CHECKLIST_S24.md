@@ -43,6 +43,12 @@ Sessão longa instrumentada: ver `docs/PROVA_APARELHO.md`
       portão pelo botão de interação, folha não atravessa
       o Nino, save/load mantém portão aberto, Mover/Remover
 
+- [ ] Casas com telhado: 8 variantes no Livro, fantasma
+      verde/vermelho, entrar pela porta com o polegar,
+      cama encostada ao fundo, fade frente/leste/telhado
+      dentro e opaco fora, Mover com a cama, Remover com
+      reembolso, save/load, FPS com várias casas
+
 ## Toque e HUD
 - [ ] Joystick, botões do arco e botão de interação respondem
 - [ ] Mover/Remover dentro do botão de interação, centro livre
