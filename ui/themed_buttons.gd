@@ -208,6 +208,9 @@ static func _draw_icon(parent: Control, icon: String, pos: Vector2, size: float)
 		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		c.add_child(tr)
 		return
+	if icon.begins_with("muro_"):
+		_draw_icone_muro(c, icon, u)
+		return
 	match icon:
 		"coletar":
 			# Mão (pele) a pegar num tronco castanho.
@@ -578,6 +581,90 @@ static func _draw_icon(parent: Control, icon: String, pos: Vector2, size: float)
 			_r(c, Vector2(17, 3) * u, Vector2(2, 30) * u, Color(0.65, 0.80, 1.0), -1.047)
 		_:
 			_r(c, Vector2(10, 10) * u, Vector2(16, 16) * u, COL_LEAF)
+
+
+static func _draw_icone_muro(c: Control, icon: String,
+		u: float) -> void:
+	# Muro por variante/peca (mesmo sistema de retangulos):
+	# corpo na cor da variante, remate no topo e a forma da
+	# peca (reto/canto/T/extremidade/portao com lintel).
+	var resto := icon.trim_prefix("muro_")
+	var peca := "reto"
+	for sufixo in ["canto", "juncao_t", "extremidade",
+			"portao", "reto"]:
+		if resto.ends_with("_" + sufixo):
+			peca = sufixo
+			resto = resto.trim_suffix("_" + sufixo)
+			break
+	var corpo := Color(0.58, 0.54, 0.48)
+	var claro := Color(0.72, 0.68, 0.60)
+	var escuro := Color(0.42, 0.38, 0.33)
+	match resto:
+		"pedra_aparelhada":
+			corpo = Color(0.72, 0.70, 0.66)
+			claro = Color(0.84, 0.82, 0.78)
+			escuro = Color(0.52, 0.50, 0.47)
+		"tabuas", "palicada":
+			corpo = Color(0.58, 0.40, 0.20)
+			claro = Color(0.72, 0.52, 0.28)
+			escuro = COL_WOOD_DARK
+		"taipa":
+			corpo = Color(0.78, 0.62, 0.42)
+			claro = Color(0.72, 0.38, 0.24)
+			escuro = COL_WOOD_DARK
+		"tijolo":
+			corpo = Color(0.72, 0.36, 0.26)
+			claro = Color(0.84, 0.48, 0.34)
+			escuro = Color(0.52, 0.26, 0.19)
+		"ruina":
+			corpo = Color(0.50, 0.54, 0.44)
+			claro = Color(0.32, 0.58, 0.24)
+			escuro = Color(0.36, 0.40, 0.32)
+		"bambu":
+			corpo = Color(0.62, 0.72, 0.34)
+			claro = Color(0.78, 0.86, 0.46)
+			escuro = Color(0.45, 0.55, 0.24)
+	match peca:
+		"canto":
+			_r(c, Vector2(4, 12) * u, Vector2(20, 18) * u, corpo)
+			_r(c, Vector2(4, 12) * u, Vector2(8, 18) * u, escuro)
+			_r(c, Vector2(20, 4) * u, Vector2(12, 26) * u, corpo)
+			_r(c, Vector2(20, 4) * u, Vector2(12, 5) * u, claro)
+			_r(c, Vector2(4, 12) * u, Vector2(20, 5) * u, claro)
+		"juncao_t":
+			_r(c, Vector2(3, 10) * u, Vector2(30, 12) * u, corpo)
+			_r(c, Vector2(3, 10) * u, Vector2(30, 4) * u, claro)
+			_r(c, Vector2(14, 10) * u, Vector2(8, 22) * u, corpo)
+			_r(c, Vector2(14, 10) * u, Vector2(8, 4) * u, escuro)
+		"extremidade":
+			_r(c, Vector2(3, 14) * u, Vector2(20, 16) * u, corpo)
+			_r(c, Vector2(3, 14) * u, Vector2(20, 4) * u, claro)
+			_r(c, Vector2(23, 7) * u, Vector2(9, 23) * u, escuro)
+			_r(c, Vector2(22, 4) * u, Vector2(11, 5) * u, claro)
+		"portao":
+			_r(c, Vector2(3, 8) * u, Vector2(7, 24) * u, escuro)
+			_r(c, Vector2(26, 8) * u, Vector2(7, 24) * u, escuro)
+			_r(c, Vector2(2, 4) * u, Vector2(32, 6) * u, claro)
+			var folha := corpo
+			if resto in ["pedra_rustica", "pedra_aparelhada",
+					"ruina"]:
+				folha = Color(0.58, 0.40, 0.20)
+			_r(c, Vector2(11, 13) * u, Vector2(14, 19) * u, folha)
+			_r(c, Vector2(11, 18) * u, Vector2(14, 3) * u, escuro)
+			_r(c, Vector2(17, 13) * u, Vector2(2, 19) * u, escuro)
+			_r(c, Vector2(21, 24) * u, Vector2(3, 3) * u, COL_MOON)
+		_:
+			_r(c, Vector2(3, 12) * u, Vector2(30, 18) * u, corpo)
+			_r(c, Vector2(3, 12) * u, Vector2(30, 5) * u, claro)
+			_r(c, Vector2(3, 21) * u, Vector2(30, 3) * u, escuro)
+			_r(c, Vector2(12, 12) * u, Vector2(3, 18) * u, escuro)
+			_r(c, Vector2(23, 12) * u, Vector2(3, 18) * u, escuro)
+	if resto == "ruina":
+		_r(c, Vector2(8, 8) * u, Vector2(7, 5) * u, claro)
+		_r(c, Vector2(24, 26) * u, Vector2(6, 4) * u, claro)
+	elif resto == "palicada" and peca == "reto":
+		for px in [6, 14, 22]:
+			_r(c, Vector2(px, 7) * u, Vector2(5, 6) * u, claro, 0.78)
 
 
 static func _squash_kill(btn: Button) -> void:

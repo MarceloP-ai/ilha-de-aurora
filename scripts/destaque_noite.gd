@@ -311,7 +311,10 @@ func _process(delta: float) -> void:
 	var novo_no: Node3D = null
 	if not contexto.is_empty():
 		var candidato: Variant = contexto.get("destaque")
-		if candidato is Node3D and is_instance_valid(candidato):
+		# is_instance_valid primeiro: `is` sobre instancia
+		# libertada (construcao removida/load) da erro.
+		if is_instance_valid(candidato) \
+				and candidato is Node3D:
 			novo_no = candidato as Node3D
 	_trocar_alvo(novo_no, String(contexto.get("origem", "")),
 		String(contexto.get("rotulo", "")))

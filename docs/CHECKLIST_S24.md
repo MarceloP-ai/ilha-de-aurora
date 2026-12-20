@@ -33,6 +33,11 @@ Sessão longa instrumentada: ver `docs/PROVA_APARELHO.md`
 - [ ] Plantas: vento, flores à distância da câmara, rim à noite
 - [ ] Poço: Encher balde pelo botão de interação
 - [ ] Tábuas da praia: coletar à mão, leitura sobre a areia
+- [ ] Muros: seletor de peça no Livro (Reto/Canto/Junção T/
+      Extremidade/Portão), fantasma encosta sem margem,
+      continuar a posicionar após Confirmar, Abrir/Fechar
+      portão pelo botão de interação, folha não atravessa
+      o Nino, save/load mantém portão aberto, Mover/Remover
 
 ## Toque e HUD
 - [ ] Joystick, botões do arco e botão de interação respondem

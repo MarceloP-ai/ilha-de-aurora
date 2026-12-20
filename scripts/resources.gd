@@ -1788,8 +1788,12 @@ func collect_nearest() -> bool:
 # RECIPES acima: tocha/fogueira forte) — nunca duplicados na UI.
 # "abrigo" mostra-se "Cabana" (guia do Marcelo) só como rótulo:
 # o id interno continua "abrigo" para saves/missões não mudarem.
-# Cerca/Corda são placeholders "Em breve" do guia (sistemas
-# não existem). Mesa de Trabalho e Arvore sao construcoes
+# Corda é placeholder "Em breve" do guia (sistema não
+# existe); a antiga Cerca "Em breve" foi substituida pelos
+# muros reais (2026-12-19): 8 entradas de variante com
+# seletor de peca no detalhe (inventory.gd compoe o kind
+# muro_<variante>_<peca>; custo inicial = reto). Mesa de
+# Trabalho e Arvore sao construcoes
 # posicionaveis reais (2026-12-14); a Fogueira forte e o
 # craft avancado da mesa: selo MESA e travada ate haver uma
 # mesa colocada com o Nino perto dela.
@@ -1886,8 +1890,35 @@ func get_survival_book_entries() -> Array:
 			"cost": _placement.get_cost(String(build[0])) \
 				if _placement != null else {},
 		})
+	for muro in [
+		["pedra_rustica", "Muro de pedra rústica",
+			"Muro de pedra rústica para posicionar. Escolhe a peça abaixo; o portão abre e fecha."],
+		["pedra_aparelhada", "Muro de pedra aparelhada",
+			"Muro de blocos de pedra aparelhada para posicionar. Escolhe a peça abaixo; o portão abre e fecha."],
+		["tabuas", "Cerca de tábuas",
+			"Cerca de tábuas de madeira para posicionar. Escolhe a peça abaixo; o portão abre e fecha."],
+		["taipa", "Parede de taipa",
+			"Parede de taipa com telhado de telha para posicionar. Escolhe a peça abaixo; o portão abre e fecha."],
+		["tijolo", "Muro de tijolo",
+			"Muro de tijolo para posicionar. Escolhe a peça abaixo; o portão abre e fecha."],
+		["ruina", "Muro de ruína",
+			"Muro de pedra com musgo, em ruína, para posicionar. Escolhe a peça abaixo; o portão abre e fecha."],
+		["bambu", "Cerca de bambu",
+			"Cerca de varas de bambu amarradas para posicionar. Escolhe a peça abaixo; o portão abre e fecha."],
+		["palicada", "Paliçada",
+			"Paliçada de troncos com ponta para posicionar. Escolhe a peça abaixo; o portão abre e fecha."],
+	]:
+		out.append({
+			"id": "muro_" + String(muro[0]), "kind": "muro",
+			"variante": String(muro[0]),
+			"name": String(muro[1]),
+			"icon": "muro_" + String(muro[0]),
+			"desc": String(muro[2]),
+			"cost": _placement.get_cost(
+				"muro_" + String(muro[0]) + "_reto") \
+				if _placement != null else {},
+		})
 	for breve in [
-		["cerca", "Cerca", "Cerca de madeira para cercar a base. (Em breve)", ""],
 		["corda", "Corda",
 			"Corda feita de folhas, para amarrar construções. (Em breve)", ""],
 	]:

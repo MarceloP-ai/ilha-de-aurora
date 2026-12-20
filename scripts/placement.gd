@@ -28,6 +28,7 @@ const Poco := preload("res://scripts/poco.gd")
 const BlocoGrama := preload("res://scripts/bloco_grama.gd")
 const BlocoAreia := preload("res://scripts/bloco_areia.gd")
 const ArvoresNovas := preload("res://scripts/arvores_novas.gd")
+const Muros := preload("res://scripts/muros.gd")
 const Terreno := preload("res://scripts/terreno_migracao.gd")
 const Cruzeiro := preload("res://scripts/cruzeiro.gd")
 
@@ -178,6 +179,57 @@ const BUILD_DEFS := {
 	"arvore_outono": {"name": "Árvore de outono", "cost": {"madeira": 4, "folhas": 4}, "half": Vector2(1.55, 1.55), "valid_half": Vector2(1.30, 1.30)},
 	"arvore_mangue": {"name": "Mangue", "cost": {"madeira": 4, "folhas": 4}, "half": Vector2(1.50, 1.50), "valid_half": Vector2(1.35, 1.35)},
 	"arvore_muda": {"name": "Muda de árvore", "cost": {"madeira": 2, "folhas": 3}, "half": Vector2(0.95, 0.95), "valid_half": Vector2(0.80, 0.80)},
+	# Muros/paredes (2026-12-19, 8 variantes x 5 pecas da
+	# previa auditada 87/87): segmento de 2 m na grelha,
+	# encostam entre si sem a margem de 0,15 (ver _validate)
+	# para muros continuos com canto/T/portao. No Livro sao
+	# 8 entradas com seletor de peca (inventory.gd compoe o
+	# kind); aqui vivem os 40 kinds com custo/pegada.
+	# valid_half menor que a pegada (como cabana/arvore):
+	# medido 2026-12-19, com valid_half=pegada o canto so
+	# validava em 58 celulas do mapa (reto 120) e nenhum
+	# patio fechado cabia; o corpo solido continua a
+	# contar inteiro no espacamento das ja colocadas.
+	"muro_pedra_rustica_reto": {"name": "Muro rústico", "cost": {"pedra": 3}, "half": Vector2(1.0, 0.30), "valid_half": Vector2(0.85, 0.22)},
+	"muro_pedra_rustica_canto": {"name": "Muro rústico (canto)", "cost": {"pedra": 4}, "half": Vector2(1.0, 1.0), "valid_half": Vector2(0.75, 0.75)},
+	"muro_pedra_rustica_juncao_t": {"name": "Muro rústico (junção T)", "cost": {"pedra": 4}, "half": Vector2(1.0, 1.0), "valid_half": Vector2(0.75, 0.75)},
+	"muro_pedra_rustica_extremidade": {"name": "Muro rústico (extremidade)", "cost": {"pedra": 3}, "half": Vector2(0.75, 0.30), "valid_half": Vector2(0.60, 0.22)},
+	"muro_pedra_rustica_portao": {"name": "Muro rústico (portão)", "cost": {"pedra": 4, "madeira": 2, "sucata": 1}, "half": Vector2(1.0, 0.30), "valid_half": Vector2(0.85, 0.22)},
+	"muro_pedra_aparelhada_reto": {"name": "Muro aparelhado", "cost": {"pedra": 3}, "half": Vector2(1.0, 0.30), "valid_half": Vector2(0.85, 0.22)},
+	"muro_pedra_aparelhada_canto": {"name": "Muro aparelhado (canto)", "cost": {"pedra": 4}, "half": Vector2(1.0, 1.0), "valid_half": Vector2(0.75, 0.75)},
+	"muro_pedra_aparelhada_juncao_t": {"name": "Muro aparelhado (junção T)", "cost": {"pedra": 4}, "half": Vector2(1.0, 1.0), "valid_half": Vector2(0.75, 0.75)},
+	"muro_pedra_aparelhada_extremidade": {"name": "Muro aparelhado (extremidade)", "cost": {"pedra": 3}, "half": Vector2(0.75, 0.30), "valid_half": Vector2(0.60, 0.22)},
+	"muro_pedra_aparelhada_portao": {"name": "Muro aparelhado (portão)", "cost": {"pedra": 4, "madeira": 2, "sucata": 1}, "half": Vector2(1.0, 0.30), "valid_half": Vector2(0.85, 0.22)},
+	"muro_tabuas_reto": {"name": "Cerca de tábuas", "cost": {"madeira": 2}, "half": Vector2(1.0, 0.30), "valid_half": Vector2(0.85, 0.22)},
+	"muro_tabuas_canto": {"name": "Cerca de tábuas (canto)", "cost": {"madeira": 3}, "half": Vector2(1.0, 1.0), "valid_half": Vector2(0.75, 0.75)},
+	"muro_tabuas_juncao_t": {"name": "Cerca de tábuas (junção T)", "cost": {"madeira": 3}, "half": Vector2(1.0, 1.0), "valid_half": Vector2(0.75, 0.75)},
+	"muro_tabuas_extremidade": {"name": "Cerca de tábuas (extremidade)", "cost": {"madeira": 2}, "half": Vector2(0.75, 0.30), "valid_half": Vector2(0.60, 0.22)},
+	"muro_tabuas_portao": {"name": "Cerca de tábuas (portão)", "cost": {"madeira": 4, "sucata": 1}, "half": Vector2(1.0, 0.30), "valid_half": Vector2(0.85, 0.22)},
+	"muro_taipa_reto": {"name": "Parede de taipa", "cost": {"madeira": 2, "folhas": 2}, "half": Vector2(1.0, 0.30), "valid_half": Vector2(0.85, 0.22)},
+	"muro_taipa_canto": {"name": "Parede de taipa (canto)", "cost": {"madeira": 3, "folhas": 2}, "half": Vector2(1.0, 1.0), "valid_half": Vector2(0.75, 0.75)},
+	"muro_taipa_juncao_t": {"name": "Parede de taipa (junção T)", "cost": {"madeira": 3, "folhas": 2}, "half": Vector2(1.0, 1.0), "valid_half": Vector2(0.75, 0.75)},
+	"muro_taipa_extremidade": {"name": "Parede de taipa (extremidade)", "cost": {"madeira": 2, "folhas": 2}, "half": Vector2(0.75, 0.30), "valid_half": Vector2(0.60, 0.22)},
+	"muro_taipa_portao": {"name": "Parede de taipa (portão)", "cost": {"madeira": 4, "folhas": 2, "sucata": 1}, "half": Vector2(1.0, 0.30), "valid_half": Vector2(0.85, 0.22)},
+	"muro_tijolo_reto": {"name": "Muro de tijolo", "cost": {"pedra": 3}, "half": Vector2(1.0, 0.30), "valid_half": Vector2(0.85, 0.22)},
+	"muro_tijolo_canto": {"name": "Muro de tijolo (canto)", "cost": {"pedra": 4}, "half": Vector2(1.0, 1.0), "valid_half": Vector2(0.75, 0.75)},
+	"muro_tijolo_juncao_t": {"name": "Muro de tijolo (junção T)", "cost": {"pedra": 4}, "half": Vector2(1.0, 1.0), "valid_half": Vector2(0.75, 0.75)},
+	"muro_tijolo_extremidade": {"name": "Muro de tijolo (extremidade)", "cost": {"pedra": 3}, "half": Vector2(0.75, 0.30), "valid_half": Vector2(0.60, 0.22)},
+	"muro_tijolo_portao": {"name": "Muro de tijolo (portão)", "cost": {"pedra": 4, "madeira": 2, "sucata": 1}, "half": Vector2(1.0, 0.30), "valid_half": Vector2(0.85, 0.22)},
+	"muro_ruina_reto": {"name": "Muro de ruína", "cost": {"pedra": 3}, "half": Vector2(1.0, 0.30), "valid_half": Vector2(0.85, 0.22)},
+	"muro_ruina_canto": {"name": "Muro de ruína (canto)", "cost": {"pedra": 4}, "half": Vector2(1.0, 1.0), "valid_half": Vector2(0.75, 0.75)},
+	"muro_ruina_juncao_t": {"name": "Muro de ruína (junção T)", "cost": {"pedra": 4}, "half": Vector2(1.0, 1.0), "valid_half": Vector2(0.75, 0.75)},
+	"muro_ruina_extremidade": {"name": "Muro de ruína (extremidade)", "cost": {"pedra": 3}, "half": Vector2(0.75, 0.30), "valid_half": Vector2(0.60, 0.22)},
+	"muro_ruina_portao": {"name": "Muro de ruína (portão)", "cost": {"pedra": 4, "madeira": 2, "sucata": 1}, "half": Vector2(1.0, 0.30), "valid_half": Vector2(0.85, 0.22)},
+	"muro_bambu_reto": {"name": "Cerca de bambu", "cost": {"madeira": 2, "folhas": 1}, "half": Vector2(1.0, 0.30), "valid_half": Vector2(0.85, 0.22)},
+	"muro_bambu_canto": {"name": "Cerca de bambu (canto)", "cost": {"madeira": 3, "folhas": 1}, "half": Vector2(1.0, 1.0), "valid_half": Vector2(0.75, 0.75)},
+	"muro_bambu_juncao_t": {"name": "Cerca de bambu (junção T)", "cost": {"madeira": 3, "folhas": 1}, "half": Vector2(1.0, 1.0), "valid_half": Vector2(0.75, 0.75)},
+	"muro_bambu_extremidade": {"name": "Cerca de bambu (extremidade)", "cost": {"madeira": 2, "folhas": 1}, "half": Vector2(0.75, 0.30), "valid_half": Vector2(0.60, 0.22)},
+	"muro_bambu_portao": {"name": "Cerca de bambu (portão)", "cost": {"madeira": 4, "folhas": 1, "sucata": 1}, "half": Vector2(1.0, 0.30), "valid_half": Vector2(0.85, 0.22)},
+	"muro_palicada_reto": {"name": "Paliçada", "cost": {"madeira": 2}, "half": Vector2(1.0, 0.30), "valid_half": Vector2(0.85, 0.22)},
+	"muro_palicada_canto": {"name": "Paliçada (canto)", "cost": {"madeira": 3}, "half": Vector2(1.0, 1.0), "valid_half": Vector2(0.75, 0.75)},
+	"muro_palicada_juncao_t": {"name": "Paliçada (junção T)", "cost": {"madeira": 3}, "half": Vector2(1.0, 1.0), "valid_half": Vector2(0.75, 0.75)},
+	"muro_palicada_extremidade": {"name": "Paliçada (extremidade)", "cost": {"madeira": 2}, "half": Vector2(0.75, 0.30), "valid_half": Vector2(0.60, 0.22)},
+	"muro_palicada_portao": {"name": "Paliçada (portão)", "cost": {"madeira": 4, "sucata": 1}, "half": Vector2(1.0, 0.30), "valid_half": Vector2(0.85, 0.22)},
 }
 
 static func _shelter_spec(kind: String) -> Dictionary:
@@ -276,7 +328,8 @@ static func _body_y(kind: String, pos := Vector2.ZERO) -> float:
 	var h := Terreno.altura(pos.x, pos.y)
 	if BlocoGrama.eh_bloco_grama(kind) \
 			or BlocoAreia.eh_bloco_areia(kind) \
-			or ArvoresNovas.eh_arvore_nova(kind):
+			or ArvoresNovas.eh_arvore_nova(kind) \
+			or Muros.eh_muro(kind):
 		return h
 	match kind:
 		"cama", "tenda", "mesa", "arvore", "poco":
@@ -358,14 +411,30 @@ func has_mesa_near(pos: Vector3, radius: float = MESA_RAIO_USO) -> bool:
 
 func get_obstacle_rects() -> Array:
 	# Pegadas das construções colocadas [centro, metade]
-	# para o lobo noturno contornar sem atravessar.
+	# para o lobo noturno contornar sem atravessar. Muros
+	# entram pelos bracos/pilares reais (canto/T nao
+	# bloqueiam o quadrante vazio; portao aberto so
+	# bloqueia nos pilares, o lobo passa pelo vao).
 	var out: Array = []
 	for pl in _placed:
 		var body: Node3D = pl["body"]
 		if body == null:
 			continue
-		out.append([Vector2(body.position.x, body.position.z),
-			_rotated_half(String(pl["kind"]), int(pl.get("rot", 0)))])
+		var kind := String(pl["kind"])
+		var rot := int(pl.get("rot", 0))
+		var centro := Vector2(body.position.x, body.position.z)
+		if Muros.eh_muro(kind):
+			var refs: Dictionary = pl.get("refs", {})
+			var aberto := float(refs.get("abertura", 0.0)) > 0.5
+			for r in Muros.retangulos_locais(
+					Muros.peca_do_kind(kind), aberto):
+				var metade: Vector2 = r[1]
+				if rot % 180 == 90:
+					metade = Vector2(metade.y, metade.x)
+				out.append([centro + _world_offset(r[0], rot),
+					metade])
+		else:
+			out.append([centro, _rotated_half(kind, rot)])
 	return out
 
 
@@ -479,12 +548,19 @@ func get_save_data() -> Dictionary:
 		var cell: Vector2i = p["cell"]
 		var entrada := [String(p["kind"]), int(cell.x),
 			int(cell.y), int(p.get("rot", 0))]
-		if String(p["kind"]) == "poco":
-			# 5o elemento (so poco): balde cheio no save.
+		if String(p["kind"]) == "poco" \
+				or Muros.eh_portao(String(p["kind"])):
+			# 5o elemento (poco/portao): balde cheio /
+			# portao aberto no save. Save antigo sem o
+			# 5o elemento carrega fechado/vazio.
 			var refs_p: Dictionary = p.get("refs", {})
-			var modelo_p: Node = refs_p.get("modelo")
-			entrada.append(1 if modelo_p != null \
-				and bool(modelo_p.get("cheio")) else 0)
+			if Muros.eh_portao(String(p["kind"])):
+				entrada.append(1 if float(
+					refs_p.get("alvo", 0.0)) > 0.5 else 0)
+			else:
+				var modelo_p: Node = refs_p.get("modelo")
+				entrada.append(1 if modelo_p != null \
+					and bool(modelo_p.get("cheio")) else 0)
 		placed.append(entrada)
 	var abrigo: Node3D = _main.get_node_or_null("Abrigo") as Node3D
 	var fogueira: Node3D = _main.get_node_or_null("Fogueira") as Node3D
@@ -582,6 +658,13 @@ var _rotate_btn: BotaoCircular = null
 var _move_btn: Button = null
 var _remove_btn: Button = null
 var _encher_btn: Button = null
+var _portao_btn: Button = null
+# Continuar a posicionar muros: apos Confirmar um muro,
+# o fantasma reabre com o mesmo kind/rotacao (se ainda
+# houver materiais), para fechar um patio sem voltar ao
+# Livro a cada peca. Cancelar termina a serie.
+var _continuar_kind := ""
+var _continuar_rot := 0
 # Opções Mover/Remover DENTRO do botão de interação
 # (2026-12-17, captura do Marcelo no S24): as pílulas antigas
 # projetavam-se junto à construção e tapavam o centro da tela,
@@ -694,6 +777,14 @@ func get_placed_areia_count() -> int:
 	var n := 0
 	for p in _placed:
 		if BlocoAreia.eh_bloco_areia(String(p["kind"])):
+			n += 1
+	return n
+
+
+func get_placed_muros_count() -> int:
+	var n := 0
+	for p in _placed:
+		if Muros.eh_muro(String(p["kind"])):
 			n += 1
 	return n
 
@@ -883,6 +974,17 @@ func _build_arvores_novas_parts(parent: Node, ghost: bool,
 		ArvoresNovas.variante_do_kind(kind))
 
 
+func _build_muros_parts(parent: Node, ghost: bool,
+		kind: String) -> Dictionary:
+	# Muro da variante/peca escolhida (scripts/muros.gd):
+	# mesma malha no fantasma e na solida; a solida leva
+	# caixas de colisao por peca e, no portao, a folha
+	# animavel com colisao filha do FolhaPivot.
+	return Muros.construir(parent,
+		_ghost_mat if ghost else null,
+		Muros.variante_do_kind(kind), Muros.peca_do_kind(kind))
+
+
 func _build_campfire_parts(parent: Node, ghost: bool) -> Array:
 	# Nova fogueira das folhas do Marcelo (2026-12-14): anel de
 	# pedras, troncos cruzados, brasas, chama pixel e faiscas/
@@ -941,6 +1043,10 @@ func _build_ghost(kind: String) -> Node3D:
 		_build_arvores_novas_parts(g, true, kind)
 		_main.add_child(g)
 		return g
+	if Muros.eh_muro(kind):
+		_build_muros_parts(g, true, kind)
+		_main.add_child(g)
+		return g
 	match kind:
 		"abrigo":
 			_build_shelter_parts(g, true)
@@ -983,7 +1089,7 @@ func _validation_half(kind: String, rot_deg: int) -> Vector2:
 	return h
 
 
-func _build_solid(kind: String, cell: Vector2i, rot_deg: int = 0, pos_override := Vector2.INF, balde_cheio := false) -> Node3D:
+func _build_solid(kind: String, cell: Vector2i, rot_deg: int = 0, pos_override := Vector2.INF, estado_extra := false) -> Node3D:
 	if not BUILD_DEFS.has(kind):
 		return null
 	var n := get_placed_count(kind) + 1
@@ -1012,7 +1118,8 @@ func _build_solid(kind: String, cell: Vector2i, rot_deg: int = 0, pos_override :
 	elif kind == "mesa" or kind == "arvore" or kind == "poco" \
 			or BlocoGrama.eh_bloco_grama(kind) \
 			or BlocoAreia.eh_bloco_areia(kind) \
-			or ArvoresNovas.eh_arvore_nova(kind):
+			or ArvoresNovas.eh_arvore_nova(kind) \
+			or Muros.eh_muro(kind):
 		var refs := _build_mesa_parts(body, false) \
 				if kind == "mesa" else _build_arvore_parts(body, false) \
 				if kind == "arvore" else _build_poco_parts(body, false) \
@@ -1021,8 +1128,15 @@ func _build_solid(kind: String, cell: Vector2i, rot_deg: int = 0, pos_override :
 				if BlocoGrama.eh_bloco_grama(kind) \
 				else _build_bloco_areia_parts(body, false, kind) \
 				if BlocoAreia.eh_bloco_areia(kind) \
-				else _build_arvores_novas_parts(body, false, kind)
-		if kind == "poco" and balde_cheio:
+				else _build_arvores_novas_parts(body, false, kind) \
+				if ArvoresNovas.eh_arvore_nova(kind) \
+				else _build_muros_parts(body, false, kind)
+		if Muros.eh_portao(kind) and estado_extra:
+			# Portao guardado aberto nasce aberto (sem
+			# animacao); alvo e abertura juntos.
+			refs["alvo"] = 1.0
+			Muros.definir_abertura(refs, 1.0)
+		if kind == "poco" and estado_extra:
 			# Estado do save aplicado quando o modelo
 			# entrar na arvore (_ready le "cheio").
 			(refs["modelo"] as Node).set("cheio", true)
@@ -1158,8 +1272,10 @@ func _validate(cell: Vector2i, kind: String, rot_deg: int = 0, resolved: Diction
 		# (mosaico continuo grama/areia); com o resto mantem
 		# a margem de 0,15.
 		var margem := Vector2.ZERO \
-				if _eh_bloco_terreno(kind) \
-				and _eh_bloco_terreno(String(p["kind"])) \
+				if (_eh_bloco_terreno(kind) \
+					and _eh_bloco_terreno(String(p["kind"]))) \
+				or (Muros.eh_muro(kind) \
+					and Muros.eh_muro(String(p["kind"]))) \
 			else Vector2(0.15, 0.15)
 		if _rects_overlap(c, half + margem, Vector2(b.position.x, b.position.z), ph):
 			return false
@@ -1357,6 +1473,19 @@ func _build_ui(canvas: CanvasLayer) -> void:
 	_encher_btn.visible = false
 	menu_coluna.add_child(_encher_btn)
 	menu_coluna.move_child(_encher_btn, 0)
+	# Abrir/Fechar portao: so nos portoes, no topo do
+	# mesmo menu (padrao do Encher balde do Poco).
+	_portao_btn = Button.new()
+	_portao_btn.name = "BotaoPortao"
+	_portao_btn.text = "Abrir portão"
+	_portao_btn.custom_minimum_size = Vector2(244, 44)
+	_portao_btn.add_theme_font_size_override("font_size", 19)
+	_portao_btn.focus_mode = Control.FOCUS_NONE
+	ThemedButtons.style_pill(_portao_btn, "mover")
+	_portao_btn.pressed.connect(_on_portao_pressed)
+	_portao_btn.visible = false
+	menu_coluna.add_child(_portao_btn)
+	menu_coluna.move_child(_portao_btn, 0)
 	if _botao_interagir != null:
 		_botao_interagir.add_child(_menu_opcoes)
 	else:
@@ -1485,8 +1614,14 @@ func _nearest_movable() -> Dictionary:
 		var d := Vector2(_nino.position.x - node.position.x, _nino.position.z - node.position.z).length()
 		var half: Vector2 = _rotated_half(String(entry["kind"]),
 			int(round(rad_to_deg(node.rotation.y))))
-		if d <= MOVE_RADIUS + maxf(half.x, half.y) and d < best_d:
-			best_d = d
+		# Portao tem prioridade numa linha de muro: sem
+		# isto, o reto vizinho (centro a 2 m) roubava o
+		# menu a quem esta em frente ao portao.
+		var score := d - (0.9 if Muros.eh_portao(
+			String(entry["kind"])) else 0.0)
+		if d <= MOVE_RADIUS + maxf(half.x, half.y) \
+				and score < best_d:
+			best_d = score
 			best = entry
 	return best
 
@@ -1554,8 +1689,42 @@ func _abrir_opcoes_construcao(entry: Dictionary) -> void:
 				and bool(modelo_e.get("cheio"))
 			ThemedButtons.set_text(_encher_btn,
 				"Balde já cheio" if cheio_e else "Encher balde")
+	if _portao_btn != null:
+		var eh_portao := Muros.eh_portao(String(entry["kind"])) \
+			and entry.has("entry")
+		_portao_btn.visible = eh_portao
+		if eh_portao:
+			var refs_g: Dictionary = \
+				(entry["entry"] as Dictionary).get("refs", {})
+			ThemedButtons.set_text(_portao_btn,
+				"Fechar portão" if float(
+					refs_g.get("alvo", 0.0)) > 0.5
+				else "Abrir portão")
 	if _menu_opcoes != null:
 		_menu_opcoes.visible = true
+
+
+func _on_portao_pressed() -> void:
+	# Abrir/Fechar o portao: a folha roda no FolhaPivot
+	# (~0,7 s, animacao em _process) e a colisao segue-a.
+	# O estado guarda-se no save (5o elemento).
+	var entry := _menu_entry if not _menu_entry.is_empty() \
+		else _nearest_movable()
+	if entry.is_empty() or not Muros.eh_portao(
+			String(entry.get("kind", ""))) \
+			or not entry.has("entry"):
+		return
+	var refs: Dictionary = (entry["entry"] as Dictionary).get(
+		"refs", {})
+	if refs.is_empty():
+		return
+	fechar_opcoes_construcao()
+	refs["alvo"] = 0.0 if float(refs.get("alvo", 0.0)) > 0.5 \
+		else 1.0
+	if _resources != null:
+		_resources.play_sound("madeira")
+		_resources.show_toast("Portão a abrir…" if float(
+			refs["alvo"]) > 0.5 else "Portão a fechar…")
 
 
 func _on_encher_pressed() -> void:
@@ -1643,12 +1812,16 @@ func remove_placed(entry: Dictionary) -> bool:
 		_resources.refund(refund)
 	if _resources != null:
 		_resources.play_sound("craft")
-		_resources.show_toast("%s removido — metade dos materiais de volta" if _nome_masculino(kind) else "%s removida — metade dos materiais de volta" % String(BUILD_DEFS[kind]["name"]))
+		_resources.show_toast(("%s removido — metade dos materiais de volta" if _nome_masculino(kind) else "%s removida — metade dos materiais de volta") % String(BUILD_DEFS[kind]["name"]))
 	fechar_opcoes_construcao()
 	return true
 
 
 func _nome_masculino(kind: String) -> bool:
+	if Muros.eh_muro(kind):
+		# Muro... (masculino) vs Cerca/Parede/Palicada.
+		return String(BUILD_DEFS[kind]["name"]).begins_with(
+			"Muro")
 	return kind == "poco" or kind.begins_with("bloco_") \
 		or kind in ["arvore_carvalho", "arvore_pinheiro",
 			"arvore_ipe", "arvore_mangue"]
@@ -1678,7 +1851,8 @@ func _on_move_pressed() -> void:
 
 # ---------- entrar / sair do modo ----------
 
-func start_build(kind: String) -> bool:
+func start_build(kind: String, rot_deg: int = 0,
+		continuar: bool = false) -> bool:
 	if _placing or _pending_active or not BUILD_DEFS.has(kind):
 		return false
 	if _main != null and _main.has_method("is_inventory_open") and _main.is_inventory_open():
@@ -1688,7 +1862,7 @@ func start_build(kind: String) -> bool:
 	if not can_build(kind):
 		return false
 	_kind = kind
-	_rotation_deg = 0
+	_rotation_deg = rot_deg % 360
 	_move_node = null
 	_move_entry = {}
 	_move_bed_body = null
@@ -1698,11 +1872,18 @@ func start_build(kind: String) -> bool:
 	_placing = true
 	_set_placing_flags(true)
 	_show_place_ui(kind, false)
+	if continuar:
+		# Serie de muros: o fantasma reabre sobre a peca
+		# acabada de colocar (vermelho) sem repetir o
+		# aviso de local invalido; o aviso volta nas
+		# transicoes seguintes.
+		_aviso_estado = 0
 	_update_ghost()
 	return true
 
 
 func start_move(kind: String, node: StaticBody3D, entry: Dictionary = {}) -> bool:
+	_continuar_kind = ""
 	if _placing or _pending_active or node == null:
 		return false
 	if _main != null and _main.has_method("is_inventory_open") and _main.is_inventory_open():
@@ -1800,7 +1981,7 @@ func _execute_pending() -> void:
 		if kind == "fogueira" and _resources != null and _resources.has_method("set_fire_pos"):
 			_resources.set_fire_pos(Vector3(float(cell.x), Terreno.altura(cell.x, cell.y), float(cell.y)))
 		if _resources != null:
-			_resources.show_toast("%s movido!" % label if kind == "poco" else "%s movida!" % label)
+			_resources.show_toast("%s movido!" % label if _nome_masculino(kind) else "%s movida!" % label)
 	else:
 		# Construir: a versão sólida (recursos já gastos no Confirmar),
 		# com a rotação escolhida no fantasma.
@@ -1858,6 +2039,9 @@ func confirm_placement() -> bool:
 	_pending_kind = kind
 	_pending_cell = cell
 	_pending_active = true
+	if _move_node == null and Muros.eh_muro(kind):
+		_continuar_kind = kind
+		_continuar_rot = _rotation_deg
 	_pending_t = 0.4
 	# O Nino ajoelha-se a colocar; a construção surge a meio.
 	if _nino != null and _nino.has_method("play_place"):
@@ -1869,6 +2053,7 @@ func confirm_placement() -> bool:
 
 
 func cancel_placement() -> void:
+	_continuar_kind = ""
 	if not _placing:
 		return
 	if _move_node != null:
@@ -2016,6 +2201,19 @@ func _process(delta: float) -> void:
 		_pending_t -= delta
 		if _pending_t <= 0.0:
 			_execute_pending()
+	# Serie de muros: reabrir o fantasma quando a animacao
+	# de colocar termina, se ainda houver materiais.
+	if _continuar_kind != "" and not _placing \
+			and not _pending_active:
+		if not can_build(_continuar_kind) or (_main != null \
+				and _main.has_method("is_inventory_open") \
+				and _main.is_inventory_open()):
+			_continuar_kind = ""
+		elif _nino == null or not _nino.is_busy():
+			var kind_c := _continuar_kind
+			var rot_c := _continuar_rot
+			_continuar_kind = ""
+			start_build(kind_c, rot_c, true)
 	if _placing:
 		_update_ghost()
 	elif _menu_aberto:
@@ -2054,6 +2252,19 @@ func _process(delta: float) -> void:
 	if ArvoresNovas.eh_arvore_nova(_kind) \
 			or get_placed_arvores_count() > 0:
 		ArvoresNovas.definir_rim_noite(nf)
+	if Muros.eh_muro(_kind) or get_placed_muros_count() > 0:
+		Muros.definir_rim_noite(nf)
+	# Portoes: folha roda para o alvo em ~0,7 s (suave no
+	# angulo, ver Muros.definir_abertura).
+	for p in _placed:
+		if not Muros.eh_portao(String(p["kind"])):
+			continue
+		var refs_g: Dictionary = p.get("refs", {})
+		var abertura := float(refs_g.get("abertura", 0.0))
+		var alvo := float(refs_g.get("alvo", 0.0))
+		if absf(alvo - abertura) > 0.001:
+			Muros.definir_abertura(refs_g, move_toward(
+				abertura, alvo, delta / 0.7))
 	# Mesa de Trabalho: gaveta abre com o Nino perto
 	# (uso), manivela gira enquanto abre/fecha e a bolsa
 	# oscila de leve sempre. Arvore: vento na copa e nas

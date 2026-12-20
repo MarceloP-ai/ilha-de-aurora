@@ -16,8 +16,11 @@ extends Node3D
 ## (get_survival_book_entries/state) — nada duplicado aqui.
 ## Fogueira forte e o craft avancado da Mesa de Trabalho
 ## (selo MESA enquanto travada; destrava com mesa colocada
-## e o Nino perto); Cerca/Corda são placeholders "Em breve"
-## e nunca criam nada.
+## e o Nino perto); Corda é placeholder "Em breve" e nunca
+## cria nada. Muros (2026-12-19): 8 entradas de variante
+## com seletor de peca no detalhe (Reto/Canto/Juncao T/
+## Extremidade/Portao); o kind composto
+## muro_<variante>_<peca> e o custo vem do placement.
 ## "Cabana" é só o rótulo de ecrã do id interno "abrigo".
 ##
 ## SLOTS DO INVENTÁRIO (regra do Marcelo, 2026-12-13): começam
@@ -104,6 +107,7 @@ var _aba := "inventario"
 var _filter := "tudo"
 var _selected_key := "madeira"
 var _sel_craft := "machado"
+var _peca_muro := "reto"
 var _last_sig := ""
 var _feedback := ""
 
@@ -133,6 +137,8 @@ var _det_ing: VBoxContainer = null
 var _det_note: Label = null
 var _det_action: Button = null
 var _equip_btn: Button = null
+var _peca_row: VBoxContainer = null
+var _peca_btns := {}
 
 var _equip_slot_panels := {}
 var _equip_labels := {}
@@ -309,8 +315,45 @@ func selecionar_craft(craft_id: String) -> void:
 	_refresh()
 
 
+const PECAS_MURO := [["reto", "Reto"], ["canto", "Canto"],
+	["juncao_t", "Junção T"], ["extremidade", "Extremidade"],
+	["portao", "Portão"]]
+
+
+func selecionar_peca_muro(peca: String) -> void:
+	for par in PECAS_MURO:
+		if String(par[0]) == peca:
+			_peca_muro = peca
+			_refresh(true)
+			return
+
+
+func _entry_efetiva(entry: Dictionary) -> Dictionary:
+	# Entrada de muro (variante) + peca escolhida no
+	# seletor = construcao real do placement: kind
+	# composto, custo/icone/nome da peca. O resto passa
+	# intacto.
+	if String(entry.get("kind", "")) != "muro":
+		return entry
+	var variante := String(entry.get("variante", ""))
+	var rotulo := _peca_muro
+	for par in PECAS_MURO:
+		if String(par[0]) == _peca_muro:
+			rotulo = String(par[1])
+	var efetiva := entry.duplicate()
+	var id := "muro_" + variante + "_" + _peca_muro
+	efetiva["id"] = id
+	efetiva["kind"] = "build"
+	efetiva["icon"] = id
+	efetiva["name"] = String(entry.get("name", id)) \
+		+ " — " + rotulo
+	if _placement != null:
+		efetiva["cost"] = _placement.get_cost(id)
+	return efetiva
+
+
 func estado() -> Dictionary:
-	var entry := _selected_craft_entry()
+	var entry := _entry_efetiva(_selected_craft_entry())
 	var st: Dictionary = {}
 	if not entry.is_empty() and _resources != null:
 		st = _resources.get_survival_book_state(entry)
@@ -319,6 +362,7 @@ func estado() -> Dictionary:
 		if _slot_occupied(k):
 			ocupados.append(k)
 	return {"aba": _aba, "sel_item": _selected_key, "sel_craft": _sel_craft,
+		"peca_muro": _peca_muro,
 		"ordem": _ordem.duplicate(),
 		"slots_ocupados": ocupados,
 		"sel_ocupado": _slot_occupied(_selected_key),
@@ -627,7 +671,7 @@ func _selected_craft_entry() -> Dictionary:
 
 
 func _state_signature() -> String:
-	var parts: Array = [_aba, _filter, _selected_key, _sel_craft, _feedback,
+	var parts: Array = [_aba, _filter, _selected_key, _sel_craft, _peca_muro, _feedback,
 		",".join(PackedStringArray(_ordem))]
 	if _resources != null:
 		var inv: Dictionary = _resources.get_inventory()
@@ -664,11 +708,13 @@ func _state_signature() -> String:
 				"arvore_mangue", "arvore_muda",
 				"cama"]:
 			parts.append(str(_placement.get_placed_count(kind)))
+		if _placement.has_method("get_placed_muros_count"):
+			parts.append(str(_placement.get_placed_muros_count()))
 	return "|".join(parts)
 
 
 func tentar_craft() -> bool:
-	var entry := _selected_craft_entry()
+	var entry := _entry_efetiva(_selected_craft_entry())
 	if entry.is_empty() or _resources == null:
 		return false
 	var st: Dictionary = _resources.get_survival_book_state(entry)
@@ -913,7 +959,8 @@ func _refresh_crafts() -> void:
 	for entry in entries:
 		var id := String(entry.get("id", ""))
 		if _craft_btns.has(id):
-			var st: Dictionary = _resources.get_survival_book_state(entry)
+			var st: Dictionary = _resources.get_survival_book_state(
+				_entry_efetiva(entry))
 			_estilo_celula(_craft_btns[id], id == _sel_craft,
 				String(st.get("estado", "")) != "ok")
 
@@ -1001,8 +1048,14 @@ func _refresh_detalhe() -> void:
 		c.queue_free()
 	for c in _det_ing.get_children():
 		c.queue_free()
+	if _peca_row != null:
+		_peca_row.visible = _aba == "livro" and String(
+			_selected_craft_entry().get("kind", "")) == "muro"
+		for peca in _peca_btns:
+			_estilo_peca_btn(_peca_btns[peca],
+				String(peca) == _peca_muro)
 	if _aba == "livro":
-		var sel := _selected_craft_entry()
+		var sel := _entry_efetiva(_selected_craft_entry())
 		if sel.is_empty():
 			return
 		_det_icon_box.add_child(_icone(String(sel.get("icon", _sel_craft)), 96))
@@ -1817,6 +1870,25 @@ func _estilo_botao_pequeno(b: Button) -> void:
 	b.add_theme_constant_override("shadow_offset_y", 1)
 
 
+func _estilo_peca_btn(b: Button, selecionado: bool) -> void:
+	# Peca escolhida em folha verde; as outras em madeira
+	# (mesma familia dos botoes pequenos).
+	var tipo := "BotaoFolha" if selecionado else "BotaoMadeira"
+	for state in ["normal", "hover", "pressed", "disabled",
+			"focus"]:
+		var st := IlhaGohud.estilo_box(tipo, state)
+		if st is StyleBoxFlat:
+			(st as StyleBoxFlat).set_corner_radius_all(12)
+		b.add_theme_stylebox_override(state, st)
+	b.add_theme_color_override("font_color",
+		Color(1, 0.97, 0.88))
+	b.add_theme_color_override("font_hover_color", Color.WHITE)
+	b.add_theme_color_override("font_shadow_color",
+		Color(0, 0, 0, 0.5))
+	b.add_theme_constant_override("shadow_offset_x", 1)
+	b.add_theme_constant_override("shadow_offset_y", 1)
+
+
 func _build_grade_inventario() -> Control:
 	var page := VBoxContainer.new()
 	page.add_theme_constant_override("separation", 10)
@@ -1919,12 +1991,41 @@ func _build_detalhe() -> Control:
 	_det_icon_box = centro
 	_det_title = _label("", 24)
 	_det_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_det_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_det_title.custom_minimum_size = Vector2(0, 0)
 	col.add_child(_det_title)
 	_det_desc = _label("", 15, COL_MUTED)
 	_det_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_det_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	col.add_child(_det_desc)
 	_desc_label = _det_desc
+	# Seletor de peca dos muros (so nas 8 variantes):
+	# Reto/Canto/Juncao T/Extremidade/Portao.
+	_peca_row = VBoxContainer.new()
+	_peca_row.name = "SeletorPecaMuro"
+	_peca_row.add_theme_constant_override("separation", 6)
+	var peca_titulo := _label("Peça:", 15, COL_MUTED)
+	_peca_row.add_child(peca_titulo)
+	var peca_grade := GridContainer.new()
+	peca_grade.columns = 2
+	peca_grade.add_theme_constant_override("h_separation", 6)
+	peca_grade.add_theme_constant_override("v_separation", 6)
+	_peca_row.add_child(peca_grade)
+	for par in PECAS_MURO:
+		var peca := String(par[0])
+		var b := Button.new()
+		b.name = "BotaoPeca" + peca.capitalize().replace(" ", "")
+		b.text = String(par[1])
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(0, 38)
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_size_override("font_size", 14)
+		_estilo_peca_btn(b, peca == _peca_muro)
+		b.pressed.connect(selecionar_peca_muro.bind(peca))
+		peca_grade.add_child(b)
+		_peca_btns[peca] = b
+	_peca_row.visible = false
+	col.add_child(_peca_row)
 	col.add_child(HSeparator.new())
 	_det_ing = VBoxContainer.new()
 	_det_ing.add_theme_constant_override("separation", 7)
