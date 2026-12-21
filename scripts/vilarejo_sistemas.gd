@@ -354,6 +354,8 @@ func _estado_vila() -> Dictionary:
 		"energia": vila.zona_energia,
 		"inventario": vila.zona_inventario.duplicate(),
 		"desgaste": vila.zona_desgaste_equipamento,
+		"arco_nivel": vila.zona_arco_nivel,
+		"arco_xp": vila.zona_arco_xp,
 		"rui_conhecido": vila.rui_conhecido,
 		"forja_conhecida": vila.rui_forja_conhecida,
 		"ordem_mochila": _ordem_mochila.duplicate()}
@@ -377,6 +379,12 @@ func _aplicar_estado(d: Dictionary) -> void:
 		vila.zona_inventario = (d["inventario"] as Dictionary).duplicate()
 	vila.zona_desgaste_equipamento = clampf(
 		float(d.get("desgaste", 0.0)), 0.0, 100.0)
+	# Save v4 antigo sem nível de arco: começa Nv.1/0 XP.
+	vila.zona_arco_nivel = clampi(
+		int(d.get("arco_nivel", 1)), 1, 10)
+	vila.zona_arco_xp = maxi(0, int(d.get("arco_xp", 0)))
+	if vila.zona_arco_nivel >= 10:
+		vila.zona_arco_xp = 0
 	vila.rui_conhecido = bool(d.get("rui_conhecido", false))
 	vila.rui_forja_conhecida = bool(d.get("forja_conhecida", false))
 	if d.get("ordem_mochila") is Array:

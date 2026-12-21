@@ -29,7 +29,14 @@ inicial jogável.
   interno continua "Ilha de Aurora" para não esconder
   dados. A ilha antiga fica arquivada no código
   (`scenes/main.tscn`), fora do caminho inicial.
-- Auditoria: `--rapido` na cena do vilarejo (96 checks),
+- Arco: mira com tremor e nível persistente no save v4
+  (save antigo sem os campos começa Nv.1/0 XP). XP por
+  acerto — centro 12, anéis 9/6/3, boneco 5; subir pede
+  30 XP no Nv.1 e +25 por nível até ao Nv.10. Tremor cai
+  com o nível e sobe com distância, energia baixa,
+  desgaste e fadiga de segurar; arrasto de dedo ou
+  joystick compensa, botão cancela a mira.
+- Auditoria: `--rapido` na cena do vilarejo (98 checks),
   `--integracao` no boot completo (sistemas/save/painéis/
   captura) e `tools/auditar_loading.gd -- --rapido` (CI).
 - Prova no S24 pendente: FPS/toque/legibilidade não estão

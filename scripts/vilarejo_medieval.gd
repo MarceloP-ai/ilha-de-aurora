@@ -342,6 +342,7 @@ var zona_botao_interagir: Button
 var zona_botao_ataque: Button
 var zona_botao_esquiva: Button
 var zona_botao_arco: Button
+var zona_botao_cancelar_mira: Button
 var zona_joystick_base: Panel
 var zona_joystick_botao: Label
 var zona_modo := ""
@@ -370,12 +371,27 @@ var zona_arco: Node3D
 var zona_aljava: Node3D
 var zona_mira_anel: MeshInstance3D
 var zona_mira_linha: MeshInstance3D
+var zona_mira_ponto_no: MeshInstance3D
 var zona_mirando := false
 var zona_mira_alvo: Dictionary = {}
 var zona_pontos_arco := 0
 var zona_acertos_arco := 0
 var zona_arco_recarga := 0.0
 var zona_ultimo_anel := 0
+# Mira com tremor + nível de arco (ordem do Marcelo,
+# 2026-12-21): XP persistente no save v4, tremor menor e
+# estabilização mais rápida conforme o nível sobe.
+const ARCO_NIVEL_MAX := 10
+var zona_arco_nivel := 1
+var zona_arco_xp := 0
+var zona_mira_tempo := 0.0
+var zona_mira_ajuste := Vector2.ZERO
+var zona_mira_ponto := Vector2.ZERO
+var zona_mira_amplitude := 0.0
+var zona_mira_estabilidade := 100
+var zona_mira_fase := 0.0
+var zona_mira_toque_indice := -1
+var zona_ultimo_xp_arco := 0
 var zona_marcador: Label3D
 var zona_marcador_anel: MeshInstance3D
 var zona_marcador_feixe: MeshInstance3D
@@ -13433,7 +13449,7 @@ func _zona_hud_criar() -> void:
 	zona_rotulo_relogio.horizontal_alignment = \
 		HORIZONTAL_ALIGNMENT_CENTER
 	zona_rotulo_relogio.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	zona_painel_treino = _zona_painel_hud(0.012, 0.115, 0.315, 0.200)
+	zona_painel_treino = _zona_painel_hud(0.012, 0.125, 0.330, 0.238)
 	zona_rotulo_treino = _zona_label_hud(zona_painel_treino, "", 21,
 		Color(0.82, 0.96, 1.0))
 	zona_painel_treino.visible = false
@@ -13486,6 +13502,19 @@ func _zona_hud_criar() -> void:
 	zona_botao_arco.anchor_top = 0.625
 	zona_botao_arco.anchor_right = 0.848
 	zona_botao_arco.anchor_bottom = 0.755
+	zona_botao_cancelar_mira = _zona_botao_hud(raiz,
+		"✕ Cancelar", _zona_cancelar_mira)
+	zona_botao_cancelar_mira.anchor_left = 0.858
+	zona_botao_cancelar_mira.anchor_top = 0.575
+	zona_botao_cancelar_mira.anchor_right = 0.985
+	zona_botao_cancelar_mira.anchor_bottom = 0.690
+	zona_botao_cancelar_mira.offset_left = 0
+	zona_botao_cancelar_mira.offset_top = 0
+	zona_botao_cancelar_mira.offset_right = 0
+	zona_botao_cancelar_mira.offset_bottom = 0
+	zona_botao_cancelar_mira.visible = false
+	zona_botao_cancelar_mira.add_theme_font_size_override(
+		"font_size", 23)
 	zona_botao_interagir = _zona_botao_hud(raiz,
 		"💬 Falar com Rui", _zona_interagir_perto)
 	zona_botao_interagir.anchor_left = 0.39
@@ -13690,7 +13719,7 @@ func _zona_atualizar_hud() -> void:
 	zona_rotulo_objetivo.text = _zona_objetivo_texto() \
 		+ ("  ·  " + _zona_seta_objetivo() if zona_objetivo < 7 else "")
 	zona_rotulo_recursos.text = "♥ %d  ⚡ %d  ◉ %d
-Exploração %d/6 · desgaste %d%%" % [
+Exploração %d/6 · desg. %d%%" % [
 		int(zona_vida), int(zona_energia), zona_moedas,
 		clampi(zona_objetivo, 0, 6),
 		int(round(zona_desgaste_equipamento))]
@@ -13701,11 +13730,17 @@ Exploração %d/6 · desgaste %d%%" % [
 	var pontos := ""
 	for i in 3:
 		pontos += "●" if i < mini(acertos, 3) else "○"
-	zona_rotulo_treino.text = "Bonecos %s · Esquiva %s\nArco %d pts · Flechas %d%s" % [
+	var xp_prox := _zona_arco_xp_proximo()
+	var xp_txt := "MAX" if xp_prox <= 0 else "%d/%d XP" % [
+		zona_arco_xp, xp_prox]
+	var mira_txt := ""
+	if zona_mirando:
+		mira_txt = " · MIRANDO · estabilidade %d%%" % \
+			zona_mira_estabilidade
+	zona_rotulo_treino.text = "Bonecos %s · Esquiva %s\nArco Nv.%d · %s · %d pts\nFlechas %d%s" % [
 		pontos, "●" if zona_esquiva_feita else "○",
-		zona_pontos_arco,
-		int(zona_inventario.get("flechas_treino", 0)),
-		" · MIRANDO" if zona_mirando else ""]
+		zona_arco_nivel, xp_txt, zona_pontos_arco,
+		int(zona_inventario.get("flechas_treino", 0)), mira_txt]
 	var mostrar_treino := zona_modo == "" and (zona_objetivo >= 4 \
 		or zona_jogador_pos.distance_to(TREINO_CENTRO) < 10.0)
 	zona_painel_treino.visible = mostrar_treino
@@ -13714,6 +13749,8 @@ Exploração %d/6 · desgaste %d%%" % [
 		and not cat_dentro and not tab_dentro and not fer_dentro
 	zona_botao_ataque.visible = botoes_ok
 	zona_botao_esquiva.visible = botoes_ok
+	if zona_botao_cancelar_mira != null:
+		zona_botao_cancelar_mira.visible = botoes_ok and zona_mirando
 	if zona_botao_arco != null:
 		zona_botao_arco.visible = botoes_ok
 		zona_botao_arco.text = "➹ Atirar" if zona_mirando else "➹ Arco"
@@ -14931,10 +14968,26 @@ func _zona_posicao_livre(p: Vector2) -> bool:
 func _zona_mover(delta: float) -> void:
 	if zona_jogador == null:
 		return
-	if zona_mirando and not _zona_dentro_treino(zona_jogador_pos):
-		zona_mirando = false
-		zona_mira_alvo = {}
-		_zona_atualizar_hud()
+	if zona_mirando and (not _zona_dentro_treino(zona_jogador_pos)
+			or cat_dentro or tab_dentro or fer_dentro
+			or zona_modo != ""
+			or int(zona_inventario.get("flechas_treino", 0)) <= 0
+			or zona_energia < 4.0):
+		_zona_cancelar_mira("Mira cancelada.")
+	if zona_mirando:
+		# Joystick vira ajuste fino da mira; Nino fica parado
+		# com o arco erguido (sem andar mirando).
+		if zona_joystick.length() > 0.12:
+			_zona_mira_ajustar(Vector2(zona_joystick.x,
+				-zona_joystick.y) * delta * 0.85)
+		zona_velocidade = zona_velocidade.move_toward(
+			Vector2.ZERO, delta * 30.0)
+		zona_jogador.position = Vector3(zona_jogador_pos.x,
+			_zona_altura_jogador(zona_jogador_pos),
+			zona_jogador_pos.y)
+		zona_jogador.set("move_direction", Vector3.ZERO)
+		zona_jogador.set("is_running", false)
+		return
 	if zona_modo != "":
 		zona_velocidade = zona_velocidade.move_toward(Vector2.ZERO,
 			delta * 26.0)
@@ -15137,8 +15190,8 @@ func _zona_equipamento_criar() -> void:
 	zona_mira_anel = MeshInstance3D.new()
 	zona_mira_anel.name = "MiraArcoAnel"
 	var torus_mira := TorusMesh.new()
-	torus_mira.inner_radius = 0.78
-	torus_mira.outer_radius = 0.90
+	torus_mira.inner_radius = 0.30
+	torus_mira.outer_radius = 0.39
 	torus_mira.rings = 28
 	torus_mira.ring_segments = 5
 	torus_mira.material = _mat(Color(1.0, 0.78, 0.28, 0.85), 0.4, 1.2)
@@ -15157,6 +15210,19 @@ func _zona_equipamento_criar() -> void:
 		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	zona_mira_linha.visible = false
 	add_child(zona_mira_linha)
+	zona_mira_ponto_no = MeshInstance3D.new()
+	zona_mira_ponto_no.name = "MiraArcoPonto"
+	var esfera_mira := SphereMesh.new()
+	esfera_mira.radius = 0.075
+	esfera_mira.height = 0.15
+	esfera_mira.radial_segments = 10
+	esfera_mira.rings = 6
+	esfera_mira.material = _mat(Color(1.0, 0.30, 0.18, 0.95), 0.3, 1.6)
+	zona_mira_ponto_no.mesh = esfera_mira
+	zona_mira_ponto_no.cast_shadow = \
+		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	zona_mira_ponto_no.visible = false
+	add_child(zona_mira_ponto_no)
 	# Anel de interação com NPC não é criado sem NPCs.
 	_zona_atualizar_equipamento()
 
@@ -15226,11 +15292,16 @@ func _zona_atualizar_equipamento() -> void:
 	if zona_mira_anel != null:
 		zona_mira_anel.visible = mira_ok
 		zona_mira_linha.visible = mira_ok
+		if zona_mira_ponto_no != null:
+			zona_mira_ponto_no.visible = mira_ok
 	if mira_ok:
 		var alvo_pos: Vector2 = zona_mira_alvo["pos"]
 		var alvo_3d := Vector3(alvo_pos.x + 0.25,
-			float(zona_mira_alvo["centro_y"]), alvo_pos.y)
+			float(zona_mira_alvo["centro_y"]) + zona_mira_ponto.y,
+			alvo_pos.y + zona_mira_ponto.x)
 		zona_mira_anel.position = alvo_3d
+		if zona_mira_ponto_no != null:
+			zona_mira_ponto_no.position = alvo_3d + Vector3(0.06, 0, 0)
 		zona_mira_anel.rotation.z = PI / 2.0
 		var pulso_mira := 1.0 + sin(tempo_anim * 4.0) * 0.04
 		zona_mira_anel.scale = Vector3.ONE * pulso_mira
@@ -15308,17 +15379,112 @@ func _zona_dentro_treino(p: Vector2) -> bool:
 		and p.y >= TREINO_Z0 - 0.5 and p.y <= TREINO_Z1 + 0.5
 
 
+func _zona_arco_xp_proximo() -> int:
+	# Curva legível: Nv.1->2 pede 30 XP; cada nível seguinte
+	# pede +25. Centro (12 XP) sobe em ~3 tiros bons no
+	# início; perto do máximo, ~25 tiros bons por nível.
+	if zona_arco_nivel >= ARCO_NIVEL_MAX:
+		return 0
+	return 30 + (zona_arco_nivel - 1) * 25
+
+
+func _zona_arco_ganhar_xp(xp: int) -> bool:
+	zona_ultimo_xp_arco = xp
+	if xp <= 0 or zona_arco_nivel >= ARCO_NIVEL_MAX:
+		return false
+	zona_arco_xp += xp
+	var subiu := false
+	while zona_arco_nivel < ARCO_NIVEL_MAX \
+			and zona_arco_xp >= _zona_arco_xp_proximo():
+		zona_arco_xp -= _zona_arco_xp_proximo()
+		zona_arco_nivel += 1
+		subiu = true
+	if zona_arco_nivel >= ARCO_NIVEL_MAX:
+		zona_arco_xp = 0
+	return subiu
+
+
+func _zona_mira_amplitude_base(nivel: int) -> float:
+	# Amplitude (m no plano do alvo): 0,34 m no Nv.1 caindo
+	# ~18% por nível até ~0,06 m no Nv.10.
+	return maxf(0.055, 0.34 * pow(0.82, float(nivel - 1)))
+
+
+func _zona_mira_calcular() -> void:
+	# Ponto real da mira = ajuste do jogador + tremor.
+	# Fatores: nível, distância, energia baixa, desgaste e
+	# fadiga de segurar; estabiliza no início e cansa depois.
+	if zona_mira_alvo.is_empty():
+		zona_mira_ponto = zona_mira_ajuste
+		zona_mira_amplitude = 0.0
+		zona_mira_estabilidade = 100
+		return
+	var dist := zona_jogador_pos.distance_to(zona_mira_alvo["pos"])
+	var amp := _zona_mira_amplitude_base(zona_arco_nivel)
+	amp *= 0.70 + dist / 22.0
+	if zona_energia < 50.0:
+		amp *= 1.0 + (50.0 - zona_energia) / 50.0 * 0.45
+	amp *= 1.0 + zona_desgaste_equipamento / 100.0 * 0.55
+	var estabiliza := maxf(0.35, 1.05 - float(zona_arco_nivel - 1) * 0.08)
+	var fator_tempo := 1.0
+	if zona_mira_tempo < estabiliza:
+		fator_tempo = lerpf(1.18, 0.80, zona_mira_tempo / estabiliza)
+	elif zona_mira_tempo > 2.4:
+		fator_tempo = 0.80 + minf(0.95, (zona_mira_tempo - 2.4) * 0.24)
+	else:
+		fator_tempo = 0.80
+	amp *= fator_tempo
+	zona_mira_amplitude = amp
+	var vel := lerpf(2.55, 1.35,
+		float(zona_arco_nivel - 1) / float(ARCO_NIVEL_MAX - 1))
+	var t := zona_mira_tempo * vel + zona_mira_fase
+	var tremor := Vector2(
+		sin(t * 2.1) + 0.45 * sin(t * 5.3 + 1.7),
+		cos(t * 1.7 + 0.6) + 0.45 * sin(t * 4.1 + 0.4)) / 1.45
+	zona_mira_ponto = zona_mira_ajuste + tremor * amp
+	zona_mira_estabilidade = clampi(int(round(
+		100.0 * (1.0 - amp / (amp + 0.30)))), 5, 98)
+
+
+func _zona_mira_ajustar(delta_ajuste: Vector2) -> void:
+	zona_mira_ajuste += delta_ajuste
+	if zona_mira_ajuste.length() > 0.60:
+		zona_mira_ajuste = zona_mira_ajuste.normalized() * 0.60
+	_zona_mira_calcular()
+
+
+func _zona_cancelar_mira(aviso := "") -> void:
+	if not zona_mirando:
+		return
+	zona_mirando = false
+	zona_mira_alvo = {}
+	zona_mira_tempo = 0.0
+	zona_mira_ajuste = Vector2.ZERO
+	zona_mira_ponto = Vector2.ZERO
+	zona_mira_toque_indice = -1
+	if aviso != "":
+		_zona_aviso(aviso)
+	_zona_atualizar_equipamento()
+	_zona_atualizar_hud()
+
+
+func _zona_mira_process(delta: float) -> void:
+	if not zona_mirando:
+		return
+	zona_mira_tempo += delta
+	# Segurar cansa: energia drena devagar só mirando.
+	zona_energia = maxf(0.0, zona_energia - delta * 1.6)
+	_zona_mira_calcular()
+	if int(zona_mira_tempo * 8.0) != int((zona_mira_tempo - delta) * 8.0):
+		_zona_atualizar_hud()
+
+
 func _zona_arco_botao() -> void:
 	# Toque 1: mira (anel + linha no alvo, Nino vira para ele).
 	# Toque 2: atira. Simples e legível no isométrico/toque.
-	if cat_dentro:
-		_zona_aviso("Dentro da catedral, sem combate.")
-		return
-	if tab_dentro:
-		_zona_aviso("Dentro da taberna, sem combate.")
-		return
-	if fer_dentro:
-		_zona_aviso("Dentro da loja do ferreiro, sem combate.")
+	if cat_dentro or tab_dentro or fer_dentro:
+		_zona_cancelar_mira()
+		_zona_aviso("Dentro de edifício, sem combate.")
 		return
 	if zona_modo != "" or zona_arco_recarga > 0.0:
 		return
@@ -15343,9 +15509,14 @@ func _zona_arco_botao() -> void:
 		return
 	zona_mirando = true
 	zona_mira_alvo = alvo
+	zona_mira_tempo = 0.0
+	zona_mira_ajuste = Vector2.ZERO
+	zona_mira_fase = float(zona_acertos_arco * 37 % 17) * 0.41
 	var para: Vector2 = alvo["pos"] - zona_jogador_pos
 	zona_jogador_dir = para.normalized()
-	_zona_aviso("Mirando a %d m — toque Atirar." % int(round(para.length())))
+	zona_velocidade = Vector2.ZERO
+	_zona_mira_calcular()
+	_zona_aviso("Mirando a %d m — arraste/joystick ajusta, Atirar solta." % int(round(para.length())))
 	_zona_atualizar_equipamento()
 	_zona_atualizar_hud()
 
@@ -15384,8 +15555,13 @@ func _zona_atirar_flecha() -> bool:
 	if not zona_mirando or zona_mira_alvo.is_empty():
 		return false
 	var alvo: Dictionary = zona_mira_alvo
+	_zona_mira_calcular()
+	var ponto_tiro := zona_mira_ponto
 	zona_mirando = false
 	zona_mira_alvo = {}
+	zona_mira_tempo = 0.0
+	zona_mira_ajuste = Vector2.ZERO
+	zona_mira_ponto = Vector2.ZERO
 	zona_inventario["flechas_treino"] = maxi(0,
 		int(zona_inventario.get("flechas_treino", 0)) - 1)
 	zona_arco_recarga = 0.55
@@ -15396,12 +15572,13 @@ func _zona_atirar_flecha() -> bool:
 		_zona_altura_jogador(zona_jogador_pos) + 1.55,
 		zona_jogador_pos.y)
 	var destino_pos: Vector2 = alvo["pos"]
-	# Erro honesto: fora da lane do alvo e longe, o tiro
-	# desvia; alinhado na lane, acerta perto do centro.
-	var lateral := clampf((zona_jogador_pos.y - destino_pos.y)
-		* 0.16, -0.55, 0.55)
+	# Ponto real da mira no instante do tiro (tremor +
+	# ajuste do jogador) + resíduo honesto de lane/queda.
+	var lateral := ponto_tiro.x + clampf(
+		(zona_jogador_pos.y - destino_pos.y) * 0.05, -0.18, 0.18)
 	var dist := zona_jogador_pos.distance_to(destino_pos)
-	var vertical := clampf((dist - 6.0) * 0.035, -0.10, 0.30)
+	var vertical := ponto_tiro.y + clampf(
+		(dist - 6.0) * 0.012, -0.04, 0.10)
 	var destino := Vector3(destino_pos.x + signf(zona_jogador_pos.x - destino_pos.x) * 0.16,
 		float(alvo["centro_y"]) + vertical,
 		destino_pos.y + lateral)
@@ -15502,8 +15679,10 @@ func _zona_flecha_impacto(alvo: Dictionary, destino: Vector3) -> void:
 		zona_acertos_arco += 1
 		zona_pontos_arco += 5
 		zona_ultimo_anel = 5
-		_zona_aviso("Flecha no boneco! +5 pts" if primeira
-			else "Bom tiro no boneco! +5 pts")
+		var subiu_b := _zona_arco_ganhar_xp(5)
+		_zona_aviso(("Flecha no boneco! +5 pts · +5 XP" if primeira
+			else "Bom tiro no boneco! +5 pts · +5 XP")
+			+ (" · Arco Nv.%d!" % zona_arco_nivel if subiu_b else ""))
 	else:
 		var dy := destino.y - float(alvo["centro_y"])
 		var dz := destino.z - (alvo["pos"] as Vector2).y
@@ -15523,8 +15702,11 @@ func _zona_flecha_impacto(alvo: Dictionary, destino: Vector3) -> void:
 			zona_acertos_arco += 1
 			zona_pontos_arco += pontos
 			zona_ultimo_anel = pontos
-			_zona_aviso("Acertou o alvo! +%d pts (total %d)" % [
-				pontos, zona_pontos_arco])
+			var xp_ganho: int = int({10: 12, 8: 9, 5: 6, 2: 3}[pontos])
+			var subiu := _zona_arco_ganhar_xp(xp_ganho)
+			_zona_aviso("Acertou o alvo! +%d pts · +%d XP%s" % [
+				pontos, xp_ganho,
+				" · Arco Nv.%d!" % zona_arco_nivel if subiu else ""])
 		else:
 			zona_ultimo_anel = 0
 			_zona_aviso("Passou do anel — flecha no fardo.")
@@ -15609,6 +15791,13 @@ func _zona_reiniciar_estado() -> void:
 	zona_mira_alvo = {}
 	zona_pontos_arco = 0
 	zona_acertos_arco = 0
+	zona_arco_nivel = 1
+	zona_arco_xp = 0
+	zona_mira_tempo = 0.0
+	zona_mira_ajuste = Vector2.ZERO
+	zona_mira_ponto = Vector2.ZERO
+	zona_mira_toque_indice = -1
+	zona_ultimo_xp_arco = 0
 	zona_arco_recarga = 0.0
 	zona_ultimo_anel = 0
 	for flecha_r in zona_flechas:
@@ -15668,6 +15857,7 @@ func _zona_process(delta: float) -> void:
 			zona_painel_aviso.visible = false
 	if int(tempo_anim * 8.0) != int((tempo_anim - delta) * 8.0):
 		_zona_atualizar_hud()
+	_zona_mira_process(delta)
 	_zona_flechas_process(delta)
 	_zona_mover(delta)
 	_cat_atualizar_visual(delta)
@@ -15745,7 +15935,10 @@ func _input(evento: InputEvent) -> void:
 			KEY_F, KEY_L:
 				_zona_arco_botao()
 			KEY_ESCAPE:
-				_zona_fechar_paineis()
+				if zona_mirando:
+					_zona_cancelar_mira("Mira cancelada.")
+				else:
+					_zona_fechar_paineis()
 	var tamanho := get_viewport().get_visible_rect().size
 	var area_joystick := Rect2(tamanho * Vector2(0.018, 0.68),
 		tamanho * Vector2(0.12, 0.23))
@@ -15766,11 +15959,22 @@ func _input(evento: InputEvent) -> void:
 				zona_joystick_botao.offset_right = 32.0
 				zona_joystick_botao.offset_top = -32.0
 				zona_joystick_botao.offset_bottom = 32.0
-	elif evento is InputEventScreenDrag and zona_joystick_ativo \
-			and (evento as InputEventScreenDrag).index \
-			== zona_joystick_indice:
-		_zona_joystick_mover((evento as InputEventScreenDrag).position,
-			area_joystick)
+	elif evento is InputEventScreenDrag:
+		var arrasto := evento as InputEventScreenDrag
+		if zona_joystick_ativo and arrasto.index == zona_joystick_indice:
+			_zona_joystick_mover(arrasto.position, area_joystick)
+		elif zona_mirando and zona_modo == "" \
+				and arrasto.index != zona_joystick_indice:
+			# Arrasto fora do joystick/botões compensa o tremor:
+			# direita/esquerda = lateral, cima = sobe a mira.
+			_zona_mira_ajustar(Vector2(arrasto.relative.x,
+				-arrasto.relative.y) * 0.0028)
+	elif evento is InputEventMouseMotion and zona_mirando \
+			and zona_modo == "" and (evento as InputEventMouseMotion) \
+			.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		var movimento := evento as InputEventMouseMotion
+		_zona_mira_ajustar(Vector2(movimento.relative.x,
+			-movimento.relative.y) * 0.0028)
 
 
 func _zona_joystick_mover(pos: Vector2, area: Rect2) -> void:
@@ -17491,6 +17695,74 @@ func _zona_auditar() -> void:
 		and zona_botao_arco.custom_minimum_size.y >= 52.0,
 		"sem arco/sem flecha/fora recusam; lane 9 m acerta +%d pts; reposição no suporte; %d flechas fincadas (máx 8)" % [
 			zona_ultimo_anel, zona_flechas.size()])
+	# Mira com tremor + nível de arco (2026-12-21): amplitude
+	# cai com nível, sobe com fadiga/energia baixa/desgaste/
+	# distância; XP sobe de nível; arrasto ajusta; cancela.
+	_zona_reiniciar_estado()
+	zona_hud.visible = true
+	zona_inventario["arco_treino"] = 1
+	zona_inventario["flechas_treino"] = 12
+	zona_energia = 100.0
+	zona_desgaste_equipamento = 0.0
+	_zona_teleportar(Vector2(24.2, 0.4), Vector2(-1, 0))
+	zona_arco_recarga = 0.0
+	_zona_arco_botao()
+	var mira_tremor_ok := zona_mirando
+	zona_mira_tempo = 1.5
+	_zona_mira_calcular()
+	var amp_nv1 := zona_mira_amplitude
+	var ponto_nv1 := zona_mira_ponto
+	zona_arco_nivel = 5
+	_zona_mira_calcular()
+	var amp_nv5 := zona_mira_amplitude
+	zona_arco_nivel = 10
+	_zona_mira_calcular()
+	var amp_nv10 := zona_mira_amplitude
+	zona_arco_nivel = 1
+	zona_mira_tempo = 6.0
+	_zona_mira_calcular()
+	var amp_fadiga := zona_mira_amplitude
+	zona_mira_tempo = 1.5
+	zona_energia = 10.0
+	_zona_mira_calcular()
+	var amp_energia := zona_mira_amplitude
+	zona_energia = 100.0
+	zona_desgaste_equipamento = 90.0
+	_zona_mira_calcular()
+	var amp_desgaste := zona_mira_amplitude
+	zona_desgaste_equipamento = 0.0
+	_zona_mira_calcular()
+	var fatores_ok := amp_nv1 > amp_nv5 and amp_nv5 > amp_nv10 \
+		and amp_fadiga > amp_nv1 and amp_energia > amp_nv1 \
+		and amp_desgaste > amp_nv1 and ponto_nv1.length() > 0.01
+	zona_mira_ajuste = Vector2.ZERO
+	var arrasto_mira := InputEventScreenDrag.new()
+	arrasto_mira.index = 3
+	arrasto_mira.position = Vector2(700, 300)
+	arrasto_mira.relative = Vector2(100, -50)
+	_input(arrasto_mira)
+	var ajuste_ok := zona_mira_ajuste.x > 0.2 \
+		and zona_mira_ajuste.y > 0.1
+	_zona_atualizar_hud()
+	var hud_arco_ok := zona_rotulo_treino.text.contains("Arco Nv.1") \
+		and zona_rotulo_treino.text.contains("XP") \
+		and zona_rotulo_treino.text.contains("estabilidade") \
+		and zona_botao_cancelar_mira.visible
+	_zona_cancelar_mira()
+	var cancelar_ok := not zona_mirando and zona_mira_alvo.is_empty()
+	zona_arco_nivel = 1
+	zona_arco_xp = 28
+	var subiu_ok := _zona_arco_ganhar_xp(12) \
+		and zona_arco_nivel == 2 and zona_arco_xp == 10 \
+		and _zona_arco_xp_proximo() == 55
+	_check("arco_mira_tremor_nivel",
+		mira_tremor_ok and fatores_ok and ajuste_ok
+		and hud_arco_ok and cancelar_ok and subiu_ok,
+		"amp Nv1 %.3f Nv5 %.3f Nv10 %.3f fadiga %.3f energia %.3f desgaste %.3f; arrasto ajusta, HUD Nv/XP/estabilidade, cancelar, XP 28+12->Nv2" % [
+			amp_nv1, amp_nv5, amp_nv10, amp_fadiga,
+			amp_energia, amp_desgaste])
+	_zona_reiniciar_estado()
+	zona_hud.visible = true
 	# Varredura 2026-12-21: multitouch do joystick (soltar o
 	# dedo dos botões não cancela o movimento), portão
 	# atravessável, deque do píer e água sem destino vidro.
@@ -17560,7 +17832,7 @@ func _zona_auditar() -> void:
 		and zona_botao_ataque.custom_minimum_size.y >= 52.0
 		and zona_botao_esquiva.custom_minimum_size.y >= 52.0
 		and zona_rotulo_objetivo.get_theme_font_size("font_size") >= 25
-		and zona_rotulo_recursos.text.contains("desgaste"),
+		and zona_rotulo_recursos.text.contains("desg."),
 		"diálogo/prompt só do Rui, sem loja; objetivo/recursos/moedas/desgaste/treino/joystick legíveis")
 	# Colisão fina do jogador: barraca bloqueia, rua anda.
 	_zona_reiniciar_estado()
@@ -17596,6 +17868,8 @@ func _zona_resumo_estado() -> Dictionary:
 		"bonecos_treino": zona_bonecos.size(),
 		"alvos_arco": zona_alvos.size(),
 		"pontos_arco": zona_pontos_arco,
+		"arco_nivel": zona_arco_nivel,
+		"arco_xp": zona_arco_xp,
 		"equipamento_treino": int(zona_inventario.get("espada_treino", 0))}
 
 
@@ -19842,17 +20116,42 @@ func _ready() -> void:
 		await _capturar("63-treino-closeup-alvo.png", vtr[0], vtr[1], vtr[2])
 		_zona_teleportar(Vector2(21.4, 0.4), Vector2(-1, 0))
 		zona_arco_recarga = 0.0
+		zona_arco_nivel = 1
+		zona_arco_xp = 18
 		_zona_arco_botao()
+		zona_mira_tempo = 0.85
+		_zona_mira_calcular()
 		_zona_atualizar_equipamento()
 		_zona_atualizar_hud()
 		vtr = _cam_jogo(Vector2(19.8, -0.4), 12.5)
 		await _capturar("64-treino-nino-mirando.png", vtr[0], vtr[1], vtr[2])
+		# Jogador compensa parte do tremor antes de soltar.
+		zona_mira_tempo = 1.5
+		_zona_mira_calcular()
+		_zona_mira_ajustar(-zona_mira_ponto * 0.72)
+		_zona_atualizar_equipamento()
+		_zona_atualizar_hud()
+		await _capturar("68-arco-mira-ajuste-nv1.png", vtr[0], vtr[1], vtr[2])
 		_zona_arco_botao()
 		for i in 24:
 			_zona_flechas_process(0.05)
 		_zona_atualizar_hud()
 		vtr = _cam_jogo(Vector2(18.6, -0.4), 12.0)
 		await _capturar("65-treino-nino-acertando.png", vtr[0], vtr[1], vtr[2])
+		zona_arco_nivel = 6
+		zona_arco_xp = 64
+		zona_inventario["flechas_treino"] = 12
+		zona_energia = 100.0
+		_zona_teleportar(Vector2(21.4, 0.4), Vector2(-1, 0))
+		zona_arco_recarga = 0.0
+		_zona_arco_botao()
+		zona_mira_tempo = 1.5
+		_zona_mira_calcular()
+		_zona_atualizar_equipamento()
+		_zona_atualizar_hud()
+		vtr = _cam_jogo(Vector2(19.8, -0.4), 12.5)
+		await _capturar("69-arco-mira-estavel-nv6.png", vtr[0], vtr[1], vtr[2])
+		_zona_cancelar_mira()
 		_definir_noite(true)
 		_zona_teleportar(Vector2(15.6, -4.5), Vector2(1, 0))
 		_zona_atualizar_hud()
@@ -20080,11 +20379,23 @@ func _auditoria_integracao() -> void:
 		falhas.append("nino_oficial")
 	if sistemas != null:
 		zona_moedas = 77
+		zona_arco_nivel = 4
+		zona_arco_xp = 37
 		if not sistemas.save_game():
 			falhas.append("save")
 		zona_moedas = 1
-		if not sistemas.load_game() or zona_moedas != 77:
-			falhas.append("load")
+		zona_arco_nivel = 1
+		zona_arco_xp = 0
+		if not sistemas.load_game() or zona_moedas != 77 \
+				or zona_arco_nivel != 4 or zona_arco_xp != 37:
+			falhas.append("load_arco")
+		# Save v4 antigo sem nível/XP de arco: Nv.1/0 XP.
+		sistemas._aplicar_estado({"moedas": 77})
+		if zona_arco_nivel != 1 or zona_arco_xp != 0:
+			falhas.append("migracao_arco")
+		zona_arco_nivel = 4
+		zona_arco_xp = 37
+		sistemas.save_game()
 		sistemas._abrir("mochila")
 		if not sistemas.painel_aberto():
 			falhas.append("mochila")

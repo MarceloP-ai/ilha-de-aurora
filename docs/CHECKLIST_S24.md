@@ -19,7 +19,9 @@ Sessão longa instrumentada: ver `docs/PROVA_APARELHO.md`
 - [ ] Save antigo migra e continua no vilarejo
 - [ ] Praça/mercado/fonte, catedral por dentro, Taberna do Lume
 - [ ] Rui: rotina de dia, diálogo/reparo, loja FECHADO à noite, sono
-- [ ] Treino: espada/esquiva/arco com o polegar
+- [ ] Treino: espada/esquiva/arco com o polegar; mira treme,
+      arrasto/joystick compensa, cancelar funciona, HUD
+      mostra Arco Nv./XP/estabilidade
 - [ ] Mochila/Configurações/modo foto abrem e fecham sem prender toque
 - [ ] FPS praça ____ / catedral ____ / loja do Rui ____ / noite ____
 
