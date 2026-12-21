@@ -326,7 +326,10 @@ var zona_energia := 100.0
 var zona_inventario := {"pao": 0, "maca": 0, "fruta": 0,
 	"tecido": 0, "flor": 0, "ceramica": 0, "bolo": 0,
 	"espada_treino": 0, "escudo_treino": 0,
-	"arco_treino": 0, "flechas_treino": 0}
+	"arco_treino": 0, "flechas_treino": 0,
+	"vara_pesca": 0, "isca": 0, "peixe_lambari": 0,
+	"peixe_tilapia": 0, "peixe_carpa": 0, "peixe_bagre": 0,
+	"peixe_truta": 0}
 var zona_hud: CanvasLayer
 var zona_rotulo_objetivo: Label
 var zona_rotulo_recursos: Label
@@ -5869,6 +5872,7 @@ func _process(delta: float) -> void:
 		praca_fonte_gotas.position.y = \
 			sin(tempo_anim * 7.3) * 0.012
 
+	_peixes_process(delta)
 	_zona_process(delta)
 	_animacoes_atualizar(delta)
 	_rui_process(delta)
@@ -7417,18 +7421,9 @@ func _lago() -> void:
 		Vector3(2.3, 0.26, 0.30), 0.65, Color(0.32, 0.24, 0.16)])
 	_fundir_caixas("DetalheSubmersoLago", submerso,
 		_mat_textura("folha", 1.0, Color.WHITE, true, 0.92), null, false, true)
-	# Sombras de peixes no meio/fundo: leitura de volume.
-	var peixes := []
-	for dados_peixe in [[18.4, 16.2, 0.4], [20.8, 18.6, -0.7],
-			[19.2, 20.1, 1.1], [21.6, 15.8, 2.4], [17.8, 18.9, -1.9],
-			[20.2, 16.8, 2.9], [22.0, 20.6, 0.9], [18.9, 14.9, -2.6]]:
-		peixes.append([Vector3(dados_peixe[0], -0.58, dados_peixe[1]),
-			Vector3(0.58, 0.03, 0.17), dados_peixe[2],
-			Color(0.05, 0.18, 0.24, 0.55)])
-	var no_peixes := _fundir_caixas("PeixesLago", peixes,
-		_mat(Color(0.05, 0.18, 0.24, 0.50), 0.6), null, false)
-	no_peixes.sorting_offset = 2.0
-	_contar("peixes_lago", peixes.size())
+	# Peixes animados reais (16, 5 espécies) com sombra e
+	# ondulação — substituem as sombras estáticas antigas.
+	_peixes_criar()
 	# Píer de madeira da margem oeste + barco.
 	var pier := _no("PierLago", Vector3(12.2, 0.32, 15.2), 0.0, Vector3.ONE, true)
 	for i in 7:
@@ -7447,6 +7442,34 @@ func _lago() -> void:
 	# Corda na ponta: fecha visualmente o fim do deque.
 	_caixa(pier, "CordaPontaPier", Vector3(5.85, 0.78, 0),
 		Vector3(0.07, 0.07, 1.84), mat_madeira_escura)
+	# Suporte de pesca na entrada do píer: varas encostadas,
+	# balde de iscas e placa — a vara pega-se aqui, grátis.
+	var suporte := _no("SuportePesca", Vector3(PESCA_SUPORTE.x,
+		_solo(PESCA_SUPORTE), PESCA_SUPORTE.y), 0.5, Vector3.ONE, true)
+	for sx_s in [-0.55, 0.55]:
+		_cilindro(suporte, "PosteSuportePesca",
+			Vector3(sx_s, 0.62, 0), 0.07, 1.24, mat_madeira_escura, 7)
+	_caixa(suporte, "TravessaSuportePesca", Vector3(0, 1.08, 0),
+		Vector3(1.35, 0.10, 0.10), mat_madeira)
+	_caixa(suporte, "BaseSuportePesca", Vector3(0, 0.16, 0),
+		Vector3(1.35, 0.32, 0.42), mat_madeira_textura)
+	for i_s in 3:
+		var vara_s := _cilindro(suporte, "VaraSuporte",
+			Vector3(-0.38 + i_s * 0.38, 1.02, 0.16), 0.035, 2.25,
+			_mat_textura("madeira", 1.6, Color(0.85, 0.66, 0.44)), 6, 0.012)
+		vara_s.rotation.x = 0.34
+		vara_s.rotation.z = -0.10 + i_s * 0.10
+	_cilindro(suporte, "BaldeIscas", Vector3(0.78, 0.30, 0.28),
+		0.30, 0.58, _mat_textura("metal", 1.6,
+			Color(0.62, 0.68, 0.72), false, 0.5, 0.6), 10, 0.24)
+	_cilindro(suporte, "IscaBalde", Vector3(0.78, 0.60, 0.28),
+		0.24, 0.06, _mat_textura("organico", 2.0,
+			Color(0.70, 0.55, 0.36)), 10)
+	_obstaculo(PESCA_SUPORTE, 0.85)
+	_contar("suporte_pesca")
+	_zona_rotulo3d("PESCA", Vector3(PESCA_SUPORTE.x,
+		_solo(PESCA_SUPORTE) + 1.95, PESCA_SUPORTE.y), 0.0042,
+		Color(0.72, 0.94, 1.0))
 	_colisor_caixa(pier, Vector3(2.8, 0.1, 0), Vector3(6.2, 0.3, 1.9))
 	_contar("piers")
 	# Barco de pesca amarrado.
@@ -13483,6 +13506,7 @@ func _zona_hud_criar() -> void:
 	for dados_opcao in [["Conhecer a forja", "forja"],
 			["Reparar equipamento", "reparo"],
 			["Despedir-se", "sair"],
+			["Vender peixes", "vender_peixes"],
 			["Despedir-se", "sair_dono"]]:
 		var botao_opcao := _zona_botao_hud(caixa_dialogo,
 			String(dados_opcao[0]),
@@ -13544,6 +13568,58 @@ func _zona_hud_criar() -> void:
 		botao.offset_right = 0
 		botao.offset_bottom = 0
 		botao.visible = false
+	# Pesca: botão grande à direita (acima do arco), cancelar
+	# claro e painel com nível/iscas + barra de tensão.
+	zona_botao_pescar = _zona_botao_hud(raiz, "🎣 Pescar",
+		_pesca_puxar)
+	zona_botao_pescar.anchor_left = 0.718
+	zona_botao_pescar.anchor_top = 0.472
+	zona_botao_pescar.anchor_right = 0.848
+	zona_botao_pescar.anchor_bottom = 0.602
+	zona_botao_pescar.offset_left = 0
+	zona_botao_pescar.offset_top = 0
+	zona_botao_pescar.offset_right = 0
+	zona_botao_pescar.offset_bottom = 0
+	zona_botao_pescar.visible = false
+	zona_botao_cancelar_pesca = _zona_botao_hud(raiz,
+		"✕ Cancelar", _pesca_cancelar)
+	zona_botao_cancelar_pesca.anchor_left = 0.858
+	zona_botao_cancelar_pesca.anchor_top = 0.472
+	zona_botao_cancelar_pesca.anchor_right = 0.985
+	zona_botao_cancelar_pesca.anchor_bottom = 0.562
+	zona_botao_cancelar_pesca.offset_left = 0
+	zona_botao_cancelar_pesca.offset_top = 0
+	zona_botao_cancelar_pesca.offset_right = 0
+	zona_botao_cancelar_pesca.offset_bottom = 0
+	zona_botao_cancelar_pesca.visible = false
+	zona_botao_cancelar_pesca.add_theme_font_size_override(
+		"font_size", 23)
+	zona_painel_pesca = _zona_painel_hud(0.30, 0.648, 0.70, 0.795)
+	var caixa_pesca := VBoxContainer.new()
+	caixa_pesca.add_theme_constant_override("separation", 6)
+	zona_painel_pesca.add_child(caixa_pesca)
+	zona_rotulo_pesca = _zona_label_hud(caixa_pesca, "", 23,
+		Color(0.82, 0.96, 1.0))
+	zona_rotulo_pesca.horizontal_alignment = \
+		HORIZONTAL_ALIGNMENT_CENTER
+	var barra := Control.new()
+	barra.custom_minimum_size = Vector2(0, 34)
+	barra.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	caixa_pesca.add_child(barra)
+	pesca_barra_fundo = ColorRect.new()
+	pesca_barra_fundo.color = Color(0.16, 0.20, 0.22, 0.95)
+	pesca_barra_fundo.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pesca_barra_fundo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	barra.add_child(pesca_barra_fundo)
+	pesca_barra_zona = ColorRect.new()
+	pesca_barra_zona.color = Color(0.30, 0.85, 0.42, 0.95)
+	pesca_barra_zona.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	barra.add_child(pesca_barra_zona)
+	pesca_barra_marcador = ColorRect.new()
+	pesca_barra_marcador.color = Color(1.0, 0.85, 0.30, 1.0)
+	pesca_barra_marcador.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	barra.add_child(pesca_barra_marcador)
+	zona_painel_pesca.visible = false
 	zona_joystick_base = Panel.new()
 	zona_joystick_base.anchor_left = 0.028
 	zona_joystick_base.anchor_top = 0.705
@@ -13769,6 +13845,78 @@ Exploração %d/6 · desg. %d%%" % [
 			if zona_arco_recarga > 0.0 else 1.0
 	zona_botao_ataque.modulate.a = 0.55 if zona_ataque_t > 0.0 else 1.0
 	zona_botao_esquiva.modulate.a = 0.55 if zona_esquiva_recarga > 0.0 else 1.0
+	# Pesca: prompt só no píer/margem (ou suporte sem vara),
+	# painel com nível quando perto do lago ou pescando.
+	if zona_botao_pescar != null:
+		var pescando := pesca_estado != ""
+		var mostrar_pescar := zona_modo == "" and (pescando \
+			or _pesca_local_valido() or _pesca_perto_suporte())
+		zona_botao_pescar.visible = mostrar_pescar
+		match pesca_estado:
+			"fisgada":
+				zona_botao_pescar.text = "❗ Puxar!"
+			"luta":
+				zona_botao_pescar.text = "🎣 Puxar!"
+			"espera":
+				zona_botao_pescar.text = "… Esperando"
+			"lancando":
+				zona_botao_pescar.text = "🎣 Lançando…"
+			"captura":
+				zona_botao_pescar.text = "🎣 Guardar"
+			_:
+				if int(zona_inventario.get("vara_pesca", 0)) <= 0:
+					zona_botao_pescar.text = "🎣 Pegar vara"
+				elif int(zona_inventario.get("isca", 0)) <= 0:
+					zona_botao_pescar.text = "🎣 Sem isca"
+				else:
+					zona_botao_pescar.text = "🎣 Pescar"
+		zona_botao_pescar.modulate.a = 0.55 \
+			if pesca_estado == "lancando" else 1.0
+		if zona_botao_cancelar_pesca != null:
+			zona_botao_cancelar_pesca.visible = pescando \
+				and pesca_estado != "captura"
+		var perto_lago := _dist_lago(zona_jogador_pos) < 10.5 \
+			and not cat_dentro and not tab_dentro and not fer_dentro
+		zona_painel_pesca.visible = zona_modo == "" \
+			and (pescando or perto_lago)
+		if zona_painel_pesca.visible:
+			var xp_p := _pesca_xp_proximo()
+			var xp_p_txt := "MAX" if xp_p <= 0 else "%d/%d XP" % [
+				zona_pesca_xp, xp_p]
+			var estado_txt := "Vara no suporte do píer" \
+				if int(zona_inventario.get("vara_pesca", 0)) <= 0 \
+				else "Pesque do píer ou da margem"
+			match pesca_estado:
+				"espera":
+					estado_txt = "Boia na água… espere a fisgada ❗"
+				"fisgada":
+					estado_txt = "❗ FISGADA — toque Puxar já!"
+				"luta":
+					estado_txt = "Puxe com o marcador na zona verde (%d/%d)" % [
+						pesca_acertos, int(PEIXES_ESPECIES[
+							pesca_especie_atual]["acertos"])]
+				"captura":
+					estado_txt = "Captura guardada na Mochila!"
+			zona_rotulo_pesca.text = "🎣 Pesca Nv.%d · %s · iscas %d · peixes:%d\n%s" % [
+				zona_pesca_nivel, xp_p_txt,
+				int(zona_inventario.get("isca", 0)),
+				_pesca_total_peixes(), estado_txt]
+			var largura_barra := pesca_barra_fundo.size.x
+			if largura_barra > 10.0:
+				var meia_zona := _pesca_zona_verde_largura() * 0.5
+				pesca_barra_zona.position = Vector2(
+					(pesca_zona_centro - meia_zona) / 100.0 \
+					* largura_barra, 0)
+				pesca_barra_zona.size = Vector2(
+					_pesca_zona_verde_largura() / 100.0 \
+					* largura_barra, pesca_barra_fundo.size.y)
+				pesca_barra_marcador.position = Vector2(
+					pesca_marcador / 100.0 * largura_barra - 5.0, -3)
+				pesca_barra_marcador.size = Vector2(10,
+					pesca_barra_fundo.size.y + 6)
+			pesca_barra_fundo.visible = pesca_estado == "luta"
+			pesca_barra_zona.visible = pesca_estado == "luta"
+			pesca_barra_marcador.visible = pesca_estado == "luta"
 	if zona_marcador != null:
 		var alvo := _zona_objetivo_marcador_alvo()
 		zona_marcador.position = Vector3(alvo.x,
@@ -13869,6 +14017,8 @@ func _rui_atualizar_opcoes() -> void:
 	if zona_botoes_dialogo.size() < 4:
 		return
 	(zona_botoes_dialogo[3] as Button).visible = false
+	if zona_botoes_dialogo.size() > 4:
+		(zona_botoes_dialogo[4] as Button).visible = false
 	var b0 := zona_botoes_dialogo[0] as Button
 	var b1 := zona_botoes_dialogo[1] as Button
 	var b2 := zona_botoes_dialogo[2] as Button
@@ -14541,13 +14691,14 @@ func _dono_prompt_ok() -> bool:
 
 
 func _dono_atualizar_opcoes() -> void:
-	if zona_botoes_dialogo.size() < 4:
+	if zona_botoes_dialogo.size() < 5:
 		return
 	var b0 := zona_botoes_dialogo[0] as Button
 	var b1 := zona_botoes_dialogo[1] as Button
 	var b2 := zona_botoes_dialogo[2] as Button
 	var b3 := zona_botoes_dialogo[3] as Button
-	for b in [b0, b1, b2, b3]:
+	var b4 := zona_botoes_dialogo[4] as Button
+	for b in [b0, b1, b2, b3, b4]:
 		b.visible = true
 		b.disabled = false
 	if dono_estado in ["dormir", "reacao_sono", "deitar"]:
@@ -14555,6 +14706,7 @@ func _dono_atualizar_opcoes() -> void:
 		b1.text = "Insistir baixinho"
 		b2.text = "Despedir-se"
 		b3.visible = false
+		b4.visible = false
 		return
 	if not _dono_aberto():
 		b0.text = "Perguntar do fecho" if dono_modo == "fecho" \
@@ -14563,7 +14715,9 @@ func _dono_atualizar_opcoes() -> void:
 		b1.disabled = true
 		b2.text = "Quarto indisponível · taberna fechada"
 		b2.disabled = true
-		b3.text = "Despedir-se"
+		b3.text = "Vender peixes · taberna fechada"
+		b3.disabled = true
+		b4.text = "Despedir-se"
 		return
 	b0.text = "Refeição quente · %d◉ (+vida/energia)" \
 		% DONO_PRECO_REFEICAO
@@ -14571,7 +14725,12 @@ func _dono_atualizar_opcoes() -> void:
 		% DONO_PRECO_QUARTO
 	b2.text = "Descanso curto na lareira · %d◉" \
 		% DONO_PRECO_DESCANSO
-	b3.text = "Despedir-se"
+	if _pesca_total_peixes() > 0:
+		b3.text = "Vender %d peixe(s) · +%d◉" % [
+			_pesca_total_peixes(), _pesca_valor_total()]
+	else:
+		b3.text = "Comprar 5 iscas de pesca · 3◉"
+	b4.text = "Despedir-se"
 
 
 func _dono_abrir_dialogo() -> void:
@@ -14608,7 +14767,7 @@ func _dono_abrir_dialogo() -> void:
 		zona_rotulo_dialogo_texto.text = "Voltou, Nino. A panela continua quente. Refeição %d◉, quarto %d◉, descanso curto %d◉ — sem cobrança escondida." % [
 			DONO_PRECO_REFEICAO, DONO_PRECO_QUARTO,
 			DONO_PRECO_DESCANSO]
-	zona_painel_dialogo.anchor_top = 0.29
+	zona_painel_dialogo.anchor_top = 0.205
 	zona_painel_dialogo.visible = true
 	if zona_painel_loja != null:
 		zona_painel_loja.visible = false
@@ -14712,6 +14871,12 @@ func _dono_opcao_dialogo(opcao: String) -> void:
 				_zona_aviso("Descanso curto junto à lareira · −%d◉." % DONO_PRECO_DESCANSO)
 				_zona_atualizar_hud()
 				return
+		"vender_peixes":
+			if _pesca_total_peixes() > 0:
+				_dono_vender_peixes()
+			else:
+				_dono_comprar_isca()
+			return
 		"sair":
 			_dono_fechar_dialogo()
 			_zona_aviso("O dono volta ao balcão." if _dono_aberto()
@@ -14726,9 +14891,11 @@ func _zona_opcao_dialogo(opcao: String) -> void:
 		_rui_opcao_dialogo(opcao)
 	elif zona_dialogo_id == "dono_taberna":
 		# Botões partilhados: forja->refeição, reparo->quarto,
-		# sair->descanso curto, sair_dono->despedir-se.
+		# sair->descanso, vender_peixes->vender/iscas,
+		# sair_dono->despedir-se.
 		var mapa := {"forja": "refeicao", "reparo": "quarto",
-			"sair": "descanso", "sair_dono": "sair"}
+			"sair": "descanso", "vender_peixes": "vender_peixes",
+			"sair_dono": "sair"}
 		_dono_opcao_dialogo(String(mapa.get(opcao, opcao)))
 
 
@@ -14995,6 +15162,787 @@ func _zona_interagir_perto() -> void:
 		_rui_abrir_dialogo()
 	elif String(zona_interacao_perto.get("id", "")) == "dono_taberna":
 		_dono_abrir_dialogo()
+
+
+# ---------------- peixes do lago + pesca (2026-12-21)
+# Peixes animados reais (substituem as sombras estáticas):
+# 16 peixes, 5 espécies, rotas curvas com margem de
+# segurança dentro do lago, cauda balançando, sombra e
+# ondulação na superfície e salto ocasional com respingo.
+# Pesca: vara grátis no suporte do píer, lançar boia,
+# fisgada com janela de toque e minijogo de tensão
+# (marcador na zona verde), XP/nível 1-10 persistente,
+# peixe comestível na Mochila e vendável ao Dono.
+const PESCA_NIVEL_MAX := 10
+const PEIXES_ESPECIES := {
+	"peixe_lambari": {"nome": "Lambari", "cor": Color(0.78, 0.84, 0.88),
+		"clara": Color(0.96, 0.97, 0.95), "tam": 0.64,
+		"peso_min": 0.08, "peso_max": 0.35, "preco_base": 2,
+		"preco_kg": 14.0, "xp": 6, "chance": 34.0,
+		"vida": 10.0, "energia": 14.0, "acertos": 2,
+		"vel_marcador": 52.0},
+	"peixe_tilapia": {"nome": "Tilápia", "cor": Color(0.36, 0.52, 0.30),
+		"clara": Color(0.72, 0.80, 0.55), "tam": 0.94,
+		"peso_min": 0.35, "peso_max": 1.40, "preco_base": 4,
+		"preco_kg": 11.0, "xp": 10, "chance": 30.0,
+		"vida": 18.0, "energia": 22.0, "acertos": 3,
+		"vel_marcador": 62.0},
+	"peixe_carpa": {"nome": "Carpa dourada", "cor": Color(0.92, 0.62, 0.20),
+		"clara": Color(0.99, 0.84, 0.45), "tam": 1.28,
+		"peso_min": 0.90, "peso_max": 3.20, "preco_base": 7,
+		"preco_kg": 9.0, "xp": 16, "chance": 17.0,
+		"vida": 26.0, "energia": 30.0, "acertos": 3,
+		"vel_marcador": 72.0},
+	"peixe_bagre": {"nome": "Bagre", "cor": Color(0.24, 0.26, 0.34),
+		"clara": Color(0.55, 0.58, 0.66), "tam": 1.12,
+		"peso_min": 0.80, "peso_max": 2.80, "preco_base": 6,
+		"preco_kg": 8.0, "xp": 15, "chance": 13.0,
+		"vida": 24.0, "energia": 34.0, "acertos": 3,
+		"vel_marcador": 78.0},
+	"peixe_truta": {"nome": "Truta arco-íris", "cor": Color(0.30, 0.62, 0.66),
+		"clara": Color(0.98, 0.55, 0.62), "tam": 1.02,
+		"peso_min": 0.50, "peso_max": 2.00, "preco_base": 12,
+		"preco_kg": 16.0, "xp": 26, "chance": 6.0,
+		"vida": 32.0, "energia": 38.0, "acertos": 4,
+		"vel_marcador": 92.0}}
+const PESCA_SUPORTE := Vector2(12.7, 13.55)
+var peixes_lago: Array = []
+var ondulacoes_lago: Array = []
+var pesca_rng := RandomNumberGenerator.new()
+var zona_pesca_nivel := 1
+var zona_pesca_xp := 0
+var zona_pesca_capturas := 0
+var zona_pesca_maior_peso := 0.0
+var zona_pesca_maior_especie := ""
+var zona_peixes_pesos := {}
+var dono_peixes_vendidos := 0
+var pesca_estado := ""
+var pesca_t := 0.0
+var pesca_espera_total := 0.0
+var pesca_boia_pos := Vector2.ZERO
+var pesca_boia_no: Node3D
+var pesca_exclamacao: Label3D
+var pesca_linha_no: MeshInstance3D
+var zona_vara: Node3D
+var pesca_especie_atual := ""
+var pesca_peso_atual := 0.0
+var pesca_marcador := 0.0
+var pesca_marcador_dir := 1.0
+var pesca_zona_centro := 50.0
+var pesca_acertos := 0
+var pesca_erros := 0
+var pesca_peixe_mostrado: Node3D
+var pesca_forcar_especie := ""
+var pesca_ultimo_resultado := ""
+var zona_botao_pescar: Button
+var zona_botao_cancelar_pesca: Button
+var zona_painel_pesca: PanelContainer
+var zona_rotulo_pesca: Label
+var pesca_barra_fundo: ColorRect
+var pesca_barra_zona: ColorRect
+var pesca_barra_marcador: ColorRect
+
+
+func _peixe_pos_valida(p: Vector2) -> bool:
+	var d := _dist_lago(p)
+	if d < 1.1 or d > 5.85:
+		return false
+	if p.x < 18.9 and absf(p.y - 15.2) < 1.35:
+		return false  # píer oeste
+	if p.distance_to(Vector2(17.6, 19.6)) < 2.0:
+		return false  # barco amarrado
+	if p.distance_to(Vector2(21.5, 11.05)) < 2.1:
+		return false  # roda do moinho
+	return true
+
+
+func _peixe_modelo(especie: String, escala := 1.0) -> Dictionary:
+	# Corpo grande e legível em formas inteiras (diorama),
+	# fundido por cor num nó só com textura orgânica (escama)
+	# tingida por vértice; cauda em pivô próprio. Frente +Z.
+	var dados: Dictionary = PEIXES_ESPECIES[especie]
+	var tam := float(dados["tam"]) * escala
+	var cor: Color = dados["cor"]
+	var clara: Color = dados["clara"]
+	var emissao := 0.30 if especie == "peixe_truta" else 0.18
+	# Cor chapada saturada por zona (método diorama): a
+	# textura orgânica escurecia o peixe sob a lâmina d'água.
+	var mat := _mat(Color.WHITE, 0.45, emissao)
+	var raiz := Node3D.new()
+	raiz.name = "Peixe_" + especie
+	var larg := tam * (0.34 if especie == "peixe_bagre" else 0.26)
+	var alt := tam * (0.40 if especie == "peixe_tilapia" else 0.34)
+	var caixas: Array = []
+	_zona_caixa(caixas, Vector3(0, 0, -tam * 0.05),
+		Vector3(larg, alt, tam * 0.72), cor)
+	_zona_caixa(caixas, Vector3(0, -alt * 0.04, tam * 0.36),
+		Vector3(larg * 0.86, alt * 0.88, tam * 0.30), cor)
+	_zona_caixa(caixas, Vector3(0, -alt * 0.34, tam * 0.02),
+		Vector3(larg * 0.92, alt * 0.34, tam * 0.78), clara)
+	_zona_caixa(caixas, Vector3(0, alt * 0.58, -tam * 0.08),
+		Vector3(0.045, alt * 0.42, tam * 0.42), clara, 0.0, 0.0, -0.18)
+	for sx in [-1.0, 1.0]:
+		_zona_caixa(caixas,
+			Vector3(sx * larg * 0.46, alt * 0.14, tam * 0.44),
+			Vector3(0.035, tam * 0.09, tam * 0.09),
+			Color(0.05, 0.06, 0.08))
+		_zona_caixa(caixas,
+			Vector3(sx * larg * 0.62, -alt * 0.22, tam * 0.16),
+			Vector3(tam * 0.20, 0.035, tam * 0.16), clara,
+			0.0, sx * 0.55)
+	if especie == "peixe_tilapia":
+		for i in 3:
+			_zona_caixa(caixas,
+				Vector3(0, alt * 0.06, tam * (0.18 - i * 0.20)),
+				Vector3(larg * 1.04, alt * 0.92, tam * 0.07),
+				Color(0.20, 0.34, 0.20))
+	elif especie == "peixe_truta":
+		_zona_caixa(caixas, Vector3(0, alt * 0.02, 0),
+			Vector3(larg * 1.05, alt * 0.30, tam * 0.80),
+			Color(0.98, 0.45, 0.58))
+	elif especie == "peixe_bagre":
+		for sx in [-1.0, 1.0]:
+			_zona_caixa(caixas,
+				Vector3(sx * larg * 0.55, -alt * 0.22, tam * 0.62),
+				Vector3(0.03, 0.03, tam * 0.42), clara, sx * 0.45)
+	elif especie == "peixe_carpa":
+		_zona_caixa(caixas, Vector3(0, alt * 0.30, -tam * 0.02),
+			Vector3(larg * 0.80, alt * 0.30, tam * 0.62),
+			Color(0.99, 0.78, 0.32))
+	_fundir_caixas("CorpoPeixeFundido", caixas, mat, raiz, false)
+	var cauda := Node3D.new()
+	cauda.name = "CaudaPeixe"
+	cauda.position = Vector3(0, 0, -tam * 0.40)
+	raiz.add_child(cauda)
+	var caixas_cauda: Array = []
+	for sy in [-1.0, 1.0]:
+		_zona_caixa(caixas_cauda,
+			Vector3(0, sy * alt * 0.20, -tam * 0.16),
+			Vector3(0.045, alt * 0.52, tam * 0.34), clara,
+			0.0, 0.0, sy * 0.42)
+	_fundir_caixas("CaudaPeixeFundida", caixas_cauda, mat, cauda, false)
+	return {"no": raiz, "cauda": cauda, "tam": tam}
+
+
+func _peixes_criar() -> void:
+	# 16 peixes: cardume de lambaris + tilápias, carpas,
+	# bagres de fundo e 1 truta rara bem visível.
+	pesca_rng.randomize()
+	var plano := [["peixe_lambari", 5, 0.20], ["peixe_tilapia", 5, 0.30],
+		["peixe_carpa", 3, 0.34], ["peixe_bagre", 2, 0.85],
+		["peixe_truta", 1, 0.24]]
+	var indice := 0
+	for entrada in plano:
+		var especie := String(entrada[0])
+		for k in int(entrada[1]):
+			var modelo := _peixe_modelo(especie,
+				0.92 + 0.16 * _hash2(indice * 3.1, 7.0))
+			var no: Node3D = modelo["no"]
+			add_child(no)
+			var sombra := _caixa(self, "SombraPeixe", Vector3.ZERO,
+				Vector3(float(modelo["tam"]) * 0.30, 0.02,
+					float(modelo["tam"]) * 0.95),
+				_mat(Color(0.04, 0.14, 0.18, 0.38), 0.7), 0.0, false)
+			sombra.cast_shadow = \
+				GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			sombra.sorting_offset = 2.0
+			var ang := _hash2(indice * 5.7, 2.0) * TAU
+			var pos := _ponto_margem_lago(ang,
+				2.2 + _hash2(indice, 4.0) * 3.0)
+			var tentativas := 0
+			while not _peixe_pos_valida(pos) and tentativas < 40:
+				ang += 0.7
+				pos = _ponto_margem_lago(ang, 3.4)
+				tentativas += 1
+			var dir := Vector2(cos(ang + PI / 2.0),
+				sin(ang + PI / 2.0))
+			peixes_lago.append({"no": no, "cauda": modelo["cauda"],
+				"sombra": sombra, "especie": especie, "pos": pos,
+				"dir": dir, "vel": 0.55 + _hash2(indice, 9.0) * 0.55,
+				"fase": float(indice) * 1.37,
+				"prof": float(entrada[2]),
+				"lider": 0 if especie == "peixe_lambari" and k > 0 else -1,
+				"desvio": Vector2((k % 3 - 1) * 0.55,
+					-0.45 - float(k) * 0.28),
+				"salto_t": -1.0,
+				"salto_prox": 6.0 + _hash2(indice * 2.3, 6.0) * 22.0,
+				"onda_t": _hash2(indice, 11.0) * 4.0})
+			indice += 1
+	# Ondulações reutilizáveis (respingo do salto, fisgada).
+	for i in 10:
+		var anel := MeshInstance3D.new()
+		anel.name = "OndulacaoLago_" + str(i)
+		var torus := TorusMesh.new()
+		torus.inner_radius = 0.30
+		torus.outer_radius = 0.38
+		torus.rings = 18
+		torus.ring_segments = 4
+		anel.mesh = torus
+		var mat := StandardMaterial3D.new()
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.albedo_color = Color(0.92, 0.99, 1.0, 0.0)
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		anel.material_override = mat
+		anel.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		anel.sorting_offset = 5.0
+		anel.visible = false
+		add_child(anel)
+		ondulacoes_lago.append({"no": anel, "mat": mat, "t": -1.0})
+	_contar("peixes_lago", peixes_lago.size())
+	_contar("especies_peixe", plano.size())
+	_peixes_process(0.0)
+
+
+func _ondulacao(pos: Vector2, forca := 1.0) -> void:
+	for onda in ondulacoes_lago:
+		if float(onda["t"]) < 0.0:
+			onda["t"] = 0.0
+			onda["forca"] = forca
+			var no: MeshInstance3D = onda["no"]
+			no.position = Vector3(pos.x, LAGO_SUPERFICIE_Y + 0.045, pos.y)
+			no.scale = Vector3.ONE * 0.6
+			no.visible = true
+			return
+
+
+func _peixes_process(delta: float) -> void:
+	for i in peixes_lago.size():
+		var peixe: Dictionary = peixes_lago[i]
+		var pos: Vector2 = peixe["pos"]
+		var dir: Vector2 = peixe["dir"]
+		var fase := float(peixe["fase"])
+		if delta > 0.0:
+			# Rota curva: vira suave com ruído senoidal e
+			# desvia de margem/píer/barco/roda antes de entrar.
+			var giro := sin(tempo_anim * 0.35 + fase) * 0.55 \
+				+ sin(tempo_anim * 0.13 + fase * 2.1) * 0.45
+			var lider := int(peixe["lider"])
+			if lider >= 0 and lider < peixes_lago.size():
+				var alvo: Vector2 = peixes_lago[lider]["pos"] \
+					+ (peixes_lago[lider]["dir"] as Vector2).orthogonal() \
+					* (peixe["desvio"] as Vector2).x \
+					+ (peixes_lago[lider]["dir"] as Vector2) \
+					* (peixe["desvio"] as Vector2).y
+				var para := alvo - pos
+				if para.length() > 0.15:
+					dir = dir.lerp(para.normalized(),
+						clampf(delta * 1.6, 0.0, 1.0)).normalized()
+			else:
+				dir = dir.rotated(giro * delta * 0.55).normalized()
+			var vel := float(peixe["vel"]) \
+				* (1.0 + 0.25 * sin(tempo_anim * 0.8 + fase))
+			var candidato := pos + dir * vel * delta
+			if not _peixe_pos_valida(candidato):
+				var para_centro := (LAGO - pos).normalized()
+				dir = dir.lerp(para_centro,
+					clampf(delta * 3.2, 0.0, 1.0)).normalized()
+				candidato = pos + dir * vel * delta
+				if not _peixe_pos_valida(candidato):
+					candidato = pos
+					dir = para_centro
+			pos = candidato
+			peixe["pos"] = pos
+			peixe["dir"] = dir
+			# Salto ocasional com respingo na saída e na queda.
+			var salto_t := float(peixe["salto_t"])
+			if salto_t >= 0.0:
+				salto_t += delta / 0.85
+				if salto_t >= 1.0:
+					salto_t = -1.0
+					peixe["salto_prox"] = 14.0 \
+						+ pesca_rng.randf() * 26.0
+					_ondulacao(pos, 1.25)
+				peixe["salto_t"] = salto_t
+			else:
+				peixe["salto_prox"] = float(peixe["salto_prox"]) - delta
+				if float(peixe["salto_prox"]) <= 0.0 \
+						and float(peixe["prof"]) < 0.75:
+					peixe["salto_t"] = 0.0
+					_ondulacao(pos, 1.1)
+			peixe["onda_t"] = float(peixe["onda_t"]) - delta
+			if float(peixe["onda_t"]) <= 0.0:
+				peixe["onda_t"] = 2.6 + pesca_rng.randf() * 3.4
+				if float(peixe["prof"]) < 0.62:
+					_ondulacao(pos, 0.55)
+		var no: Node3D = peixe["no"]
+		var y := LAGO_SUPERFICIE_Y - float(peixe["prof"]) \
+			+ sin(tempo_anim * 1.6 + fase) * 0.05
+		var salto := float(peixe["salto_t"])
+		if salto >= 0.0:
+			y = LAGO_SUPERFICIE_Y + sin(salto * PI) * 0.62 - 0.08
+		y = maxf(y, altura(pos.x, pos.y) + 0.28)
+		no.position = Vector3(pos.x, y, pos.y)
+		no.rotation.y = atan2(dir.x, dir.y)
+		no.rotation.x = cos(salto * PI) * -0.65 if salto >= 0.0 \
+			else sin(tempo_anim * 2.0 + fase) * 0.05
+		(peixe["cauda"] as Node3D).rotation.y = \
+			sin(tempo_anim * (5.0 + float(peixe["vel"]) * 3.0) + fase) * 0.55
+		var sombra: MeshInstance3D = peixe["sombra"]
+		sombra.position = Vector3(pos.x,
+			maxf(LAGO_SUPERFICIE_Y - 0.30, altura(pos.x, pos.y) + 0.06),
+			pos.y)
+		sombra.rotation.y = atan2(dir.x, dir.y)
+		sombra.visible = salto < 0.0
+	for onda in ondulacoes_lago:
+		var t := float(onda["t"])
+		if t < 0.0:
+			continue
+		t += delta / 1.15
+		onda["t"] = t
+		var no_o: MeshInstance3D = onda["no"]
+		if t >= 1.0:
+			onda["t"] = -1.0
+			no_o.visible = false
+			continue
+		var esc := (0.6 + t * 2.1) * float(onda.get("forca", 1.0))
+		no_o.scale = Vector3(esc, 1.0, esc)
+		(onda["mat"] as StandardMaterial3D).albedo_color.a = \
+			0.55 * (1.0 - t)
+
+
+func _pesca_xp_proximo() -> int:
+	if zona_pesca_nivel >= PESCA_NIVEL_MAX:
+		return 0
+	return 25 + (zona_pesca_nivel - 1) * 20
+
+
+func _pesca_ganhar_xp(xp: int) -> bool:
+	if xp <= 0 or zona_pesca_nivel >= PESCA_NIVEL_MAX:
+		return false
+	zona_pesca_xp += xp
+	var subiu := false
+	while zona_pesca_nivel < PESCA_NIVEL_MAX \
+			and zona_pesca_xp >= _pesca_xp_proximo():
+		zona_pesca_xp -= _pesca_xp_proximo()
+		zona_pesca_nivel += 1
+		subiu = true
+	if zona_pesca_nivel >= PESCA_NIVEL_MAX:
+		zona_pesca_xp = 0
+	return subiu
+
+
+func _pesca_janela_fisgada() -> float:
+	# Nv.1: 0,95 s para puxar; Nv.10: 1,49 s.
+	return 0.95 + float(zona_pesca_nivel - 1) * 0.06
+
+
+func _pesca_zona_verde_largura() -> float:
+	# Zona verde da barra: 26% no Nv.1 até 39,5% no Nv.10.
+	return minf(40.0, 26.0 + float(zona_pesca_nivel - 1) * 1.5)
+
+
+func _pesca_chance(especie: String) -> float:
+	# Nível atrai peixe melhor: raros ganham peso relativo.
+	var base := float(PEIXES_ESPECIES[especie]["chance"])
+	var bonus: float = {"peixe_lambari": 0.0, "peixe_tilapia": 0.25,
+		"peixe_carpa": 0.8, "peixe_bagre": 0.7,
+		"peixe_truta": 0.55}[especie]
+	return base + float(zona_pesca_nivel - 1) * float(bonus)
+
+
+func _pesca_sortear() -> void:
+	if pesca_forcar_especie != "":
+		pesca_especie_atual = pesca_forcar_especie
+	else:
+		var total := 0.0
+		for especie in PEIXES_ESPECIES:
+			total += _pesca_chance(especie)
+		var sorteio := pesca_rng.randf() * total
+		pesca_especie_atual = "peixe_lambari"
+		for especie in PEIXES_ESPECIES:
+			sorteio -= _pesca_chance(especie)
+			if sorteio <= 0.0:
+				pesca_especie_atual = especie
+				break
+	var dados: Dictionary = PEIXES_ESPECIES[pesca_especie_atual]
+	var fracao := pow(pesca_rng.randf(), 0.8)
+	fracao = clampf(fracao + float(zona_pesca_nivel - 1) * 0.012, 0.0, 1.0)
+	pesca_peso_atual = lerpf(float(dados["peso_min"]),
+		float(dados["peso_max"]), fracao)
+
+
+func _pesca_preco(especie: String, peso: float) -> int:
+	var dados: Dictionary = PEIXES_ESPECIES[especie]
+	return maxi(1, int(round(float(dados["preco_base"]) \
+		+ peso * float(dados["preco_kg"]))))
+
+
+func _pesca_total_peixes() -> int:
+	var total := 0
+	for especie in PEIXES_ESPECIES:
+		total += int(zona_inventario.get(especie, 0))
+	return total
+
+
+func _pesca_valor_total() -> int:
+	var valor := 0
+	for especie in PEIXES_ESPECIES:
+		var pesos: Array = zona_peixes_pesos.get(especie, [])
+		var qtd := int(zona_inventario.get(especie, 0))
+		for i in qtd:
+			var peso := float(pesos[i]) if i < pesos.size() else \
+				(float(PEIXES_ESPECIES[especie]["peso_min"]) \
+				+ float(PEIXES_ESPECIES[especie]["peso_max"])) * 0.5
+			valor += _pesca_preco(especie, peso)
+	return valor
+
+
+func _pesca_perto_suporte() -> bool:
+	return zona_jogador_pos.distance_to(PESCA_SUPORTE) <= 2.3
+
+
+func _pesca_local_valido() -> bool:
+	if zona_modo != "" or cat_dentro or tab_dentro or fer_dentro:
+		return false
+	if absf(zona_jogador_pos.y - 15.2) < 1.15 \
+			and zona_jogador_pos.x > 11.0 \
+			and zona_jogador_pos.x < 18.2:
+		return true  # deque do píer
+	var d := _dist_lago(zona_jogador_pos)
+	return d >= 6.55 and d <= 8.7  # margem, fora da água
+
+
+func _pesca_pegar_vara() -> bool:
+	if not _pesca_perto_suporte():
+		return false
+	var mudou := false
+	if int(zona_inventario.get("vara_pesca", 0)) <= 0:
+		zona_inventario["vara_pesca"] = 1
+		zona_inventario["isca"] = maxi(5,
+			int(zona_inventario.get("isca", 0)))
+		mudou = true
+	elif int(zona_inventario.get("isca", 0)) < 3:
+		zona_inventario["isca"] = 3
+		mudou = true
+	if not mudou:
+		_zona_aviso("Já tem vara e iscas. Pesque do píer ou da margem!")
+		return false
+	play_sound("equip")
+	_zona_aviso("Pegou a vara de pesca e iscas no suporte do píer. 🎣")
+	_zona_atualizar_equipamento()
+	_zona_atualizar_hud()
+	return true
+
+
+func _pesca_boia_destino() -> Vector2:
+	# Boia cai na água à frente do Nino, sempre dentro do
+	# lago e fora de píer/barco/roda; se a frente for
+	# margem, aponta para o centro do lago.
+	var dir := zona_jogador_dir
+	if _dist_lago(zona_jogador_pos + dir * 3.2) > 6.2:
+		dir = (LAGO - zona_jogador_pos).normalized()
+		zona_jogador_dir = dir
+	for dist in [4.4, 3.8, 3.2, 2.6, 5.0]:
+		var candidato: Vector2 = zona_jogador_pos + dir * dist
+		if _peixe_pos_valida(candidato) \
+				or (_dist_lago(candidato) < 6.3 \
+				and candidato.distance_to(Vector2(17.6, 19.6)) > 1.8 \
+				and not (candidato.x < 18.9 \
+					and absf(candidato.y - 15.2) < 1.2)):
+			return candidato
+	return _ponto_margem_lago(atan2(zona_jogador_pos.y - LAGO.y,
+		(zona_jogador_pos.x - LAGO.x) / LAGO_ESCALA_X), 4.2)
+
+
+func _pesca_lancar() -> bool:
+	if pesca_estado != "" or zona_modo != "":
+		return false
+	if not _pesca_local_valido():
+		_zona_aviso("Pesque do píer ou da margem do lago.")
+		return false
+	if int(zona_inventario.get("vara_pesca", 0)) <= 0:
+		if _pesca_perto_suporte():
+			return _pesca_pegar_vara()
+		_zona_aviso("Pegue a vara grátis no suporte do píer.")
+		return false
+	if int(zona_inventario.get("isca", 0)) <= 0:
+		_zona_aviso("Sem isca — reponha no suporte do píer ou compre 5 por 3◉ ao Dono.")
+		return false
+	zona_inventario["isca"] = int(zona_inventario["isca"]) - 1
+	pesca_estado = "lancando"
+	pesca_t = 0.0
+	pesca_boia_pos = _pesca_boia_destino()
+	pesca_especie_atual = ""
+	pesca_ultimo_resultado = ""
+	zona_velocidade = Vector2.ZERO
+	if pesca_boia_no != null:
+		pesca_boia_no.visible = true
+	play_sound("agua")
+	_zona_aviso("Lançou a boia… espere a fisgada!")
+	_zona_atualizar_equipamento()
+	_zona_atualizar_hud()
+	return true
+
+
+func _pesca_encerrar(resultado: String, aviso: String) -> void:
+	pesca_estado = ""
+	pesca_t = 0.0
+	pesca_ultimo_resultado = resultado
+	if pesca_boia_no != null:
+		pesca_boia_no.visible = false
+	if pesca_exclamacao != null:
+		pesca_exclamacao.visible = false
+	if pesca_linha_no != null:
+		pesca_linha_no.visible = false
+	if pesca_peixe_mostrado != null:
+		pesca_peixe_mostrado.queue_free()
+		pesca_peixe_mostrado = null
+	if aviso != "":
+		_zona_aviso(aviso)
+	_zona_atualizar_equipamento()
+	_zona_atualizar_hud()
+
+
+func _pesca_cancelar() -> bool:
+	if pesca_estado == "":
+		return false
+	# Recolher antes da fisgada devolve a isca; na luta, não.
+	if pesca_estado in ["lancando", "espera"]:
+		zona_inventario["isca"] = int(zona_inventario.get("isca", 0)) + 1
+	_pesca_encerrar("cancelado", "Recolheu a vara.")
+	return true
+
+
+func _pesca_escapar(motivo: String) -> void:
+	_ondulacao(pesca_boia_pos, 1.2)
+	play_sound("agua")
+	_pesca_encerrar("escapou", motivo)
+
+
+func _pesca_capturar() -> void:
+	var especie := pesca_especie_atual
+	var dados: Dictionary = PEIXES_ESPECIES[especie]
+	zona_inventario[especie] = int(zona_inventario.get(especie, 0)) + 1
+	if not zona_peixes_pesos.has(especie):
+		zona_peixes_pesos[especie] = []
+	(zona_peixes_pesos[especie] as Array).append(pesca_peso_atual)
+	zona_pesca_capturas += 1
+	if pesca_peso_atual > zona_pesca_maior_peso:
+		zona_pesca_maior_peso = pesca_peso_atual
+		zona_pesca_maior_especie = String(dados["nome"])
+	var xp := int(dados["xp"]) + int(round(pesca_peso_atual * 2.0))
+	var subiu := _pesca_ganhar_xp(xp)
+	pesca_estado = "captura"
+	pesca_t = 0.0
+	pesca_ultimo_resultado = "capturou"
+	if pesca_exclamacao != null:
+		pesca_exclamacao.visible = false
+	# Peixe mostrado pendurado na ponta da vara.
+	if pesca_peixe_mostrado != null:
+		pesca_peixe_mostrado.queue_free()
+	var modelo := _peixe_modelo(especie, 1.35)
+	pesca_peixe_mostrado = modelo["no"]
+	add_child(pesca_peixe_mostrado)
+	_ondulacao(pesca_boia_pos, 1.4)
+	play_sound("collect")
+	vibrate(90)
+	_zona_aviso("🎣 %s de %.2f kg! +%d XP%s · vende por %d◉ ao Dono" % [
+		String(dados["nome"]), pesca_peso_atual, xp,
+		" · Pesca Nv.%d!" % zona_pesca_nivel if subiu else "",
+		_pesca_preco(especie, pesca_peso_atual)])
+	_zona_atualizar_equipamento()
+	_zona_atualizar_hud()
+
+
+func _pesca_puxar() -> bool:
+	# Toque do botão Pescar/Puxar conforme o estado.
+	match pesca_estado:
+		"":
+			if int(zona_inventario.get("vara_pesca", 0)) <= 0 \
+					and _pesca_perto_suporte():
+				return _pesca_pegar_vara()
+			return _pesca_lancar()
+		"lancando":
+			return false
+		"espera":
+			return _pesca_cancelar()
+		"fisgada":
+			pesca_estado = "luta"
+			pesca_t = 0.0
+			pesca_acertos = 0
+			pesca_erros = 0
+			pesca_marcador = pesca_rng.randf() * 100.0
+			pesca_marcador_dir = 1.0
+			pesca_zona_centro = 30.0 + pesca_rng.randf() * 40.0
+			if pesca_exclamacao != null:
+				pesca_exclamacao.visible = false
+			play_sound("hit")
+			_zona_aviso("Fisgou! Toque Puxar com o marcador na zona verde.")
+			_zona_atualizar_hud()
+			return true
+		"luta":
+			var meia := _pesca_zona_verde_largura() * 0.5
+			if absf(pesca_marcador - pesca_zona_centro) <= meia:
+				pesca_acertos += 1
+				play_sound("hit")
+				vibrate(40)
+				var precisos := int(PEIXES_ESPECIES[
+					pesca_especie_atual]["acertos"])
+				if pesca_acertos >= precisos:
+					_pesca_capturar()
+				else:
+					pesca_zona_centro = 25.0 + pesca_rng.randf() * 50.0
+					_zona_aviso("Boa! %d/%d puxões certos." % [
+						pesca_acertos, precisos])
+			else:
+				pesca_erros += 1
+				play_sound("error")
+				if pesca_erros >= 2:
+					_pesca_escapar("O peixe escapou na luta… tente outra vez.")
+					return true
+				_zona_aviso("Fora da zona verde! Mais um erro e ele escapa.")
+			_zona_atualizar_hud()
+			return true
+		"captura":
+			_pesca_encerrar("capturou", "")
+			return true
+	return false
+
+
+func _pesca_process(delta: float) -> void:
+	if pesca_estado == "":
+		return
+	pesca_t += delta
+	match pesca_estado:
+		"lancando":
+			if pesca_t >= 0.75:
+				pesca_estado = "espera"
+				pesca_t = 0.0
+				pesca_espera_total = maxf(1.6,
+					2.6 + pesca_rng.randf() * 4.2 \
+					- float(zona_pesca_nivel - 1) * 0.12)
+				_ondulacao(pesca_boia_pos, 0.9)
+				play_sound("agua")
+				_zona_atualizar_hud()
+		"espera":
+			if pesca_t >= pesca_espera_total:
+				_pesca_sortear()
+				pesca_estado = "fisgada"
+				pesca_t = 0.0
+				_ondulacao(pesca_boia_pos, 1.3)
+				play_sound("agua")
+				vibrate(120)
+				_zona_aviso("❗ Fisgada! Toque Puxar agora!")
+				_zona_atualizar_hud()
+		"fisgada":
+			if pesca_t >= _pesca_janela_fisgada():
+				_pesca_escapar("Demorou a puxar — o peixe levou a isca.")
+		"luta":
+			var vel := float(PEIXES_ESPECIES[pesca_especie_atual][
+				"vel_marcador"]) * (1.0 + float(pesca_acertos) * 0.18)
+			pesca_marcador += pesca_marcador_dir * vel * delta
+			if pesca_marcador >= 100.0:
+				pesca_marcador = 100.0
+				pesca_marcador_dir = -1.0
+			elif pesca_marcador <= 0.0:
+				pesca_marcador = 0.0
+				pesca_marcador_dir = 1.0
+			if pesca_t >= 14.0:
+				_pesca_escapar("O peixe cansou a linha e escapou…")
+		"captura":
+			if pesca_t >= 2.4:
+				_pesca_encerrar("capturou", "")
+	# Boia, exclamação, linha e peixe mostrado seguem o estado.
+	if pesca_boia_no != null and pesca_estado != "":
+		var origem := zona_jogador.position + Vector3(0, 2.05, 0) \
+			+ Vector3(zona_jogador_dir.x, 0, zona_jogador_dir.y) * 0.75
+		var destino := Vector3(pesca_boia_pos.x,
+			LAGO_SUPERFICIE_Y + 0.10, pesca_boia_pos.y)
+		if pesca_estado == "lancando":
+			var f := clampf(pesca_t / 0.75, 0.0, 1.0)
+			pesca_boia_no.position = origem.lerp(destino, f) \
+				+ Vector3(0, sin(f * PI) * 1.15, 0)
+		else:
+			var mergulho := 0.16 if pesca_estado in ["fisgada", "luta"] \
+				else 0.0
+			pesca_boia_no.position = destino + Vector3(0,
+				sin(tempo_anim * 3.1) * 0.045 - mergulho, 0)
+		if pesca_exclamacao != null:
+			pesca_exclamacao.visible = pesca_estado == "fisgada"
+			pesca_exclamacao.position = pesca_boia_no.position \
+				+ Vector3(0, 1.05 + sin(tempo_anim * 9.0) * 0.10, 0)
+		if pesca_linha_no != null:
+			pesca_linha_no.visible = pesca_estado != "captura"
+			var ponta := origem + Vector3(zona_jogador_dir.x, 0.55,
+				zona_jogador_dir.y) * 1.15
+			var alvo_linha := pesca_boia_no.position
+			pesca_linha_no.position = (ponta + alvo_linha) * 0.5
+			pesca_linha_no.scale = Vector3(1, 1,
+				maxf(0.1, ponta.distance_to(alvo_linha)))
+			if ponta.distance_to(alvo_linha) > 0.2:
+				pesca_linha_no.look_at(alvo_linha, Vector3.UP)
+		if pesca_peixe_mostrado != null and pesca_estado == "captura":
+			var balanco := sin(tempo_anim * 7.0) * 0.35
+			pesca_peixe_mostrado.position = origem \
+				+ Vector3(zona_jogador_dir.x, -0.42,
+					zona_jogador_dir.y) * 2.05 \
+				+ Vector3(0, sin(tempo_anim * 5.0) * 0.06, 0)
+			pesca_peixe_mostrado.rotation.y = atan2(
+				zona_jogador_dir.x, zona_jogador_dir.y) + balanco
+			pesca_peixe_mostrado.rotation.x = 0.5
+
+
+func _pesca_comer(especie: String) -> bool:
+	if not PEIXES_ESPECIES.has(especie) \
+			or int(zona_inventario.get(especie, 0)) <= 0:
+		return false
+	var dados: Dictionary = PEIXES_ESPECIES[especie]
+	zona_inventario[especie] = int(zona_inventario[especie]) - 1
+	var pesos: Array = zona_peixes_pesos.get(especie, [])
+	if not pesos.is_empty():
+		pesos.remove_at(0)
+		zona_peixes_pesos[especie] = pesos
+	zona_vida = minf(100.0, zona_vida + float(dados["vida"]))
+	zona_energia = minf(100.0, zona_energia + float(dados["energia"]))
+	play_sound("collect")
+	_zona_aviso("Comeu %s assado. +%d vida · +%d energia." % [
+		String(dados["nome"]), int(dados["vida"]),
+		int(dados["energia"])])
+	_zona_atualizar_hud()
+	return true
+
+
+func _dono_vender_peixes() -> bool:
+	# Venda só com taberna aberta, sem cobrança/pagamento
+	# duplo: peixes saem do inventário ao pagar.
+	if not _dono_aberto():
+		zona_rotulo_dialogo_texto.text = "Agora não compro peixe: a taberna está fechada. Volta de manhã."
+		return false
+	var qtd := _pesca_total_peixes()
+	if qtd <= 0:
+		zona_rotulo_dialogo_texto.text = "Não tens peixe para vender. O lago e o píer ficam a leste — a vara está no suporte."
+		return false
+	var valor := _pesca_valor_total()
+	for especie in PEIXES_ESPECIES:
+		zona_inventario[especie] = 0
+		zona_peixes_pesos[especie] = []
+	zona_moedas += valor
+	dono_peixes_vendidos += qtd
+	dono_estado = "servir"
+	dono_fase = 0.0
+	play_sound("collect")
+	zona_rotulo_dialogo_texto.text = "Belo peixe! %d peixe(s) para a panela da taberna: +%d moedas. Volta quando pescar mais." % [
+		qtd, valor]
+	_dono_atualizar_opcoes()
+	_zona_atualizar_hud()
+	return true
+
+
+func _dono_comprar_isca() -> bool:
+	if not _dono_aberto():
+		zona_rotulo_dialogo_texto.text = "Isca só com a taberna aberta, de manhã."
+		return false
+	if zona_moedas < 3:
+		zona_rotulo_dialogo_texto.text = "5 iscas custam 3 moedas e você tem %d. No suporte do píer repõem até 3 grátis." % zona_moedas
+		return false
+	zona_moedas -= 3
+	zona_inventario["isca"] = int(zona_inventario.get("isca", 0)) + 5
+	play_sound("collect")
+	zona_rotulo_dialogo_texto.text = "5 iscas frescas, −3 moedas. Boa pescaria no lago!"
+	_dono_atualizar_opcoes()
+	_zona_atualizar_hud()
+	return true
 
 
 # ---------------- catedral: coordenadas, áreas e corte visual
@@ -15764,6 +16712,21 @@ func _zona_mover(delta: float) -> void:
 		zona_jogador.set("move_direction", Vector3.ZERO)
 		zona_jogador.set("is_running", false)
 		return
+	if pesca_estado != "":
+		# Pescando: Nino fica no píer/margem virado para a
+		# boia; sair é pelo botão Cancelar (ou ESC).
+		zona_velocidade = zona_velocidade.move_toward(Vector2.ZERO,
+			delta * 30.0)
+		zona_jogador.position = Vector3(zona_jogador_pos.x,
+			_zona_altura_jogador(zona_jogador_pos),
+			zona_jogador_pos.y)
+		zona_jogador.set("move_direction", Vector3.ZERO)
+		zona_jogador.set("is_running", false)
+		zona_jogador.rotation.y = lerp_angle(
+			zona_jogador.rotation.y,
+			atan2(zona_jogador_dir.x, zona_jogador_dir.y),
+			minf(1.0, delta * 10.0))
+		return
 	if zona_modo != "":
 		zona_velocidade = zona_velocidade.move_toward(Vector2.ZERO,
 			delta * 26.0)
@@ -15999,6 +16962,50 @@ func _zona_equipamento_criar() -> void:
 		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	zona_mira_ponto_no.visible = false
 	add_child(zona_mira_ponto_no)
+	# Vara de pesca do jogador + boia/linha/exclamação.
+	zona_vara = Node3D.new()
+	zona_vara.name = "VaraPescaJogador"
+	add_child(zona_vara)
+	var madeira_vara: Array = []
+	var tecido_vara: Array = []
+	_zona_caixa(madeira_vara, Vector3(0, 0.55, 0),
+		Vector3(0.09, 1.15, 0.09), Color(0.48, 0.32, 0.19))
+	_zona_caixa(madeira_vara, Vector3(0.05, 1.55, 0),
+		Vector3(0.06, 1.05, 0.06), Color(0.62, 0.44, 0.26),
+		0.0, -0.06)
+	_zona_caixa(madeira_vara, Vector3(0.12, 2.45, 0),
+		Vector3(0.04, 0.85, 0.04), Color(0.72, 0.54, 0.32),
+		0.0, -0.10)
+	_zona_caixa(tecido_vara, Vector3(0.10, 0.28, 0.09),
+		Vector3(0.20, 0.20, 0.08), Color(0.72, 0.58, 0.30))
+	_fundir_caixas("VaraMadeira", madeira_vara,
+		_mat_textura("madeira", 1.7, Color.WHITE, true), zona_vara)
+	_fundir_caixas("VaraCarretel", tecido_vara,
+		_mat_textura("metal", 1.8, Color.WHITE, true, 0.45, 0.75),
+		zona_vara)
+	pesca_boia_no = Node3D.new()
+	pesca_boia_no.name = "BoiaPesca"
+	add_child(pesca_boia_no)
+	_esfera(pesca_boia_no, "BoiaVermelha", Vector3(0, 0.05, 0), 0.17,
+		_mat(Color(0.92, 0.24, 0.18), 0.4, 0.25))
+	_esfera(pesca_boia_no, "BoiaBranca", Vector3(0, -0.08, 0), 0.15,
+		_mat(Color(0.97, 0.96, 0.92), 0.4, 0.15))
+	pesca_boia_no.visible = false
+	pesca_exclamacao = _zona_rotulo3d("❗", Vector3(19.5, 2.0, 17.5),
+		0.016, Color(1.0, 0.82, 0.25))
+	pesca_exclamacao.name = "ExclamacaoFisgada"
+	pesca_exclamacao.no_depth_test = true
+	pesca_exclamacao.visible = false
+	pesca_linha_no = MeshInstance3D.new()
+	pesca_linha_no.name = "LinhaPesca"
+	var caixa_linha := BoxMesh.new()
+	caixa_linha.size = Vector3(0.022, 0.022, 1.0)
+	caixa_linha.material = _mat(Color(0.96, 0.94, 0.88, 0.85), 0.5, 0.4)
+	pesca_linha_no.mesh = caixa_linha
+	pesca_linha_no.cast_shadow = \
+		GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pesca_linha_no.visible = false
+	add_child(pesca_linha_no)
 	# Anel de interação com NPC não é criado sem NPCs.
 	_zona_atualizar_equipamento()
 
@@ -16010,12 +17017,19 @@ func _zona_atualizar_equipamento() -> void:
 	var tem_escudo := int(zona_inventario.get("escudo_treino", 0)) > 0
 	var tem_arco := int(zona_inventario.get("arco_treino", 0)) > 0
 	var fora := not cat_dentro and not tab_dentro and not fer_dentro
-	zona_espada.visible = tem_espada and fora and not zona_mirando
-	zona_escudo.visible = tem_escudo and fora and not zona_mirando
+	var pescando_eq := pesca_estado != ""
+	zona_espada.visible = tem_espada and fora and not zona_mirando \
+		and not pescando_eq
+	zona_escudo.visible = tem_escudo and fora and not zona_mirando \
+		and not pescando_eq
 	if zona_arco != null:
-		zona_arco.visible = tem_arco and fora
+		zona_arco.visible = tem_arco and fora and not pescando_eq
 	if zona_aljava != null:
-		zona_aljava.visible = tem_arco and fora
+		zona_aljava.visible = tem_arco and fora and not pescando_eq
+	if zona_vara != null:
+		var tem_vara := int(zona_inventario.get("vara_pesca", 0)) > 0
+		zona_vara.visible = tem_vara and fora and (pescando_eq \
+			or _dist_lago(zona_jogador_pos) < 10.5)
 	var frente := Vector3(zona_jogador_dir.x, 0, zona_jogador_dir.y)
 	var direita := Vector3(-frente.z, 0, frente.x)
 	var base := zona_jogador.position
@@ -16062,6 +17076,24 @@ func _zona_atualizar_equipamento() -> void:
 		zona_aljava.rotation.y = atan2(zona_jogador_dir.x,
 			zona_jogador_dir.y)
 		zona_aljava.rotation.z = -0.28
+	if zona_vara != null and zona_vara.visible:
+		if pescando_eq:
+			# Vara erguida para a água, ponta sobre a boia.
+			zona_vara.position = base + direita * 0.45 \
+				+ frente * 0.55 + Vector3(0, 0.95, 0)
+			zona_vara.rotation.y = atan2(zona_jogador_dir.x,
+				zona_jogador_dir.y)
+			zona_vara.rotation.x = 0.62 \
+				+ sin(tempo_anim * 2.2) * 0.03
+			zona_vara.rotation.z = -0.12
+		else:
+			# Vara às costas, diagonal, perto do lago.
+			zona_vara.position = base - frente * 0.42 \
+				- direita * 0.28 + Vector3(0, 0.85, 0)
+			zona_vara.rotation.y = atan2(zona_jogador_dir.x,
+				zona_jogador_dir.y)
+			zona_vara.rotation.x = -0.25
+			zona_vara.rotation.z = 0.48
 	# Mira visível só ao mirar.
 	var mira_ok := zona_mirando and not zona_mira_alvo.is_empty() \
 		and zona_mira_anel != null
@@ -16561,7 +17593,20 @@ func _zona_reiniciar_estado() -> void:
 	zona_inventario = {"pao": 0, "maca": 0, "fruta": 0, "tecido": 0,
 		"flor": 0, "ceramica": 0, "bolo": 0,
 		"espada_treino": 0, "escudo_treino": 0,
-		"arco_treino": 0, "flechas_treino": 0}
+		"arco_treino": 0, "flechas_treino": 0,
+		"vara_pesca": 0, "isca": 0, "peixe_lambari": 0,
+		"peixe_tilapia": 0, "peixe_carpa": 0, "peixe_bagre": 0,
+		"peixe_truta": 0}
+	zona_pesca_nivel = 1
+	zona_pesca_xp = 0
+	zona_pesca_capturas = 0
+	zona_pesca_maior_peso = 0.0
+	zona_pesca_maior_especie = ""
+	zona_peixes_pesos = {}
+	dono_peixes_vendidos = 0
+	if pesca_estado != "":
+		_pesca_encerrar("", "")
+	pesca_forcar_especie = ""
 	zona_treino_ativo = false
 	zona_mirando = false
 	zona_mira_alvo = {}
@@ -16636,6 +17681,9 @@ func _zona_process(delta: float) -> void:
 		_zona_atualizar_hud()
 	_zona_mira_process(delta)
 	_zona_flechas_process(delta)
+	_pesca_process(delta)
+	if pesca_estado == "luta":
+		_zona_atualizar_hud()
 	_zona_mover(delta)
 	_cat_atualizar_visual(delta)
 	_tab_atualizar_visual(delta)
@@ -16711,8 +17759,12 @@ func _input(evento: InputEvent) -> void:
 				_zona_esquivar()
 			KEY_F, KEY_L:
 				_zona_arco_botao()
+			KEY_P:
+				_pesca_puxar()
 			KEY_ESCAPE:
-				if zona_mirando:
+				if pesca_estado != "":
+					_pesca_cancelar()
+				elif zona_mirando:
 					_zona_cancelar_mira("Mira cancelada.")
 				else:
 					_zona_fechar_paineis()
@@ -16869,7 +17921,7 @@ func _zona_teste_toque_real() -> void:
 		.get_global_rect().get_center())
 	var refeicao_toque_ok := zona_moedas == 22 \
 		and zona_vida == 95.0 and dono_refeicoes == 1
-	await _zona_tocar_ponto((zona_botoes_dialogo[3] as Button) \
+	await _zona_tocar_ponto((zona_botoes_dialogo[4] as Button) \
 		.get_global_rect().get_center())
 	var sair_dono_ok := zona_modo == "" \
 		and not zona_painel_dialogo.visible
@@ -16937,15 +17989,65 @@ func _zona_teste_toque_real() -> void:
 		_zona_flechas_process(0.05)
 	tiro_ok = tiro_ok and zona_acertos_arco >= 1 \
 		and zona_pontos_arco >= 5
+	# Toque real de pesca: pegar vara, lançar, puxar na
+	# fisgada e acertar a zona verde até capturar.
+	var acertos_arco_toque := zona_acertos_arco
+	var pontos_arco_toque := zona_pontos_arco
+	var flechas_toque := int(zona_inventario.get("flechas_treino", 0))
+	var lista_flechas_toque := zona_flechas.size()
+	_zona_reiniciar_estado()
+	zona_hud.visible = true
+	pesca_rng.seed = 777
+	zona_pesca_nivel = 10  # janela/zona largas: toque, não reflexo da VM
+	_zona_teleportar(Vector2(13.4, 14.4), Vector2(1, 0))
+	_zona_atualizar_hud()
+	await get_tree().process_frame
+	var botao_vara_ok := zona_botao_pescar.visible \
+		and zona_botao_pescar.text.contains("Pegar vara")
+	await _zona_tocar_ponto(
+		zona_botao_pescar.get_global_rect().get_center())
+	var pegou_vara_ok := int(zona_inventario.get("vara_pesca", 0)) == 1
+	_zona_teleportar(Vector2(16.8, 15.2), Vector2(1, 0))
+	_zona_atualizar_hud()
+	await get_tree().process_frame
+	pesca_forcar_especie = "peixe_lambari"
+	await _zona_tocar_ponto(
+		zona_botao_pescar.get_global_rect().get_center())
+	var lancou_toque_ok := pesca_estado == "lancando"
+	_pesca_process(0.8)
+	pesca_espera_total = 0.01
+	_pesca_process(0.05)
+	_zona_atualizar_hud()
+	await get_tree().process_frame
+	var fisgada_toque_ok := pesca_estado == "fisgada" \
+		and zona_botao_pescar.text.contains("Puxar")
+	pesca_t = -3.0  # delta real da VM não expira a janela no teste
+	await _zona_tocar_ponto(
+		zona_botao_pescar.get_global_rect().get_center())
+	var luta_toque_ok := pesca_estado == "luta"
+	for i_toque_pesca in 2:
+		pesca_marcador = pesca_zona_centro
+		await _zona_tocar_ponto(
+			zona_botao_pescar.get_global_rect().get_center())
+	var captura_toque_ok := pesca_estado == "captura" \
+		and int(zona_inventario.get("peixe_lambari", 0)) == 1
+	pesca_forcar_especie = ""
+	var pesca_toque_ok := botao_vara_ok and pegou_vara_ok \
+		and lancou_toque_ok and fisgada_toque_ok \
+		and luta_toque_ok and captura_toque_ok
 	zona_toque_real_ok = rui_toque_ok and dono_toque_ok \
 		and joystick_ok and ataque_ok and esquiva_ok \
-		and mira_ok and tiro_ok
-	zona_toque_detalhe = "Rui prompt/diálogo/forja/reparo/sair + noite cama/insistir %s, Dono prompt/diálogo/refeição/sair %s, joystick %s, atacar %s, esquivar %s, mirar %s, atirar/acertar %s (acertos %d, pontos %d, flechas %d, lista %d)" % [
+		and mira_ok and tiro_ok and pesca_toque_ok
+	zona_acertos_arco = acertos_arco_toque
+	zona_pontos_arco = pontos_arco_toque
+	zona_inventario["flechas_treino"] = flechas_toque
+	zona_toque_detalhe = "Rui prompt/diálogo/forja/reparo/sair + noite cama/insistir %s, Dono prompt/diálogo/refeição/sair %s, joystick %s, atacar %s, esquivar %s, mirar %s, atirar/acertar %s, pesca vara/lançar/fisgada/luta/captura %s (acertos %d, pontos %d, flechas %d, lista %d)" % [
 		str(rui_toque_ok), str(dono_toque_ok), str(joystick_ok),
 		str(ataque_ok), str(esquiva_ok), str(mira_ok), str(tiro_ok),
+		str(pesca_toque_ok),
 		zona_acertos_arco, zona_pontos_arco,
 		int(zona_inventario.get("flechas_treino", 0)),
-		zona_flechas.size()]
+		lista_flechas_toque]
 	_zona_reiniciar_estado()
 	zona_hud.visible = false
 
@@ -17802,7 +18904,7 @@ func _rui_auditar() -> void:
 	_zona_interagir_perto()
 	var dialogo_ok := zona_modo == "dialogo" \
 		and zona_painel_dialogo.visible and rui_conhecido \
-		and zona_objetivo == 4 and zona_botoes_dialogo.size() == 4
+		and zona_objetivo == 4 and zona_botoes_dialogo.size() == 5
 	_rui_process(0.10)
 	dialogo_ok = dialogo_ok and rui_estado == "falar" \
 		and rui_boca.scale.y > 1.2
@@ -18445,6 +19547,204 @@ func _dono_auditar() -> void:
 	zona_hud.visible = false
 
 
+func _pesca_auditar() -> void:
+	# Peixes: 16 em 5 espécies, rotas sempre dentro do lago
+	# (margem/píer/barco/roda), cauda mexe, salto respinga.
+	_zona_reiniciar_estado()
+	zona_hud.visible = true
+	pesca_rng.seed = 20261221
+	var especies_vistas := {}
+	for peixe_a in peixes_lago:
+		especies_vistas[String(peixe_a["especie"])] = true
+	var cauda_antes := (peixes_lago[2]["cauda"] as Node3D).rotation.y
+	var rotas_ok := peixes_lago.size() == 16 \
+		and especies_vistas.size() == 5
+	for passo_a in 600:
+		tempo_anim += 0.1
+		_peixes_process(0.1)
+		for peixe_b in peixes_lago:
+			if not _peixe_pos_valida(peixe_b["pos"]):
+				rotas_ok = false
+	var cauda_ok := absf((peixes_lago[2]["cauda"] as Node3D) \
+		.rotation.y - cauda_antes) > 0.05
+	peixes_lago[6]["salto_t"] = 0.45
+	_peixes_process(0.05)
+	var salto_ok := (peixes_lago[6]["no"] as Node3D).position.y \
+		> LAGO_SUPERFICIE_Y + 0.25
+	peixes_lago[6]["salto_t"] = 0.99
+	_peixes_process(0.1)
+	var respingo_ok := false
+	for onda_a in ondulacoes_lago:
+		if float(onda_a["t"]) >= 0.0:
+			respingo_ok = true
+	_check("peixes_lago_animados",
+		rotas_ok and cauda_ok and salto_ok and respingo_ok
+		and int(contagens.get("peixes_lago", 0)) == 16
+		and int(contagens.get("suporte_pesca", 0)) == 1,
+		"16 peixes/5 espécies, 60 s de rotas dentro do lago %s, cauda %s, salto+respingo %s/%s" % [
+			str(rotas_ok), str(cauda_ok), str(salto_ok),
+			str(respingo_ok)])
+	# Fluxo completo: suporte -> vara/iscas -> lançar ->
+	# espera -> fisgada -> luta (zona verde) -> captura/XP.
+	_zona_reiniciar_estado()
+	zona_hud.visible = true
+	pesca_rng.seed = 4242
+	_zona_teleportar(Vector2(13.4, 14.4), Vector2(1, 0))
+	var suporte_ok := _pesca_perto_suporte() and _pesca_pegar_vara() \
+		and int(zona_inventario["vara_pesca"]) == 1 \
+		and int(zona_inventario["isca"]) == 5
+	_zona_teleportar(Vector2(16.8, 15.2), Vector2(1, 0))
+	_zona_atualizar_hud()
+	var prompt_pesca_ok := zona_botao_pescar.visible \
+		and zona_painel_pesca.visible \
+		and zona_rotulo_pesca.text.contains("Pesca Nv.1")
+	pesca_forcar_especie = "peixe_carpa"
+	var lancou_ok := _pesca_lancar() and pesca_estado == "lancando" \
+		and int(zona_inventario["isca"]) == 4 \
+		and _dist_lago(pesca_boia_pos) < 6.3
+	_pesca_process(0.8)
+	var espera_ok := pesca_estado == "espera"
+	pesca_espera_total = 0.01
+	_pesca_process(0.05)
+	var fisgada_ok := pesca_estado == "fisgada" \
+		and pesca_especie_atual == "peixe_carpa" \
+		and pesca_peso_atual >= 0.9 and pesca_peso_atual <= 3.2
+	var luta_ok := _pesca_puxar() and pesca_estado == "luta"
+	for i_puxao in 3:
+		pesca_marcador = pesca_zona_centro
+		_pesca_puxar()
+	var captura_ok := pesca_estado == "captura" \
+		and int(zona_inventario["peixe_carpa"]) == 1 \
+		and zona_pesca_capturas == 1 and zona_pesca_xp > 0 \
+		and (zona_peixes_pesos["peixe_carpa"] as Array).size() == 1
+	_pesca_process(2.6)
+	captura_ok = captura_ok and pesca_estado == ""
+	pesca_forcar_especie = ""
+	_check("pesca_fluxo_captura",
+		suporte_ok and prompt_pesca_ok and lancou_ok and espera_ok
+		and fisgada_ok and luta_ok and captura_ok,
+		"suporte vara+5 iscas, prompt píer, lançar/espera/fisgada/luta 3 acertos -> carpa na mochila +XP (isca 5->4)")
+	# Cancelar devolve isca; fisgada expirada e 2 erros na
+	# luta escapam; fora do lago não pesca.
+	_zona_reiniciar_estado()
+	zona_hud.visible = true
+	zona_inventario["vara_pesca"] = 1
+	zona_inventario["isca"] = 3
+	_zona_teleportar(Vector2(0, 18), Vector2(1, 0))
+	var fora_ok := not _pesca_lancar() and pesca_estado == ""
+	_zona_teleportar(Vector2(16.8, 15.2), Vector2(1, 0))
+	_pesca_lancar()
+	_pesca_process(0.8)
+	var cancelar_ok := _pesca_cancelar() and pesca_estado == "" \
+		and int(zona_inventario["isca"]) == 3
+	_pesca_lancar()
+	_pesca_process(0.8)
+	pesca_espera_total = 0.01
+	_pesca_process(0.05)
+	_pesca_process(_pesca_janela_fisgada() + 0.05)
+	var expirou_ok := pesca_estado == "" \
+		and pesca_ultimo_resultado == "escapou" \
+		and int(zona_inventario["isca"]) == 2
+	_pesca_lancar()
+	_pesca_process(0.8)
+	pesca_espera_total = 0.01
+	_pesca_process(0.05)
+	_pesca_puxar()
+	for i_erro in 2:
+		pesca_marcador = 0.0 if pesca_zona_centro > 50.0 else 100.0
+		_pesca_puxar()
+	var erros_ok := pesca_estado == "" \
+		and pesca_ultimo_resultado == "escapou"
+	_check("pesca_escape_cancelar",
+		fora_ok and cancelar_ok and expirou_ok and erros_ok,
+		"fora do lago recusa, cancelar devolve isca, fisgada expirada escapa, 2 erros na luta escapam")
+	# Comer, vender ao Dono (sem duplo, só aberto), isca.
+	_zona_reiniciar_estado()
+	zona_hud.visible = true
+	zona_inventario["peixe_tilapia"] = 2
+	zona_peixes_pesos = {"peixe_tilapia": [1.0, 0.5]}
+	zona_vida = 50.0
+	zona_energia = 40.0
+	var comer_ok := _pesca_comer("peixe_tilapia") \
+		and int(zona_inventario["peixe_tilapia"]) == 1 \
+		and zona_vida == 68.0 and zona_energia == 62.0
+	_dono_definir_tempo(0.35, true, 0.0)
+	_tab_teleportar_local(Vector2(2.95, -0.95), "terreo")
+	_dono_abrir_dialogo()
+	var valor_esperado := _pesca_preco("peixe_tilapia", 0.5)
+	var botao_venda_ok := (zona_botoes_dialogo[3] as Button) \
+		.text.contains("Vender 1 peixe")
+	var vendeu_ok := _dono_vender_peixes() \
+		and zona_moedas == 30 + valor_esperado \
+		and _pesca_total_peixes() == 0 \
+		and dono_peixes_vendidos == 1
+	var sem_duplo_ok := not _dono_vender_peixes() \
+		and zona_moedas == 30 + valor_esperado
+	var isca_ok := _dono_comprar_isca() \
+		and zona_moedas == 27 + valor_esperado \
+		and int(zona_inventario["isca"]) == 5
+	dono_modo = "fecho"
+	zona_inventario["peixe_carpa"] = 1
+	zona_peixes_pesos["peixe_carpa"] = [2.0]
+	var fechado_ok := not _dono_vender_peixes() \
+		and int(zona_inventario["peixe_carpa"]) == 1
+	_dono_fechar_dialogo()
+	_check("pesca_economia_mochila",
+		comer_ok and botao_venda_ok and vendeu_ok
+		and sem_duplo_ok and isca_ok and fechado_ok,
+		"comer tilápia +18/+22, vender 0,50 kg por %d◉ sem duplo, 5 iscas 3◉, fechado não compra" % valor_esperado)
+	# Nível/XP: curva, janela e zona verde crescem, raro sobe.
+	_zona_reiniciar_estado()
+	zona_hud.visible = true
+	var janela_nv1 := _pesca_janela_fisgada()
+	var zona_nv1 := _pesca_zona_verde_largura()
+	var chance_truta_nv1 := _pesca_chance("peixe_truta")
+	var subiu_ok := _pesca_ganhar_xp(24) == false \
+		and zona_pesca_nivel == 1
+	subiu_ok = _pesca_ganhar_xp(10) and zona_pesca_nivel == 2 \
+		and zona_pesca_xp == 9 and _pesca_xp_proximo() == 45
+	zona_pesca_nivel = 10
+	var nivel_ok := _pesca_janela_fisgada() > janela_nv1 \
+		and _pesca_zona_verde_largura() > zona_nv1 \
+		and _pesca_chance("peixe_truta") > chance_truta_nv1 \
+		and _pesca_xp_proximo() == 0
+	_check("pesca_nivel_xp", subiu_ok and nivel_ok,
+		"XP 25 p/ Nv.2 (+20/nível), janela %.2f->%.2f s, zona verde %.0f%%->%.0f%%, truta mais provável" % [
+			janela_nv1, _pesca_janela_fisgada(), zona_nv1,
+			_pesca_zona_verde_largura()])
+	# Save/migração: estado antigo sem pesca e ordem antiga
+	# da mochila (7 itens) ganham padrões sem perder moedas.
+	var sis_aud := preload("res://scripts/vilarejo_sistemas.gd").new()
+	sis_aud.vila = self
+	_zona_reiniciar_estado()
+	zona_pesca_nivel = 4
+	zona_pesca_xp = 31
+	zona_inventario["peixe_truta"] = 1
+	zona_peixes_pesos = {"peixe_truta": [1.25]}
+	var estado_aud: Dictionary = sis_aud._estado_vila()
+	sis_aud._aplicar_estado({"moedas": 77,
+		"inventario": {"pao": 2},
+		"ordem_mochila": ["pao", "maca", "fruta",
+			"espada_treino", "escudo_treino", "arco_treino",
+			"flechas_treino"]})
+	var migracao_ok := zona_moedas == 77 \
+		and zona_pesca_nivel == 1 and zona_pesca_xp == 0 \
+		and int(zona_inventario.get("vara_pesca", -1)) == 0 \
+		and int(zona_inventario.get("pao", 0)) == 2 \
+		and sis_aud._ordem_mochila.size() == 14 \
+		and "peixe_truta" in sis_aud._ordem_mochila
+	sis_aud._aplicar_estado(estado_aud)
+	var roundtrip_ok := zona_pesca_nivel == 4 \
+		and zona_pesca_xp == 31 \
+		and int(zona_inventario.get("peixe_truta", 0)) == 1 \
+		and float((zona_peixes_pesos["peixe_truta"] as Array)[0]) == 1.25
+	sis_aud.free()
+	_check("pesca_save_migracao", migracao_ok and roundtrip_ok,
+		"save antigo sem pesca -> Nv.1/0 XP, inventário novo a zero, ordem 7->14 itens, roundtrip Nv.4/truta 1,25 kg")
+	_zona_reiniciar_estado()
+	zona_hud.visible = false
+
+
 func _zona_auditar() -> void:
 	# Estrutura da zona inicial sem NPCs e rotas entre marcos.
 	var rota_taberna := _rota(Vector2(0, 27), _tab_mundo(Vector2(5.55, 0.40)))
@@ -18807,7 +20107,7 @@ func _zona_auditar() -> void:
 	_check("zona_hud_primeiro_npc",
 		zona_painel_dialogo != null and zona_painel_loja == null
 		and zona_botao_interagir != null
-		and zona_botoes_dialogo.size() == 4
+		and zona_botoes_dialogo.size() == 5
 		and (zona_botoes_dialogo[0] as Button) \
 			.custom_minimum_size.y >= 52.0
 		and zona_botao_ataque.custom_minimum_size.y >= 52.0
@@ -18826,6 +20126,7 @@ func _zona_auditar() -> void:
 		and zona_botao_ataque.get_theme_font_size("font_size") >= 26
 	_check("zona_hud_toque", zona_toque_real_ok and fonte_ok,
 		"toque real: " + zona_toque_detalhe)
+	_pesca_auditar()
 	_dono_auditar()
 	_tab_auditar()
 	_cat_auditar()
@@ -18859,7 +20160,12 @@ func _zona_resumo_estado() -> Dictionary:
 		"pontos_arco": zona_pontos_arco,
 		"arco_nivel": zona_arco_nivel,
 		"arco_xp": zona_arco_xp,
-		"equipamento_treino": int(zona_inventario.get("espada_treino", 0))}
+		"equipamento_treino": int(zona_inventario.get("espada_treino", 0)),
+		"pesca": {"nivel": zona_pesca_nivel, "xp": zona_pesca_xp,
+			"capturas": zona_pesca_capturas,
+			"peixes_lago": peixes_lago.size(),
+			"peixes_mochila": _pesca_total_peixes(),
+			"maior_peso": zona_pesca_maior_peso}}
 
 
 # ---------------------------------------------------------- noite/nav
@@ -19441,7 +20747,9 @@ func _auditar() -> Dictionary:
 		"ChamaVela", "LuzColoridaVitral", "BocaSinoCatedral",
 		"FonteBaldesAgua", "PracaCentral_agua", "AguaCalha",
 		"OlhoEsquerdo", "OlhoDireito", "SobrancelhaEsquerda",
-		"SobrancelhaDireita", "SombraContato"]
+		"SobrancelhaDireita", "SombraContato", "SombraPeixe",
+		"OndulacaoLago", "BoiaVermelha", "BoiaBranca",
+		"LinhaPesca", "CorpoPeixeFundido", "CaudaPeixeFundida"]
 	var sem_textura := {}
 	var com_textura := 0
 	for no_t in find_children("*", "MeshInstance3D", true, false):
@@ -19473,8 +20781,8 @@ func _auditar() -> Dictionary:
 		and int(contagens.get("estandartes", 0)) >= 4,
 		"%d malhas texturizadas, sem textura fora da lista intencional: %s; contraste mín destinos novos %.3f" % [
 			com_textura, str(sem_textura), contraste_novos])
-	_check("custo_nos_fundidos", int(malhas["nos_desenho"]) <= 1340,
-		"%d nós (casas fundidas por destino + 2 NPCs método Nino)" % int(malhas["nos_desenho"]))
+	_check("custo_nos_fundidos", int(malhas["nos_desenho"]) <= 1450,
+		"%d nós (casas fundidas por destino + 2 NPCs método Nino + 16 peixes animados fundidos)" % int(malhas["nos_desenho"]))
 	_check("arquitetura_medieval",
 		int(contagens.get("vigas_enxaimel", 0)) >= 380
 		and int(contagens.get("pontas_viga", 0)) >= 110
@@ -19971,7 +21279,7 @@ func _ready() -> void:
 	var auditoria := false
 	for a in ["--auditar", "--capturar", "--rapido", "--rui-noite",
 			"--animacoes", "--vitrais", "--sinos", "--varredura", "--dono-taberna",
-			"--fonte", "--praca", "--casas", "--exterior"]:
+			"--fonte", "--praca", "--casas", "--exterior", "--pesca"]:
 		if a in args:
 			auditoria = true
 	# --rapido do auditar_loading (CI) não é auditoria da vila:
@@ -20338,6 +21646,97 @@ func _ready() -> void:
 		await _capturar("146-escala-nino-rui-dono.png",
 			vd[0], vd[1], vd[2])
 		print("DONO TABERNA capturas prontas checks=", checks.size(),
+			" falhas=", falhas)
+		get_tree().quit(1 if falhas > 0 else 0)
+		return
+	if "--pesca" in OS.get_cmdline_user_args():
+		# Capturas de peixes/pesca (auditoria VM/Xvfb, não S24).
+		_definir_noite(false)
+		_zona_reiniciar_estado()
+		dono_congelar = true
+		rui_congelar = true
+		ciclo_hora = 9.0
+		_ciclo_aplicar_visual()
+		pesca_rng.seed = 20261221
+		for i_cap in 40:
+			tempo_anim += 0.12
+			_peixes_process(0.12)
+		peixes_lago[6]["salto_t"] = 0.45
+		_peixes_process(0.0)
+		_ondulacao(peixes_lago[6]["pos"], 1.2)
+		_peixes_process(0.35)
+		zona_hud.visible = false
+		_zona_teleportar(Vector2(12.9, 20.8), Vector2(0.8, -0.4))
+		var vp := _cam_jogo(Vector2(18.4, 15.9), 13.5)
+		await _capturar("147-lago-peixes-dia.png", vp[0], vp[1], vp[2])
+		ciclo_hora = 21.5
+		_ciclo_aplicar_visual()
+		vp = _cam_jogo(Vector2(18.4, 15.9), 13.5)
+		await _capturar("148-lago-peixes-noite.png", vp[0], vp[1], vp[2])
+		ciclo_hora = 9.0
+		_ciclo_aplicar_visual()
+		_zona_reiniciar_estado()
+		zona_hud.visible = true
+		_zona_teleportar(Vector2(13.4, 14.4), Vector2(1, 0))
+		_pesca_pegar_vara()
+		_zona_teleportar(Vector2(16.8, 15.2), Vector2(1, 0))
+		pesca_forcar_especie = "peixe_carpa"
+		_pesca_lancar()
+		_pesca_process(0.8)
+		_pesca_process(0.4)
+		_zona_atualizar_hud()
+		if zona_painel_aviso != null:
+			zona_painel_aviso.visible = false
+		vp = _cam_jogo(Vector2(17.6, 15.6), 12.5)
+		await _capturar("149-nino-pescando-pier.png", vp[0], vp[1], vp[2])
+		pesca_espera_total = 0.01
+		_pesca_process(0.05)
+		_pesca_puxar()
+		pesca_marcador = pesca_zona_centro - 14.0
+		_zona_atualizar_hud()
+		if zona_painel_aviso != null:
+			zona_painel_aviso.visible = false
+		await _capturar("150-pesca-fisgada-minijogo.png",
+			vp[0], vp[1], vp[2])
+		for i_cap2 in 3:
+			pesca_marcador = pesca_zona_centro
+			_pesca_puxar()
+		_pesca_process(0.25)
+		_zona_atualizar_hud()
+		await _capturar("151-pesca-captura-carpa.png",
+			vp[0], vp[1], vp[2])
+		pesca_forcar_especie = ""
+		_pesca_encerrar("capturou", "")
+		# Venda ao Dono + Mochila com peixes.
+		zona_inventario["peixe_tilapia"] = 2
+		zona_peixes_pesos["peixe_tilapia"] = [1.05, 0.62]
+		_dono_definir_tempo(0.35, true, 0.0)
+		_tab_teleportar_local(Vector2(2.95, -0.95), "terreo")
+		for i_cap3 in 10:
+			_tab_atualizar_visual(0.20)
+		_dono_abrir_dialogo()
+		if zona_painel_aviso != null:
+			zona_painel_aviso.visible = false
+		vp = _cam_tab(Vector2(2.0, -1.7), TAB_BASE_Y + 1.5, 9.5)
+		await _capturar("152-dono-vender-peixes.png",
+			vp[0], vp[1], vp[2])
+		_dono_fechar_dialogo()
+		sistemas = preload(
+			"res://scripts/vilarejo_sistemas.gd").new()
+		sistemas.name = "SistemasCapturaPesca"
+		add_child(sistemas)
+		sistemas.setup(self)
+		zona_inventario["peixe_carpa"] = 1
+		sistemas._abrir("mochila")
+		await get_tree().process_frame
+		await get_tree().process_frame
+		for no_scroll in sistemas.find_children("*",
+				"ScrollContainer", true, false):
+			(no_scroll as ScrollContainer).scroll_vertical = 620
+		await get_tree().process_frame
+		await get_tree().process_frame
+		await _capturar("153-mochila-peixes.png", vp[0], vp[1], vp[2])
+		print("PESCA capturas prontas checks=", checks.size(),
 			" falhas=", falhas)
 		get_tree().quit(1 if falhas > 0 else 0)
 		return
@@ -21526,6 +22925,45 @@ func _auditoria_integracao() -> void:
 			falhas.append("prova")
 		if sistemas.get_node_or_null("Som") == null:
 			falhas.append("som")
+		# Pesca: save/load nível/peixes/pesos, migração sem
+		# pesca e comer peixe pela Mochila.
+		zona_pesca_nivel = 3
+		zona_pesca_xp = 17
+		zona_pesca_capturas = 5
+		zona_inventario["vara_pesca"] = 1
+		zona_inventario["isca"] = 4
+		zona_inventario["peixe_carpa"] = 2
+		zona_peixes_pesos = {"peixe_carpa": [1.8, 0.95]}
+		sistemas.save_game()
+		zona_pesca_nivel = 1
+		zona_pesca_xp = 0
+		zona_inventario["peixe_carpa"] = 0
+		zona_peixes_pesos = {}
+		if not sistemas.load_game() or zona_pesca_nivel != 3 \
+				or zona_pesca_xp != 17 or zona_pesca_capturas != 5 \
+				or int(zona_inventario.get("peixe_carpa", 0)) != 2 \
+				or int(zona_inventario.get("isca", 0)) != 4:
+			falhas.append("load_pesca")
+		sistemas._aplicar_estado({"moedas": 77,
+			"inventario": {"pao": 1},
+			"ordem_mochila": ["pao", "maca", "fruta",
+				"espada_treino", "escudo_treino",
+				"arco_treino", "flechas_treino"]})
+		if zona_pesca_nivel != 1 or zona_pesca_xp != 0 \
+				or int(zona_inventario.get("vara_pesca", -1)) != 0 \
+				or sistemas._ordem_mochila.size() != 14:
+			falhas.append("migracao_pesca")
+		zona_inventario["peixe_tilapia"] = 1
+		zona_peixes_pesos = {"peixe_tilapia": [0.8]}
+		zona_vida = 50.0
+		zona_energia = 40.0
+		sistemas._abrir("mochila")
+		var idx_tilapia: int = sistemas._ordem_mochila.find("peixe_tilapia")
+		sistemas._tocar_item(idx_tilapia)
+		if int(zona_inventario.get("peixe_tilapia", 0)) != 0 \
+				or zona_vida != 68.0:
+			falhas.append("mochila_comer_peixe")
+		sistemas._fechar()
 	for i in 10:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw

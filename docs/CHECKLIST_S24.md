@@ -68,6 +68,15 @@ Sessão longa instrumentada: ver `docs/PROVA_APARELHO.md`
       dentro e opaco fora, Mover com a cama, Remover com
       reembolso, save/load, FPS com várias casas
 
+## Peixes e pesca no lago
+- [ ] Peixes visíveis a nadar de dia/noite, salto com respingo
+- [ ] Pegar vara/iscas no suporte do píer; botão Pescar só píer/margem
+- [ ] Lançar boia, fisgada com ❗/som/vibração, Puxar no tempo
+- [ ] Minijogo: marcador na zona verde legível com o polegar
+- [ ] Captura mostra espécie/peso; Mochila come peixe
+- [ ] Vender peixes ao Dono (taberna aberta) e comprar iscas
+- [ ] Cancelar pesca liberta o movimento; nível/XP persistem
+
 ## Toque e HUD
 - [ ] Joystick, botões do arco e botão de interação respondem
 - [ ] Mover/Remover dentro do botão de interação, centro livre

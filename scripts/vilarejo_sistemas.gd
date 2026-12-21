@@ -29,7 +29,9 @@ var _limite_fps := 60
 var _autosave_t := 0.0
 var _ordem_mochila: Array = ["pao", "maca", "fruta",
 	"espada_treino", "escudo_treino", "arco_treino",
-	"flechas_treino"]
+	"flechas_treino", "vara_pesca", "isca",
+	"peixe_lambari", "peixe_tilapia", "peixe_carpa",
+	"peixe_bagre", "peixe_truta"]
 var _selecionado := -1
 
 const NOMES := {
@@ -37,7 +39,11 @@ const NOMES := {
 	"espada_treino": "Espada de treino",
 	"escudo_treino": "Escudo de treino",
 	"arco_treino": "Arco de treino",
-	"flechas_treino": "Flechas de treino"}
+	"flechas_treino": "Flechas de treino",
+	"vara_pesca": "Vara de pesca", "isca": "Isca",
+	"peixe_lambari": "Lambari", "peixe_tilapia": "Tilápia",
+	"peixe_carpa": "Carpa dourada", "peixe_bagre": "Bagre",
+	"peixe_truta": "Truta arco-íris"}
 
 
 func setup(vila_node: Node) -> void:
@@ -160,6 +166,12 @@ func _criar_painel() -> void:
 	_painel.offset_top = -300
 	_painel.offset_bottom = 300
 	_painel.visible = false
+	var estilo_painel := StyleBoxFlat.new()
+	estilo_painel.bg_color = Color(0.10, 0.16, 0.17, 0.96)
+	estilo_painel.border_color = Color(0.98, 0.80, 0.45)
+	estilo_painel.set_border_width_all(3)
+	estilo_painel.set_corner_radius_all(16)
+	_painel.add_theme_stylebox_override("panel", estilo_painel)
 	_camada.add_child(_painel)
 	var margem := MarginContainer.new()
 	for lado in ["margin_left", "margin_right",
@@ -171,6 +183,8 @@ func _criar_painel() -> void:
 	margem.add_child(caixa)
 	_titulo = Label.new()
 	_titulo.add_theme_font_size_override("font_size", 34)
+	_titulo.add_theme_color_override("font_color",
+		Color(1.0, 0.90, 0.62))
 	caixa.add_child(_titulo)
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(560, 420)
@@ -195,6 +209,7 @@ func _linha(texto: String) -> Label:
 	var l := Label.new()
 	l.text = texto
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.add_theme_color_override("font_color", Color(1.0, 0.96, 0.86))
 	l.add_theme_font_size_override("font_size",
 		int(24.0 * _texto_escala))
 	_corpo.add_child(l)
@@ -222,13 +237,30 @@ func _abrir(modo: String) -> void:
 			int(vila.zona_moedas), int(vila.zona_vida),
 			int(vila.zona_energia)])
 		_linha("Toque num item para selecionar e noutro "
-			+ "para trocar de lugar. Comida pode ser comida.")
+			+ "para trocar de lugar. Comida e peixe podem ser comidos.")
+		if vila.get("zona_pesca_nivel") != null:
+			var maior_txt := ""
+			if float(vila.zona_pesca_maior_peso) > 0.0:
+				maior_txt = " · maior: %s %.2f kg" % [
+					String(vila.zona_pesca_maior_especie),
+					float(vila.zona_pesca_maior_peso)]
+			_linha("🎣 Pesca Nv.%d · %d captura(s)%s" % [
+				int(vila.zona_pesca_nivel),
+				int(vila.zona_pesca_capturas), maior_txt])
 		for i in _ordem_mochila.size():
 			var id := String(_ordem_mochila[i])
 			var qtd := int(vila.zona_inventario.get(id, 0))
 			var marca := "▶ " if i == _selecionado else ""
-			_botao("%s%s × %d" % [marca,
-				String(NOMES.get(id, id)), qtd],
+			var peso_txt := ""
+			if id.begins_with("peixe_") and qtd > 0:
+				var pesos: Array = vila.zona_peixes_pesos.get(id, [])
+				var soma_peso := 0.0
+				for peso_item in pesos:
+					soma_peso += float(peso_item)
+				if soma_peso > 0.0:
+					peso_txt = " · %.2f kg" % soma_peso
+			_botao("%s%s × %d%s" % [marca,
+				String(NOMES.get(id, id)), qtd, peso_txt],
 				func(idx := i) -> void: _tocar_item(idx))
 	else:
 		_titulo.text = "Configurações"
@@ -282,7 +314,12 @@ func _tocar_item(idx: int) -> void:
 	if _selecionado < 0:
 		_selecionado = idx
 		var id := String(_ordem_mochila[idx])
-		if id in ["pao", "maca", "fruta"] \
+		if id.begins_with("peixe_") \
+				and int(vila.zona_inventario.get(id, 0)) > 0 \
+				and vila.has_method("_pesca_comer"):
+			if vila._pesca_comer(id):
+				_selecionado = -1
+		elif id in ["pao", "maca", "fruta"] \
 				and int(vila.zona_inventario.get(id, 0)) > 0:
 			vila.zona_inventario[id] = \
 				int(vila.zona_inventario[id]) - 1
@@ -361,6 +398,13 @@ func _estado_vila() -> Dictionary:
 		"dono_conhecido": vila.dono_conhecido,
 		"dono_refeicoes": vila.dono_refeicoes,
 		"dono_descansos": vila.dono_descansos,
+		"pesca_nivel": vila.zona_pesca_nivel,
+		"pesca_xp": vila.zona_pesca_xp,
+		"pesca_capturas": vila.zona_pesca_capturas,
+		"pesca_maior_peso": vila.zona_pesca_maior_peso,
+		"pesca_maior_especie": vila.zona_pesca_maior_especie,
+		"peixes_pesos": vila.zona_peixes_pesos.duplicate(true),
+		"dono_peixes_vendidos": vila.dono_peixes_vendidos,
 		"ordem_mochila": _ordem_mochila.duplicate()}
 
 
@@ -380,6 +424,14 @@ func _aplicar_estado(d: Dictionary) -> void:
 		float(d.get("energia", 100.0)), 0.0, 100.0)
 	if d.get("inventario") is Dictionary:
 		vila.zona_inventario = (d["inventario"] as Dictionary).duplicate()
+	# Save antigo sem vara/isca/peixes: entram a zero.
+	for id_novo in ["vara_pesca", "isca", "peixe_lambari",
+			"peixe_tilapia", "peixe_carpa", "peixe_bagre",
+			"peixe_truta", "pao", "maca", "fruta",
+			"espada_treino", "escudo_treino", "arco_treino",
+			"flechas_treino"]:
+		if not vila.zona_inventario.has(id_novo):
+			vila.zona_inventario[id_novo] = 0
 	vila.zona_desgaste_equipamento = clampf(
 		float(d.get("desgaste", 0.0)), 0.0, 100.0)
 	# Save v4 antigo sem nível de arco: começa Nv.1/0 XP.
@@ -394,10 +446,37 @@ func _aplicar_estado(d: Dictionary) -> void:
 	vila.dono_conhecido = bool(d.get("dono_conhecido", false))
 	vila.dono_refeicoes = maxi(0, int(d.get("dono_refeicoes", 0)))
 	vila.dono_descansos = maxi(0, int(d.get("dono_descansos", 0)))
+	# Save v4 antigo sem pesca: Nv.1/0 XP, sem capturas.
+	vila.zona_pesca_nivel = clampi(int(d.get("pesca_nivel", 1)), 1, 10)
+	vila.zona_pesca_xp = maxi(0, int(d.get("pesca_xp", 0)))
+	if vila.zona_pesca_nivel >= 10:
+		vila.zona_pesca_xp = 0
+	vila.zona_pesca_capturas = maxi(0,
+		int(d.get("pesca_capturas", 0)))
+	vila.zona_pesca_maior_peso = maxf(0.0,
+		float(d.get("pesca_maior_peso", 0.0)))
+	vila.zona_pesca_maior_especie = String(
+		d.get("pesca_maior_especie", ""))
+	vila.dono_peixes_vendidos = maxi(0,
+		int(d.get("dono_peixes_vendidos", 0)))
+	if d.get("peixes_pesos") is Dictionary:
+		vila.zona_peixes_pesos = \
+			(d["peixes_pesos"] as Dictionary).duplicate(true)
+	else:
+		vila.zona_peixes_pesos = {}
 	if d.get("ordem_mochila") is Array:
-		var ordem: Array = d["ordem_mochila"]
-		if ordem.size() == _ordem_mochila.size():
-			_ordem_mochila = ordem.duplicate()
+		# Ordem antiga (sem vara/peixes) não se perde: mantém
+		# a ordem guardada e acrescenta os itens novos no fim.
+		var ordem_guardada: Array = d["ordem_mochila"]
+		var ordem_nova: Array = []
+		for id_ordem in ordem_guardada:
+			if String(id_ordem) in _ordem_mochila \
+					and not (String(id_ordem) in ordem_nova):
+				ordem_nova.append(String(id_ordem))
+		for id_padrao in _ordem_mochila:
+			if not (String(id_padrao) in ordem_nova):
+				ordem_nova.append(String(id_padrao))
+		_ordem_mochila = ordem_nova
 	if vila.zona_jogador != null:
 		vila.zona_jogador.position = Vector3(
 			vila.zona_jogador_pos.x,

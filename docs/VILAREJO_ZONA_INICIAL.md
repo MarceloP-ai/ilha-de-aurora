@@ -46,8 +46,29 @@ inicial jogável.
   com o nível e sobe com distância, energia baixa,
   desgaste e fadiga de segurar; arrasto de dedo ou
   joystick compensa, botão cancela a mira.
-- Auditoria: `--rapido` na cena do vilarejo (102 checks, relatorio.json),
+- Auditoria: `--rapido` na cena do vilarejo (108 checks, relatorio.json),
   `--integracao` no boot completo (sistemas/save/painéis/
   captura) e `tools/auditar_loading.gd -- --rapido` (CI).
+- Peixes e pesca (2026-12-21): 16 peixes animados no lago
+  em 5 espécies (lambari prateado em cardume, tilápia
+  verde-oliva, carpa dourada, bagre escuro de fundo, truta
+  arco-íris rara), rotas curvas dentro do lago evitando
+  píer/barco/roda do moinho, cauda balançando, sombra/
+  ondulação e salto ocasional com respingo. Vara grátis no
+  suporte do píer (placa PESCA, repõe iscas até 3; Dono
+  vende 5 iscas por 3◉). Botão Pescar só no píer/margem:
+  lançar boia, espera, fisgada com ❗/som/vibração e janela
+  de toque, minijogo de tensão (marcador na zona verde,
+  2-4 puxões conforme a espécie, 2 erros escapam),
+  cancelar claro (recolher antes da fisgada devolve a
+  isca). Captura com espécie/peso variados vai à Mochila
+  (comer dá vida/energia) e vende ao Dono da Taberna só
+  com a taberna aberta, preço por espécie+peso, sem
+  pagamento duplo. Pesca Nv.1-10 persistente no save v4
+  (25 XP p/ Nv.2, +20/nível; janela de fisgada e zona
+  verde crescem, peixe raro fica mais provável); save
+  antigo sem pesca começa Nv.1/0 XP e a ordem antiga da
+  Mochila ganha os itens novos no fim. Capturas 147-153
+  em `capturas/` (`--pesca`).
 - Prova no S24 pendente: FPS/toque/legibilidade não estão
   provados por VM/Xvfb.
