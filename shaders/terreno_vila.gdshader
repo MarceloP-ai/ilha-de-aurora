@@ -90,6 +90,13 @@ void fragment() {
 	// Lago: distância elíptica e batimetria iguais às de main.gd.
 	vec2 rel_lago = vec2((mundo.x - 19.5) / 1.22, mundo.z - 17.5);
 	float d_lago = length(rel_lago);
+	// Margem orgânica igual à do script (_margem_lago_delta):
+	// sem isto fundo/faixa úmida/grama deslocavam ~0,9 m da
+	// linha d'água real.
+	float ang_lago = atan(rel_lago.y, rel_lago.x);
+	d_lago -= 0.42 * sin(ang_lago * 3.0 + 0.7)
+		+ 0.28 * sin(ang_lago * 5.0 - 1.3)
+		+ 0.16 * sin(ang_lago * 8.0 + 2.1);
 	float prof_lago = 0.22
 		+ 0.55 * (1.0 - smoothstep(4.9, 6.7, d_lago))
 		+ 0.65 * (1.0 - smoothstep(3.7, 5.2, d_lago))

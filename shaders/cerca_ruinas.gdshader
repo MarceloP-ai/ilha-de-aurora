@@ -9,6 +9,7 @@ render_mode diffuse_lambert_wrap, specular_schlick_ggx, cull_disabled;
 uniform sampler2D atlas : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform float wind_amplitude = 0.018;
 uniform float rim_forca = 0.08;
+uniform vec3 tinta : source_color = vec3(1.0);
 uniform vec3 rim_cor : source_color = vec3(0.35, 0.62, 0.95);
 
 varying vec4 cor_vertice;
@@ -28,7 +29,7 @@ void vertex() {
 void fragment() {
 	vec3 pintado = texture(atlas, UV).rgb;
 	vec3 variacao = mix(vec3(0.86), vec3(1.10), cor_vertice.rgb);
-	ALBEDO = pintado * variacao * cor_vertice.a;
+	ALBEDO = pintado * variacao * cor_vertice.a * tinta;
 	ROUGHNESS = 0.92;
 	float fresnel = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
 	EMISSION = rim_cor * fresnel * rim_forca;

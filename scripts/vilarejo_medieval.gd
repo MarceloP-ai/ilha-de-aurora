@@ -136,11 +136,14 @@ var nav: AStarGrid2D
 var nino_altura := 0.0
 var rng := RandomNumberGenerator.new()
 var veg_rng := RandomNumberGenerator.new()
+var veg_fase_atual := 0.0
 var veg_chunks := {}
 var veg_posicoes: Array = []
 var veg_stats := {}
 var mat_terreno_vila: ShaderMaterial
 var materiais_agua_lago: Array = []
+var materiais_lago_noite: Array = []
+var materiais_cerca_viva: Array = []
 var _contador_nomes := 0
 var _cache_altura := {}
 var _cat_listas := {}
@@ -510,19 +513,19 @@ func _amostra_textura(tipo: String, x: int, y: int) -> Array:
 		elif _hash2(floor(x / 11.0), floor(y / 11.0)) > 0.90:
 			cor = cor.lerp(Color(0.30, 0.44, 0.22), 0.45)  # musgo esparso
 	elif tipo == "reboco":
-		var mancha := _hash2(floor(x / 26.0), floor(y / 26.0))
-		var veio := _hash2(floor(x / 5.0), 17.0) * 0.06
+		var mancha := _hash2(floor(x / 32.0), floor(y / 32.0))
+		var veio := _hash2(floor(x / 4.0), 17.0) * 0.06
 		cor = Color(0.84, 0.76, 0.62).lerp(Color(0.56, 0.48, 0.38), mancha * 0.78)
 		cor = cor.lerp(Color(0.84, 0.75, 0.58), veio)
 		# Manchas de umidade/escorrido: reboco vivido, não branco liso.
-		var escorrido := _hash2(floor(x / 13.0), 31.0)
+		var escorrido := _hash2(floor(x / 16.0), 31.0)
 		if escorrido > 0.78:
 			cor = cor.lerp(Color(0.42, 0.36, 0.26),
 				(escorrido - 0.78) * 1.6 * (0.35 + float(y) / 256.0 * 0.65))
 		alt = 0.42 + mancha * 0.16
 		# Sem viga/diagonal pintada: o enxaimel é geometria e a
 		# textura repetida cortava a diagonal fora das vigas reais.
-		if abs((x * 2 + y) % 173 - 40) < 2 and _hash2(floor(y / 30.0), 9.0) > 0.45:
+		if abs((x * 2 + y) % 128 - 40) < 2 and _hash2(floor(y / 32.0), 9.0) > 0.45:
 			cor = cor.lerp(Color(0.34, 0.28, 0.20), 0.65)  # trinca
 			alt = 0.22
 	elif tipo == "ardosia":
@@ -556,7 +559,7 @@ func _amostra_textura(tipo: String, x: int, y: int) -> Array:
 			cor = cor.lerp(Color.WHITE, 0.13)
 	elif tipo == "tecido":
 		var trama := int(x / 3 + y / 3) % 2
-		var fio := 0.86 + trama * 0.14 + sin(y * 0.55) * 0.035
+		var fio := 0.86 + trama * 0.14 + sin(y * 0.540) * 0.035
 		cor = Color(fio, fio * 0.985, fio * 0.95)
 		alt = 0.45 + trama * 0.22
 		if y % 64 < 3:
@@ -579,15 +582,15 @@ func _amostra_textura(tipo: String, x: int, y: int) -> Array:
 			cor = cor.lerp(Color.WHITE, 0.20)
 	elif tipo == "metal":
 		# Ferro/ouro martelado: mossas, riscos e ferrugem esparsa.
-		var mossa := _hash2(floor(x / 21.0), floor(y / 21.0))
+		var mossa := _hash2(floor(x / 16.0), floor(y / 16.0))
 		var tom_m := 0.56 + mossa * 0.22 \
-			+ sin(x * 0.31 + y * 0.17) * 0.035
+			+ sin(x * 0.319 + y * 0.172) * 0.035
 		cor = Color(tom_m, tom_m, tom_m * 1.02)
 		alt = 0.35 + mossa * 0.45
-		if abs((x * 2 + y) % 149 - 30) < 2:
+		if abs((x * 2 + y) % 128 - 30) < 2:
 			cor = cor.lerp(Color.WHITE, 0.35)  # risco claro
 			alt = 0.25
-		elif _hash2(floor(x / 7.0), floor(y / 7.0)) > 0.93:
+		elif _hash2(floor(x / 8.0), floor(y / 8.0)) > 0.93:
 			cor = cor.lerp(Color(0.55, 0.30, 0.16), 0.55)  # ferrugem
 			alt = 0.30
 	elif tipo == "vidro":
@@ -595,7 +598,7 @@ func _amostra_textura(tipo: String, x: int, y: int) -> Array:
 		# quentes variados (lamparina/janela/rosácea).
 		var diag_a := int((x + y) % 64)
 		var diag_b := int((x - y) % 64)
-		var celula := _hash2(floor((x + y) / 64.0), floor((x - y) / 64.0))
+		var celula := _hash2(posmod(floor((x + y) / 64.0), 4), posmod(floor((x - y) / 64.0), 4))
 		var tom_v := 0.90 + celula * 0.10
 		cor = Color(tom_v, tom_v * 0.97, tom_v * 0.94)
 		alt = 0.55 + celula * 0.15
@@ -615,7 +618,7 @@ func _amostra_textura(tipo: String, x: int, y: int) -> Array:
 	elif tipo == "palha":
 		# Fios verticais amarrados: alvo de treino, feno, chapéu.
 		var fio_p := _hash2(floor(x / 8.0), 41.0)
-		var tom_p := 0.74 + fio_p * 0.26 + sin(y * 0.22 + fio_p * 9.0) * 0.04
+		var tom_p := 0.74 + fio_p * 0.26 + sin(y * 0.221 + fio_p * 9.0) * 0.04
 		cor = Color(tom_p, tom_p * 0.87, tom_p * 0.60)
 		alt = 0.40 + fio_p * 0.45
 		if x % 8 < 2:
@@ -626,22 +629,22 @@ func _amostra_textura(tipo: String, x: int, y: int) -> Array:
 			alt = 0.85
 	elif tipo == "ceramica":
 		# Barro vidrado: faixas, escorrido e speckle.
-		var faixa := 0.86 + sin(y * 0.20) * 0.07 \
-			+ _hash2(floor(x / 13.0), 53.0) * 0.08
+		var faixa := 0.86 + sin(y * 0.196) * 0.07 \
+			+ _hash2(floor(x / 16.0), 53.0) * 0.08
 		cor = Color(faixa, faixa * 0.96, faixa * 0.90)
-		alt = 0.52 + sin(y * 0.20) * 0.10
+		alt = 0.52 + sin(y * 0.196) * 0.10
 		if y % 64 < 4 or y % 64 > 58:
 			cor = cor.lerp(Color(0.45, 0.38, 0.30), 0.55)  # faixa pintada
 			alt = 0.72
-		elif _hash2(floor(x / 5.0), floor(y / 5.0)) > 0.94:
+		elif _hash2(floor(x / 4.0), floor(y / 4.0)) > 0.94:
 			cor = cor.lerp(Color(0.40, 0.30, 0.22), 0.50)
 	elif tipo == "organico":
 		# Manchas macias: fruta, pão, pele, carvão, desgaste.
-		var mancha_o := _hash2(floor(x / 19.0), floor(y / 19.0))
+		var mancha_o := _hash2(floor(x / 16.0), floor(y / 16.0))
 		var tom_o := 0.84 + mancha_o * 0.16
 		cor = Color(tom_o, tom_o * 0.98, tom_o * 0.94)
 		alt = 0.45 + mancha_o * 0.25
-		if _hash2(floor(x / 6.0), floor(y / 6.0)) > 0.92:
+		if _hash2(floor(x / 8.0), floor(y / 8.0)) > 0.92:
 			cor = cor.lerp(Color(0.48, 0.40, 0.32), 0.45)
 			alt = 0.30
 	elif tipo == "folha":
@@ -663,10 +666,10 @@ func _amostra_textura(tipo: String, x: int, y: int) -> Array:
 		# Pano heráldico sem repetição: trama, dobra vertical,
 		# borda escura e pesponto. A tinta dá a cor do campo.
 		var trama_e := int(x / 3 + y / 3) % 2
-		var dobra := 0.90 + sin(x * 0.075) * 0.10
+		var dobra := 0.90 + sin(x * 0.0736) * 0.10
 		var tom_e := (0.90 + trama_e * 0.08) * dobra
 		cor = Color(tom_e, tom_e, tom_e)
-		alt = 0.42 + trama_e * 0.18 + sin(x * 0.075) * 0.10
+		alt = 0.42 + trama_e * 0.18 + sin(x * 0.0736) * 0.10
 		var borda := x < 17 or x > n - 17 or y < 17 or y > n - 17
 		if borda:
 			cor = Color(0.42, 0.42, 0.42)
@@ -679,7 +682,7 @@ func _amostra_textura(tipo: String, x: int, y: int) -> Array:
 	elif tipo == "taipa":
 		# Pau-a-pique: varas horizontais sob a taipa de barro/palha,
 		# montantes verticais esparsos e reboco de cal irregular.
-		var mancha_t := _hash2(floor(x / 24.0), floor(y / 24.0))
+		var mancha_t := _hash2(floor(x / 32.0), floor(y / 32.0))
 		cor = Color(0.80, 0.70, 0.54).lerp(Color(0.58, 0.48, 0.36), mancha_t * 0.75)
 		alt = 0.45 + mancha_t * 0.18
 		var vara := y % 32
@@ -692,42 +695,42 @@ func _amostra_textura(tipo: String, x: int, y: int) -> Array:
 		if x % 64 < 4:
 			cor = cor.lerp(Color(0.34, 0.23, 0.13), 0.55)  # montante
 			alt = 0.30
-		if _hash2(floor(x / 9.0), floor(y / 9.0)) > 0.92:
+		if _hash2(floor(x / 8.0), floor(y / 8.0)) > 0.92:
 			cor = cor.lerp(Color(0.88, 0.80, 0.62), 0.5)  # palha na taipa
 	elif tipo == "pele":
 		# Pele toy-diorama: mancha quente, poros e fuligem leve;
 		# a cor do vértice dosa o tom sem virar plástico liso.
-		var mancha_pele := _hash2(floor(x / 17.0), floor(y / 17.0))
+		var mancha_pele := _hash2(floor(x / 16.0), floor(y / 16.0))
 		var tom_pele := 0.94 + mancha_pele * 0.06
 		cor = Color(tom_pele, tom_pele * 0.965, tom_pele * 0.925)
 		alt = 0.46 + mancha_pele * 0.18
 		if _hash2(floor(x / 4.0), floor(y / 4.0)) > 0.945:
 			cor = cor.lerp(Color(0.62, 0.45, 0.36), 0.14)  # poro/sarda
 			alt = 0.34
-		elif _hash2(floor(x / 23.0), floor(y / 23.0)) > 0.90:
+		elif _hash2(floor(x / 32.0), floor(y / 32.0)) > 0.90:
 			cor = cor.lerp(Color(0.42, 0.38, 0.36), 0.10)  # fuligem leve
 	elif tipo == "cabelo":
 		# Fios verticais ondulados com vales escuros: barba/cabelo
 		# leem mechas mesmo em peças pequenas, sem placa lisa.
-		var onda := sin((x + sin(y * 0.045) * 7.0) * 0.34)
-		var fio_c := _hash2(floor(x / 7.0), 71.0)
+		var onda := sin((x + sin(y * 0.049) * 7.0) * 0.343)
+		var fio_c := _hash2(floor(x / 8.0), 71.0)
 		var tom_cab := 0.84 + (onda * 0.5 + 0.5) * 0.10 + fio_c * 0.04
 		cor = Color(tom_cab, tom_cab * 0.925, tom_cab * 0.845)
 		alt = 0.42 + (onda * 0.5 + 0.5) * 0.26
 		if x % 13 < 1:
 			cor = cor.lerp(Color(0.16, 0.11, 0.08), 0.18)
 			alt = 0.16
-		elif _hash2(floor(x / 13.0), floor(y / 31.0)) > 0.92:
+		elif _hash2(floor(x / 16.0), floor(y / 32.0)) > 0.92:
 			cor = cor.lerp(Color(0.92, 0.90, 0.84), 0.30)  # fio grisalho
 	elif tipo == "tecido_calca":
 		# Tecido grosso de calça: trama diagonal e desgaste nos
 		# joelhos, sem a costura em grade do linho da camisa.
 		var trama_c := int(x / 4 + y / 2) % 2
-		var fio_c2 := _hash2(floor(y / 13.0), 97.0)
+		var fio_c2 := _hash2(floor(y / 16.0), 97.0)
 		var tom_cal := 0.80 + trama_c * 0.10 + fio_c2 * 0.06
 		cor = Color(tom_cal, tom_cal * 0.99, tom_cal * 0.97)
 		alt = 0.42 + trama_c * 0.22
-		if _hash2(floor(x / 31.0), floor(y / 31.0)) > 0.92:
+		if _hash2(floor(x / 32.0), floor(y / 32.0)) > 0.92:
 			cor = cor.lerp(Color(0.55, 0.52, 0.46), 0.30)  # desgaste
 	elif tipo == "olho_liso":
 		# Branco do olho quase liso: variação mínima, sem as
@@ -739,29 +742,29 @@ func _amostra_textura(tipo: String, x: int, y: int) -> Array:
 		# Linho grosso: trama, fio irregular, costura e mancha de
 		# uso; mais áspero que o tecido heráldico das barracas.
 		var trama_l := int(x / 3 + y / 3) % 2
-		var irregular := _hash2(floor(y / 11.0), 83.0)
+		var irregular := _hash2(floor(y / 16.0), 83.0)
 		var tom_linho := 0.84 + trama_l * 0.10 + irregular * 0.06
 		cor = Color(tom_linho, tom_linho * 0.985, tom_linho * 0.94)
 		alt = 0.40 + trama_l * 0.26 + irregular * 0.10
-		if y % 170 < 2 or x % 170 < 2:
+		if y % 128 < 2 or x % 128 < 2:
 			cor = cor.lerp(Color(0.45, 0.39, 0.30), 0.48)  # costura
 			alt = 0.20
-		elif _hash2(floor(x / 29.0), floor(y / 29.0)) > 0.90:
+		elif _hash2(floor(x / 32.0), floor(y / 32.0)) > 0.90:
 			cor = cor.lerp(Color(0.58, 0.49, 0.36), 0.34)  # uso/sujeira
 	elif tipo == "couro_gasto":
 		# Couro de avental/bota: grão, rachadura, risco, queimado
 		# e área polida pelo uso; destino próprio, não organico.
-		var grao_couro := _hash2(floor(x / 9.0), floor(y / 9.0))
+		var grao_couro := _hash2(floor(x / 8.0), floor(y / 8.0))
 		var tom_couro := 0.80 + grao_couro * 0.14
 		cor = Color(tom_couro, tom_couro * 0.94, tom_couro * 0.86)
 		alt = 0.42 + grao_couro * 0.30
-		if abs((x * 3 + y) % 173 - 44) < 2:
+		if abs((x * 3 + y) % 128 - 44) < 2:
 			cor = cor.lerp(Color(0.96, 0.82, 0.62), 0.42)  # risco claro
 			alt = 0.24
-		elif _hash2(floor(x / 19.0), floor(y / 19.0)) > 0.91:
+		elif _hash2(floor(x / 16.0), floor(y / 16.0)) > 0.91:
 			cor = cor.lerp(Color(0.18, 0.13, 0.10), 0.34)  # queimado
 			alt = 0.28
-		elif _hash2(floor(x / 15.0), floor(y / 15.0)) > 0.93:
+		elif _hash2(floor(x / 16.0), floor(y / 16.0)) > 0.93:
 			cor = cor.lerp(Color(1.0, 0.90, 0.72), 0.20)  # polido
 			alt = 0.68
 	elif tipo == "tabua":
@@ -783,8 +786,8 @@ func _amostra_textura(tipo: String, x: int, y: int) -> Array:
 	else:  # madeira
 		var tabua := int(x / 64)
 		var bx3 := x % 64
-		var veio3 := sin((x + _hash2(tabua, 3.0) * 22.0) * 0.85) * 0.075 \
-			+ sin(y * 0.16 + tabua * 2.7) * 0.03
+		var veio3 := sin((x + _hash2(tabua, 3.0) * 22.0) * 0.859) * 0.075 \
+			+ sin(y * 0.147 + tabua * 2.7) * 0.03
 		var tom4 := 0.38 + _hash2(tabua, 7.0) * 0.24 + veio3
 		cor = Color(tom4, tom4 * 0.62, tom4 * 0.38)
 		alt = 0.66
@@ -833,6 +836,11 @@ func _textura_procedural(tipo: String, normal := false) -> ImageTexture:
 	for y in n:
 		for x in n:
 			img.set_pixel(x, y, cores[y * n + x])
+	# Bevel autoral (luz em cima, sombra embaixo) vs UV v para
+	# cima: sem flip a fiada lia luz embaixo. Normal acompanha
+	# com canal G invertido.
+	if tipo in ["pedra", "ardosia", "tabua"]:
+		img.flip_y()
 	img.generate_mipmaps()
 	_cache_texturas[tipo] = ImageTexture.create_from_image(img)
 	var img_n := Image.create(n, n, false, Image.FORMAT_RGB8)
@@ -845,6 +853,12 @@ func _textura_procedural(tipo: String, normal := false) -> ImageTexture:
 			var nv := Vector3((hl - hr) * 2.4, (hd - hu) * 2.4, 1.0).normalized()
 			img_n.set_pixel(x, y, Color(nv.x * 0.5 + 0.5,
 				nv.y * 0.5 + 0.5, nv.z * 0.5 + 0.5))
+	if tipo in ["pedra", "ardosia", "tabua"]:
+		img_n.flip_y()
+		for yy in n:
+			for xx in n:
+				var px := img_n.get_pixel(xx, yy)
+				img_n.set_pixel(xx, yy, Color(px.r, 1.0 - px.g, px.b))
 	img_n.generate_mipmaps()
 	_cache_texturas[tipo + "_normal"] = ImageTexture.create_from_image(img_n)
 	return _cache_texturas[chave]
@@ -880,6 +894,57 @@ func _mat_textura(tipo: String, repeticao: float,
 		m.emission_energy_multiplier = emissao
 	return m
 
+
+
+func _tangentes_float(tangentes: PackedVector4Array) -> PackedFloat32Array:
+	# ARRAY_TANGENT exige PackedFloat32Array (4 floats/vértice).
+	var saida := PackedFloat32Array()
+	saida.resize(tangentes.size() * 4)
+	for i in tangentes.size():
+		saida[i * 4] = tangentes[i].x
+		saida[i * 4 + 1] = tangentes[i].y
+		saida[i * 4 + 2] = tangentes[i].z
+		saida[i * 4 + 3] = tangentes[i].w
+	return saida
+
+
+func _tangentes_de(verts: PackedVector3Array,
+		normais: PackedVector3Array, uvs: PackedVector2Array,
+		indices: PackedInt32Array) -> PackedVector4Array:
+	# Tangentes por triângulo a partir do gradiente de UV, para
+	# malhas autorais (fonte/flores) com normal map. Sem isto o
+	# relevo lê torto ou plano conforme a orientação da face.
+	var tangentes := PackedVector4Array()
+	tangentes.resize(verts.size())
+	var somas: Array = []
+	somas.resize(verts.size())
+	for i in verts.size():
+		somas[i] = Vector3.ZERO
+		tangentes[i] = Vector4(1, 0, 0, 1)
+	for t in range(0, indices.size() - 2, 3):
+		var i0 := indices[t]
+		var i1 := indices[t + 1]
+		var i2 := indices[t + 2]
+		var e1 := verts[i1] - verts[i0]
+		var e2 := verts[i2] - verts[i0]
+		var d1 := uvs[i1] - uvs[i0]
+		var d2 := uvs[i2] - uvs[i0]
+		var det := d1.x * d2.y - d2.x * d1.y
+		if absf(det) < 0.000001:
+			continue
+		var tang := (e1 * d2.y - e2 * d1.y) / det
+		for i in [i0, i1, i2]:
+			somas[i] = (somas[i] as Vector3) + tang
+	for i in verts.size():
+		var soma: Vector3 = somas[i]
+		if soma.length_squared() < 0.000001:
+			continue
+		var nrm := normais[i].normalized()
+		var tang2 := (soma - nrm * nrm.dot(soma)).normalized()
+		if tang2.length_squared() < 0.5:
+			continue
+		tangentes[i] = Vector4(tang2.x, tang2.y, tang2.z, 1.0)
+	return tangentes
 
 func _check(nome: String, ok: bool, detalhe: String) -> void:
 	checks.append({"nome": nome, "ok": ok, "detalhe": detalhe})
@@ -1058,8 +1123,13 @@ func _terreno() -> void:
 			indices.append_array([a, a + 1, a + n, a + 1, a + n + 1, a + n])
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
+	var tang_terreno := PackedVector4Array()
+	tang_terreno.resize(verts.size())
+	for i_t in verts.size():
+		tang_terreno[i_t] = Vector4(1, 0, 0, -1)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normais
+	arrays[Mesh.ARRAY_TANGENT] = _tangentes_float(tang_terreno)
 	arrays[Mesh.ARRAY_COLOR] = cores
 	arrays[Mesh.ARRAY_INDEX] = indices
 	var malha := ArrayMesh.new()
@@ -1133,7 +1203,8 @@ func _terreno() -> void:
 
 # ---------------------------------------------------------- peças novas
 func _prisma(pai: Node, nome: String, pos: Vector3, larg: float,
-		alt: float, prof: float, mat: Material, giro := 0.0) -> MeshInstance3D:
+		alt: float, prof: float, mat: Material, giro := 0.0,
+		so_empenas := false) -> MeshInstance3D:
 	# Telhado de duas águas: secção triangular, cumeeira ao longo de z.
 	var hw := larg * 0.5
 	var hd := prof * 0.5
@@ -1141,17 +1212,34 @@ func _prisma(pai: Node, nome: String, pos: Vector3, larg: float,
 		Vector3(-hw, 0, hd), Vector3(hw, 0, hd), Vector3(0, alt, hd)]
 	var faces := [[0, 2, 5, 3], [1, 4, 5, 2], [0, 1, 2], [3, 5, 4],
 		[0, 3, 4, 1]]
+	if so_empenas:
+		# Empena de casa: só os triângulos; as águas com textura
+		# de parede liam capuz bege sobre a telha/palha.
+		faces = [[0, 1, 2], [3, 5, 4]]
 	var verts := PackedVector3Array()
 	var normais := PackedVector3Array()
+	var tangentes := PackedVector4Array()
 	var cores := PackedColorArray()
 	var uvs := PackedVector2Array()
 	var indices := PackedInt32Array()
 	for f in faces:
 		var base := verts.size()
-		var nrm: Vector3 = (v[f[1]] - v[f[0]]).cross(v[f[2]] - v[f[0]]).normalized()
+		# Winding horário do Godot: cross(v1-v0, v2-v0) aponta
+		# para dentro; a normal armazenada é a oposta (exterior).
+		var nrm: Vector3 = -((v[f[1]] - v[f[0]]).cross(v[f[2]] - v[f[0]]).normalized())
+		# Tangente do normal map (sem ela o relevo lê torto/plano).
+		var tang := Vector3.RIGHT
+		var bitang := Vector3.UP
+		if absf(nrm.y) > 0.25 and absf(nrm.x) > 0.25:
+			tang = Vector3.BACK
+			bitang = Vector3(signf(nrm.x) * hw, -alt, 0).normalized()
+		elif nrm.y < -0.5:
+			bitang = Vector3.BACK
+		var sinal_t := 1.0 if nrm.cross(tang).dot(bitang) >= 0.0 else -1.0
 		for idx in f:
 			verts.append(v[idx])
 			normais.append(nrm)
+			tangentes.append(Vector4(tang.x, tang.y, tang.z, sinal_t))
 			cores.append(Color.WHITE)
 			# UV contínuo: águas correm da cumeeira ao beiral,
 			# empenas usam x/y; sem UV a textura lia cor lisa.
@@ -1159,7 +1247,7 @@ func _prisma(pai: Node, nome: String, pos: Vector3, larg: float,
 				# Água do telhado: u ao longo da cumeeira, v descendo
 				# a inclinação, ambos em metros (telha não estica
 				# em telhado comprido nem comprime no curto).
-				var descida := Vector2(hw - absf(v[idx].x), v[idx].y).length()
+				var descida := sqrt(pow(hw - absf(v[idx].x), 2.0) + v[idx].y * v[idx].y)
 				uvs.append(Vector2((v[idx].z + hd) * UV_METRO,
 					descida * UV_METRO))
 			else:
@@ -1174,6 +1262,7 @@ func _prisma(pai: Node, nome: String, pos: Vector3, larg: float,
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normais
+	arrays[Mesh.ARRAY_TANGENT] = _tangentes_float(tangentes)
 	arrays[Mesh.ARRAY_COLOR] = cores
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_INDEX] = indices
@@ -1492,8 +1581,8 @@ func _cat_janela(pos: Vector3, giro_y: float, larg: float,
 		Vector3(larg + 0.55, 0.16, 0.34), Color(1.02, 0.98, 0.90),
 		giro_y)
 	# escorrido escuro sob o peitoril (desgaste dosado)
-	_cat_cx("desgaste", pos + fora * 0.03 + Vector3(0, -0.42, 0),
-		Vector3(larg * 0.55, 0.58, 0.05), Color(0.58, 0.55, 0.48),
+	_cat_cx("desgaste", pos + fora * 0.015 + Vector3(0, -0.42, 0),
+		Vector3(larg * 0.55, 0.58, 0.02), Color(0.58, 0.55, 0.48),
 		giro_y)
 	_contar("janelas_catedral")
 
@@ -1597,7 +1686,7 @@ func _cat_pinaculo(pos: Vector3, escala: float, semente: float) -> void:
 			Vector3(larg, 0.38 * escala, larg),
 			Color(0.52, 0.86, 0.80).lerp(Color(0.40, 0.70, 0.72), t),
 			PI / 4.0)
-	_cat_cx("ouro", pos + Vector3(0, 3.02 * escala, 0),
+	_cat_cx("ouro", pos + Vector3(0, 2.84 * escala, 0),
 		Vector3(0.17, 0.17, 0.17) * escala, Color(1.35, 0.95, 0.32),
 		0.0, PI / 4.0)
 	_cat_forcar_oculta = forcar_antes
@@ -1656,10 +1745,10 @@ func _cat_arcobotante(pier: Vector3, parede: Vector3,
 		var frente := Vector2(sin(giro_y), cos(giro_y))
 		if dir_xz.dot(frente) < 0.0:
 			ang = -ang
-		_cat_cx("parede", meio, Vector3(d.length() + 0.16, 0.40, 0.34),
+		_cat_cx("parede", meio, Vector3(d.length() + 0.36, 0.40, 0.34),
 			_cat_cor_pedra(semente + float(i)), giro_y, ang)
 		_cat_cx("clara", meio + Vector3(0, 0.26, 0),
-			Vector3(d.length() + 0.20, 0.13, 0.42),
+			Vector3(d.length() + 0.40, 0.13, 0.42),
 			Color(1.04, 1.0, 0.92), giro_y, ang)
 		anterior = ponto
 	_cat_forcar_oculta = forcar_antes
@@ -2011,7 +2100,9 @@ func _catedral(p: Vector2, giro: float) -> void:
 			+ Vector3(0, 5.02, 0), Vector3(2.55, 0.15, 1.95),
 			Color(0.45, 0.66, 0.88), giro_parede, 0.0, 0.40)
 		# pilar externo + arcobotante radial da ábside
-		var pos_pilar := centro_abside + dir * 5.05
+		# Pilar norte recuado: a 5,05 a ponta cruzava o muro
+		# norte (z=-26) depois do giro da catedral.
+		var pos_pilar := centro_abside + dir * (4.45 if i == 2 else 5.05)
 		_cat_contraforte(pos_pilar + Vector3(0, 0.35, 0)
 			- dir * 0.95, giro_parede, 6.1, semente + 82.0 + float(i))
 		_cat_arcobotante(pos_pilar + Vector3(0, 6.55, 0),
@@ -2151,9 +2242,9 @@ func _catedral(p: Vector2, giro: float) -> void:
 		# (y=12,44), amplitude máx. 0,07 rad => boca desloca
 		# 0,11 m, folga >=0,045 m em todo o arco.
 		var mat_bronze := _mat_textura("metal", 1.6,
-			Color(0.98, 0.74, 0.45), false, 0.40, 0.42, 0.30)
+			Color(0.98, 0.74, 0.45), false, 0.40, 0.42, 0.0)
 		var mat_bronze_escuro := _mat_textura("metal", 1.6,
-			Color(0.84, 0.61, 0.39), false, 0.46, 0.38, 0.22)
+			Color(0.84, 0.61, 0.39), false, 0.46, 0.38, 0.0)
 		for lado_jugo in [-1.0, 1.0]:
 			_cat_cx("clara", Vector3(cx + lado_jugo * 0.80, 12.25, 7.80),
 				Vector3(0.24, 0.18, 0.34), Color(0.92, 0.89, 0.82))
@@ -2222,7 +2313,7 @@ func _catedral(p: Vector2, giro: float) -> void:
 					6.9 + canto_z * 1.58), 0.78,
 					semente + 124.0 + canto_x + canto_z + sx)
 		var agulha := _cilindro(no, "AgulhaCatedral",
-			Vector3(cx, 16.55, 6.9), 2.42, 5.9,
+			Vector3(cx, 16.55, 6.9), 2.02, 5.9,
 			_mat_textura("ardosia", 2.0, Color(0.42, 0.84, 0.72)), 8, 0.07)
 		agulha.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 		cat_ocultaveis.append(agulha)
@@ -2231,7 +2322,7 @@ func _catedral(p: Vector2, giro: float) -> void:
 		_cat_forcar_oculta = true
 		for i in 5:
 			var t := float(i) / 5.0
-			var raio_c := lerpf(2.15, 0.55, t)
+			var raio_c := lerpf(1.82, 0.55, t)
 			var y_c := 14.15 + t * 4.6
 			for ang_c in [PI / 4.0, 3.0 * PI / 4.0, 5.0 * PI / 4.0,
 					7.0 * PI / 4.0]:
@@ -2287,9 +2378,9 @@ func _catedral(p: Vector2, giro: float) -> void:
 	_flores(p + Vector2(p_flor_cem.x, p_flor_cem.z), 8, true)
 	# ---------- fundir por destino de textura
 	var destinos := {
-		"parede": _mat_textura("pedra", 1.55, Color.WHITE, true),
-		"clara": _mat_textura("pedra", 1.35, Color.WHITE, true),
-		"media": _mat_textura("pedra", 1.45, Color.WHITE, true),
+		"parede": _mat_textura("pedra", 1.50, Color.WHITE, true),
+		"clara": _mat_textura("pedra", 1.50, Color.WHITE, true),
+		"media": _mat_textura("pedra", 1.50, Color.WHITE, true),
 		"ardosia": _mat_textura("ardosia", 2.1, Color.WHITE, true),
 		"madeira": _mat_textura("madeira", 1.7, Color.WHITE, true),
 		"ferro": _mat_textura("metal", 1.8, Color.WHITE, true, 0.45, 0.75),
@@ -3358,13 +3449,13 @@ func _torre_pedra(p: Vector2) -> void:
 		var ang := TAU * float(i) / 10.0
 		_caixa(no, "Ameia", Vector3(cos(ang) * 2.05, 8.75, sin(ang) * 2.05),
 			Vector3(0.62, 0.8, 0.34), mat_pedra_media, -ang)
-	var cone := _cilindro(no, "ConeTorre", Vector3(0, 10.1, 0), 2.55, 2.6,
+	var cone := _cilindro(no, "ConeTorre", Vector3(0, 10.38, 0), 2.55, 2.6,
 		mat_telha_textura, 12, 0.10)
 	cone.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	_cilindro(no, "MastroTorre", Vector3(0, 11.8, 0), 0.05, 1.2, mat_madeira_escura, 6)
+	_cilindro(no, "MastroTorre", Vector3(0, 12.08, 0), 0.05, 1.2, mat_madeira_escura, 6)
 	var pivo_bandeira := Node3D.new()
 	pivo_bandeira.name = "PivoBandeiraTorre"
-	pivo_bandeira.position = Vector3(0.02, 12.05, 0)
+	pivo_bandeira.position = Vector3(0.02, 12.33, 0)
 	no.add_child(pivo_bandeira)
 	_caixa(pivo_bandeira, "BandeiraTorrePedra", Vector3(0.48, 0, 0),
 		Vector3(0.95, 0.45, 0.04),
@@ -3388,7 +3479,7 @@ func _torre_pedra(p: Vector2) -> void:
 	luzes_noite.append(luz)
 	_colisor_cilindro(no, Vector3(0, 4.0, 0), 2.25, 8.0)
 	_obstaculo(p, 2.5)
-	marcos["torre_pedra"] = 12.4
+	marcos["torre_pedra"] = 12.7
 	_contar("torres_pedra")
 
 
@@ -3592,10 +3683,13 @@ func _barraca(p: Vector2, giro: float, cor_a: Color, cor_b: Color,
 	# Cortina lateral do ofício + tapete de chão na frente.
 	_pra_cx_local("tecido", p, giro, Vector3(-1.34, 1.72, -0.05),
 		Vector3(0.05, 1.55, 1.30), cor_a.lerp(Color.WHITE, 0.18))
-	_pra_cx_local("tecido", p, giro, Vector3(0, 0.035, 1.45),
-		Vector3(2.55, 0.05, 0.95), cor_a.lerp(PRA_CREME, 0.68))
-	_pra_cx_local("tecido", p, giro, Vector3(0, 0.045, 1.45),
-		Vector3(2.20, 0.05, 0.62), cor_b.lerp(cor_a, 0.22))
+	_pra_cx_local("tecido", p, giro, Vector3(0, 0.022, 1.45),
+		Vector3(2.55, 0.025, 0.95), cor_a.lerp(PRA_CREME, 0.68))
+	_pra_cx_local("tecido", p, giro, Vector3(0, 0.032, 1.45),
+		Vector3(2.20, 0.02, 0.62), cor_b.lerp(cor_a, 0.22))
+	for sz_t in [1.02, 1.88]:
+		_pra_cx_local("tecido", p, giro, Vector3(0, 0.036, sz_t),
+			Vector3(2.45, 0.02, 0.09), cor_a)
 	# Mercadorias por ofício, balcão + prateleiras.
 	var mercadorias := 0
 	if tipo == "frutas":
@@ -3720,13 +3814,15 @@ func _barraca(p: Vector2, giro: float, cor_a: Color, cor_b: Color,
 						Color(0.62, 0.82, 0.34), float(i) / 4.0),
 					0.4, 0.78)
 				mercadorias += 1
+		_pra_cx_local("madeira", p, giro, Vector3(0, 1.42, -0.58),
+			Vector3(2.45, 0.20, 0.48), Color(0.90, 0.70, 0.46))
 		for i in 6:
 			_pra_cil_local("organico", p, giro,
-				Vector3(-1.05 + i * 0.42, 1.48, -0.58),
+				Vector3(-1.05 + i * 0.42, 1.62, -0.58),
 				0.07, 0.42, Color(0.95, 0.52, 0.20), 6, 0.02,
 				0.0, 0.5)
 			_pra_cx_local("folha", p, giro,
-				Vector3(-1.05 + i * 0.42, 1.78, -0.70),
+				Vector3(-1.05 + i * 0.42, 1.92, -0.70),
 				Vector3(0.16, 0.22, 0.16), Color(0.35, 0.65, 0.30),
 				0.3, 0.78)
 			mercadorias += 1
@@ -3857,25 +3953,30 @@ func _caixa(pai: Node, nome: String, pos: Vector3, tam: Vector3,
 	var mi := MeshInstance3D.new()
 	_contador_nomes += 1
 	mi.name = nome + "_" + str(_contador_nomes)
+	# [normal, cantos, tangente do UV, sinal da bitangente]
 	var faces := [
-		[Vector3(0, 0, 1), [Vector3(-1,-1,1), Vector3(1,-1,1), Vector3(1,1,1), Vector3(-1,1,1)]],
-		[Vector3(0, 0,-1), [Vector3(1,-1,-1), Vector3(-1,-1,-1), Vector3(-1,1,-1), Vector3(1,1,-1)]],
-		[Vector3(1, 0, 0), [Vector3(1,-1,1), Vector3(1,-1,-1), Vector3(1,1,-1), Vector3(1,1,1)]],
-		[Vector3(-1,0, 0), [Vector3(-1,-1,-1), Vector3(-1,-1,1), Vector3(-1,1,1), Vector3(-1,1,-1)]],
-		[Vector3(0, 1, 0), [Vector3(-1,1,1), Vector3(1,1,1), Vector3(1,1,-1), Vector3(-1,1,-1)]],
-		[Vector3(0,-1, 0), [Vector3(-1,-1,-1), Vector3(1,-1,-1), Vector3(1,-1,1), Vector3(-1,-1,1)]],
+		[Vector3(0, 0, 1), [Vector3(-1,-1,1), Vector3(1,-1,1), Vector3(1,1,1), Vector3(-1,1,1)], Vector3.RIGHT, 1.0],
+		[Vector3(0, 0,-1), [Vector3(1,-1,-1), Vector3(-1,-1,-1), Vector3(-1,1,-1), Vector3(1,1,-1)], Vector3.RIGHT, -1.0],
+		[Vector3(1, 0, 0), [Vector3(1,-1,1), Vector3(1,-1,-1), Vector3(1,1,-1), Vector3(1,1,1)], Vector3.BACK, -1.0],
+		[Vector3(-1,0, 0), [Vector3(-1,-1,-1), Vector3(-1,-1,1), Vector3(-1,1,1), Vector3(-1,1,-1)], Vector3.BACK, 1.0],
+		[Vector3(0, 1, 0), [Vector3(-1,1,1), Vector3(1,1,1), Vector3(1,1,-1), Vector3(-1,1,-1)], Vector3.RIGHT, -1.0],
+		[Vector3(0,-1, 0), [Vector3(-1,-1,-1), Vector3(1,-1,-1), Vector3(1,-1,1), Vector3(-1,-1,1)], Vector3.RIGHT, 1.0],
 	]
 	var verts := PackedVector3Array()
 	var normais := PackedVector3Array()
+	var tangentes := PackedVector4Array()
 	var cores := PackedColorArray()
 	var uvs := PackedVector2Array()
 	var indices := PackedInt32Array()
 	for face in faces:
 		var base := verts.size()
+		var tang_c: Vector3 = face[2]
 		for canto in face[1]:
 			verts.append(Vector3(canto.x * tam.x, canto.y * tam.y,
 				canto.z * tam.z) * 0.5)
 			normais.append(face[0])
+			tangentes.append(Vector4(tang_c.x, tang_c.y, tang_c.z,
+				float(face[3])))
 			cores.append(Color.WHITE)
 			var nrm_face: Vector3 = face[0]
 			if absf(nrm_face.y) > 0.5:
@@ -3893,6 +3994,7 @@ func _caixa(pai: Node, nome: String, pos: Vector3, tam: Vector3,
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normais
+	arrays[Mesh.ARRAY_TANGENT] = _tangentes_float(tangentes)
 	arrays[Mesh.ARRAY_COLOR] = cores
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_INDEX] = indices
@@ -3920,10 +4022,19 @@ func _cilindro(pai: Node, nome: String, pos: Vector3, raio: float,
 	var rt := raio if raio_topo < 0.0 else raio_topo
 	var verts := PackedVector3Array()
 	var normais := PackedVector3Array()
+	var tangentes := PackedVector4Array()
 	var cores := PackedColorArray()
 	var uvs := PackedVector2Array()
 	var indices := PackedInt32Array()
 	var inclinacao := atan2(raio - rt, maxf(altura_c, 0.001))
+	# Seam do wrap: repetições efetivas inteiras no perímetro
+	# (contando o uv1_scale do material), senão o padrão salta
+	# numa geratriz das agulhas/torretas/torre.
+	var escala_uv := 1.0
+	if mat is StandardMaterial3D:
+		escala_uv = maxf((mat as StandardMaterial3D).uv1_scale.x, 0.01)
+	var rep_u := maxf(1.0, round(TAU * maxf(raio, rt) * UV_METRO
+		* escala_uv)) / escala_uv
 	for i in lados:
 		var a0 := TAU * float(i) / float(lados)
 		var a1 := TAU * float(i + 1) / float(lados)
@@ -3936,8 +4047,9 @@ func _cilindro(pai: Node, nome: String, pos: Vector3, raio: float,
 				dir.z * float(par[2])))
 			normais.append((dir * cos(inclinacao)
 				+ Vector3.UP * sin(inclinacao)).normalized())
+			tangentes.append(Vector4(-sin(ang), 0.0, cos(ang), -1.0))
 			cores.append(Color.WHITE)
-			uvs.append(Vector2(ang * maxf(raio, rt) * UV_METRO,
+			uvs.append(Vector2(ang / TAU * rep_u,
 				(float(par[1]) + altura_c * 0.5) * UV_METRO))
 		indices.append_array([base, base + 1, base + 2,
 			base, base + 2, base + 3])
@@ -3946,6 +4058,7 @@ func _cilindro(pai: Node, nome: String, pos: Vector3, raio: float,
 		var centro := verts.size()
 		verts.append(Vector3(0.0, float(tampa[0]), 0.0))
 		normais.append(Vector3.UP * float(tampa[2]))
+		tangentes.append(Vector4(1.0, 0.0, 0.0, -float(tampa[2])))
 		cores.append(Color.WHITE)
 		uvs.append(Vector2.ZERO)
 		for i in lados:
@@ -3953,6 +4066,7 @@ func _cilindro(pai: Node, nome: String, pos: Vector3, raio: float,
 			verts.append(Vector3(cos(ang) * float(tampa[1]),
 				float(tampa[0]), sin(ang) * float(tampa[1])))
 			normais.append(Vector3.UP * float(tampa[2]))
+			tangentes.append(Vector4(1.0, 0.0, 0.0, -float(tampa[2])))
 			cores.append(Color.WHITE)
 			uvs.append(Vector2(cos(ang) * float(tampa[1]) * UV_METRO,
 				sin(ang) * float(tampa[1]) * UV_METRO))
@@ -3966,6 +4080,7 @@ func _cilindro(pai: Node, nome: String, pos: Vector3, raio: float,
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normais
+	arrays[Mesh.ARRAY_TANGENT] = _tangentes_float(tangentes)
 	arrays[Mesh.ARRAY_COLOR] = cores
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_INDEX] = indices
@@ -4272,6 +4387,12 @@ func _placa(p: Vector2, giro: float) -> void:
 		no.add_child(pivo_tabua)
 		_caixa(pivo_tabua, "TabuaPlaca", Vector3(dados_tabua[0], 0, 0),
 			Vector3(dados_tabua[2], 0.3, 0.07), mat_madeira)
+		var emblema_placa := _caixa(pivo_tabua, "EmblemaPlaca",
+			Vector3(dados_tabua[0] * 1.55, 0, 0.055),
+			Vector3(0.20, 0.20, 0.04),
+			_mat_textura("tecido", 2.6, Color(0.84, 0.52, 0.20),
+				false, 0.85))
+		emblema_placa.rotation.z = PI / 4.0
 		_anim_registrar_vento(pivo_tabua, "z", 0.035, 1.35)
 	_colisor_cilindro(no, Vector3(0, 0.9, 0), 0.16, 1.8)
 	_obstaculo(p, 0.3)
@@ -4362,7 +4483,13 @@ func _pilar_ruina(p: Vector2, altura_p: float, giro: float,
 
 
 func _arvore(variante: String, p: Vector2, escala := 1.0) -> void:
-	var no := _no("Arvore_" + variante, Vector3(p.x, _solo(p) - 0.08, p.y),
+	# Em declive do morro perimetral enterra conforme a queda
+	# local: disco de solo/raiz não flutua do lado de baixo.
+	var queda := maxf(_solo(p) - minf(
+		minf(_solo(p + Vector2(1.6, 0)), _solo(p - Vector2(1.6, 0))),
+		minf(_solo(p + Vector2(0, 1.6)), _solo(p - Vector2(0, 1.6)))), 0.0)
+	var no := _no("Arvore_" + variante,
+		Vector3(p.x, _solo(p) - 0.08 - minf(queda * 0.55, 0.65), p.y),
 		_hash2(p.x * 3.1, p.y * 1.7) * TAU, Vector3.ONE * escala, true)
 	Arvores.construir(no, null, variante)
 	arvores_pos.append(p)
@@ -4374,7 +4501,7 @@ func _arvore(variante: String, p: Vector2, escala := 1.0) -> void:
 func _muro(variante: String, peca: String, p: Vector2, giro: float,
 		escala := 1.0, abertura := -1.0) -> void:
 	var no := _no("Muro_" + variante + "_" + peca,
-		Vector3(p.x, _solo(p), p.y), giro, Vector3.ONE * escala, true)
+		Vector3(p.x, _solo(p) - 0.06, p.y), giro, Vector3.ONE * escala, true)
 	var refs := Muros.construir(no, null, variante, peca)
 	if peca == "portao":
 		Muros.definir_abertura(refs, 0.9 if abertura < 0.0 else abertura)
@@ -4423,7 +4550,7 @@ func _casa_janela(listas: Dictionary, centro: Vector3, face: int,
 	# espessura/travessas ou venezianas; vidro chumbado só nas
 	# casas ricas; pano oleado translúcido nas pobres.
 	var dest_fundo := "vidro" if estilo == "vidro" else "organico"
-	var cor_fundo := Color(0.98, 0.80, 0.48) if estilo == "vidro" \
+	var cor_fundo := Color(0.52, 0.46, 0.36) if estilo == "vidro" \
 		else Color(0.32, 0.26, 0.19)
 	if estilo == "oleado":
 		cor_fundo = Color(0.82, 0.74, 0.55)
@@ -4431,8 +4558,8 @@ func _casa_janela(listas: Dictionary, centro: Vector3, face: int,
 		larg + 0.24, alt + 0.24, 0.10, madeira)
 	_cx_face(listas, dest_fundo, centro, face, 0, 0, 0.05,
 		larg, alt, 0.07, cor_fundo)
-	if face == 0:
-		_cx_face(listas, "pedra", centro, face, 0, -alt * 0.5 - 0.07,
+	# Peitoril nas 4 faces (verso/lateral liam lisos).
+	_cx_face(listas, "pedra", centro, face, 0, -alt * 0.5 - 0.07,
 			0.10, larg + 0.30, 0.11, 0.24, Color(0.92, 0.88, 0.80))
 	# Montante central (luz dividida) e travessa nas maiores.
 	if larg > 0.70:
@@ -4446,13 +4573,13 @@ func _casa_janela(listas: Dictionary, centro: Vector3, face: int,
 			var pu: float = su * (larg * 0.5 + larg * 0.27 + 0.10)
 			_cx_face(listas, "madeira", centro, face, pu, 0, 0.05,
 				larg * 0.52, alt + 0.04, 0.07, cor_persiana)
-			if estilo == "veneziana" and face == 0:
+			if estilo == "veneziana":
 				for k in 3:
 					_cx_face(listas, "madeira", centro, face, pu,
 						-alt * 0.32 + k * alt * 0.32, 0.10,
 						larg * 0.46, 0.07, 0.05,
 						cor_persiana.darkened(0.22), 0.0, 0.0)
-			elif face == 0:
+			else:
 				for vv in [0.0]:
 					_cx_face(listas, "madeira", centro, face, pu, vv,
 						0.10, larg * 0.52, 0.10, 0.05,
@@ -4584,6 +4711,16 @@ func _casa_horta(listas: Dictionary, centro: Vector3,
 	_contar("hortas_casas")
 
 
+func _mat_janela_casa() -> StandardMaterial3D:
+	# Vidro das casas com emissão quente registada: de dia
+	# âmbar suave, à noite aceso como taberna/ferreiro (antes
+	# retângulo branco chapado à noite).
+	var m := _mat_textura("vidro", 1.35, Color(1.0, 0.78, 0.50),
+		true, 0.42, 0.0, 0.55)
+	materiais_janela.append(m)
+	return m
+
+
 func _casa_medieval(tipo: String, p: Vector2, giro: float,
 		telhado: String, indice: int) -> void:
 	# Casas fiéis à época (pesquisa em referencias.md), desenho
@@ -4631,7 +4768,8 @@ func _casa_medieval(tipo: String, p: Vector2, giro: float,
 	var no := _no("Casa_" + tipo, Vector3(p.x, solo_y - 0.06, p.y),
 		giro, Vector3.ONE, true)
 	var listas := {"pedra": [], "reboco": [], "taipa": [],
-		"madeira": [], "ferro": [], "vidro": [], "organico": []}
+		"madeira": [], "ferro": [], "vidro": [], "organico": [],
+		"palha": [], "telha": [], "tabua": [], "ardosia": []}
 	var madeira := Color(0.52, 0.36, 0.21).lerp(
 		Color(0.68, 0.48, 0.29), s1)
 	var reboco: Color = [Color(1.02, 0.94, 0.80), Color(0.98, 0.86, 0.68),
@@ -4735,8 +4873,9 @@ func _casa_medieval(tipo: String, p: Vector2, giro: float,
 		for sz in [-1.0, 1.0]:
 			_prisma(no, "EmpenaCasa",
 				Vector3(0, beiral - 0.02,
-					centro_z + sz * (prof_atual * 0.5 + 0.10)),
-				larg_atual - 0.04, subida - 0.04, 0.20, mat_empena)
+					centro_z + sz * (prof_atual * 0.5 + 0.02)),
+				larg_atual - 0.04, subida - 0.04, 0.12, mat_empena,
+				0.0, true)
 		_cx_l(listas, "madeira", Vector3(0, topo + 0.03, centro_z),
 			Vector3(0.20, 0.14, prof_atual + 0.85),
 			madeira.darkened(0.25))
@@ -4765,10 +4904,10 @@ func _casa_medieval(tipo: String, p: Vector2, giro: float,
 			mat_telhado, PI / 2.0)
 		for sx in [-1.0, 1.0]:
 			_prisma(no, "EmpenaCasa",
-				Vector3(sx * (larg_atual * 0.5 + 0.10), beiral - 0.02,
+				Vector3(sx * (larg_atual * 0.5 + 0.02), beiral - 0.02,
 					centro_z),
-				prof_atual - 0.04, subida - 0.04, 0.20, mat_empena,
-				PI / 2.0)
+				prof_atual - 0.04, subida - 0.04, 0.12, mat_empena,
+				PI / 2.0, true)
 			_cx_l(listas, "madeira",
 				Vector3(sx * (larg_atual * 0.5 + 0.04),
 					beiral + subida * 0.40, centro_z),
@@ -4903,6 +5042,11 @@ func _casa_medieval(tipo: String, p: Vector2, giro: float,
 	# Verso e laterais: exterior completo, sem face oca/lisa.
 	_casa_janela(listas, Vector3(larg * 0.20, 1.70, -prof * 0.5), 1,
 		jan_larg, jan_alt, estilo_jan, cor_persiana, madeira)
+	if pisos > 1:
+		_casa_janela(listas, Vector3(larg_atual * 0.20,
+			0.42 + alt_piso * 1.55, centro_z - prof_atual * 0.5), 1,
+			jan_larg * 0.9, jan_alt * 0.92, estilo_jan,
+			cor_persiana, madeira)
 	_casa_porta(listas, Vector3(-larg * 0.28, 0.42, -prof * 0.5), 1,
 		0.92, 1.95, cor_porta.darkened(0.08), madeira, false, true)
 	for face in [2, 3]:
@@ -4981,14 +5125,21 @@ func _casa_medieval(tipo: String, p: Vector2, giro: float,
 			Vector3(ax, 1.05, -prof * 0.12),
 			Vector3(1.65, 2.10, prof * 0.62),
 			taipa_cor if tipo == "camponesa" else reboco)
-		_cx_l(listas, "madeira", Vector3(ax - 0.12, 2.32, -prof * 0.12),
+		_cx_l(listas, "pedra", Vector3(ax, 0.18, -prof * 0.12),
+			Vector3(1.85, 0.40, prof * 0.68), Color(0.92, 0.88, 0.80))
+		_cx_l(listas, telhado, Vector3(ax - 0.12, 2.32, -prof * 0.12),
 			Vector3(2.05, 0.12, prof * 0.72),
-			madeira.darkened(0.05), 0.0, 0.30)
-		_casa_porta(listas, Vector3(ax, 0.10, -prof * 0.12 + prof * 0.31),
+			Color(1.02, 0.96, 0.88), 0.0, 0.30)
+		_casa_porta(listas, Vector3(ax, 0.36, -prof * 0.12 + prof * 0.31),
 			0, 0.85, 1.75, cor_porta.darkened(0.1), madeira, false, true)
 		_contar("anexos_casas")
 	# Quintal: cerca, horta e lenha conforme a classe.
 	var tem_quintal := tipo in ["camponesa", "burguesa"]
+	# Quintal não atravessa o muro: lote encostado no perímetro
+	# (camponesa oeste) fica sem quintal em vez de furar a cerca.
+	var fundo_quintal: Vector3 = Basis(Vector3.UP, giro) * Vector3(0, 0, -prof * 0.5 - 2.55)
+	if absf(p.x + fundo_quintal.x) > 27.2 or absf(p.y + fundo_quintal.z) > 27.2:
+		tem_quintal = false
 	if tem_quintal:
 		var qz := -prof * 0.5 - 2.55
 		var qx := larg * 0.5 + 1.15
@@ -4999,6 +5150,11 @@ func _casa_medieval(tipo: String, p: Vector2, giro: float,
 			Vector2(qx, -prof * 0.5 + 0.4), madeira)
 		_casa_horta(listas, Vector3(larg * 0.16, 0, qz + 1.05),
 			larg * 0.72, 1.55)
+		# Cerca/horta do quintal bloqueiam (antes atravessável).
+		for fx in [-0.7, 0.0, 0.7]:
+			var fundo_q: Vector3 = Basis(Vector3.UP, giro) \
+				* Vector3(fx * qx, 0, qz)
+			_obstaculo(p + Vector2(fundo_q.x, fundo_q.z), 1.15)
 		_contar("quintais_casas")
 	_casa_lenha(listas,
 		Vector3(larg * 0.5 + 0.62, 0, -prof * 0.28), 0.0, madeira)
@@ -5041,8 +5197,12 @@ func _casa_medieval(tipo: String, p: Vector2, giro: float,
 		"taipa": _mat_textura("taipa", 1.75, Color.WHITE, true),
 		"madeira": _mat_textura("madeira", 1.65, Color.WHITE, true),
 		"ferro": _mat_textura("metal", 1.8, Color.WHITE, true, 0.5, 0.75),
-		"vidro": _mat_textura("vidro", 1.35, Color.WHITE, true, 0.42),
+		"vidro": _mat_janela_casa(),
 		"organico": _mat_textura("organico", 1.9, Color.WHITE, true, 0.95),
+		"palha": _mat_textura("palha", 2.3, Color.WHITE, true, 0.97),
+		"telha": _mat_textura("telha", 1.45, Color.WHITE, true, 0.94),
+		"tabua": _mat_textura("tabua", 2.0, Color.WHITE, true, 0.95),
+		"ardosia": _mat_textura("ardosia", 2.1, Color.WHITE, true, 0.90),
 	}
 	for dest in destinos:
 		if (listas[dest] as Array).size() > 0:
@@ -5051,7 +5211,7 @@ func _casa_medieval(tipo: String, p: Vector2, giro: float,
 	# Janelas quentes à noite (2 por casa, fundidas no ambiente).
 	var janelas_noite := [
 		Vector3(larg * 0.26, 1.72, frente_z + 0.10),
-		Vector3(-larg * 0.20, 1.70, -prof * 0.5 - 0.10)]
+		Vector3(larg * 0.20, 1.70, -prof * 0.5 - 0.10)]
 	if pisos > 1:
 		janelas_noite[0] = Vector3(larg_atual * 0.24,
 			0.42 + alt_piso * 1.55, centro_z + prof_atual * 0.5 + 0.10)
@@ -5059,7 +5219,7 @@ func _casa_medieval(tipo: String, p: Vector2, giro: float,
 		var mundo_b: Vector3 = base_giro * local_b
 		caixas_brilho.append([Vector3(p.x + mundo_b.x,
 			solo_y - 0.06 + local_b.y, p.y + mundo_b.z),
-			Vector3(0.66, 0.82, 0.05), giro, Color(1.0, 0.74, 0.38)])
+			Vector3(jan_larg * 0.92, jan_alt * 0.92, 0.05), giro, Color(1.0, 0.74, 0.38)])
 	# Colisão coerente com a pegada e navegação por obstáculo.
 	_colisor_caixa(no, Vector3(0, beiral * 0.5, centro_z),
 		Vector3(larg_atual, beiral, prof_atual))
@@ -5206,16 +5366,18 @@ func _fundir_caixas(nome: String, caixas: Array, mat: Material,
 	# viram 1 nó: custo escondido de nós cai sem mudar leitura.
 	var verts := PackedVector3Array()
 	var normais := PackedVector3Array()
+	var tangentes := PackedVector4Array()
 	var cores := PackedColorArray()
 	var uvs := PackedVector2Array()
 	var indices := PackedInt32Array()
+	# [normal, cantos, tangente do UV, sinal da bitangente]
 	var faces := [
-		[Vector3(0, 0, 1), [Vector3(-1,-1,1), Vector3(1,-1,1), Vector3(1,1,1), Vector3(-1,1,1)]],
-		[Vector3(0, 0,-1), [Vector3(1,-1,-1), Vector3(-1,-1,-1), Vector3(-1,1,-1), Vector3(1,1,-1)]],
-		[Vector3(1, 0, 0), [Vector3(1,-1,1), Vector3(1,-1,-1), Vector3(1,1,-1), Vector3(1,1,1)]],
-		[Vector3(-1,0, 0), [Vector3(-1,-1,-1), Vector3(-1,-1,1), Vector3(-1,1,1), Vector3(-1,1,-1)]],
-		[Vector3(0, 1, 0), [Vector3(-1,1,1), Vector3(1,1,1), Vector3(1,1,-1), Vector3(-1,1,-1)]],
-		[Vector3(0,-1, 0), [Vector3(-1,-1,-1), Vector3(1,-1,-1), Vector3(1,-1,1), Vector3(-1,-1,1)]],
+		[Vector3(0, 0, 1), [Vector3(-1,-1,1), Vector3(1,-1,1), Vector3(1,1,1), Vector3(-1,1,1)], Vector3.RIGHT, 1.0],
+		[Vector3(0, 0,-1), [Vector3(1,-1,-1), Vector3(-1,-1,-1), Vector3(-1,1,-1), Vector3(1,1,-1)], Vector3.RIGHT, -1.0],
+		[Vector3(1, 0, 0), [Vector3(1,-1,1), Vector3(1,-1,-1), Vector3(1,1,-1), Vector3(1,1,1)], Vector3.BACK, -1.0],
+		[Vector3(-1,0, 0), [Vector3(-1,-1,-1), Vector3(-1,-1,1), Vector3(-1,1,1), Vector3(-1,1,-1)], Vector3.BACK, 1.0],
+		[Vector3(0, 1, 0), [Vector3(-1,1,1), Vector3(1,1,1), Vector3(1,1,-1), Vector3(-1,1,-1)], Vector3.RIGHT, -1.0],
+		[Vector3(0,-1, 0), [Vector3(-1,-1,-1), Vector3(1,-1,-1), Vector3(1,-1,1), Vector3(-1,-1,1)], Vector3.RIGHT, 1.0],
 	]
 	for caixa in caixas:
 		var pos: Vector3 = caixa[0]
@@ -5228,25 +5390,29 @@ func _fundir_caixas(nome: String, caixas: Array, mat: Material,
 			* Basis(Vector3.FORWARD, rot_z)
 		for face in faces:
 			var base := verts.size()
+			# UV no espaço LOCAL da caixa (antes ignorava a rotação:
+			# arquivolta/arcobotante/diagonal tinha fiada presa ao
+			# eixo do mundo e escala errada). Deslocamento projetado
+			# na tangente mantém continuidade entre peças vizinhas.
+			var tang_l: Vector3 = face[2]
+			var bitang_l := Vector3.UP
+			if absf((face[0] as Vector3).y) > 0.5:
+				bitang_l = Vector3.BACK
+			var tang_w := (base_giro * tang_l).normalized()
+			var bitang_w := (base_giro * bitang_l).normalized()
+			var off_u := pos.dot(tang_w)
+			var off_v := pos.dot(bitang_w)
 			for canto in face[1]:
 				var local := Vector3(canto.x * tam.x, canto.y * tam.y,
 					canto.z * tam.z) * 0.5
 				verts.append(pos + base_giro * local)
 				normais.append((base_giro * face[0]).normalized())
+				tangentes.append(Vector4(tang_w.x, tang_w.y, tang_w.z,
+					float(face[3])))
 				cores.append(cor.srgb_to_linear())
-				var nrm_face: Vector3 = face[0]
-				# UV contínuo em metros (escala de tijolo/tábua igual
-				# em peça estreita e parede longa); deslocamento pela
-				# posição quebra repetição alinhada entre peças.
-				if absf(nrm_face.y) > 0.5:
-					uvs.append(Vector2((pos.x + canto.x * tam.x * 0.5) * UV_METRO,
-						(pos.z + canto.z * tam.z * 0.5) * UV_METRO))
-				elif absf(nrm_face.x) > 0.5:
-					uvs.append(Vector2((pos.z + canto.z * tam.z * 0.5) * UV_METRO,
-						(pos.y + canto.y * tam.y * 0.5) * UV_METRO))
-				else:
-					uvs.append(Vector2((pos.x + canto.x * tam.x * 0.5) * UV_METRO,
-						(pos.y + canto.y * tam.y * 0.5) * UV_METRO))
+				uvs.append(Vector2(
+					(off_u + local.dot(tang_l)) * UV_METRO,
+					(off_v + local.dot(bitang_l)) * UV_METRO))
 			# Godot: frente em sentido horário; ordem invertida
 			# culled o topo e lia interior preto (lajes/aldeões).
 			indices.append_array([base, base + 2, base + 1,
@@ -5265,6 +5431,7 @@ func _fundir_caixas(nome: String, caixas: Array, mat: Material,
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normais
+	arrays[Mesh.ARRAY_TANGENT] = _tangentes_float(tangentes)
 	arrays[Mesh.ARRAY_COLOR] = cores
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_INDEX] = indices
@@ -5732,9 +5899,11 @@ func _praca_pavimento() -> void:
 	# Medalhao colorido em volta da fonte (teal/terracota LUME).
 	for i in 20:
 		var ang_m := TAU * float(i) / 20.0
-		var pm := PRACA + Vector2(cos(ang_m), sin(ang_m)) * 2.78
-		_pra_cx("tinta", Vector3(pm.x, y0 + 0.045, pm.y),
-			Vector3(0.80, 0.07, 0.42),
+		var pm := PRACA + Vector2(cos(ang_m), sin(ang_m)) * 3.62
+		if _pra_perto_rua(pm, 0.85):
+			continue
+		_pra_cx("tinta", Vector3(pm.x, y0 + 0.035, pm.y),
+			Vector3(0.98, 0.05, 0.40),
 			Color(0.16, 0.48, 0.55) if i % 2 == 0
 				else Color(0.80, 0.44, 0.24),
 			-ang_m - PI / 2.0)
@@ -5763,7 +5932,7 @@ func _praca_pavimento() -> void:
 		var pg := d2 * 7.95
 		var giro_g := atan2(d2.x, d2.y)
 		_pra_cx("metal", Vector3(pg.x, y0 + 0.07, pg.y),
-			Vector3(1.30, 0.06, 0.52), Color(0.22, 0.23, 0.25), giro_g)
+			Vector3(1.30, 0.06, 0.52), Color(0.42, 0.43, 0.45), giro_g)
 		for barra in 5:
 			var off := Vector2(d2.y, -d2.x) * (-0.48 + barra * 0.24)
 			_pra_cx("metal", Vector3(pg.x + off.x, y0 + 0.11,
@@ -5818,6 +5987,7 @@ func _fonte_no(pai: Node, nome: String, verts: PackedVector3Array,
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normais
+	arrays[Mesh.ARRAY_TANGENT] = _tangentes_float(_tangentes_de(verts, normais, uvs, indices))
 	arrays[Mesh.ARRAY_COLOR] = cores
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	if uv2s.size() == verts.size():
@@ -6575,14 +6745,16 @@ func _praca_balanca_publica(p: Vector2, giro: float) -> void:
 	_pra_cil_local("metal", p, giro, Vector3(0, 2.92, 0.28),
 		0.14, 0.24, PRA_OURO, 6, 0.04)
 	for sx in [-1.18, 1.18]:
+		# Prato com saco desce, vazio sobe: acompanha o travessão.
+		var y_prato := 1.72 if sx < 0.0 else 1.88
 		for off in [-0.30, 0.0, 0.30]:
 			_pra_cx_local("metal", p, giro,
-				Vector3(sx + off * 0.55, 2.30, 0.28 + off),
+				Vector3(sx + off * 0.55, y_prato + 0.50, 0.28 + off),
 				Vector3(0.035, 0.95, 0.035), PRA_FERRO,
 				0.0, off * 0.55)
-		_pra_cil_local("metal", p, giro, Vector3(sx, 1.80, 0.28),
+		_pra_cil_local("metal", p, giro, Vector3(sx, y_prato, 0.28),
 			0.52, 0.14, PRA_OURO, 12, 0.34)
-	_pra_cx_local("organico", p, giro, Vector3(-1.18, 1.98, 0.28),
+	_pra_cx_local("organico", p, giro, Vector3(-1.18, 1.90, 0.28),
 		Vector3(0.55, 0.34, 0.55), Color(0.85, 0.70, 0.46), 0.3, 0.4)
 	# Pesos oficiais em degrau + régua de medidas marcada.
 	for i in 4:
@@ -6779,6 +6951,7 @@ func _praca_civico() -> void:
 			[Vector2(-2.35, -8.75), Vector2(2.35, -8.75), 4.45]]:
 		var a_f: Vector2 = festao[0]
 		var b_f: Vector2 = festao[1]
+		var anterior_f := Vector3.ZERO
 		for i in 13:
 			var t_f := float(i) / 12.0
 			var pf2 := a_f.lerp(b_f, t_f)
@@ -6795,6 +6968,15 @@ func _praca_civico() -> void:
 						Color(0.20, 0.44, 0.62),
 						Color(0.88, 0.62, 0.18)][i % 4], false, 0.85))
 			_anim_registrar_vento(pivo_bandeirinha, "x", 0.14, 1.9)
+			# Corda ligando os pivôs (antes flutuavam sem fio).
+			if i > 0:
+				var meio_f := (anterior_f + pivo_bandeirinha.position) * 0.5
+				var dif_f := pivo_bandeirinha.position - anterior_f
+				var corda_f := _caixa(self, "CordaFestao", meio_f,
+					Vector3(dif_f.length(), 0.035, 0.035),
+					mat_madeira_escura)
+				corda_f.rotation.z = atan2(dif_f.y, dif_f.x)
+			anterior_f = pivo_bandeirinha.position
 		_contar("festoes_praca")
 
 
@@ -6892,8 +7074,10 @@ func _casas_ruas() -> void:
 	# Quintais com cerca viva e hortas a oeste.
 	# Malha perto (rosetas/folhas), não o LOD longe que lia caixa pálida.
 	var dados_cerca := CercaViva.dados(false)
+	var dados_cerca_longe := CercaViva.dados(true)
 	var mat_cerca := CercaViva.material().duplicate() as ShaderMaterial
 	mat_cerca.set_shader_parameter("tinta", Color(0.40, 0.62, 0.36))
+	materiais_cerca_viva.append(mat_cerca)
 	for dados in [[-19.5, 6.0, 0.0], [-19.5, 9.2, 0.0], [-19.5, 15.0, 0.0],
 			[-19.5, 18.2, 0.0], [-19.5, 21.4, 0.0]]:
 		var p := Vector2(dados[0], dados[1])
@@ -6903,14 +7087,24 @@ func _casas_ruas() -> void:
 		mi.material_override = mat_cerca
 		mi.position = Vector3(p.x, _solo(p), p.y)
 		mi.rotation.y = dados[2]
+		mi.visibility_range_end = 28.5
 		add_child(mi)
+		var mi_longe := MeshInstance3D.new()
+		mi_longe.name = "CercaQuintalLonge"
+		mi_longe.mesh = dados_cerca_longe["mesh"]
+		mi_longe.material_override = mat_cerca
+		mi_longe.position = mi.position
+		mi_longe.rotation.y = dados[2]
+		mi_longe.visibility_range_begin = 28.5
+		mi_longe.visibility_range_end = 46.0
+		add_child(mi_longe)
 		_obstaculo(p, 1.4)
 		_contar("cercas_vivas")
 	for i in 5:
 		var p := Vector2(-22.5 + (i % 2) * 2.2, 7.0 + i * 2.6)
 		_caixa(self, "CanteiroHorta", Vector3(p.x, _solo(p) + 0.22, p.y),
 			Vector3(1.9, 0.44, 2.2), mat_terra, 0.06 * i)
-		_flores(p + Vector2(0, 0), 5, i % 2 == 0)
+		_obstaculo(p, 1.25)
 	# A antiga forja aberta saiu daqui: virou a loja do ferreiro
 	# completa e acessível em _zona_ferreiro(), sem duplicar
 	# forja, placa, colisor, obstáculo, luz ou fumaça antigos.
@@ -6940,6 +7134,9 @@ func _muros_vila() -> void:
 		_muro("pedra_rustica", "reto", Vector2(x0, z), PI / 2.0, 1.35)
 		_muro("pedra_rustica", "reto", Vector2(x1, z), PI / 2.0, 1.35)
 		z += passo
+	# Fecha o vão a oeste do pilar do portão (a grade de 2,7 m
+	# saltava -2,35 e deixava 1,8 m sem muro atrás da folha).
+	_muro("pedra_rustica", "extremidade", Vector2(-2.65, z1 + 0.04), 0.0, 1.35)
 	_muro("pedra_rustica", "portao", Vector2(0, z1), 0.0, 1.5, 1.0)
 	# Arco de entrada com estandartes e lampiões.
 	for sx in [-3.4, 3.4]:
@@ -6955,7 +7152,10 @@ func _muros_vila() -> void:
 		_cilindro(no, "CornijaTorreta", Vector3(0, 5.35, 0), 1.7, 0.35, mat_pedra_clara, 10)
 		_cilindro(no, "ConeTorreta", Vector3(0, 6.55, 0), 1.95, 2.1,
 			_mat_textura("ardosia", 2.0, Color(0.42, 0.82, 0.70)), 10, 0.08)
-		_janela(no, Vector3(0, 3.9, 1.42), 0.0, 0.45, 0.8)
+		var dir_torreta := Vector2(signf(canto.x), signf(canto.y)).normalized()
+		_janela(no, Vector3(dir_torreta.x * 1.42, 3.9,
+			dir_torreta.y * 1.42), atan2(dir_torreta.x, dir_torreta.y),
+			0.45, 0.8)
 		_colisor_cilindro(no, Vector3(0, 2.6, 0), 1.6, 5.2)
 		_obstaculo(canto, 1.8)
 		_contar("torretas")
@@ -7106,6 +7306,7 @@ func _lago() -> void:
 	var mat_agua := ShaderMaterial.new()
 	mat_agua.shader = preload("res://shaders/lago_continuo.gdshader")
 	materiais_agua_lago.append(mat_agua)
+	materiais_lago_noite.append(mat_volume)
 	_malha_polar_lago("SuperficieLago", 128, fracoes,
 		"superficie", mat_agua, 3)
 	_contar("agua_continua")
@@ -7151,6 +7352,7 @@ func _lago() -> void:
 	mat_espuma.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat_espuma.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	mat_espuma.cull_mode = BaseMaterial3D.CULL_DISABLED
+	materiais_lago_noite.append(mat_espuma)
 	var no_espuma := MeshInstance3D.new()
 	no_espuma.name = "EspumaMargemLago"
 	no_espuma.position = Vector3(LAGO.x, 0, LAGO.y)
@@ -7221,6 +7423,9 @@ func _lago() -> void:
 		for px in [0.2, 2.8, 5.4]:
 			_cilindro(pier, "PosteCorrimao", Vector3(px, 0.42, pz), 0.06,
 				0.85, mat_madeira_escura, 7)
+	# Corda na ponta: fecha visualmente o fim do deque.
+	_caixa(pier, "CordaPontaPier", Vector3(5.85, 0.78, 0),
+		Vector3(0.07, 0.07, 1.84), mat_madeira_escura)
 	_colisor_caixa(pier, Vector3(2.8, 0.1, 0), Vector3(6.2, 0.3, 1.9))
 	_contar("piers")
 	# Barco de pesca amarrado.
@@ -7230,21 +7435,31 @@ func _lago() -> void:
 	var proa := _prisma(barco, "ProaBarco", Vector3(0, 0.02, 1.95), 1.3, 0.62, 1.0,
 		_mat_textura("madeira", 1.4, Color(0.80, 0.60, 0.42)))
 	proa.rotation.x = PI / 2.0
-	_caixa(barco, "BancoBarco", Vector3(0, 0.58, -0.5), Vector3(1.2, 0.1, 0.4), mat_madeira)
-	_caixa(barco, "BancoBarco2", Vector3(0, 0.58, 0.7), Vector3(1.2, 0.1, 0.4), mat_madeira)
+	# Interior oco legível: fundo escuro recuado + bordas.
+	_caixa(barco, "InteriorBarco", Vector3(0, 0.52, 0),
+		Vector3(1.02, 0.10, 2.72), mat_madeira_escura)
+	for sx_b in [-0.62, 0.62]:
+		_caixa(barco, "BordaBarco", Vector3(sx_b, 0.60, 0),
+			Vector3(0.12, 0.16, 3.05), mat_madeira)
+	_caixa(barco, "BancoBarco", Vector3(0, 0.62, -0.5), Vector3(1.2, 0.1, 0.4), mat_madeira)
+	_caixa(barco, "BancoBarco2", Vector3(0, 0.62, 0.7), Vector3(1.2, 0.1, 0.4), mat_madeira)
 	_cilindro(barco, "MastroBarco", Vector3(0, 1.7, 0.2), 0.06, 2.6, mat_madeira_escura, 8)
-	var vela := _caixa(barco, "VelaBarco", Vector3(0.34, 1.78, 0.2),
+	# Vela+costuras+retranca num pivô só: vento não descola.
+	var pivo_vela := Node3D.new()
+	pivo_vela.name = "PivoVelaBarco"
+	pivo_vela.position = Vector3(0, 1.78, 0.2)
+	barco.add_child(pivo_vela)
+	_caixa(pivo_vela, "VelaBarco", Vector3(0.34, 0, 0),
 		Vector3(1.05, 1.65, 0.04), _mat_textura("tecido", 2.2, Color(0.96, 0.93, 0.84)))
-	vela.rotation.z = 0.10
-	_anim_registrar_vento(vela, "z", 0.035, 0.8)
-	for sy in [1.28, 1.78, 2.28]:
-		var costura := _caixa(barco, "CosturaVela",
-			Vector3(0.34, sy, 0.235), Vector3(1.02, 0.045, 0.02),
+	for sy in [-0.50, 0.0, 0.50]:
+		_caixa(pivo_vela, "CosturaVela",
+			Vector3(0.34, sy, 0.035), Vector3(1.02, 0.045, 0.02),
 			mat_madeira_escura)
-		costura.rotation.z = 0.10
-	var retranca := _cilindro(barco, "RetrancaBarco",
-		Vector3(0.34, 0.98, 0.2), 0.045, 1.15, mat_madeira_escura, 8)
-	retranca.rotation.z = PI / 2.0 - 0.10
+	var retranca := _cilindro(pivo_vela, "RetrancaBarco",
+		Vector3(0.34, -0.80, 0), 0.045, 1.15, mat_madeira_escura, 8)
+	retranca.rotation.z = PI / 2.0
+	pivo_vela.rotation.z = 0.10
+	_anim_registrar_vento(pivo_vela, "z", 0.035, 0.8)
 	_obstaculo(Vector2(17.6, 19.6), 1.4)
 	_contar("barcos")
 	# Moinho de água na margem norte do lago.
@@ -7258,7 +7473,7 @@ func _lago() -> void:
 	_janela(moinho, Vector3(1.05, 2.7, 1.63), 0.0, 0.55, 0.85)
 	var roda := Node3D.new()
 	roda.name = "RodaMoinho"
-	roda.position = Vector3(0, 1.38, -2.05)
+	roda.position = Vector3(0, 1.02, -2.05)
 	roda_moinho = roda
 	moinho.add_child(roda)
 	for i in 8:
@@ -7283,18 +7498,27 @@ func _lago() -> void:
 		raio_r.rotation.z = float(i) * PI / 4.0
 	_cilindro(roda, "EixoRoda", Vector3(0, 0, 0.25), 0.2, 0.7, mat_ferro, 10).rotation.x = PI / 2.0
 	for sx in [-1.35, 1.35]:
-		_cilindro(moinho, "ApoioRoda", Vector3(sx, 0.75, -2.05), 0.12, 1.5,
+		_cilindro(moinho, "ApoioRoda", Vector3(sx, 0.55, -2.05), 0.12, 1.5,
 			mat_madeira_escura, 8)
-	_caixa(moinho, "CalhaMoinho", Vector3(0, 0.18, -3.1),
-		Vector3(1.5, 0.22, 2.4), mat_madeira_textura)
-	for sx in [-0.62, 0.62]:
-		_caixa(moinho, "BordaCalha", Vector3(sx, 0.36, -3.1),
-			Vector3(0.12, 0.22, 2.4), mat_madeira_escura)
-		_cilindro(moinho, "ApoioCalha", Vector3(sx, -0.35, -4.05),
-			0.10, 1.15, mat_madeira_escura, 8)
-	_caixa(moinho, "AguaCalha", Vector3(0, 0.31, -3.1),
-		Vector3(1.10, 0.05, 2.3),
-		_mat(Color(0.20, 0.58, 0.66, 0.85), 0.18, 0.05))
+	# Calha alta sobre a roda (antes baixa cruzava as pás e a
+	# água terminava no ar): sai do corpo, cai nas pás de cima
+	# e a roda mergulha na superfície do lago.
+	_caixa(moinho, "CalhaMoinho", Vector3(0, 2.92, -1.95),
+		Vector3(1.05, 0.16, 1.55), mat_madeira_textura)
+	for sx in [-0.52, 0.52]:
+		_caixa(moinho, "BordaCalha", Vector3(sx, 3.06, -1.95),
+			Vector3(0.10, 0.20, 1.55), mat_madeira_escura)
+		_cilindro(moinho, "ApoioCalha", Vector3(sx, 1.45, -2.62),
+			0.09, 2.9, mat_madeira_escura, 8)
+	_caixa(moinho, "AguaCalha", Vector3(0, 3.02, -1.95),
+		Vector3(0.88, 0.05, 1.45),
+		_mat(Color(0.20, 0.58, 0.66, 0.85), 0.18, 0.0))
+	_caixa(moinho, "QuedaCalha", Vector3(0, 2.25, -2.68),
+		Vector3(0.80, 1.45, 0.07),
+		_mat_textura("tecido", 2.4, Color(0.45, 0.80, 0.85, 0.55), false, 0.15))
+	_caixa(moinho, "EspumaCalha", Vector3(0, 0.42, -2.68),
+		Vector3(1.05, 0.10, 0.55),
+		_mat_textura("organico", 2.2, Color(0.92, 0.97, 0.97, 0.80), false, 0.4))
 	_colisor_caixa(moinho, Vector3(0, 1.9, 0), Vector3(3.8, 3.8, 3.4))
 	_obstaculo(Vector2(21.5, 9.0), 2.4)
 	_contar("moinhos")
@@ -7434,7 +7658,7 @@ func _veg_tri(chunk: Dictionary, a: Vector3, b: Vector3, c: Vector3,
 	var uvs: PackedVector2Array = chunk["uvs"]
 	var indices: PackedInt32Array = chunk["indices"]
 	var base := verts.size()
-	var fase := veg_rng.randf()
+	var fase := veg_fase_atual
 	verts.append(a - desloc)
 	verts.append(b - desloc)
 	verts.append(c - desloc)
@@ -7457,6 +7681,7 @@ func _veg_tri(chunk: Dictionary, a: Vector3, b: Vector3, c: Vector3,
 func _veg_folha(chunk: Dictionary, base: Vector3, dir: Vector2,
 		comp: float, larg: float, subida: float,
 		cor_base: Color, cor_ponta: Color, peso := 0.55) -> void:
+	veg_fase_atual = _hash2(base.x * 7.31, base.z * 5.17)
 	# Folha plana sobreposta: base, laterais no meio, ponta.
 	var dir3 := Vector3(dir.x, 0.0, dir.y)
 	var lado := Vector3(-dir.y, 0.0, dir.x) * larg * 0.5
@@ -7473,6 +7698,7 @@ func _veg_folha(chunk: Dictionary, base: Vector3, dir: Vector2,
 func _veg_lamina(chunk: Dictionary, base: Vector3, dir: Vector2,
 		alt: float, larg: float, inclin: float,
 		cor_base: Color, cor_ponta: Color) -> void:
+	veg_fase_atual = _hash2(base.x * 7.31, base.z * 5.17)
 	# Lâmina de grama curvada: quad inferior + ponta triangular.
 	var dir3 := Vector3(dir.x, 0.0, dir.y)
 	var lado := Vector3(-dir.y, 0.0, dir.x) * larg * 0.5
@@ -7491,6 +7717,7 @@ func _veg_lamina(chunk: Dictionary, base: Vector3, dir: Vector2,
 func _veg_octa(chunk: Dictionary, centro: Vector3, raio_xz: float,
 		raio_y: float, cor_topo: Color, cor_base: Color,
 		peso := 0.3) -> void:
+	veg_fase_atual = _hash2(centro.x * 7.31, centro.z * 5.17)
 	var topo := centro + Vector3(0.0, raio_y, 0.0)
 	var anel: Array = []
 	for k in 4:
@@ -7502,10 +7729,17 @@ func _veg_octa(chunk: Dictionary, centro: Vector3, raio_xz: float,
 		var n1: Vector3 = (anel[k] - centro + Vector3(0.0, raio_y, 0.0)).normalized()
 		_veg_tri(chunk, topo, anel[k], anel[k2], n1,
 			cor_topo, cor_base, cor_base, peso, peso * 0.5, peso * 0.5)
+		# Fecha embaixo: arbusto não lê anel aberto suspenso.
+		var fundo_o := centro - Vector3(0.0, raio_y, 0.0)
+		var n2: Vector3 = (anel[k] - centro - Vector3(0.0, raio_y, 0.0)).normalized()
+		_veg_tri(chunk, fundo_o, anel[k2], anel[k], n2,
+			cor_base.darkened(0.25), cor_base, cor_base,
+			peso * 0.3, peso * 0.5, peso * 0.5)
 
 
 func _veg_quad_plano(chunk: Dictionary, centro: Vector3, dir: Vector2,
 		comp: float, larg: float, cor: Color) -> void:
+	veg_fase_atual = _hash2(centro.x * 7.31, centro.z * 5.17)
 	var dir3 := Vector3(dir.x, 0.0, dir.y) * comp * 0.5
 	var lado := Vector3(-dir.y, 0.0, dir.x) * larg * 0.5
 	var cor_b := cor.lerp(Color.BLACK, 0.18)
@@ -7551,6 +7785,7 @@ func _flor_chao(p: Vector2, cor: Color, escala := 1.0) -> void:
 		_veg_folha(chunk, Vector3(p.x, y + alt * 0.30, p.y),
 			Vector2(cos(ang_f), sin(ang_f)), 0.30 * escala, 0.16,
 			0.06, Color(0.12, 0.42, 0.18), Color(0.36, 0.68, 0.30), 0.5)
+	veg_fase_atual = _hash2(p.x * 7.31, p.y * 5.17)
 	var centro := Vector3(p.x + incl.x, y + alt, p.y + incl.y)
 	var raio_p := veg_rng.randf_range(0.11, 0.16) * escala
 	var giro := veg_rng.randf() * TAU
@@ -7648,8 +7883,9 @@ func _trevo(p: Vector2, escala := 1.0) -> void:
 
 
 func _junco_alto(p: Vector2) -> void:
+	# Base ancorada no fundo escavado, não suspensa sobre ele.
 	var chunk := _veg_chunk(p)
-	var y := -0.06
+	var y := minf(_solo(p), LAGO_SUPERFICIE_Y - 0.15)
 	for i in 5:
 		var ang := veg_rng.randf() * TAU
 		var dir := Vector2(cos(ang), sin(ang))
@@ -7708,13 +7944,13 @@ func _folhas_caidas(p: Vector2, cor: Color, quantidade := 26,
 		if _dist_lago(q) < 8.4:
 			continue  # margem/água do lago
 		var chunk := _veg_chunk(q)
-		var tom := veg_rng.randf_range(0.78, 1.18)
+		var tom := veg_rng.randf_range(0.58, 0.92)
 		var dir_ang := veg_rng.randf() * TAU
 		_veg_quad_plano(chunk,
 			Vector3(q.x, _solo(q) + 0.035 + veg_rng.randf() * 0.02, q.y),
 			Vector2(cos(dir_ang), sin(dir_ang)),
-			veg_rng.randf_range(0.17, 0.28),
-			veg_rng.randf_range(0.13, 0.21), cor * tom)
+			veg_rng.randf_range(0.11, 0.19),
+			veg_rng.randf_range(0.09, 0.15), cor * tom)
 		_contar("folhas_caidas")
 
 
@@ -7801,12 +8037,21 @@ func _cultivo_hortas() -> void:
 		var cama := Vector2(-22.5 + (i % 2) * 2.2, 7.0 + i * 2.6)
 		var chunk := _veg_chunk(cama)
 		var y_topo := _solo(cama) + 0.455
+		# Mesma rotação do canteiro: fileira não cruza a borda.
+		var giro_cama := Basis(Vector3.UP, 0.06 * i)
 		for fileira in 3:
 			var xoff := -0.60 + fileira * 0.60
-			_veg_quad_plano(chunk, Vector3(cama.x + xoff, y_topo, cama.y),
-				Vector2(0.0, 1.0), 2.05, 0.36, Color(0.30, 0.20, 0.12))
+			var centro_sulco: Vector3 = giro_cama * Vector3(xoff, 0, 0)
+			var dir_sulco: Vector3 = giro_cama * Vector3(0, 0, 1)
+			_veg_quad_plano(chunk,
+				Vector3(cama.x + centro_sulco.x, y_topo,
+					cama.y + centro_sulco.z),
+				Vector2(dir_sulco.x, dir_sulco.z), 2.05, 0.36,
+				Color(0.30, 0.20, 0.12))
 			for j in 4:
-				var q := cama + Vector2(xoff, -0.78 + j * 0.52)
+				var off_q: Vector3 = giro_cama * Vector3(xoff, 0,
+					-0.78 + j * 0.52)
+				var q := cama + Vector2(off_q.x, off_q.z)
 				if fileira == 1:
 					# Cenoura: ponta laranja + folhagem fina.
 					_veg_octa(chunk, Vector3(q.x, y_topo + 0.05, q.y),
@@ -7858,7 +8103,9 @@ func _vegetacao_vila() -> void:
 			Vector2(-5.2, 27.6), Vector2(5.4, 27.4),
 			Vector2(-17.8, 3.4), Vector2(17.6, 4.6),
 			Vector2(-24.5, 18.5), Vector2(23.5, -22.5),
-			Vector2(-9.5, -23.5), Vector2(9.0, 26.8)]:
+			Vector2(-9.5, -23.5), Vector2(9.0, 26.8),
+			Vector2(-24.0, 10.5), Vector2(24.0, -12.5),
+			Vector2(-14.5, 24.5), Vector2(14.5, 24.5)]:
 		arbustos_pontos.append(p)
 	for p in arbustos_pontos:
 		var pp: Vector2 = p
@@ -7931,7 +8178,7 @@ func _vegetacao_vila() -> void:
 		Vector2(-6.8, 10.8), Vector2(6.8, 10.8), Vector2(-10.4, -5.6),
 		Vector2(10.4, -5.6), Vector2(-17.5, 24.5), Vector2(14.5, -21.5),
 		Vector2(-24.0, 12.0), Vector2(24.0, -6.0)]
-	for i in 104:
+	for i in 145:
 		centros_flor.append(Vector2(veg_rng.randf_range(-26.0, 26.0),
 			veg_rng.randf_range(-24.0, 28.0)))
 	for centro_f in centros_flor:
@@ -8046,8 +8293,8 @@ func _vegetacao_vila() -> void:
 		mi.material_override = mat_veg
 		var centro_s: Vector2 = chunk["centro"]
 		mi.position = Vector3(centro_s.x, 0.0, centro_s.y)
-		mi.custom_aabb = AABB(Vector3(-6.8, -1.2, -6.8),
-			Vector3(13.6, 6.5, 13.6))
+		mi.custom_aabb = AABB(Vector3(-8.0, -1.2, -8.0),
+			Vector3(16.0, 6.5, 16.0))
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(mi)
 		tris_total += (chunk["indices"] as PackedInt32Array).size() / 3
@@ -8155,8 +8402,10 @@ func _tab_material(destino: String) -> Material:
 			materiais_janela.append(mat_j)
 			return mat_j
 		"vidro_luz":
-			return _mat_textura("vidro", 1.4, Color.WHITE, true,
-				0.35, 0.0, 0.85)
+			var mat_vl := _mat_textura("vidro", 1.4, Color.WHITE,
+				true, 0.35, 0.0, 0.85)
+			materiais_lampada.append(mat_vl)
+			return mat_vl
 		"metal":
 			return _mat_textura("metal", 1.8, Color.WHITE, true,
 				0.45, 0.75)
@@ -8195,6 +8444,7 @@ func _tab_fundir_cilindros(nome: String, lista: Array,
 	# tonéis não viram dezenas de nós nem textura esticada.
 	var verts := PackedVector3Array()
 	var normais := PackedVector3Array()
+	var tangentes := PackedVector4Array()
 	var cores := PackedColorArray()
 	var uvs := PackedVector2Array()
 	var indices := PackedInt32Array()
@@ -8213,6 +8463,11 @@ func _tab_fundir_cilindros(nome: String, lista: Array,
 			* Basis(Vector3.RIGHT, float(item[8])) \
 			* Basis(Vector3.FORWARD, float(item[7]))
 		var inclinacao := atan2(raio - rt, maxf(altura_c, 0.001))
+		var escala_uv := 1.0
+		if mat is StandardMaterial3D:
+			escala_uv = maxf((mat as StandardMaterial3D).uv1_scale.x, 0.01)
+		var rep_u := maxf(1.0, round(TAU * maxf(raio, rt) * UV_METRO
+			* escala_uv)) / escala_uv
 		for i in lados:
 			var a0 := TAU * float(i) / float(lados)
 			var a1 := TAU * float(i + 1) / float(lados)
@@ -8228,8 +8483,12 @@ func _tab_fundir_cilindros(nome: String, lista: Array,
 				verts.append(pos + base_giro * local)
 				normais.append((base_giro * (dir * cos(inclinacao)
 					+ Vector3.UP * sin(inclinacao))).normalized())
+				var tang_cil := (base_giro
+					* Vector3(-sin(ang), 0.0, cos(ang))).normalized()
+				tangentes.append(Vector4(tang_cil.x, tang_cil.y,
+					tang_cil.z, -1.0))
 				cores.append(cor.srgb_to_linear())
-				uvs.append(Vector2(ang * maxf(raio, rt) * UV_METRO,
+				uvs.append(Vector2(ang / TAU * rep_u,
 					(float(par[1]) + altura_c * 0.5) * UV_METRO))
 			indices.append_array([base, base + 1, base + 2,
 				base, base + 2, base + 3])
@@ -8239,6 +8498,9 @@ func _tab_fundir_cilindros(nome: String, lista: Array,
 			verts.append(pos + base_giro * Vector3(0, float(tampa[0]), 0))
 			normais.append((base_giro * Vector3.UP
 				* float(tampa[3])).normalized())
+			var tang_tampa := (base_giro * Vector3.RIGHT).normalized()
+			tangentes.append(Vector4(tang_tampa.x, tang_tampa.y,
+				tang_tampa.z, -float(tampa[3])))
 			cores.append(cor.srgb_to_linear())
 			uvs.append(Vector2.ZERO)
 			for i in lados:
@@ -8248,6 +8510,9 @@ func _tab_fundir_cilindros(nome: String, lista: Array,
 				verts.append(pos + base_giro * local)
 				normais.append((base_giro * Vector3.UP
 					* float(tampa[3])).normalized())
+				var tang_tampa2 := (base_giro * Vector3.RIGHT).normalized()
+				tangentes.append(Vector4(tang_tampa2.x, tang_tampa2.y,
+					tang_tampa2.z, -float(tampa[3])))
 				cores.append(cor.srgb_to_linear())
 				uvs.append(Vector2(local.x * UV_METRO,
 					local.z * UV_METRO))
@@ -8271,6 +8536,7 @@ func _tab_fundir_cilindros(nome: String, lista: Array,
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normais
+	arrays[Mesh.ARRAY_TANGENT] = _tangentes_float(tangentes)
 	arrays[Mesh.ARRAY_COLOR] = cores
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_INDEX] = indices
@@ -8420,6 +8686,10 @@ func _tab_lampiao(grupo: String, pos: Vector3) -> void:
 		Vector3(0.06, 0.38, 0.06), Color(0.30, 0.31, 0.34))
 	_tab_cx(grupo, "vidro_luz", pos,
 		Vector3(0.26, 0.42, 0.26), Color(1.06, 0.78, 0.40))
+	for mx in [-0.14, 0.14]:
+		for mz in [-0.14, 0.14]:
+			_tab_cx(grupo, "metal", pos + Vector3(mx, 0, mz),
+				Vector3(0.045, 0.50, 0.045), Color(0.26, 0.27, 0.30))
 	_tab_cx(grupo, "metal", pos + Vector3(0, -0.26, 0),
 		Vector3(0.30, 0.07, 0.30), Color(0.34, 0.35, 0.38))
 	_contar("lampioes_taberna")
@@ -8839,11 +9109,11 @@ func _zona_taberna() -> void:
 		_tab_cx("ocl_terreo", "metal", Vector3(5.72, 2.82, -1.75 + dz),
 			Vector3(0.06, 0.55, 0.06), Color(0.30, 0.31, 0.34))
 	_tab_cx("ocl_terreo", "madeira", Vector3(5.72, 2.08, -1.75),
-		Vector3(0.12, 1.34, 1.56), Color(0.36, 0.24, 0.14))
+		Vector3(0.12, 1.34, 1.56), Color(0.52, 0.38, 0.24))
 	for sx in [-1.0, 1.0]:
-		_tab_cx("ocl_terreo", "metal", Vector3(5.72 + sx * 0.09, 2.08, -1.85),
+		_tab_cx("ocl_terreo", "tecido", Vector3(5.72 + sx * 0.09, 2.08, -1.85),
 			Vector3(0.07, 0.82, 0.66), Color(0.98, 0.72, 0.28))
-		_tab_cx("ocl_terreo", "metal", Vector3(5.72 + sx * 0.09, 2.08, -1.45),
+		_tab_cx("ocl_terreo", "tecido", Vector3(5.72 + sx * 0.09, 2.08, -1.45),
 			Vector3(0.07, 0.54, 0.18), Color(0.98, 0.72, 0.28))
 	_contar("placa_caneca_taberna")
 	# Terraço/pátio: mesas, barris, caixotes, lenha, argolas e
@@ -8903,7 +9173,7 @@ func _zona_taberna() -> void:
 		Vector3(0.82, 0.72, 0.82), 0.22)
 	var telhado_estavel := _prisma(tab_grupos["estavel_teto"],
 		"TelhadoEstabuloTaberna", Vector3(-2.60, 2.92, 5.58),
-		4.25, 0.92, 2.25,
+		2.25, 0.92, 4.25,
 		_mat_textura("palha", 1.5, Color(0.94, 0.82, 0.58)),
 		PI / 2.0)
 	tab_estavel_teto.append(telhado_estavel)
@@ -9588,6 +9858,10 @@ func _fer_lampiao(grupo: String, pos: Vector3) -> void:
 		Vector3(0.06, 0.36, 0.06), Color(0.28, 0.29, 0.32))
 	_fer_cx(grupo, "vidro_luz", pos,
 		Vector3(0.23, 0.36, 0.23), Color(0.98, 0.68, 0.32))
+	for mx in [-0.125, 0.125]:
+		for mz in [-0.125, 0.125]:
+			_fer_cx(grupo, "metal", pos + Vector3(mx, 0, mz),
+				Vector3(0.04, 0.44, 0.04), Color(0.24, 0.25, 0.28))
 	_fer_cx(grupo, "metal", pos + Vector3(0, -0.25, 0),
 		Vector3(0.29, 0.07, 0.29), Color(0.32, 0.33, 0.36))
 	_contar("lampioes_ferreiro")
@@ -9912,20 +10186,20 @@ func _zona_ferreiro() -> void:
 		_fer_cx("ocl_terreo", "metal", Vector3(-2.30, 2.96, 4.55 + dz),
 			Vector3(0.06, 0.55, 0.06), ferro)
 	_fer_cx("ocl_terreo", "madeira", Vector3(-2.30, 2.20, 4.55),
-		Vector3(0.12, 1.28, 1.48), Color(0.46, 0.30, 0.17))
+		Vector3(0.12, 1.28, 1.48), Color(0.58, 0.42, 0.26))
 	for sy in [-1.0, 1.0]:
 		_fer_cx("ocl_terreo", "metal", Vector3(-2.30, 2.20 + sy * 0.60, 4.55),
 			Vector3(0.16, 0.09, 1.52), Color(0.98, 0.72, 0.28))
 	for sx in [-1.0, 1.0]:
 		var px: float = -2.30 + sx * 0.10
-		_fer_cx("ocl_terreo", "metal", Vector3(px, 2.12, 4.55),
+		_fer_cx("ocl_terreo", "tecido", Vector3(px, 2.12, 4.55),
 			Vector3(0.07, 0.34, 0.82), Color(0.98, 0.72, 0.28))
-		_fer_cx("ocl_terreo", "metal", Vector3(px, 1.88, 4.55),
+		_fer_cx("ocl_terreo", "tecido", Vector3(px, 1.88, 4.55),
 			Vector3(0.07, 0.22, 0.42), Color(0.98, 0.72, 0.28))
-		_fer_cx("ocl_terreo", "metal", Vector3(px, 2.62, 4.28),
+		_fer_cx("ocl_terreo", "tecido", Vector3(px, 2.62, 4.28),
 			Vector3(0.07, 0.62, 0.12), Color(0.98, 0.72, 0.28),
 			0.0, 0.0, 0.55)
-		_fer_cx("ocl_terreo", "metal", Vector3(px, 2.82, 4.12),
+		_fer_cx("ocl_terreo", "tecido", Vector3(px, 2.82, 4.12),
 			Vector3(0.07, 0.24, 0.38), Color(0.98, 0.72, 0.28))
 	_contar("placa_bigorna")
 	_contar("placas_oficio")
@@ -12363,7 +12637,7 @@ func _zona_boneco_treino(p: Vector2, indice: int) -> void:
 	var y := _solo(p)
 	var no := Node3D.new()
 	no.name = "BonecoTreino_%d" % indice
-	no.position = Vector3(p.x, y, p.y)
+	no.position = Vector3(p.x, y + 0.225, p.y)
 	no.rotation.y = -PI / 4.0  # frente a sudoeste: jogador e câmera leem
 	add_child(no)
 	var palha: Array = []
@@ -12384,7 +12658,7 @@ func _zona_boneco_treino(p: Vector2, indice: int) -> void:
 		# Pell: poste grosso enrolado em palha/corda, sem roupa.
 		_zona_caixa(palha, Vector3(0, 1.45, 0), Vector3(0.52, 1.55, 0.52),
 			Color(0.90, 0.76, 0.46))
-		_zona_caixa(palha, Vector3(0, 1.45, 0), Vector3(0.52, 1.55, 0.52),
+		_zona_caixa(palha, Vector3(0, 1.45, 0), Vector3(0.37, 1.55, 0.37),
 			Color(0.84, 0.69, 0.41), PI / 4.0)
 		for py in [0.95, 1.45, 1.95]:
 			_zona_caixa(couro, Vector3(0, py, 0), Vector3(0.60, 0.10, 0.60),
@@ -12396,7 +12670,7 @@ func _zona_boneco_treino(p: Vector2, indice: int) -> void:
 			Color(0.46, 0.32, 0.19))
 		_zona_caixa(palha, Vector3(0, 1.38, 0), Vector3(0.72, 1.12, 0.58),
 			Color(0.92, 0.78, 0.48))
-		_zona_caixa(palha, Vector3(0, 1.38, 0), Vector3(0.72, 1.12, 0.58),
+		_zona_caixa(palha, Vector3(0, 1.38, 0), Vector3(0.52, 1.12, 0.42),
 			Color(0.86, 0.70, 0.42), PI / 4.0)
 		_zona_caixa(palha, Vector3(0, 2.28, 0), Vector3(0.52, 0.52, 0.52),
 			Color(0.96, 0.84, 0.56))
@@ -12547,7 +12821,7 @@ func _zona_alvo_arco(p: Vector2, indice: int, tipo: String) -> void:
 	var y := _solo(p)
 	var no := Node3D.new()
 	no.name = "AlvoArco_%d" % indice
-	no.position = Vector3(p.x, y, p.y)
+	no.position = Vector3(p.x, y + 0.20, p.y)
 	add_child(no)
 	var madeira: Array = []
 	var palha_cil: Array = []
@@ -12588,7 +12862,7 @@ func _zona_alvo_arco(p: Vector2, indice: int, tipo: String) -> void:
 		_mat_textura("madeira", 1.7, Color.WHITE, true), no)
 	_fundir_caixas("AlvoCouro", couro,
 		_mat_textura("organico", 1.8, Color.WHITE, true), no)
-	zona_alvos.append({"no": no, "pos": p, "centro_y": y + centro_y,
+	zona_alvos.append({"no": no, "pos": p, "centro_y": y + 0.20 + centro_y,
 		"raio": raio, "tipo": tipo, "atingido": false,
 		"shake": 0.0, "indice": indice})
 	_obstaculo(p, 0.62)
@@ -12622,8 +12896,10 @@ func _zona_treino() -> void:
 	for i in 18:
 		var px := TREINO_X0 + 1.0 + _hash2(i * 3.1, 7.0) * (larg - 2.0)
 		var pz := TREINO_Z0 + 0.8 + _hash2(4.0, i * 2.7) * (prof - 1.6)
-		_zona_caixa(chao, Vector3(px, y + 0.235, pz),
-			Vector3(0.55 + _hash2(i, 1.0) * 0.7, 0.03, 0.4),
+		if px > 15.4 and px < 24.4 and pz > -3.5 and pz < 2.5:
+			pz = -6.4 + _hash2(i, 5.0) * 1.6
+		_zona_caixa(chao, Vector3(px, y + 0.228, pz),
+			Vector3(0.55 + _hash2(i, 1.0) * 0.7, 0.02, 0.4),
 			Color(0.74, 0.58, 0.38), _hash2(i, 9.0) * PI)
 	# Lanes de tiro: faixas, linhas de distância e marcas.
 	var lanes_z := [-2.8, -1.2, 0.4, 1.8]
@@ -12882,15 +13158,23 @@ func _zona_placas_mercado() -> void:
 		var dir := Vector2(sin(giro), cos(giro))
 		var placa := p + dir * 1.18
 		_zona_caixa(placas,
-			Vector3(placa.x, _solo(p) + 2.10, placa.y),
+			Vector3(placa.x, _solo(p) + 2.52, placa.y),
 			Vector3(1.35, 0.38, 0.09), Color(0.48, 0.33, 0.20), giro)
-		# Emblema de guilda pendurado: cor do ofício lê de longe.
+		# Emblema pendurado por correntes sob a tábua, acima da
+		# sanefa do toldo (antes cruzava/flutuava).
 		var emblema := placa + dir * 0.10
+		var lado_placa := Vector2(-dir.y, dir.x)
+		for off_c in [-0.18, 0.18]:
+			var pc: Vector2 = emblema + lado_placa * float(off_c)
+			_zona_caixa(placas,
+				Vector3(pc.x, _solo(p) + 2.33, pc.y),
+				Vector3(0.035, 0.34, 0.035),
+				Color(0.28, 0.29, 0.32), giro)
 		_zona_caixa(emblemas,
-			Vector3(emblema.x, _solo(p) + 1.62, emblema.y),
+			Vector3(emblema.x, _solo(p) + 2.02, emblema.y),
 			Vector3(0.52, 0.62, 0.08), d[3], giro)
 		_zona_caixa(emblemas,
-			Vector3(emblema.x, _solo(p) + 1.62, emblema.y),
+			Vector3(emblema.x, _solo(p) + 2.02, emblema.y),
 			Vector3(0.16, 0.52, 0.10), Color(0.97, 0.90, 0.72), giro)
 		var rotulo_pos := p + dir * 1.05
 		_zona_rotulo3d(String(d[2]),
@@ -12942,7 +13226,7 @@ func _zona_rota_sinalizada() -> void:
 		if String(d[1]) == "TABERNA":
 			rotulo_rota += Vector2(-0.95, 0.15)  # texto inteiro antes do poste
 		_zona_rotulo3d(String(d[1]),
-			Vector3(rotulo_rota.x, _solo(pp) + altura_placa + 0.34,
+			Vector3(rotulo_rota.x, _solo(pp) + altura_placa + 0.02,
 				rotulo_rota.y), 0.0032, Color(1.0, 0.94, 0.76))
 		_contar("placas_rota")
 	# Marcas de pedra (losangos) ao longo da rota do tutorial.
@@ -14145,7 +14429,7 @@ func _zona_altura_jogador(p: Vector2) -> float:
 	if _fer_precinto(p) and (fer_dentro or fer_nivel != "terreo" \
 			or (absf(lf.x) <= 2.48 and absf(lf.y) <= 3.78)):
 		return FER_BASE_Y + _fer_altura_local(lf)
-	if absf(p.y - 15.2) < 1.15 and p.x > 11.0 and p.x < 19.5:
+	if absf(p.y - 15.2) < 1.15 and p.x > 11.0 and p.x < 18.2:
 		return 0.42  # deque do píer, não o fundo do lago
 	return _solo(p)
 
@@ -14621,7 +14905,7 @@ func _zona_posicao_livre(p: Vector2) -> bool:
 		return _tab_posicao_livre(p)
 	if fer_nivel != "terreo" or _fer_precinto(p):
 		return _fer_posicao_livre(p)
-	if _dist_lago(p) < 6.95 and not (absf(p.y - 15.2) < 1.15 and p.x > 11.0):
+	if _dist_lago(p) < 6.95 and not (absf(p.y - 15.2) < 1.15 and p.x > 11.0 and p.x < 18.2):
 		return false
 	if nav != null:
 		var celula := Vector2i(roundi(p.x), roundi(p.y))
@@ -16911,7 +17195,7 @@ func _fer_auditar() -> void:
 			luz_noite_ok = true
 	_definir_noite(false)
 	_check("ferreiro_porta_fole_luz", porta_ok and fole_ok and luz_noite_ok,
-		"porta abre perto do Nino, fole respira, luz quente da forja à noite")
+		"porta abre perto do Nino, fole respira, luz quente da forja à noite (porta=%s fole=%s luz=%s)" % [porta_ok, fole_ok, luz_noite_ok])
 	# Objetivo só dentro da oficina; HUD/combate recolhem.
 	_zona_reiniciar_estado()
 	zona_hud.visible = true
@@ -16999,6 +17283,11 @@ func _zona_auditar() -> void:
 		and int(contagens.get("placas_oficio", 0)) == 1,
 		"6 barracas com placas de ofício, taberna com %d mesas, campo com 5 bonecos e 4 alvos" % \
 			int(contagens.get("mesas_taberna", 0)))
+	_check("exterior_pier_fechado",
+		_zona_posicao_livre(Vector2(16.0, 15.2))
+		and not _zona_posicao_livre(Vector2(19.5, 15.2))
+		and not _zona_posicao_livre(Vector2(24.0, 15.2)),
+		"deque livre até a ponta, lago não atravessável a pé")
 	_check("zona_inicial_rotas",
 		rota_taberna.size() > 9 and rota_treino.size() > 14
 		and rota_mercado.size() > 20 and rota_catedral.size() > 12,
@@ -17456,6 +17745,14 @@ func _ciclo_aplicar_visual() -> void:
 	for mat_agua in materiais_agua_lago:
 		(mat_agua as ShaderMaterial).set_shader_parameter(
 			"rim_noite", rim)
+	for mat_cerca_n in materiais_cerca_viva:
+		(mat_cerca_n as ShaderMaterial).set_shader_parameter(
+			"rim_forca", 0.10 * f)
+	for mat_lago_n in materiais_lago_noite:
+		# Volume/espuma unshaded acompanham a noite (antes o lago
+		# era o elemento mais claro do quadrante SE à noite).
+		(mat_lago_n as StandardMaterial3D).albedo_color = Color(
+			1.0, 1.0, 1.0, 1.0).lerp(Color(0.32, 0.42, 0.62, 0.45), f)
 	for luz in luzes_noite:
 		if luz is OmniLight3D:
 			(luz as OmniLight3D).light_energy = 1.3 * f
@@ -17587,7 +17884,7 @@ func _navegacao() -> void:
 			if (no_muro_x or no_muro_z) and not (p.y > 28.0 and absf(p.x) < 2.4):
 				solido = true
 			# Lago sólido, exceto a linha do píer.
-			if _dist_lago(p) < 7.1 and not (absf(p.y - 15.2) < 1.3 and p.x > 11.0):
+			if _dist_lago(p) < 7.1 and not (absf(p.y - 15.2) < 1.3 and p.x > 11.0 and p.x < 18.2):
 				solido = true
 			var declive := maxf(absf(altura(p.x + 1, p.y) - altura(p.x - 1, p.y)),
 				absf(altura(p.x, p.y + 1) - altura(p.x, p.y - 1)))
@@ -18411,7 +18708,7 @@ func _ready() -> void:
 	var auditoria := false
 	for a in ["--auditar", "--capturar", "--rapido", "--rui-noite",
 			"--animacoes", "--vitrais", "--sinos", "--varredura",
-			"--fonte", "--praca", "--casas"]:
+			"--fonte", "--praca", "--casas", "--exterior"]:
 		if a in args:
 			auditoria = true
 	# --rapido do auditar_loading (CI) não é auditoria da vila:
@@ -18531,6 +18828,77 @@ func _ready() -> void:
 		print("VILAREJO checks=", checks.size(), " falhas=", falhas,
 			" tris=", malhas["triangulos"], " nos=", malhas["nos_desenho"],
 			" setor=", malhas["setor_visivel_pior"])
+		get_tree().quit(1 if falhas > 0 else 0)
+		return
+	if "--exterior" in OS.get_cmdline_user_args():
+		# Auditoria exterior 2026-12-21: os quatro lados dos
+		# edifícios (as capturas antigas eram quase só SE),
+		# closeups de destino e noite, sem HUD/rótulos.
+		zona_hud.visible = false
+		for rotulo_e in rotulos:
+			rotulo_e.visible = false
+		fita_caminho.visible = false
+		_zona_reiniciar_estado()
+		_zona_teleportar(Vector2(0, 27.5), Vector2(0, -1))
+		DirAccess.make_dir_recursive_absolute("res://capturas")
+		var vistas_e := [
+			["ext-geral-se-dia", Vector2(0, 1), 52.0, Vector2(1, 1), 0.0],
+			["ext-geral-nw-dia", Vector2(0, 1), 52.0, Vector2(-1, -1), 0.0],
+			["ext-geral-ne-dia", Vector2(0, 1), 52.0, Vector2(1, -1), 0.0],
+			["ext-geral-sw-dia", Vector2(0, 1), 52.0, Vector2(-1, 1), 0.0],
+			["ext-catedral-se", Vector2(-16, -13.5), 25.0, Vector2(1, 1), 4.0],
+			["ext-catedral-nw", Vector2(-17.6, -16.6), 25.0, Vector2(-1, -1), 4.0],
+			["ext-catedral-ne", Vector2(-17.6, -16.6), 25.0, Vector2(1, -1), 4.0],
+			["ext-catedral-sw", Vector2(-17.6, -16.6), 25.0, Vector2(-1, 1), 4.0],
+			["ext-taberna-se", TAB_CENTRO, 17.0, Vector2(1, 1), 3.0],
+			["ext-taberna-nw", TAB_CENTRO, 17.0, Vector2(-1, -1), 3.0],
+			["ext-taberna-ne", TAB_CENTRO, 17.0, Vector2(1, -1), 3.0],
+			["ext-taberna-sw", TAB_CENTRO, 17.0, Vector2(-1, 1), 3.0],
+			["ext-ferreiro-se", FER_CENTRO, 14.0, Vector2(1, 1), 3.0],
+			["ext-ferreiro-nw", FER_CENTRO, 14.0, Vector2(-1, -1), 3.0],
+			["ext-ferreiro-ne", FER_CENTRO, 14.0, Vector2(1, -1), 3.0],
+			["ext-ferreiro-sw", FER_CENTRO, 14.0, Vector2(-1, 1), 3.0],
+			["ext-praca-se", Vector2(0, 2), 19.0, Vector2(1, 1), 1.0],
+			["ext-praca-nw", Vector2(0, 2), 19.0, Vector2(-1, -1), 1.0],
+			["ext-casas-oeste-se", Vector2(-11, 2), 16.0, Vector2(1, 1), 2.0],
+			["ext-casas-oeste-nw", Vector2(-11, 2), 16.0, Vector2(-1, -1), 2.0],
+			["ext-casas-sul-se", Vector2(2, 24), 17.0, Vector2(1, 1), 2.0],
+			["ext-casas-sul-nw", Vector2(2, 24), 17.0, Vector2(-1, -1), 2.0],
+			["ext-treino-se", Vector2(20, -3), 16.0, Vector2(1, 1), 1.0],
+			["ext-treino-nw", Vector2(20, -3), 16.0, Vector2(-1, -1), 1.0],
+			["ext-lago-se", Vector2(16, 13), 19.0, Vector2(1, 1), 1.0],
+			["ext-lago-nw", Vector2(16, 13), 19.0, Vector2(-1, -1), 1.0],
+			["ext-torre-se", Vector2(18, -19), 16.0, Vector2(1, 1), 4.0],
+			["ext-torre-nw", Vector2(18, -19), 16.0, Vector2(-1, -1), 4.0],
+			["ext-portao-se", Vector2(0, 27), 16.0, Vector2(1, 1), 2.0],
+			["ext-portao-nw", Vector2(0, 27), 16.0, Vector2(-1, -1), 2.0],
+			["ext-close-casa", Vector2(-9, 3), 9.0, Vector2(1, 1), 2.0],
+			["ext-close-praca-props", Vector2(0, 10), 9.0, Vector2(1, 1), 1.0],
+			["ext-close-lago", Vector2(15, 14), 10.0, Vector2(1, 1), 1.0],
+			["ext-close-rua", Vector2(8, 22), 10.0, Vector2(1, 1), 2.0],
+		]
+		for noite_e in [false, true]:
+			_definir_noite(noite_e)
+			for v_e in vistas_e:
+				if noite_e and not String(v_e[0]) in [
+						"ext-geral-se-dia", "ext-catedral-se",
+						"ext-taberna-se", "ext-ferreiro-se",
+						"ext-praca-se", "ext-casas-oeste-se",
+						"ext-lago-se", "ext-portao-se",
+						"ext-close-casa", "ext-close-lago"]:
+					continue
+				var centro_e: Vector2 = v_e[1]
+				var dir_e: Vector2 = v_e[3]
+				var alvo_e := Vector3(centro_e.x, float(v_e[4]),
+					centro_e.y)
+				var cam_e := alvo_e + Vector3(dir_e.x * 34.0, 32.0,
+					dir_e.y * 34.0)
+				await _capturar(String(v_e[0])
+					+ ("-noite.png" if noite_e else ".png"),
+					cam_e, alvo_e, float(v_e[2]))
+		_definir_noite(false)
+		print("EXTERIOR capturas prontas checks=", checks.size(),
+			" falhas=", falhas)
 		get_tree().quit(1 if falhas > 0 else 0)
 		return
 	if "--animacoes" in OS.get_cmdline_user_args():
