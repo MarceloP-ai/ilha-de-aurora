@@ -2,11 +2,11 @@
 
 > **Renomeação para LUME (2026-12-17, decisão do Marcelo):** fase visível aplicada — loading e boot splash com a arte LUME (cristal azul à noite, painel menor e translúcido só com dica embaixo), título deste README, descrição do projeto e subtítulo da Mochila. Identificadores internos ficam como estão nesta fase (`config/name`, save `user://ilha_save.cfg`, settings `user://ilha_settings.cfg`, nomes de ficheiros, pasta e repositório), para não esconder save/settings antigos; mudar `config/name` exige migração auditada de `user://` antes.
 
-Aventura 3D em câmara ortográfica isométrica (~45°/45°), com terreno híbrido 48x48 m com anexo leste do bosque em L (montanha, vale e canal) e estilo diorama de brinquedo em miniatura, feita em **Godot 4.7.2** para **Android em paisagem**.
+Aventura 3D medieval em câmara ortográfica isométrica (~45°/45°), estilo diorama de brinquedo em miniatura, feita em **Godot 4.7.2** para **Android em paisagem**.
 
-**Nino**, 19 anos, curioso, corajoso e teimoso, acorda num bote salva-vidas encalhado na praia depois do naufrágio de um navio de cruzeiro. O objetivo inicial é explorar a praia, encontrar os destroços do cruzeiro e coletar recursos, construir uma cabana simples e acender uma fogueira para passar a primeira noite. O pet **Puff**, guardião da ilha, está adiado para depois — ainda não existe no jogo.
+**Zona inicial (2026-12-21, decisão do Marcelo):** praia e premissa do naufrágio abandonadas. **Nino**, 19 anos, curioso, corajoso e teimoso, começa junto ao portão sul do vilarejo medieval e explora praça/mercado, catedral, Taberna do Lume, loja do ferreiro Rui (único NPC, rotina dia/noite) e campo de treino, com ciclo dia/noite, Mochila, Configurações, modo foto e save com migração do save antigo (legado preservado). A ilha antiga fica arquivada no código, fora do caminho inicial. O pet **Puff** continua adiado.
 
-Sem combate, sem piratas, sem copiar nenhum jogo, personagem ou mundo existente.
+Sem copiar nenhum jogo, personagem ou mundo existente.
 
 > **Laboratório apagado (2026-12-15, a pedido do Marcelo):** a pasta `laboratorio_visual/` foi removida por inteiro. As dependências que a produção ainda usava foram migradas antes: setor das ruínas para `scenes/setor_ruinas/` + `scripts/setor_ruinas/`, shader de vento para `shaders/vento_vegetacao.gdshader`, texturas do monolito para `materiais/texturas/monolito/` e tema da HUD para `ui/TemaBase.tres`. Referências históricas ao laboratório nas notas abaixo são registro, não caminhos atuais.
 
@@ -14,7 +14,7 @@ Sem combate, sem piratas, sem copiar nenhum jogo, personagem ou mundo existente.
 
 1. Instale o **Godot 4.7.2**.
 2. No Godot, **Importar** e selecione o `project.godot` desta pasta.
-3. Aguarde a reimportação terminar e pressione **Play** (a cena principal é `scenes/loading.tscn`, que carrega e monta `main.tscn` por etapas).
+3. Aguarde a reimportação terminar e pressione **Play** (a cena principal é `scenes/loading.tscn`, que carrega e monta o vilarejo medieval (`scenes/vilarejo_medieval.tscn`) por etapas).
 
 > **Migração de terreno (2026-12-16, aprovada pelo Marcelo):** a ilha GridMap 60x60 e o setor +46 X foram substituídos pelo terreno híbrido 48x48 m em chunks de 8 m (`scripts/terreno_migracao.gd` + `scripts/terreno_hibrido.gd`): grama/terra/areia/caminho por face com variantes, rotação, AO e tinta de estação; rocha/musgo contínuos triplanares; água contínua do canal. As ruínas "Os Três Espelhos" e o templo ficam no platô do topo da montanha, o obelisco/monolito na colina do outro lado do vale, spawn no bote salva-vidas e destroços do cruzeiro na praia sul, recursos redistribuídos (parte dos montes de folhas virou arbusto coletável à mão: +2 Folhas +1 Madeira de galhos) e construções assentam na altura do terreno. LOD de vegetação (arbustos perto/longe, árvores com alcance) e Poeira corrigida (esfera simples sem sombra). Saves v1/v2 migram sem perder progresso (Nino, construções e cama vão para pontos planos seguros); saves novos são v3. As traduções compiladas do Gohud (`addons/gohud/i18n/*.translation`) não estão no repositório e são regeneradas automaticamente na importação.
 
