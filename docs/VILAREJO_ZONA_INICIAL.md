@@ -13,10 +13,20 @@ inicial jogável.
   Taberna do Lume acessível, loja/forja do Rui, treino com
   arco, 12 casas, lago escavado, muros/portão, vegetação,
   animações ambientais e ciclo dia/noite com relógio.
-- NPC: exatamente 1 — Rui, o ferreiro (método do Nino),
-  rotina diurna de 28 s, fecho 17:30, noite em casa,
-  sono 21:00–05:30, amanhecer e reabertura; diálogo e
-  reparo só em horário de trabalho.
+- NPCs: exatamente 2, modelados um a um pelo método do
+  Nino — Rui, o ferreiro (nº 1), rotina diurna de 28 s,
+  fecho 17:30, sono 21:00–05:30, diálogo/reparo só em
+  horário de trabalho; e o Dono da Taberna (nº 2, sem nome
+  definitivo, modelo aprovado da prévia, cabeça do tamanho
+  da do Nino), que abre/prepara de manhã, trabalha balcão/
+  cozinha/despensa de dia, atende o movimento do fim da
+  tarde, fecha às 21:00, dorme no quarto 4 e reabre ao
+  amanhecer. Diálogo/economia mínimos: refeição quente
+  8◉ (+45 vida/+55 energia), quarto 12◉ (tudo cheio,
+  quarto 1), descanso curto na lareira 4◉ (+20/+45); sem
+  cobrança dupla, sem moedas insuficientes, sem serviço
+  com a taberna fechada/dormindo. Falar com o dono completa
+  a etapa inicial da taberna sem travar saves/objetivos.
 - Sistemas de produção reaproveitados
   (`scripts/vilarejo_sistemas.gd`): som, modo foto, prova
   de aparelho, Mochila organizável, Configurações/
@@ -36,7 +46,7 @@ inicial jogável.
   com o nível e sobe com distância, energia baixa,
   desgaste e fadiga de segurar; arrasto de dedo ou
   joystick compensa, botão cancela a mira.
-- Auditoria: `--rapido` na cena do vilarejo (98 checks),
+- Auditoria: `--rapido` na cena do vilarejo (102 checks, relatorio.json),
   `--integracao` no boot completo (sistemas/save/painéis/
   captura) e `tools/auditar_loading.gd -- --rapido` (CI).
 - Prova no S24 pendente: FPS/toque/legibilidade não estão

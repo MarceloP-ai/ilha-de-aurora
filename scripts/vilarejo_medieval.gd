@@ -56,10 +56,13 @@ extends Node3D
 ## fole animado, bigorna, cocho, bancada e depósito, quarto/
 ## depósito no andar superior; sem economia/save fingidos.
 ## Primeiro NPC 2026-12-21: Rui, o ferreiro, modelado um a um
-## por ArrayMesh/caixas afuniladas/cilindros/esferas fundidos por
-## material/pivô + atlas/normal por destino + animação em Godot.
-## Rotina na oficina, diálogo honesto e reparo mínimo auditado;
-## nenhum outro NPC volta junto.
+## pelo método do Nino. Rotina na oficina, diálogo honesto e
+## reparo mínimo auditado.
+## Segundo NPC 2026-12-21: Dono da Taberna (sem nome
+## definitivo), modelo aprovado da prévia isolada, rotina
+## dia/noite na Taberna do Lume, diálogo e economia mínimos
+## (refeição/quarto/descanso). Total exatamente 2 NPCs;
+## nenhum outro volta junto.
 
 const Arvores := preload("res://scripts/arvores_novas.gd")
 const Muros := preload("res://scripts/muros.gd")
@@ -71,8 +74,9 @@ const BlocoPedra := preload("res://scripts/bloco_pedra.gd")
 const CercaViva := preload("res://scripts/cerca_ruinas.gd")
 
 # NPCs voltam um a um. O código/dados antigos dos demais ficam
-# dormentes e guardados por NPCS_ATIVOS=false; só o Rui, primeiro
-# NPC aprovado e modelado, tem nó/rótulo/prompt/diálogo próprios.
+# dormentes e guardados por NPCS_ATIVOS=false; só Rui (nº 1) e
+# o Dono da Taberna (nº 2), aprovados e modelados um a um, têm
+# nó/rótulo/prompt/diálogo próprios.
 signal etapa_carregamento(fracao: float, texto: String)
 signal carregamento_concluido
 var sistemas: Node = null
@@ -82,7 +86,7 @@ const FERREIRO_ATIVO := true
 const NPCS_AGUARDANDO_MODELAGEM := [
 	"Lina (frutas)", "Bento (tecidos)", "Flora (flores)",
 	"Marta (padaria)", "Ivo (cerâmica)", "Tomás (frutas)",
-	"Breno (guarda)", "Lúcia (taberna)", "Sofia (viajante)",
+	"Breno (guarda)", "Sofia (viajante)",
 	"cliente da taberna sem nome",
 	"Caio (instrutor)", "Theo (aprendiz)", "pescador",
 	"criança", "morador do anel da praça",
@@ -5868,6 +5872,7 @@ func _process(delta: float) -> void:
 	_zona_process(delta)
 	_animacoes_atualizar(delta)
 	_rui_process(delta)
+	_dono_process(delta)
 
 
 # Direções das ruas que convergem na praça (x, z): sul do
@@ -9306,26 +9311,28 @@ func _zona_taberna() -> void:
 		Vector3(0.58, 0.72, 0.06), Color(0.98, 0.72, 0.28))
 	_tab_cx("terreo", "metal", Vector3(-1.85, 2.25, -2.25),
 		Vector3(0.18, 0.44, 0.07), Color(0.36, 0.24, 0.14))
-	# Balcão de atendimento sem NPC, prateleiras e tonéis.
-	_tab_cx("terreo", "madeira", Vector3(2.05, 0.92, -2.08),
-		Vector3(0.68, 1.24, 0.72), Color(0.50, 0.34, 0.20))
-	_tab_cx("terreo", "madeira", Vector3(3.12, 0.92, -2.08),
-		Vector3(1.78, 1.24, 0.68), Color(0.52, 0.36, 0.21))
-	_tab_cx("terreo", "madeira", Vector3(2.02, 1.60, -2.08),
-		Vector3(0.88, 0.14, 0.92), Color(0.76, 0.55, 0.33))
-	_tab_cx("terreo", "madeira", Vector3(3.12, 1.60, -2.05),
-		Vector3(1.98, 0.14, 0.88), Color(0.78, 0.57, 0.34))
-	for i in 4:
-		_tab_cx("terreo", "madeira",
-			Vector3(1.68, 0.92, -2.32 + i * 0.16),
-			Vector3(0.07, 0.86, 0.32), Color(0.66, 0.46, 0.27))
+	# Balcão de atendimento do dono (NPC nº 2), prateleiras e
+	# tonéis. Passagem oeste real (0,94 m) entre a parede da
+	# despensa e a ponta do balcão, com portinhola aberta
+	# encostada à parede: o dono entra/sai sem atravessar o
+	# balcão, e Nino também consegue passar.
+	_tab_cx("terreo", "madeira", Vector3(3.30, 0.92, -2.08),
+		Vector3(1.42, 1.24, 0.68), Color(0.52, 0.36, 0.21))
+	_tab_cx("terreo", "madeira", Vector3(3.30, 1.60, -2.05),
+		Vector3(1.62, 0.14, 0.88), Color(0.78, 0.57, 0.34))
+	_tab_cx("terreo", "madeira", Vector3(2.62, 0.92, -2.08),
+		Vector3(0.10, 1.24, 0.72), Color(0.50, 0.34, 0.20))
+	_tab_cx("terreo", "madeira", Vector3(1.78, 1.02, -2.42),
+		Vector3(0.06, 1.05, 0.62), Color(0.62, 0.44, 0.27))
+	_tab_cx("terreo", "metal", Vector3(1.78, 1.42, -2.18),
+		Vector3(0.09, 0.10, 0.10), Color(0.85, 0.62, 0.28))
 	_tab_prateleira("terreo", Vector3(3.82, 0.30, -3.35),
 		-PI / 2.0, 1.65, 3, "garrafas")
 	_tab_prateleira("terreo", Vector3(2.72, 0.30, -4.02),
 		0.0, 1.85, 3, "canecas")
 	_tab_barril("terreo", Vector3(3.62, 0.84, -1.12), 0.96)
 	_tab_barril("terreo", Vector3(2.72, 0.84, -3.18), 0.90)
-	for pos_banco in [Vector2(1.28, -1.95), Vector2(1.28, -1.15),
+	for pos_banco in [Vector2(1.05, -1.95), Vector2(1.05, -1.15),
 			Vector2(2.72, -1.28), Vector2(3.48, -1.28)]:
 		_tab_cil("terreo", "madeira",
 			Vector3(pos_banco.x, 0.98, pos_banco.y),
@@ -9364,8 +9371,8 @@ func _zona_taberna() -> void:
 		0.0, 1.95, 3, "potes")
 	_tab_prateleira("terreo", Vector3(1.38, 0.30, -3.35),
 		-PI / 2.0, 1.45, 3, "potes")
-	for pos_saco in [Vector2(-0.48, -3.02), Vector2(0.05, -2.92),
-			Vector2(1.05, -2.92)]:
+	for pos_saco in [Vector2(-0.55, -3.10), Vector2(1.05, -2.92),
+			Vector2(1.22, -3.90)]:
 		_tab_cil("terreo", "tecido",
 			Vector3(pos_saco.x, 0.72, pos_saco.y),
 			0.34, 0.84, Color(0.76, 0.64, 0.46), 9, 0.24)
@@ -13346,9 +13353,10 @@ func _zona_interacoes() -> Array:
 
 
 func _zona_registrar_primeiro_npc() -> void:
-	# Primeiro NPC modelado um a um: só Rui, o ferreiro.
-	# Os demais seguem aguardando modelagem, sem nós, prompts,
-	# diálogos ou lojas; NPCS_ATIVOS continua falso para eles.
+	# NPCs modelados um a um: Rui (nº 1) e Dono da Taberna
+	# (nº 2), exatamente 2. Os demais seguem aguardando
+	# modelagem, sem nós, prompts, diálogos ou lojas;
+	# NPCS_ATIVOS continua falso para eles.
 	aldeoes.clear()
 	zona_interacoes.clear()
 	zona_mercadores.clear()
@@ -13358,10 +13366,12 @@ func _zona_registrar_primeiro_npc() -> void:
 	zona_loja_id = ""
 	zona_modo = ""
 	contagens["aldeoes"] = 0
-	contagens["npcs_zona_inicial"] = 1 if rui_no != null else 0
+	var total_npcs := (1 if rui_no != null else 0) \
+		+ (1 if dono_no != null else 0)
+	contagens["npcs_zona_inicial"] = total_npcs
 	contagens["mercadores"] = 0
-	contagens["dialogos_npcs"] = 1 if rui_no != null else 0
-	contagens["interacoes_npc"] = 1 if rui_no != null else 0
+	contagens["dialogos_npcs"] = total_npcs
+	contagens["interacoes_npc"] = total_npcs
 	contagens["npcs_aguardando_modelagem"] = \
 		NPCS_AGUARDANDO_MODELAGEM.size()
 
@@ -13459,8 +13469,8 @@ func _zona_hud_criar() -> void:
 	zona_rotulo_aviso.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	zona_rotulo_aviso.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	zona_painel_aviso.visible = false
-	# Diálogo só do Rui: painel inferior sem cobrir a oficina,
-	# três opções honestas e nenhuma loja/economia completa.
+	# Diálogo do Rui e do Dono da Taberna: painel inferior sem
+	# cobrir a oficina/balcão, opções honestas por NPC.
 	zona_painel_dialogo = _zona_painel_hud(0.27, 0.555, 0.73, 0.97)
 	var caixa_dialogo := VBoxContainer.new()
 	caixa_dialogo.add_theme_constant_override("separation", 7)
@@ -13472,10 +13482,11 @@ func _zona_hud_criar() -> void:
 	zona_botoes_dialogo.clear()
 	for dados_opcao in [["Conhecer a forja", "forja"],
 			["Reparar equipamento", "reparo"],
-			["Despedir-se", "sair"]]:
+			["Despedir-se", "sair"],
+			["Despedir-se", "sair_dono"]]:
 		var botao_opcao := _zona_botao_hud(caixa_dialogo,
 			String(dados_opcao[0]),
-			_rui_opcao_dialogo.bind(String(dados_opcao[1])))
+			_zona_opcao_dialogo.bind(String(dados_opcao[1])))
 		botao_opcao.custom_minimum_size = Vector2(0, 52)
 		botao_opcao.add_theme_font_size_override("font_size", 24)
 		zona_botoes_dialogo.append(botao_opcao)
@@ -13855,8 +13866,9 @@ func _rui_tem_equipamento() -> bool:
 
 
 func _rui_atualizar_opcoes() -> void:
-	if zona_botoes_dialogo.size() < 3:
+	if zona_botoes_dialogo.size() < 4:
 		return
+	(zona_botoes_dialogo[3] as Button).visible = false
 	var b0 := zona_botoes_dialogo[0] as Button
 	var b1 := zona_botoes_dialogo[1] as Button
 	var b2 := zona_botoes_dialogo[2] as Button
@@ -13915,6 +13927,7 @@ func _rui_abrir_dialogo() -> void:
 	else:
 		zona_rotulo_dialogo_nome.text = "Rui · ferreiro"
 		zona_rotulo_dialogo_texto.text = "Voltou, Nino. A forja continua quente. Quer saber do trabalho ou cuidar do equipamento?"
+	zona_painel_dialogo.anchor_top = 0.555
 	zona_painel_dialogo.visible = true
 	if zona_painel_loja != null:
 		zona_painel_loja.visible = false
@@ -13991,9 +14004,740 @@ func _rui_opcao_dialogo(opcao: String) -> void:
 	_zona_atualizar_hud()
 
 
+
+# ------------------------------------------------- Dono da Taberna, NPC nº 2
+## Segundo NPC modelado um a um (ordem do Marcelo, 2026-12-21):
+## modelo aprovado da prévia isolada em dono_taberna_modelo.gd,
+## sem nome definitivo (rótulo "Dono da Taberna"). Rotina na
+## Taberna do Lume: abre/prepara de manhã, balcão/cozinha/
+## despensa de dia, movimento ao fim da tarde/noite, fecha,
+## sobe ao quarto e dorme, reabre ao amanhecer. Diálogo e
+## economia mínimos honestos: refeição 8◉, quarto 12◉,
+## descanso curto 4◉; sem cobrança dupla nem com moedas
+## insuficientes. Rui continua NPC nº 1, intacto.
+const DONO_ATIVO := true
+const DONO_ALTURA := 2.70
+const DONO_PRECO_REFEICAO := 8
+const DONO_PRECO_QUARTO := 12
+const DONO_PRECO_DESCANSO := 4
+const DONO_POS_BALCAO := Vector2(3.25, -2.90)
+var dono_no: Node3D
+var dono_rotulo: Label3D
+var dono_rotulo_sono: Label3D
+var dono_info := {}
+var dono_pos_local := DONO_POS_BALCAO
+var dono_pos_y := TAB_TERREO_Y
+var dono_giro := 0.0
+var dono_estado := "caneca"
+var dono_fase := 0.0
+var dono_modo := "dia"
+var dono_tempo := 0.0
+var dono_rotina_t := 0.0
+var dono_nivel := "terreo"
+var dono_conhecido := false
+var dono_refeicoes := 0
+var dono_descansos := 0
+var dono_congelar := false
+var dono_reacao_sono_t := 0.0
+var dono_inicio_pos := DONO_POS_BALCAO
+
+
+func _dono_criar() -> void:
+	if not DONO_ATIVO or tab_no == null or dono_no != null:
+		return
+	dono_no = preload("res://scripts/dono_taberna_modelo.gd").new()
+	dono_no.name = "DonoTaberna"
+	tab_no.add_child(dono_no)
+	dono_no.construir()
+	# Colisão honesta do corpo (como o Rui): cápsula no tronco.
+	var corpo := StaticBody3D.new()
+	corpo.name = "ColisaoDonoTaberna"
+	corpo.collision_layer = 4
+	corpo.collision_mask = 0
+	var forma := CollisionShape3D.new()
+	var capsula := CapsuleShape3D.new()
+	capsula.radius = 0.34
+	capsula.height = 1.90
+	forma.shape = capsula
+	forma.position = Vector3(0, 1.25, 0)
+	corpo.add_child(forma)
+	dono_no.add_child(corpo)
+	dono_rotulo = Label3D.new()
+	dono_rotulo.name = "RotuloDonoTaberna"
+	dono_rotulo.text = "Dono da Taberna"
+	dono_rotulo.position = Vector3(0, 3.05, 0)
+	dono_rotulo.font_size = 64
+	dono_rotulo.pixel_size = 0.0038
+	dono_rotulo.modulate = Color(1.0, 0.92, 0.68)
+	dono_rotulo.outline_size = 14
+	dono_rotulo.outline_modulate = Color(0.08, 0.06, 0.04)
+	dono_rotulo.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	dono_rotulo.visible = false
+	dono_no.add_child(dono_rotulo)
+	dono_rotulo_sono = Label3D.new()
+	dono_rotulo_sono.name = "RotuloSonoDono"
+	dono_rotulo_sono.text = "Zzz"
+	dono_rotulo_sono.position = Vector3(0.55, 2.15, 0)
+	dono_rotulo_sono.font_size = 72
+	dono_rotulo_sono.pixel_size = 0.0042
+	dono_rotulo_sono.modulate = Color(0.82, 0.90, 1.0)
+	dono_rotulo_sono.outline_size = 14
+	dono_rotulo_sono.outline_modulate = Color(0.08, 0.06, 0.04)
+	dono_rotulo_sono.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	dono_rotulo_sono.visible = false
+	dono_no.add_child(dono_rotulo_sono)
+	dono_info = dono_no.info.duplicate()
+	dono_info["nome"] = "Dono da Taberna"
+	dono_info["altura"] = DONO_ALTURA
+	_contar("npc_dono_taberna")
+	_contar("npcs_zona_inicial")
+	_contar("dialogos_npcs")
+	_contar("interacoes_npc")
+	_dono_sincronizar_hora(true)
+	print("DONO TABERNA tris=%d pecas=%d nos_malha=%d altura=%.2f" % [
+		int(dono_info.get("triangulos", 0)),
+		int(dono_info.get("caixas", 0)),
+		int(dono_info.get("nos_malha", 0)), DONO_ALTURA])
+
+
+func _dono_pos_mundo() -> Vector2:
+	return TAB_CENTRO + dono_pos_local
+
+
+func _dono_reiniciar() -> void:
+	dono_modo = "dia"
+	dono_tempo = 0.0
+	dono_rotina_t = 0.0
+	dono_conhecido = false
+	dono_refeicoes = 0
+	dono_descansos = 0
+	dono_reacao_sono_t = 0.0
+	if dono_no != null:
+		_dono_definir_tempo(0.35, true, 0.0)
+
+
+func _dono_quadros_dia() -> Array:
+	# [tempo, posição local, y, giro, estado] — ciclo de 56 s:
+	# balcão, passagem oeste do balcão, despensa, cozinha e
+	# volta, sempre por portas/lanes livres reais.
+	return [
+		[0.0, DONO_POS_BALCAO, TAB_TERREO_Y, 0.0, "caneca"],
+		[9.0, DONO_POS_BALCAO, TAB_TERREO_Y, PI, "andar"],
+		[10.0, Vector2(3.25, -2.70), TAB_TERREO_Y, -PI / 2.0, "andar"],
+		[11.0, Vector2(2.05, -2.70), TAB_TERREO_Y, 0.0, "andar"],
+		[13.0, Vector2(2.05, -1.55), TAB_TERREO_Y, -PI / 2.0, "andar"],
+		[15.0, Vector2(0.10, -1.55), TAB_TERREO_Y, PI, "andar"],
+		[17.0, Vector2(0.10, -2.72), TAB_TERREO_Y, PI, "andar"],
+		[19.0, Vector2(0.10, -3.38), TAB_TERREO_Y, PI, "despensa"],
+		[24.0, Vector2(0.10, -3.38), TAB_TERREO_Y, -PI / 2.0, "andar"],
+		[26.0, Vector2(-0.92, -3.38), TAB_TERREO_Y, 0.0, "andar"],
+		[28.0, Vector2(-1.25, -2.80), TAB_TERREO_Y, -PI / 2.0, "andar"],
+		[30.0, Vector2(-2.05, -2.80), TAB_TERREO_Y, PI, "cozinhar"],
+		[37.0, Vector2(-2.05, -2.80), TAB_TERREO_Y, PI / 2.0, "andar"],
+		[39.0, Vector2(-1.25, -2.80), TAB_TERREO_Y, PI, "andar"],
+		[41.0, Vector2(-0.92, -3.38), TAB_TERREO_Y, PI / 2.0, "andar"],
+		[43.0, Vector2(0.10, -3.38), TAB_TERREO_Y, 0.0, "andar"],
+		[45.0, Vector2(0.10, -2.72), TAB_TERREO_Y, 0.0, "andar"],
+		[47.0, Vector2(0.10, -1.55), TAB_TERREO_Y, PI / 2.0, "andar"],
+		[49.0, Vector2(2.05, -1.55), TAB_TERREO_Y, PI, "andar"],
+		[51.0, Vector2(2.05, -2.70), TAB_TERREO_Y, PI / 2.0, "andar"],
+		[52.0, Vector2(3.25, -2.70), TAB_TERREO_Y, 0.0, "andar"],
+		[53.0, DONO_POS_BALCAO, TAB_TERREO_Y, 0.0, "servir"],
+		[56.0, DONO_POS_BALCAO, TAB_TERREO_Y, 0.0, "caneca"],
+	]
+
+
+func _dono_quadros_entardecer() -> Array:
+	# Movimento do fim da tarde/noite (17:30–21:00): serve no
+	# balcão, limpa canecas e atende a mesa do salão. 36 s.
+	return [
+		[0.0, DONO_POS_BALCAO, TAB_TERREO_Y, 0.0, "servir"],
+		[8.0, DONO_POS_BALCAO, TAB_TERREO_Y, 0.0, "caneca"],
+		[14.0, DONO_POS_BALCAO, TAB_TERREO_Y, PI, "andar"],
+		[15.0, Vector2(3.25, -2.70), TAB_TERREO_Y, -PI / 2.0, "andar"],
+		[16.0, Vector2(2.05, -2.70), TAB_TERREO_Y, 0.0, "andar"],
+		[18.0, Vector2(2.05, -1.55), TAB_TERREO_Y, -PI / 2.0, "andar"],
+		[19.5, Vector2(1.45, -1.55), TAB_TERREO_Y, 0.0, "andar"],
+		[22.0, Vector2(1.45, 2.42), TAB_TERREO_Y, -PI / 2.0, "andar"],
+		[24.0, Vector2(-0.10, 2.42), TAB_TERREO_Y, PI, "servir"],
+		[29.0, Vector2(-0.10, 2.42), TAB_TERREO_Y, PI / 2.0, "andar"],
+		[31.0, Vector2(1.45, 2.42), TAB_TERREO_Y, PI, "andar"],
+		[33.5, Vector2(1.45, -1.55), TAB_TERREO_Y, PI / 2.0, "andar"],
+		[34.5, Vector2(2.05, -1.55), TAB_TERREO_Y, PI, "andar"],
+		[35.0, Vector2(2.05, -2.70), TAB_TERREO_Y, PI / 2.0, "andar"],
+		[35.7, Vector2(3.25, -2.70), TAB_TERREO_Y, 0.0, "andar"],
+		[36.0, DONO_POS_BALCAO, TAB_TERREO_Y, 0.0, "servir"],
+	]
+
+
+func _dono_quadros_fecho() -> Array:
+	# Fecho a partir das 21:00: arruma mesas, tranca a porta
+	# principal com a chave, sobe a escada real ao quarto 4,
+	# senta na cama e deita. 50 s até dormir.
+	return [
+		[0.0, DONO_POS_BALCAO, TAB_TERREO_Y, 0.0, "caneca"],
+		[4.0, DONO_POS_BALCAO, TAB_TERREO_Y, PI, "andar"],
+		[5.0, Vector2(3.25, -2.70), TAB_TERREO_Y, -PI / 2.0, "andar"],
+		[6.0, Vector2(2.05, -2.70), TAB_TERREO_Y, 0.0, "andar"],
+		[8.0, Vector2(2.05, -1.55), TAB_TERREO_Y, -PI / 2.0, "andar"],
+		[9.5, Vector2(1.45, -1.55), TAB_TERREO_Y, 0.0, "andar"],
+		[12.0, Vector2(1.45, 2.42), TAB_TERREO_Y, -PI / 2.0, "andar"],
+		[14.0, Vector2(-0.10, 2.42), TAB_TERREO_Y, PI, "arrumar"],
+		[18.0, Vector2(-0.10, 2.42), TAB_TERREO_Y, PI / 2.0, "andar"],
+		[20.0, Vector2(1.45, 2.42), TAB_TERREO_Y, PI, "andar"],
+		[22.5, Vector2(1.45, 0.40), TAB_TERREO_Y, PI / 2.0, "andar"],
+		[24.5, Vector2(3.55, 0.40), TAB_TERREO_Y, PI / 2.0, "fechar"],
+		[28.5, Vector2(3.55, 0.40), TAB_TERREO_Y, -PI / 2.0, "andar"],
+		[30.0, Vector2(1.55, 0.40), TAB_TERREO_Y, 0.0, "andar"],
+		[32.0, Vector2(1.55, 2.35), TAB_TERREO_Y, 0.0, "andar"],
+		[33.5, Vector2(1.55, 3.67), TAB_TERREO_Y, PI / 2.0, "subir"],
+		[40.0, Vector2(3.55, 3.67), TAB_SUPERIOR_Y, PI, "andar"],
+		[41.5, Vector2(3.75, 3.67), TAB_SUPERIOR_Y, PI, "andar"],
+		[42.5, Vector2(3.75, 2.65), TAB_SUPERIOR_Y, -PI / 2.0, "andar"],
+		[44.0, Vector2(0.95, 2.65), TAB_SUPERIOR_Y, 0.0, "andar"],
+		[45.0, Vector2(0.95, 3.00), TAB_SUPERIOR_Y - 0.55, PI / 2.0, "sentar"],
+		[47.0, Vector2(0.95, 3.00), TAB_SUPERIOR_Y - 0.55, 0.0, "deitar"],
+		[50.0, Vector2(0.13, 3.35), TAB_SUPERIOR_Y - 0.35, 0.0, "dormir"],
+		[51.0, Vector2(0.13, 3.35), TAB_SUPERIOR_Y - 0.35, 0.0, "dormir"],
+	]
+
+
+func _dono_quadros_amanhecer() -> Array:
+	# Amanhecer: acorda no quarto 4, desce, destranca/abre a
+	# porta, prepara na cozinha e volta ao balcão. 48 s.
+	return [
+		[0.0, Vector2(0.13, 3.35), TAB_SUPERIOR_Y - 0.35, 0.0, "acordar"],
+		[4.0, Vector2(0.95, 3.00), TAB_SUPERIOR_Y - 0.55, PI / 2.0, "sentar"],
+		[6.0, Vector2(0.95, 2.65), TAB_SUPERIOR_Y, PI / 2.0, "andar"],
+		[7.5, Vector2(3.75, 2.65), TAB_SUPERIOR_Y, 0.0, "andar"],
+		[8.5, Vector2(3.75, 3.67), TAB_SUPERIOR_Y, PI, "andar"],
+		[10.0, Vector2(3.55, 3.67), TAB_SUPERIOR_Y, PI, "descer"],
+		[16.5, Vector2(1.55, 3.67), TAB_TERREO_Y, PI, "andar"],
+		[18.0, Vector2(1.55, 2.35), TAB_TERREO_Y, PI, "andar"],
+		[20.0, Vector2(1.55, 0.40), TAB_TERREO_Y, PI / 2.0, "andar"],
+		[22.0, Vector2(3.55, 0.40), TAB_TERREO_Y, PI / 2.0, "abrir"],
+		[26.0, Vector2(3.55, 0.40), TAB_TERREO_Y, -PI / 2.0, "andar"],
+		[28.0, Vector2(1.45, 0.40), TAB_TERREO_Y, PI, "andar"],
+		[30.5, Vector2(1.45, -1.55), TAB_TERREO_Y, -PI / 2.0, "andar"],
+		[32.0, Vector2(0.10, -1.55), TAB_TERREO_Y, PI, "andar"],
+		[34.0, Vector2(0.10, -2.72), TAB_TERREO_Y, PI, "andar"],
+		[36.0, Vector2(0.10, -3.38), TAB_TERREO_Y, -PI / 2.0, "andar"],
+		[38.0, Vector2(-0.92, -3.38), TAB_TERREO_Y, 0.0, "andar"],
+		[40.0, Vector2(-1.25, -2.80), TAB_TERREO_Y, -PI / 2.0, "andar"],
+		[42.0, Vector2(-2.05, -2.80), TAB_TERREO_Y, PI, "cozinhar"],
+		[48.0, Vector2(-2.05, -2.80), TAB_TERREO_Y, PI / 2.0, "andar"],
+		[50.0, Vector2(-1.25, -2.80), TAB_TERREO_Y, PI, "andar"],
+		[52.0, Vector2(-0.92, -3.38), TAB_TERREO_Y, PI / 2.0, "andar"],
+		[54.0, Vector2(0.10, -3.38), TAB_TERREO_Y, 0.0, "andar"],
+		[55.5, Vector2(0.10, -2.72), TAB_TERREO_Y, 0.0, "andar"],
+		[57.0, Vector2(0.10, -1.55), TAB_TERREO_Y, PI / 2.0, "andar"],
+		[58.5, Vector2(2.05, -1.55), TAB_TERREO_Y, PI, "andar"],
+		[59.0, Vector2(2.05, -2.70), TAB_TERREO_Y, PI / 2.0, "andar"],
+		[59.7, Vector2(3.25, -2.70), TAB_TERREO_Y, 0.0, "andar"],
+		[60.0, DONO_POS_BALCAO, TAB_TERREO_Y, 0.0, "caneca"],
+	]
+
+
+func _dono_aplicar_quadros(quadros: Array, t: float,
+		snap: bool, delta: float) -> void:
+	var duracao := float(quadros[-1][0])
+	var tt := clampf(t, 0.0, duracao)
+	var i := 0
+	while i < quadros.size() - 2 and tt >= float(quadros[i + 1][0]):
+		i += 1
+	var a: Array = quadros[i]
+	var b: Array = quadros[i + 1]
+	var u := clampf((tt - float(a[0]))
+		/ maxf(float(b[0]) - float(a[0]), 0.001), 0.0, 1.0)
+	var u_suave := u * u * (3.0 - 2.0 * u)
+	dono_pos_local = (a[1] as Vector2).lerp(b[1], u_suave)
+	dono_pos_y = lerpf(float(a[2]), float(b[2]), u_suave)
+	dono_estado = String(a[4])
+	if dono_estado in ["subir", "descer"]:
+		# Pés nos degraus reais da escada da taberna.
+		dono_pos_y = lerpf(TAB_TERREO_Y, TAB_SUPERIOR_Y,
+			smoothstep(1.32, 3.90, dono_pos_local.x))
+	if dono_estado in ["deitar", "acordar"]:
+		dono_fase = u
+	else:
+		dono_fase = tt
+	if dono_estado == "dormir" and dono_reacao_sono_t > 0.0:
+		dono_estado = "reacao_sono"
+	var giro_alvo := lerpf(float(a[3]), float(a[3])
+		+ angle_difference(float(a[3]), float(b[3])), u_suave)
+	if snap:
+		dono_giro = giro_alvo
+	else:
+		dono_giro = lerp_angle(dono_giro, giro_alvo,
+			clampf(delta * 5.5, 0.0, 1.0))
+	dono_nivel = "superior" if dono_pos_y > 2.05 else "terreo"
+	var andando := dono_estado in ["andar", "subir", "descer"]
+	var bob := absf(sin(tt * 6.4)) * 0.04 if andando \
+		else sin(tempo_anim * 1.65) * 0.008
+	dono_no.position = Vector3(dono_pos_local.x,
+		dono_pos_y + bob, dono_pos_local.y)
+	dono_no.rotation = Vector3(0, dono_giro, 0)
+	_dono_aplicar_ambiente()
+	dono_no.aplicar_pose(dono_estado, dono_fase,
+		0.0 if snap else delta, _dono_olhar_y())
+
+
+func _dono_olhar_y() -> float:
+	if zona_modo == "dialogo" and zona_dialogo_id == "dono_taberna":
+		return 0.0
+	var para := zona_jogador_pos - _dono_pos_mundo()
+	if tab_dentro and para.length() < 3.6 and para.length() > 0.05:
+		return clampf(angle_difference(dono_giro,
+			atan2(para.x, para.y)), -0.6, 0.6)
+	return sin(tempo_anim * 0.37) * 0.22
+
+
+func _dono_definir_tempo(t: float, snap := false,
+		delta := 0.016) -> void:
+	if dono_no == null:
+		return
+	dono_modo = "dia"
+	dono_tempo = fmod(maxf(t, 0.0), 56.0)
+	_dono_aplicar_quadros(_dono_quadros_dia(), dono_tempo, snap, delta)
+
+
+func _dono_definir_rotina(t: float, snap := false,
+		delta := 0.016) -> void:
+	if dono_no == null or dono_modo == "dia":
+		return
+	var quadros := _dono_quadros_entardecer()
+	if dono_modo == "fecho" or dono_modo == "noite":
+		quadros = _dono_quadros_fecho()
+	elif dono_modo == "amanhecer":
+		quadros = _dono_quadros_amanhecer()
+	dono_rotina_t = clampf(t, 0.0, float(quadros[-1][0]))
+	if dono_modo == "entardecer":
+		dono_rotina_t = fmod(maxf(t, 0.0), 36.0)
+	_dono_aplicar_quadros(quadros, dono_rotina_t, snap, delta)
+	if dono_modo == "fecho" and dono_rotina_t >= 50.0:
+		dono_modo = "noite"
+		_dono_aplicar_ambiente()
+
+
+func _dono_aplicar_ambiente() -> void:
+	if dono_rotulo != null:
+		match dono_modo:
+			"fecho":
+				dono_rotulo.text = "Dono da Taberna · fechando"
+			"noite":
+				dono_rotulo.text = "Dono da Taberna · dormindo" \
+					if dono_estado in ["dormir", "reacao_sono"] \
+					else "Dono da Taberna"
+			"amanhecer":
+				dono_rotulo.text = "Dono da Taberna · abrindo"
+			"entardecer":
+				dono_rotulo.text = "Dono da Taberna · movimento"
+			_:
+				dono_rotulo.text = "Dono da Taberna"
+	if dono_rotulo_sono != null:
+		dono_rotulo_sono.visible = dono_estado == "dormir" \
+			and tab_dentro and dono_nivel == tab_nivel
+
+
+func _dono_iniciar_entardecer() -> void:
+	if dono_no == null or dono_modo in ["entardecer", "fecho", "noite"]:
+		return
+	dono_modo = "entardecer"
+	dono_rotina_t = 0.0
+	_dono_definir_rotina(0.0, true, 0.0)
+	if ciclo_ativo and zona_hud != null and zona_hud.visible:
+		_zona_aviso("Entardecer: a Taberna do Lume enche de movimento.")
+
+
+func _dono_iniciar_fecho() -> void:
+	if dono_no == null or dono_modo in ["fecho", "noite"]:
+		return
+	dono_inicio_pos = dono_pos_local
+	dono_modo = "fecho"
+	dono_rotina_t = 0.0
+	_dono_definir_rotina(0.0, true, 0.0)
+	if ciclo_ativo and zona_hud != null and zona_hud.visible:
+		_zona_aviso("21:00 — o dono fecha a Taberna do Lume.")
+
+
+func _dono_iniciar_amanhecer() -> void:
+	if dono_no == null or dono_modo == "amanhecer":
+		return
+	dono_modo = "amanhecer"
+	dono_rotina_t = 0.0
+	_dono_definir_rotina(0.0, true, 0.0)
+	if ciclo_ativo and zona_hud != null and zona_hud.visible:
+		_zona_aviso("Amanhecer: o dono abre a Taberna do Lume.")
+
+
+func _dono_sincronizar_hora(snap := false) -> void:
+	# Save carregado / arranque: fase coerente com a hora, sem
+	# inventar serviço fora de horas.
+	if dono_no == null:
+		return
+	var h := fmod(ciclo_hora, 24.0)
+	if ciclo_hora >= 24.0:
+		h = ciclo_hora  # noite longa do ciclo (21:00–29:30)
+	if h >= 21.0 and h < 29.7:
+		dono_modo = "noite"
+		_dono_definir_rotina(50.0, true, 0.0)
+	elif h >= 17.5 and h < 21.0:
+		dono_modo = "entardecer"
+		_dono_definir_rotina(0.35, true, 0.0)
+	elif h >= 5.5 and h < 6.5:
+		dono_modo = "amanhecer"
+		_dono_definir_rotina(0.35, true, 0.0)
+	else:
+		_dono_definir_tempo(0.35, true, 0.0)
+
+
+func _dono_aberto() -> bool:
+	return dono_modo in ["dia", "entardecer"]
+
+
+func _dono_process(delta: float) -> void:
+	if dono_no == null or dono_congelar:
+		return
+	if dono_reacao_sono_t > 0.0:
+		dono_reacao_sono_t = maxf(0.0, dono_reacao_sono_t - delta)
+	var em_dialogo := zona_modo == "dialogo" \
+		and zona_dialogo_id == "dono_taberna"
+	# Transições pelo relógio partilhado com o Rui.
+	if ciclo_ativo and not em_dialogo:
+		if dono_modo == "dia" and ciclo_hora >= 17.5 \
+				and ciclo_hora < 21.0 \
+				and (dono_tempo < 9.0 or dono_tempo >= 53.0):
+			_dono_iniciar_entardecer()
+		elif dono_modo in ["dia", "entardecer"] \
+				and ciclo_hora >= 21.0 \
+				and dono_pos_local.distance_to(DONO_POS_BALCAO) < 0.05:
+			_dono_iniciar_fecho()
+		elif dono_modo == "noite" and (ciclo_hora >= 29.7
+				or (ciclo_hora >= 5.5 and ciclo_hora < 6.5
+					and rui_modo == "amanhecer")):
+			_dono_iniciar_amanhecer()
+	var velocidade := 2.5 if ciclo_pendente != "" \
+		or ciclo_acelerar else 1.0
+	var pausar := em_dialogo and (dono_modo in ["fecho", "amanhecer"]
+		or dono_estado in ["andar", "subir", "descer",
+			"fechar", "abrir"])
+	if not pausar:
+		match dono_modo:
+			"dia":
+				if em_dialogo:
+					dono_estado = "falar"
+					dono_fase += delta
+					var para := zona_jogador_pos - _dono_pos_mundo()
+					if para.length() > 0.05:
+						dono_giro = lerp_angle(dono_giro,
+							atan2(para.x, para.y),
+							clampf(delta * 7.0, 0.0, 1.0))
+					dono_no.rotation.y = dono_giro
+					dono_no.aplicar_pose("falar", dono_fase, delta, 0.0)
+				else:
+					_dono_definir_tempo(dono_tempo + delta, false, delta)
+			"entardecer":
+				if em_dialogo:
+					dono_estado = "falar"
+					dono_fase += delta
+					var para2 := zona_jogador_pos - _dono_pos_mundo()
+					if para2.length() > 0.05:
+						dono_giro = lerp_angle(dono_giro,
+							atan2(para2.x, para2.y),
+							clampf(delta * 7.0, 0.0, 1.0))
+					dono_no.rotation.y = dono_giro
+					dono_no.aplicar_pose("falar", dono_fase, delta, 0.0)
+				else:
+					_dono_definir_rotina(
+						dono_rotina_t + delta, false, delta)
+			"fecho":
+				_dono_definir_rotina(dono_rotina_t
+					+ delta * velocidade, false, delta)
+			"noite":
+				_dono_definir_rotina(50.0, false, delta)
+			"amanhecer":
+				_dono_definir_rotina(dono_rotina_t
+					+ delta * velocidade, false, delta)
+				if dono_rotina_t >= 60.0:
+					# Já de volta ao balcão: entra na rotina
+					# do dia sem teleporte.
+					dono_modo = "dia"
+					dono_tempo = 0.0
+					_dono_aplicar_quadros(_dono_quadros_dia(),
+						0.0, true, 0.0)
+					dono_tempo = 0.0
+	# Rótulo só dentro, perto e no mesmo nível.
+	var distancia := zona_jogador_pos.distance_to(_dono_pos_mundo())
+	if dono_rotulo != null:
+		var dy := 99.0
+		if zona_jogador != null:
+			dy = absf(zona_jogador.position.y
+				- (TAB_BASE_Y + dono_pos_y))
+		dono_rotulo.visible = tab_dentro and distancia <= 4.6 \
+			and dy < 2.2
+	# Empurrão suave no mesmo nível e acordado: Nino não
+	# atravessa o dono nem fica preso contra móveis.
+	if tab_dentro and distancia < 0.58 and distancia > 0.001 \
+			and dono_estado not in ["dormir", "reacao_sono",
+				"deitar", "sentar", "comer"] \
+			and tab_nivel == dono_nivel:
+		var para_nino := zona_jogador_pos - _dono_pos_mundo()
+		var destino := _dono_pos_mundo() \
+			+ para_nino.normalized() * 0.64
+		if _tab_livre_nivel(_tab_local(destino), dono_nivel):
+			zona_jogador_pos = destino
+			if zona_jogador != null:
+				zona_jogador.position = Vector3(destino.x,
+					_zona_altura_jogador(destino), destino.y)
+
+
+func _dono_zona(pos: Vector2, nivel: String) -> String:
+	if nivel == "superior":
+		if pos.x > 2.52:
+			return "corredor"
+		if pos.y > 1.72:
+			return "quarto_sul"
+		if pos.y < -1.55:
+			return "quarto_norte"
+		return "galeria"
+	if pos.y < -2.45:
+		if pos.x > 1.65:
+			return "balcao"
+		if pos.x < -0.92:
+			return "cozinha"
+		return "despensa"
+	if pos.y > 2.72:
+		return "escadas"
+	return "salao"
+
+
+func _dono_prompt_ok() -> bool:
+	if not DONO_ATIVO or dono_no == null or not tab_dentro \
+			or zona_modo != "":
+		return false
+	if zona_jogador == null:
+		return false
+	var dy := absf(zona_jogador.position.y
+		- (TAB_BASE_Y + dono_pos_y))
+	if dy >= 1.7:
+		return false
+	if zona_jogador_pos.distance_to(_dono_pos_mundo()) > 3.1:
+		return false
+	# Sem chamar através de piso/parede: mesma zona, ou balcão
+	# (dono atrás, Nino no salão em frente ao balcão).
+	var zona_dono := _dono_zona(dono_pos_local, dono_nivel)
+	var zona_nino := _dono_zona(_tab_local(zona_jogador_pos),
+		tab_nivel)
+	if zona_dono == zona_nino:
+		return true
+	if zona_dono == "balcao" and zona_nino == "salao":
+		return _tab_local(zona_jogador_pos).x > 1.45
+	if zona_dono == "salao" and zona_nino == "balcao":
+		return true
+	if zona_dono in ["cozinha", "despensa"] \
+			and zona_nino in ["cozinha", "despensa"]:
+		return true
+	return false
+
+
+func _dono_atualizar_opcoes() -> void:
+	if zona_botoes_dialogo.size() < 4:
+		return
+	var b0 := zona_botoes_dialogo[0] as Button
+	var b1 := zona_botoes_dialogo[1] as Button
+	var b2 := zona_botoes_dialogo[2] as Button
+	var b3 := zona_botoes_dialogo[3] as Button
+	for b in [b0, b1, b2, b3]:
+		b.visible = true
+		b.disabled = false
+	if dono_estado in ["dormir", "reacao_sono", "deitar"]:
+		b0.text = "Deixar o dono dormir"
+		b1.text = "Insistir baixinho"
+		b2.text = "Despedir-se"
+		b3.visible = false
+		return
+	if not _dono_aberto():
+		b0.text = "Perguntar do fecho" if dono_modo == "fecho" \
+			else "Perguntar da abertura"
+		b1.text = "Refeição indisponível · taberna fechada"
+		b1.disabled = true
+		b2.text = "Quarto indisponível · taberna fechada"
+		b2.disabled = true
+		b3.text = "Despedir-se"
+		return
+	b0.text = "Refeição quente · %d◉ (+vida/energia)" \
+		% DONO_PRECO_REFEICAO
+	b1.text = "Quarto para descansar · %d◉ (tudo)" \
+		% DONO_PRECO_QUARTO
+	b2.text = "Descanso curto na lareira · %d◉" \
+		% DONO_PRECO_DESCANSO
+	b3.text = "Despedir-se"
+
+
+func _dono_abrir_dialogo() -> void:
+	if not DONO_ATIVO or dono_no == null \
+			or zona_painel_dialogo == null:
+		return
+	var primeira_vez := not dono_conhecido
+	dono_conhecido = true
+	zona_modo = "dialogo"
+	zona_dialogo_id = "dono_taberna"
+	zona_npc_ativo = "dono_taberna"
+	zona_loja_id = ""
+	if dono_estado in ["dormir", "reacao_sono", "deitar"]:
+		zona_rotulo_dialogo_nome.text = "Dono da Taberna · dormindo"
+		zona_rotulo_dialogo_texto.text = "Zzz… a taberna está fechada e a lareira em brasas. Refeição e quarto só amanhã, depois da abertura."
+	elif dono_modo == "fecho":
+		zona_rotulo_dialogo_nome.text = "Dono da Taberna"
+		zona_rotulo_dialogo_texto.text = "Estou a fechar, Nino: mesas arrumadas, porta trancada com esta chave e cama à espera. Amanhã sirvo-te como deve ser."
+	elif dono_modo == "amanhecer":
+		zona_rotulo_dialogo_nome.text = "Dono da Taberna"
+		zona_rotulo_dialogo_texto.text = "Bom dia. Estou a abrir a casa e a preparar a cozinha; daqui a pouco há refeição quente no balcão."
+	elif dono_modo == "entardecer":
+		zona_rotulo_dialogo_nome.text = "Dono da Taberna"
+		zona_rotulo_dialogo_texto.text = "Boa noite, Nino. É a hora do movimento: refeição quente por %d moedas, quarto por %d, descanso curto na lareira por %d. Fecho às 21:00." % [
+			DONO_PRECO_REFEICAO, DONO_PRECO_QUARTO,
+			DONO_PRECO_DESCANSO]
+	elif primeira_vez:
+		zona_rotulo_dialogo_nome.text = "Dono da Taberna"
+		zona_rotulo_dialogo_texto.text = "Bem-vindo à Taberna do Lume, Nino. Refeição quente %d moedas, quarto limpo %d, descanso curto na lareira %d. Abro de manhã e fecho às 21:00." % [
+			DONO_PRECO_REFEICAO, DONO_PRECO_QUARTO,
+			DONO_PRECO_DESCANSO]
+	else:
+		zona_rotulo_dialogo_nome.text = "Dono da Taberna"
+		zona_rotulo_dialogo_texto.text = "Voltou, Nino. A panela continua quente. Refeição %d◉, quarto %d◉, descanso curto %d◉ — sem cobrança escondida." % [
+			DONO_PRECO_REFEICAO, DONO_PRECO_QUARTO,
+			DONO_PRECO_DESCANSO]
+	zona_painel_dialogo.anchor_top = 0.29
+	zona_painel_dialogo.visible = true
+	if zona_painel_loja != null:
+		zona_painel_loja.visible = false
+	if zona_botao_interagir != null:
+		zona_botao_interagir.visible = false
+	# Falar com o dono completa a etapa inicial da taberna,
+	# sem travar saves antigos nem objetivos avançados.
+	if zona_objetivo == 0:
+		zona_objetivo = 1
+		_zona_aviso("Conheceu o dono da Taberna do Lume. Siga para o mercado.")
+	_dono_atualizar_opcoes()
+	_zona_atualizar_hud()
+
+
+func _dono_fechar_dialogo() -> void:
+	zona_modo = ""
+	zona_dialogo_id = ""
+	zona_npc_ativo = ""
+	if zona_painel_dialogo != null:
+		zona_painel_dialogo.visible = false
+		zona_painel_dialogo.anchor_top = 0.555
+	_zona_atualizar_interacao()
+	_zona_atualizar_hud()
+
+
+func _dono_cobrar(preco: int, servico: String) -> bool:
+	# Sem cobrança dupla nem dívida: valida antes de cobrar.
+	if not _dono_aberto():
+		zona_rotulo_dialogo_texto.text = "Agora não: a taberna está fechada. Volta depois da abertura, de manhã."
+		return false
+	if zona_moedas < preco:
+		zona_rotulo_dialogo_texto.text = "%s custa %d moedas e você tem %d. Não deixo ninguém endividado no meu balcão." % [
+			servico, preco, zona_moedas]
+		return false
+	zona_moedas -= preco
+	return true
+
+
+func _dono_opcao_dialogo(opcao: String) -> void:
+	if zona_modo != "dialogo" or zona_dialogo_id != "dono_taberna":
+		return
+	if dono_estado in ["dormir", "reacao_sono", "deitar"]:
+		match opcao:
+			"refeicao":
+				_dono_fechar_dialogo()
+				_zona_aviso("O dono continua a dormir.")
+				return
+			"quarto":
+				dono_reacao_sono_t = 3.2
+				dono_estado = "reacao_sono"
+				dono_no.aplicar_pose("reacao_sono", 0.4, 0.0)
+				zona_rotulo_dialogo_texto.text = "Mmm… Nino? A taberna está fechada… volta de manhã. Zzz…"
+			_:
+				_dono_fechar_dialogo()
+				_zona_aviso("O dono continua a dormir.")
+				return
+		_dono_atualizar_opcoes()
+		_zona_atualizar_hud()
+		return
+	match opcao:
+		"refeicao":
+			if not _dono_aberto():
+				zona_rotulo_dialogo_texto.text = "A cozinha já fechou. Amanhã de manhã há panela quente outra vez."
+			elif zona_vida >= 100.0 and zona_energia >= 100.0:
+				zona_rotulo_dialogo_texto.text = "Você já está de barriga cheia e descansado — não vou cobrar por refeição desnecessária."
+			elif _dono_cobrar(DONO_PRECO_REFEICAO, "A refeição"):
+				zona_vida = minf(100.0, zona_vida + 45.0)
+				zona_energia = minf(100.0, zona_energia + 55.0)
+				dono_refeicoes += 1
+				zona_rotulo_dialogo_texto.text = "Pronto: refeição quente servida no balcão. Foram %d moedas. Vida e energia restauradas." % DONO_PRECO_REFEICAO
+				dono_estado = "servir"
+				dono_fase = 0.0
+		"quarto":
+			if not _dono_aberto():
+				zona_rotulo_dialogo_texto.text = "Os quartos só se alugam com a taberna aberta. Volta de manhã."
+			elif zona_vida >= 100.0 and zona_energia >= 100.0:
+				zona_rotulo_dialogo_texto.text = "Você já está totalmente descansado — guarda as moedas para a estrada."
+			elif _dono_cobrar(DONO_PRECO_QUARTO, "O quarto"):
+				zona_vida = 100.0
+				zona_energia = 100.0
+				dono_descansos += 1
+				_dono_fechar_dialogo()
+				# Quarto 1 de hóspedes, junto à cama.
+				_tab_teleportar_local(Vector2(-1.45, -2.35),
+					"superior", Vector2(-1, 0))
+				_zona_aviso("Descansou no quarto da taberna · −%d◉. Vida e energia cheias." % DONO_PRECO_QUARTO)
+				_zona_atualizar_hud()
+				return
+		"descanso":
+			if not _dono_aberto():
+				zona_rotulo_dialogo_texto.text = "A lareira já está em brasas. Amanhã há descanso outra vez."
+			elif zona_energia >= 100.0 and zona_vida >= 100.0:
+				zona_rotulo_dialogo_texto.text = "Você já está descansado — não vou cobrar pelo banco da lareira."
+			elif _dono_cobrar(DONO_PRECO_DESCANSO, "O descanso curto"):
+				zona_vida = minf(100.0, zona_vida + 20.0)
+				zona_energia = minf(100.0, zona_energia + 45.0)
+				dono_descansos += 1
+				_dono_fechar_dialogo()
+				_tab_teleportar_local(Vector2(-2.55, 1.85),
+					"terreo", Vector2(-1, 0))
+				_zona_aviso("Descanso curto junto à lareira · −%d◉." % DONO_PRECO_DESCANSO)
+				_zona_atualizar_hud()
+				return
+		"sair":
+			_dono_fechar_dialogo()
+			_zona_aviso("O dono volta ao balcão." if _dono_aberto()
+				else "A Taberna do Lume está fechada.")
+			return
+	_dono_atualizar_opcoes()
+	_zona_atualizar_hud()
+
+
+func _zona_opcao_dialogo(opcao: String) -> void:
+	if zona_dialogo_id == "ferreiro":
+		_rui_opcao_dialogo(opcao)
+	elif zona_dialogo_id == "dono_taberna":
+		# Botões partilhados: forja->refeição, reparo->quarto,
+		# sair->descanso curto, sair_dono->despedir-se.
+		var mapa := {"forja": "refeicao", "reparo": "quarto",
+			"sair": "descanso", "sair_dono": "sair"}
+		_dono_opcao_dialogo(String(mapa.get(opcao, opcao)))
+
+
 func _zona_abrir_dialogo(id: String) -> void:
 	if id == "ferreiro" and FERREIRO_ATIVO:
 		_rui_abrir_dialogo()
+		return
+	if id == "dono_taberna" and DONO_ATIVO:
+		_dono_abrir_dialogo()
 		return
 	if not NPCS_ATIVOS:
 		return
@@ -14017,6 +14761,9 @@ func _zona_dialogo_avancar() -> void:
 		return
 	if zona_dialogo_id == "ferreiro":
 		_rui_fechar_dialogo()
+		return
+	if zona_dialogo_id == "dono_taberna":
+		_dono_fechar_dialogo()
 		return
 	zona_dialogo_indice += 1
 	if zona_dialogo_indice < zona_dialogo_linhas.size():
@@ -14187,23 +14934,41 @@ func _zona_fechar_paineis() -> void:
 
 
 func _zona_atualizar_interacao() -> void:
-	# Prompt só do Rui, dentro da loja, perto e no mesmo nível
-	# (não chama através do piso quando ele dorme no quarto).
+	# Prompt do Rui ou do Dono da Taberna, dentro do edifício,
+	# perto e no mesmo nível (não chama através do piso/parede
+	# quando dormem nos quartos).
 	zona_interacao_perto.clear()
 	var dy := 99.0
 	if zona_jogador != null:
 		dy = absf(zona_jogador.position.y
 			- (FER_BASE_Y + rui_pos_y))
-	var perto := FERREIRO_ATIVO and rui_no != null and fer_dentro \
+	var perto_rui := FERREIRO_ATIVO and rui_no != null and fer_dentro \
 		and zona_modo == "" and dy < 1.7 \
 		and zona_jogador_pos.distance_to(_rui_pos_mundo()) <= 2.7
-	if perto:
+	var perto_dono := _dono_prompt_ok()
+	var perto := perto_rui or perto_dono
+	if perto_dono and (not perto_rui
+			or zona_jogador_pos.distance_to(_dono_pos_mundo())
+				< zona_jogador_pos.distance_to(_rui_pos_mundo())):
+		zona_interacao_perto = {"id": "dono_taberna",
+			"nome": "Dono da Taberna", "oficio": "taberneiro",
+			"pos": _dono_pos_mundo(), "tipo": "dialogo"}
+	elif perto_rui:
 		zona_interacao_perto = {"id": "ferreiro", "nome": "Rui",
 			"oficio": "ferreiro", "pos": _rui_pos_mundo(),
 			"tipo": "dialogo"}
 	if zona_botao_interagir != null:
 		zona_botao_interagir.visible = perto
-		if rui_estado in ["dormir", "reacao_sono"]:
+		if String(zona_interacao_perto.get("id", "")) == "dono_taberna":
+			if dono_estado in ["dormir", "reacao_sono"]:
+				zona_botao_interagir.text = "💬 Chamar o dono (dormindo)"
+			elif dono_modo == "fecho":
+				zona_botao_interagir.text = "💬 Dono está fechando"
+			elif dono_modo == "amanhecer":
+				zona_botao_interagir.text = "💬 Dono está abrindo"
+			else:
+				zona_botao_interagir.text = "💬 Falar com o Dono da Taberna"
+		elif rui_estado in ["dormir", "reacao_sono"]:
 			zona_botao_interagir.text = "💬 Chamar Rui (dormindo)"
 		elif rui_modo == "fecho":
 			zona_botao_interagir.text = "💬 Rui está fechando"
@@ -14214,15 +14979,22 @@ func _zona_atualizar_interacao() -> void:
 	if zona_interacao_anel != null:
 		zona_interacao_anel.visible = perto
 		if perto:
-			var pos_rui := _rui_pos_mundo()
-			zona_interacao_anel.position = Vector3(pos_rui.x,
-				FER_BASE_Y + rui_pos_y + 0.05, pos_rui.y)
+			if String(zona_interacao_perto.get("id", "")) == "dono_taberna":
+				var pos_dono := _dono_pos_mundo()
+				zona_interacao_anel.position = Vector3(pos_dono.x,
+					TAB_BASE_Y + dono_pos_y + 0.05, pos_dono.y)
+			else:
+				var pos_rui := _rui_pos_mundo()
+				zona_interacao_anel.position = Vector3(pos_rui.x,
+					FER_BASE_Y + rui_pos_y + 0.05, pos_rui.y)
 
 
 func _zona_interagir_perto() -> void:
 	_zona_atualizar_interacao()
 	if String(zona_interacao_perto.get("id", "")) == "ferreiro":
 		_rui_abrir_dialogo()
+	elif String(zona_interacao_perto.get("id", "")) == "dono_taberna":
+		_dono_abrir_dialogo()
 
 
 # ---------------- catedral: coordenadas, áreas e corte visual
@@ -14609,7 +15381,7 @@ func _tab_bloqueado_terreo(l: Vector2) -> bool:
 			[-1.30, 1.10, 0.62, 2.28],
 			[-3.80, -2.40, -2.25, -0.95],
 			[2.68, 4.02, 1.35, 2.70],
-			[1.68, 4.05, -2.45, -1.70],
+			[2.55, 4.05, -2.45, -1.70],
 			[3.55, 4.05, -4.22, -2.45],
 			[1.75, 3.70, -4.25, -3.75],
 			[-4.05, -2.88, -4.22, -2.88],
@@ -14626,10 +15398,10 @@ func _tab_bloqueado_terreo(l: Vector2) -> bool:
 		if _tab_ret(l, r[0], r[1], r[2], r[3]):
 			return true
 	for c in [[3.62, -1.12, 0.48], [2.72, -3.18, 0.45],
-			[1.28, -1.95, 0.34], [1.28, -1.15, 0.34],
+			[1.05, -1.95, 0.34], [1.05, -1.15, 0.34],
 			[2.72, -1.28, 0.34], [3.48, -1.28, 0.34],
-			[-3.58, -2.78, 0.45], [-0.48, -3.02, 0.40],
-			[0.05, -2.92, 0.40], [1.05, -2.92, 0.40],
+			[-3.58, -2.78, 0.45], [-0.55, -3.10, 0.30],
+			[1.22, -3.90, 0.30], [1.05, -2.92, 0.30],
 			[0.48, 3.92, 0.48], [-0.65, -0.85, 0.28],
 			[-0.65, 1.85, 0.28], [1.85, 1.85, 0.28]]:
 		if l.distance_to(Vector2(c[0], c[1])) < float(c[2]):
@@ -14927,6 +15699,10 @@ func _tab_livre_nivel(l: Vector2, nivel: String) -> bool:
 func _zona_posicao_livre(p: Vector2) -> bool:
 	if FERREIRO_ATIVO and rui_no != null and fer_dentro \
 			and p.distance_to(_rui_pos_mundo()) < 0.58:
+		return false
+	if DONO_ATIVO and dono_no != null and tab_dentro \
+			and tab_nivel == dono_nivel \
+			and p.distance_to(_dono_pos_mundo()) < 0.58:
 		return false
 	if absf(p.x) > 27.2 or p.y < -25.2:
 		return false
@@ -15835,6 +16611,7 @@ func _zona_reiniciar_estado() -> void:
 		(boneco["palha"] as Node3D).visible = false
 		(boneco["no"] as Node3D).rotation.y = float(boneco["giro_base"])
 	_rui_reiniciar()
+	_dono_reiniciar()
 	_zona_fechar_paineis()
 	_zona_teleportar(Vector2(0, 27.5), Vector2(0, -1))
 
@@ -16070,6 +16847,34 @@ func _zona_teste_toque_real() -> void:
 	rui_toque_ok = rui_toque_ok and prompt_noite_toque_ok \
 		and dialogo_noite_toque_ok and insistir_toque_ok \
 		and sair_noite_toque_ok
+	# Toque real no Dono da Taberna: prompt no balcão, diálogo,
+	# refeição paga e despedida.
+	_zona_reiniciar_estado()
+	zona_hud.visible = true
+	_dono_definir_tempo(0.35, true, 0.0)
+	_tab_teleportar_local(Vector2(2.95, -0.95), "terreo")
+	zona_vida = 50.0
+	zona_energia = 40.0
+	_zona_atualizar_interacao()
+	await get_tree().process_frame
+	var prompt_dono_ok := zona_botao_interagir.visible \
+		and zona_botao_interagir.text.contains("Dono da Taberna")
+	await _zona_tocar_ponto(
+		zona_botao_interagir.get_global_rect().get_center())
+	var dialogo_dono_ok := zona_modo == "dialogo" \
+		and zona_dialogo_id == "dono_taberna" \
+		and zona_painel_dialogo.visible and dono_conhecido
+	await get_tree().process_frame
+	await _zona_tocar_ponto((zona_botoes_dialogo[0] as Button) \
+		.get_global_rect().get_center())
+	var refeicao_toque_ok := zona_moedas == 22 \
+		and zona_vida == 95.0 and dono_refeicoes == 1
+	await _zona_tocar_ponto((zona_botoes_dialogo[3] as Button) \
+		.get_global_rect().get_center())
+	var sair_dono_ok := zona_modo == "" \
+		and not zona_painel_dialogo.visible
+	var dono_toque_ok := prompt_dono_ok and dialogo_dono_ok \
+		and refeicao_toque_ok and sair_dono_ok
 	_zona_reiniciar_estado()
 	# Joystick: pressiona, arrasta e solta.
 	var tamanho := get_viewport().get_visible_rect().size
@@ -16132,10 +16937,11 @@ func _zona_teste_toque_real() -> void:
 		_zona_flechas_process(0.05)
 	tiro_ok = tiro_ok and zona_acertos_arco >= 1 \
 		and zona_pontos_arco >= 5
-	zona_toque_real_ok = rui_toque_ok and joystick_ok \
-		and ataque_ok and esquiva_ok and mira_ok and tiro_ok
-	zona_toque_detalhe = "Rui prompt/diálogo/forja/reparo/sair + noite cama/insistir %s, joystick %s, atacar %s, esquivar %s, mirar %s, atirar/acertar %s (acertos %d, pontos %d, flechas %d, lista %d)" % [
-		str(rui_toque_ok), str(joystick_ok),
+	zona_toque_real_ok = rui_toque_ok and dono_toque_ok \
+		and joystick_ok and ataque_ok and esquiva_ok \
+		and mira_ok and tiro_ok
+	zona_toque_detalhe = "Rui prompt/diálogo/forja/reparo/sair + noite cama/insistir %s, Dono prompt/diálogo/refeição/sair %s, joystick %s, atacar %s, esquivar %s, mirar %s, atirar/acertar %s (acertos %d, pontos %d, flechas %d, lista %d)" % [
+		str(rui_toque_ok), str(dono_toque_ok), str(joystick_ok),
 		str(ataque_ok), str(esquiva_ok), str(mira_ok), str(tiro_ok),
 		zona_acertos_arco, zona_pontos_arco,
 		int(zona_inventario.get("flechas_treino", 0)),
@@ -16996,7 +17802,7 @@ func _rui_auditar() -> void:
 	_zona_interagir_perto()
 	var dialogo_ok := zona_modo == "dialogo" \
 		and zona_painel_dialogo.visible and rui_conhecido \
-		and zona_objetivo == 4 and zona_botoes_dialogo.size() == 3
+		and zona_objetivo == 4 and zona_botoes_dialogo.size() == 4
 	_rui_process(0.10)
 	dialogo_ok = dialogo_ok and rui_estado == "falar" \
 		and rui_boca.scale.y > 1.2
@@ -17470,6 +18276,175 @@ func _fer_auditar() -> void:
 
 
 
+
+func _dono_auditar() -> void:
+	# Dono da Taberna, NPC nº 2: modelo aprovado, rotina com
+	# rotas reais, diálogo/economia e prompt sem piso/parede.
+	_zona_reiniciar_estado()
+	zona_hud.visible = true
+	var raizes := 0
+	for no_d in find_children("DonoTaberna", "Node3D", true, false):
+		raizes += 1
+	_dono_definir_tempo(0.35, true, 0.0)
+	# Medida no mesmo critério da prévia: pose neutra, sem
+	# rotação da cabeça a inflar a AABB.
+	dono_no.aplicar_pose("idle", 0.0, 0.0)
+	dono_no.tronco.rotation = Vector3.ZERO
+	dono_no.tronco.scale = Vector3.ONE
+	dono_no.cabeca.rotation = Vector3.ZERO
+	var cabeca_aabb: AABB = dono_no.aabb_cabeca()
+	var destinos: Dictionary = dono_info.get("destinos", {})
+	_check("dono_taberna_modelo",
+		raizes == 1 and dono_no != null
+		and absf(cabeca_aabb.size.x - 1.120) <= 0.02
+		and absf(cabeca_aabb.size.y - 1.072) <= 0.02
+		and absf(cabeca_aabb.size.z - 0.917) <= 0.02
+		and int(dono_info.get("caixas", 0)) >= 190
+		and int(dono_info.get("triangulos", 0)) <= 2600
+		and destinos.size() >= 10
+		and dono_no.olhos.size() == 2
+		and dono_no.palpebras.size() == 2
+		and dono_no.boca != null and dono_no.caneca != null
+		and dono_no.pano_mao != null and dono_no.chave_no != null
+		and dono_rotulo.text.contains("Dono da Taberna"),
+		"2,70 m, cabeça %.3fx%.3fx%.3f m (= Nino), %d caixas/%d tris/%d nós, %d destinos, caneca/pano/chave" % [
+			cabeca_aabb.size.x, cabeca_aabb.size.y,
+			cabeca_aabb.size.z,
+			int(dono_info.get("caixas", 0)),
+			int(dono_info.get("triangulos", 0)),
+			int(dono_info.get("nos_malha", 0)), destinos.size()])
+	# Rotas amostradas de todas as fases: nenhum trecho atravessa
+	# balcão/móveis/escada/paredes (cama isenta ao deitar/dormir).
+	var rotas_ok := true
+	var detalhe_rota := ""
+	var estados_vistos := {}
+	for dados_fase in [["dia", _dono_quadros_dia()],
+			["entardecer", _dono_quadros_entardecer()],
+			["fecho", _dono_quadros_fecho()],
+			["amanhecer", _dono_quadros_amanhecer()]]:
+		dono_modo = String(dados_fase[0])
+		var quadros: Array = dados_fase[1]
+		var duracao := float(quadros[-1][0])
+		var t := 0.0
+		while t <= duracao:
+			_dono_definir_rotina(t, true, 0.0) \
+				if dono_modo != "dia" else \
+				_dono_definir_tempo(t, true, 0.0)
+			estados_vistos[dono_estado] = true
+			if dono_estado not in ["dormir", "deitar",
+					"acordar", "sentar"]:
+				var livre := _tab_livre_nivel(dono_pos_local,
+					"superior" if dono_pos_y > 2.05 else "terreo") \
+					or _tab_livre_nivel(dono_pos_local, "terreo") \
+					or _tab_livre_nivel(dono_pos_local, "superior")
+				if not livre:
+					rotas_ok = false
+					detalhe_rota = "%s t=%.2f pos=%s estado=%s" % [
+						dono_modo, t, str(dono_pos_local), dono_estado]
+			t += 0.25
+	_check("dono_taberna_rotas",
+		rotas_ok and estados_vistos.has("caneca")
+		and estados_vistos.has("despensa")
+		and estados_vistos.has("cozinhar")
+		and estados_vistos.has("servir")
+		and estados_vistos.has("fechar")
+		and estados_vistos.has("subir")
+		and estados_vistos.has("dormir")
+		and estados_vistos.has("acordar")
+		and estados_vistos.has("abrir")
+		and estados_vistos.has("descer"),
+		"dia balcão/despensa/cozinha, entardecer mesas, fecho porta/escada/cama, amanhecer abre/cozinha %s" % detalhe_rota)
+	# Diálogo/economia/objetivo no balcão.
+	_zona_reiniciar_estado()
+	zona_hud.visible = true
+	_dono_definir_tempo(0.35, true, 0.0)
+	_tab_teleportar_local(Vector2(2.95, -0.95), "terreo")
+	_zona_atualizar_interacao()
+	var prompt_ok := zona_botao_interagir.visible \
+		and zona_botao_interagir.text.contains("Dono da Taberna") \
+		and String(zona_interacao_perto.get("id", "")) == "dono_taberna"
+	_dono_abrir_dialogo()
+	var objetivo_ok := zona_objetivo == 1 and dono_conhecido
+	var cheia_ok := true
+	_dono_opcao_dialogo("refeicao")
+	cheia_ok = zona_moedas == 30
+	zona_vida = 50.0
+	zona_energia = 40.0
+	_dono_opcao_dialogo("refeicao")
+	var refeicao_ok := zona_moedas == 22 and zona_vida == 95.0 \
+		and zona_energia == 95.0 and dono_refeicoes == 1
+	zona_moedas = 5
+	zona_vida = 50.0
+	_dono_opcao_dialogo("refeicao")
+	var sem_moedas_ok := zona_moedas == 5 and zona_vida == 50.0
+	zona_moedas = 30
+	zona_energia = 40.0
+	_dono_opcao_dialogo("descanso")
+	var descanso_ok := zona_moedas == 26 and zona_energia == 85.0 \
+		and zona_modo == "" and tab_nivel == "terreo"
+	# Quarto pago: restaura tudo e leva ao quarto 1.
+	_tab_teleportar_local(Vector2(2.95, -0.95), "terreo")
+	_dono_definir_tempo(0.35, true, 0.0)
+	_dono_abrir_dialogo()
+	zona_vida = 30.0
+	zona_energia = 20.0
+	_dono_opcao_dialogo("quarto")
+	var quarto_ok := zona_moedas == 14 and zona_vida == 100.0 \
+		and zona_energia == 100.0 and tab_nivel == "superior" \
+		and zona_modo == ""
+	# Sem cobrança dupla com tudo cheio; objetivo avançado fica.
+	_tab_teleportar_local(Vector2(2.95, -0.95), "terreo")
+	_dono_definir_tempo(0.35, true, 0.0)
+	zona_objetivo = 5
+	_dono_abrir_dialogo()
+	_dono_opcao_dialogo("quarto")
+	var sem_dupla_ok := zona_moedas == 14 and zona_objetivo == 5
+	_dono_fechar_dialogo()
+	_check("dono_taberna_dialogo_economia",
+		prompt_ok and objetivo_ok and cheia_ok and refeicao_ok
+		and sem_moedas_ok and descanso_ok and quarto_ok
+		and sem_dupla_ok,
+		"prompt balcão, objetivo 0->1, refeição 8◉, descanso 4◉, quarto 12◉, sem moedas/dupla sem cobrança")
+	# Fechado/dormindo: sem serviço, prompt só no mesmo nível/zona.
+	dono_modo = "fecho"
+	_dono_definir_rotina(0.35, true, 0.0)
+	_tab_teleportar_local(Vector2(2.95, -0.95), "terreo")
+	_dono_abrir_dialogo()
+	zona_moedas = 30
+	zona_vida = 50.0
+	_dono_opcao_dialogo("refeicao")
+	var fechado_ok := zona_moedas == 30 and zona_vida == 50.0 \
+		and (zona_botoes_dialogo[1] as Button).disabled
+	_dono_fechar_dialogo()
+	dono_modo = "noite"
+	_dono_definir_rotina(50.0, true, 0.0)
+	_tab_teleportar_local(Vector2(-0.75, -1.35), "terreo")
+	_zona_atualizar_interacao()
+	var piso_ok := zona_interacao_perto.is_empty() \
+		and not zona_botao_interagir.visible
+	_tab_teleportar_local(Vector2(1.75, 2.45), "superior")
+	_zona_atualizar_interacao()
+	var cama_ok := zona_botao_interagir.visible \
+		and zona_botao_interagir.text.contains("dormindo")
+	_dono_abrir_dialogo()
+	_dono_opcao_dialogo("quarto")
+	var sono_ok := dono_estado == "reacao_sono" \
+		and zona_moedas == 30
+	_dono_fechar_dialogo()
+	# Amanhecer completo volta ao balcão e reabre (dia).
+	dono_modo = "amanhecer"
+	_dono_definir_rotina(24.0, true, 0.0)
+	var abrir_ok := dono_estado == "abrir"
+	_dono_definir_rotina(60.0, true, 0.0)
+	var reabre_ok := dono_pos_local.distance_to(DONO_POS_BALCAO) < 0.05
+	_check("dono_taberna_noite_amanhecer",
+		fechado_ok and piso_ok and cama_ok and sono_ok
+		and abrir_ok and reabre_ok,
+		"fecho sem serviço, prompt não atravessa piso, cama chama, insistir reage, amanhecer abre e volta ao balcão")
+	_zona_reiniciar_estado()
+	zona_hud.visible = false
+
+
 func _zona_auditar() -> void:
 	# Estrutura da zona inicial sem NPCs e rotas entre marcos.
 	var rota_taberna := _rota(Vector2(0, 27), _tab_mundo(Vector2(5.55, 0.40)))
@@ -17500,9 +18475,11 @@ func _zona_auditar() -> void:
 			_comprimento_rota(rota_treino),
 			_comprimento_rota(rota_mercado),
 			_comprimento_rota(rota_catedral)])
-	# Guarda explícita: exatamente um NPC, Rui, o ferreiro.
+	# Guarda explícita: exatamente dois NPCs, Rui (nº 1) e
+	# Dono da Taberna (nº 2), modelados um a um.
 	var nos_npc := 0
 	var raizes_rui := 0
+	var raizes_dono := 0
 	for no_npc in find_children("*", "", true, false):
 		var nome_npc := String(no_npc.name)
 		if nome_npc.begins_with("Aldeao_") \
@@ -17512,27 +18489,31 @@ func _zona_auditar() -> void:
 			nos_npc += 1
 		if nome_npc == "RuiFerreiro":
 			raizes_rui += 1
+		if nome_npc == "DonoTaberna":
+			raizes_dono += 1
 	_check("primeiro_npc_rui_unico",
-		FERREIRO_ATIVO and not NPCS_ATIVOS and aldeoes.is_empty()
-		and nos_npc == 0 and raizes_rui == 1 and rui_no != null
+		FERREIRO_ATIVO and DONO_ATIVO and not NPCS_ATIVOS
+		and aldeoes.is_empty()
+		and nos_npc == 0 and raizes_rui == 1 and raizes_dono == 1
+		and rui_no != null and dono_no != null
 		and int(contagens.get("aldeoes", -1)) == 0
-		and int(contagens.get("npcs_zona_inicial", -1)) == 1
+		and int(contagens.get("npcs_zona_inicial", -1)) == 2
 		and int(contagens.get("mercadores", -1)) == 0
-		and int(contagens.get("dialogos_npcs", -1)) == 1
-		and int(contagens.get("interacoes_npc", -1)) == 1
-		and NPCS_AGUARDANDO_MODELAGEM.size() == 18
+		and int(contagens.get("dialogos_npcs", -1)) == 2
+		and int(contagens.get("interacoes_npc", -1)) == 2
+		and NPCS_AGUARDANDO_MODELAGEM.size() == 17
 		and not ("Rui (forja)" in NPCS_AGUARDANDO_MODELAGEM)
 		and zona_jogador != null,
-		"exatamente 1 NPC (Rui ferreiro), 0 aldeões/mercadores; Nino presente; %d aguardando modelagem" % \
+		"exatamente 2 NPCs (Rui ferreiro + Dono da Taberna), 0 aldeões/mercadores; Nino presente; %d aguardando modelagem" % \
 			NPCS_AGUARDANDO_MODELAGEM.size())
 	# Outros NPCs seguem dormentes, inclusive chamada direta
-	# às funções antigas; só Rui tem prompt/diálogo.
+	# às funções antigas; só Rui e o Dono têm prompt/diálogo.
 	_zona_reiniciar_estado()
 	zona_hud.visible = true
 	var prompts_ok := true
 	for pos_antiga in [Vector2(-1.55, 24.85), Vector2(7.21, 4.92),
 			Vector2(-6.15, 19.75),
-			Vector2(17.15, -4.5), Vector2(-8.55, 15.95)]:
+			Vector2(17.15, -4.5), Vector2(-4.13, -5.10)]:
 		_zona_teleportar(pos_antiga, Vector2(0, -1))
 		_zona_interagir_perto()
 		prompts_ok = prompts_ok and zona_interacao_perto.is_empty() \
@@ -17551,7 +18532,7 @@ func _zona_auditar() -> void:
 		and _zona_interacoes().is_empty() \
 		and zona_mercadores.is_empty()
 	_check("outros_npcs_dormentes", prompts_ok,
-		"posições antigas sem prompt; diálogo/loja/compra/venda dos outros não abrem; prompt/diálogo só do Rui ocultos longe")
+		"posições antigas sem prompt; diálogo/loja/compra/venda dos outros não abrem; prompt/diálogo de Rui/Dono ocultos longe")
 	# Exploração completa dos marcos, com restauração no fim.
 	_zona_reiniciar_estado()
 	zona_hud.visible = true
@@ -17826,14 +18807,14 @@ func _zona_auditar() -> void:
 	_check("zona_hud_primeiro_npc",
 		zona_painel_dialogo != null and zona_painel_loja == null
 		and zona_botao_interagir != null
-		and zona_botoes_dialogo.size() == 3
+		and zona_botoes_dialogo.size() == 4
 		and (zona_botoes_dialogo[0] as Button) \
 			.custom_minimum_size.y >= 52.0
 		and zona_botao_ataque.custom_minimum_size.y >= 52.0
 		and zona_botao_esquiva.custom_minimum_size.y >= 52.0
 		and zona_rotulo_objetivo.get_theme_font_size("font_size") >= 25
 		and zona_rotulo_recursos.text.contains("desg."),
-		"diálogo/prompt só do Rui, sem loja; objetivo/recursos/moedas/desgaste/treino/joystick legíveis")
+		"diálogo/prompt de Rui e Dono, sem loja; objetivo/recursos/moedas/desgaste/treino/joystick legíveis")
 	# Colisão fina do jogador: barraca bloqueia, rua anda.
 	_zona_reiniciar_estado()
 	var bloqueado := not _zona_posicao_livre(Vector2(7.4, 2.8))
@@ -17845,6 +18826,7 @@ func _zona_auditar() -> void:
 		and zona_botao_ataque.get_theme_font_size("font_size") >= 26
 	_check("zona_hud_toque", zona_toque_real_ok and fonte_ok,
 		"toque real: " + zona_toque_detalhe)
+	_dono_auditar()
 	_tab_auditar()
 	_cat_auditar()
 	_fer_auditar()
@@ -17855,15 +18837,22 @@ func _zona_auditar() -> void:
 func _zona_resumo_estado() -> Dictionary:
 	return {"objetivo": zona_objetivo,
 		"marcos_visitados": clampi(zona_objetivo, 0, 7),
-		"npcs_ativos": 1 if rui_no != null else 0,
+		"npcs_ativos": (1 if rui_no != null else 0)
+			+ (1 if dono_no != null else 0),
 		"npcs_aguardando_modelagem": NPCS_AGUARDANDO_MODELAGEM.size(),
 		"mercadores": 0,
-		"interacoes": 1 if rui_no != null else 0,
+		"interacoes": (1 if rui_no != null else 0)
+			+ (1 if dono_no != null else 0),
 		"ferreiro": {"nome": "Rui", "altura": RUI_ALTURA,
 			"conhecido": rui_conhecido,
 			"forja_conhecida": rui_forja_conhecida,
 			"desgaste_equipamento": zona_desgaste_equipamento,
 			"estado": rui_estado},
+		"dono_taberna": {"nome": "Dono da Taberna",
+			"altura": DONO_ALTURA, "conhecido": dono_conhecido,
+			"modo": dono_modo, "estado": dono_estado,
+			"refeicoes": dono_refeicoes,
+			"descansos": dono_descansos},
 		"taberna": int(contagens.get("tabernas", 0)),
 		"bonecos_treino": zona_bonecos.size(),
 		"alvos_arco": zona_alvos.size(),
@@ -18400,12 +19389,12 @@ func _auditar() -> Dictionary:
 				estreitos += 1
 	_check("corredor_portao_praca", estreitos <= 4,
 		"%d amostras estreitas no corredor portão->praça" % estreitos)
-	# Ambiente com só Rui: fumaça, vagalumes e roda do moinho
-	# mantêm vida do cenário sem reviver aldeões genéricos.
+	# Ambiente com Rui + Dono: fumaça, vagalumes e roda do
+	# moinho mantêm vida do cenário sem aldeões genéricos.
 	_check("ambiente_primeiro_npc",
-		aldeoes.is_empty() and rui_no != null
+		aldeoes.is_empty() and rui_no != null and dono_no != null
 		and fumacas.size() >= 3 and vagalumes != null,
-		"0 aldeões genéricos, Rui presente; %d fumaças de chaminé + vagalumes" % fumacas.size())
+		"0 aldeões genéricos, Rui + Dono presentes; %d fumaças de chaminé + vagalumes" % fumacas.size())
 	var giro_antes := roda_moinho.rotation.z if roda_moinho != null else 0.0
 	var fumaca_antes := Vector3.ZERO
 	if fumacas.size() > 0 and (fumacas[0]["puffs"] as Array).size() > 0:
@@ -18484,8 +19473,8 @@ func _auditar() -> Dictionary:
 		and int(contagens.get("estandartes", 0)) >= 4,
 		"%d malhas texturizadas, sem textura fora da lista intencional: %s; contraste mín destinos novos %.3f" % [
 			com_textura, str(sem_textura), contraste_novos])
-	_check("custo_nos_fundidos", int(malhas["nos_desenho"]) <= 1275,
-		"%d nós (casas fundidas por destino, ~8 nós/casa)" % int(malhas["nos_desenho"]))
+	_check("custo_nos_fundidos", int(malhas["nos_desenho"]) <= 1340,
+		"%d nós (casas fundidas por destino + 2 NPCs método Nino)" % int(malhas["nos_desenho"]))
 	_check("arquitetura_medieval",
 		int(contagens.get("vigas_enxaimel", 0)) >= 380
 		and int(contagens.get("pontas_viga", 0)) >= 110
@@ -18981,7 +19970,7 @@ func _ready() -> void:
 	var args := OS.get_cmdline_user_args()
 	var auditoria := false
 	for a in ["--auditar", "--capturar", "--rapido", "--rui-noite",
-			"--animacoes", "--vitrais", "--sinos", "--varredura",
+			"--animacoes", "--vitrais", "--sinos", "--varredura", "--dono-taberna",
 			"--fonte", "--praca", "--casas", "--exterior"]:
 		if a in args:
 			auditoria = true
@@ -19029,6 +20018,7 @@ func _ready() -> void:
 		etapa_carregamento.emit(0.8, "A erguer o vilarejo...")
 		await get_tree().process_frame
 	_rui_criar()
+	_dono_criar()
 	if modo_jogo:
 		etapa_carregamento.emit(0.85, "A erguer o vilarejo...")
 		await get_tree().process_frame
@@ -19083,7 +20073,7 @@ func _ready() -> void:
 			ciclo_hora = 9.0
 			_zona_reiniciar_estado()
 		_ciclo_aplicar_visual()
-		print("ZONA INICIAL com Rui, o ferreiro: WASD/setas ou joystick, E falar perto dele, Espaço atacar, Shift esquivar")
+		print("ZONA INICIAL com Rui, o ferreiro, e o Dono da Taberna: WASD/setas ou joystick, E falar perto dele, Espaço atacar, Shift esquivar")
 		return
 	var falhas := 0
 	for c in checks:
@@ -19232,6 +20222,123 @@ func _ready() -> void:
 		_definir_noite(false)
 		print("ANIMACOES capturas prontas checks=", checks.size(),
 			" falhas=", falhas, " info=", anim_info)
+		get_tree().quit(1 if falhas > 0 else 0)
+		return
+	if "--dono-taberna" in OS.get_cmdline_user_args():
+		# Capturas do NPC nº 2 (auditoria VM/Xvfb, não S24).
+		zona_hud.visible = true
+		_definir_noite(false)
+		_zona_reiniciar_estado()
+		dono_congelar = true
+		rui_congelar = true
+		ciclo_hora = 9.0
+		_ciclo_aplicar_visual()
+		_dono_definir_tempo(2.0, true, 0.0)
+		_tab_teleportar_local(Vector2(2.95, -0.95), "terreo",
+			Vector2(0, -1))
+		for i in 10:
+			_tab_atualizar_visual(0.20)
+		_zona_atualizar_interacao()
+		_zona_atualizar_hud()
+		if zona_painel_aviso != null:
+			zona_painel_aviso.visible = false
+		var vd := _cam_tab(Vector2(2.0, -1.7), TAB_BASE_Y + 1.5, 9.5)
+		await _capturar("138-dono-balcao-dia.png", vd[0], vd[1], vd[2])
+		_dono_abrir_dialogo()
+		if zona_painel_aviso != null:
+			zona_painel_aviso.visible = false
+		await _capturar("139-dono-dialogo.png", vd[0], vd[1], vd[2])
+		zona_vida = 50.0
+		zona_energia = 40.0
+		_dono_opcao_dialogo("refeicao")
+		dono_no.aplicar_pose("servir", 1.2, 0.0)
+		await _capturar("140-dono-refeicao.png", vd[0], vd[1], vd[2])
+		_dono_fechar_dialogo()
+		_dono_definir_tempo(33.0, true, 0.0)
+		_tab_teleportar_local(Vector2(0.10, -3.38), "terreo",
+			Vector2(-1, 0))
+		for i in 10:
+			_tab_atualizar_visual(0.20)
+		vd = _cam_tab(Vector2(-1.9, -3.1), TAB_BASE_Y + 1.5, 8.5)
+		await _capturar("141-dono-cozinha.png", vd[0], vd[1], vd[2])
+		_dono_definir_tempo(2.0, true, 0.0)
+		_tab_teleportar_local(Vector2(2.95, -0.95), "terreo",
+			Vector2(0, -1))
+		_dono_abrir_dialogo()
+		zona_energia = 40.0
+		_dono_opcao_dialogo("descanso")
+		for i in 10:
+			_tab_atualizar_visual(0.20)
+		vd = _cam_tab(Vector2(-1.6, 0.6), TAB_BASE_Y + 1.5, 12.5)
+		await _capturar("142-dono-descanso-lareira.png",
+			vd[0], vd[1], vd[2])
+		# Noite de movimento: servir no balcão às 19:00.
+		ciclo_hora = 19.0
+		_ciclo_aplicar_visual()
+		dono_modo = "entardecer"
+		_dono_definir_rotina(2.0, true, 0.0)
+		_tab_teleportar_local(Vector2(2.95, -0.95), "terreo",
+			Vector2(0, -1))
+		for i in 10:
+			_tab_atualizar_visual(0.20)
+		if zona_painel_aviso != null:
+			zona_painel_aviso.visible = false
+		vd = _cam_tab(Vector2(2.0, -1.7), TAB_BASE_Y + 1.5, 9.5)
+		await _capturar("143-dono-balcao-noite.png", vd[0], vd[1], vd[2])
+		# Fecho: chave na porta principal.
+		ciclo_hora = 21.2
+		_ciclo_aplicar_visual()
+		dono_modo = "fecho"
+		_dono_definir_rotina(26.0, true, 0.0)
+		_tab_teleportar_local(Vector2(1.45, 0.40), "terreo",
+			Vector2(1, 0))
+		for i in 10:
+			_tab_atualizar_visual(0.20)
+		vd = _cam_tab(Vector2(2.2, 0.4), TAB_BASE_Y + 1.5, 11.5)
+		await _capturar("144-dono-fecho-porta.png", vd[0], vd[1], vd[2])
+		# Dormindo no quarto 4.
+		dono_modo = "noite"
+		_dono_definir_rotina(50.0, true, 0.0)
+		_tab_teleportar_local(Vector2(1.75, 2.45), "superior",
+			Vector2(-1, 0))
+		for i in 10:
+			_tab_atualizar_visual(0.20)
+		_zona_atualizar_interacao()
+		vd = _cam_tab(Vector2(0.4, 2.8), TAB_BASE_Y + TAB_SUPERIOR_Y + 1.2, 11.5)
+		await _capturar("145-dono-dormindo.png", vd[0], vd[1], vd[2])
+		# Escala Nino/Rui/dono lado a lado (encenação de
+		# auditoria no pátio, não é estado de produção).
+		_definir_noite(false)
+		ciclo_hora = 9.0
+		_ciclo_aplicar_visual()
+		_zona_reiniciar_estado()
+		dono_congelar = true
+		rui_congelar = true
+		_dono_definir_tempo(2.0, true, 0.0)
+		dono_no.position = Vector3(5.2, 0.16, 1.2)
+		dono_no.rotation.y = PI / 4.0
+		dono_no.aplicar_pose("idle", 0.0, 0.0)
+		if dono_rotulo != null:
+			dono_rotulo.visible = false
+		var alvo_rui := _tab_mundo(Vector2(6.7, 0.4))
+		rui_no.position = Vector3(alvo_rui.x - FER_CENTRO.x,
+			TAB_BASE_Y + 0.16 - FER_BASE_Y,
+			alvo_rui.y - FER_CENTRO.y)
+		rui_no.rotation.y = PI / 4.0
+		rui_info["olhar_y"] = 0.0
+		_rui_aplicar_pose("idle", 0.0, 0.0)
+		if rui_rotulo != null:
+			rui_rotulo.visible = false
+		_tab_teleportar_local(Vector2(8.2, -0.4), "terreo",
+			Vector2(0.7, 0.7))
+		for i in 10:
+			_tab_atualizar_visual(0.20)
+		zona_hud.visible = false
+		vd = _cam_tab(Vector2(6.7, 0.4), TAB_BASE_Y + 1.4, 10.5)
+		await _capturar("146-escala-nino-rui-dono.png",
+			vd[0], vd[1], vd[2])
+		print("DONO TABERNA capturas prontas checks=", checks.size(),
+			" falhas=", falhas)
 		get_tree().quit(1 if falhas > 0 else 0)
 		return
 	if "--vitrais" in OS.get_cmdline_user_args():
@@ -20381,18 +21488,28 @@ func _auditoria_integracao() -> void:
 		zona_moedas = 77
 		zona_arco_nivel = 4
 		zona_arco_xp = 37
+		dono_conhecido = true
+		dono_refeicoes = 3
+		dono_descansos = 2
 		if not sistemas.save_game():
 			falhas.append("save")
 		zona_moedas = 1
 		zona_arco_nivel = 1
 		zona_arco_xp = 0
+		dono_conhecido = false
+		dono_refeicoes = 0
+		dono_descansos = 0
 		if not sistemas.load_game() or zona_moedas != 77 \
-				or zona_arco_nivel != 4 or zona_arco_xp != 37:
-			falhas.append("load_arco")
-		# Save v4 antigo sem nível/XP de arco: Nv.1/0 XP.
+				or zona_arco_nivel != 4 or zona_arco_xp != 37 \
+				or not dono_conhecido or dono_refeicoes != 3 \
+				or dono_descansos != 2:
+			falhas.append("load_arco_dono")
+		# Save v4 antigo sem nível/XP de arco nem Dono: Nv.1/0 XP
+		# e dono por conhecer, sem apagar moedas.
 		sistemas._aplicar_estado({"moedas": 77})
-		if zona_arco_nivel != 1 or zona_arco_xp != 0:
-			falhas.append("migracao_arco")
+		if zona_arco_nivel != 1 or zona_arco_xp != 0 \
+				or dono_conhecido or dono_refeicoes != 0:
+			falhas.append("migracao_arco_dono")
 		zona_arco_nivel = 4
 		zona_arco_xp = 37
 		sistemas.save_game()

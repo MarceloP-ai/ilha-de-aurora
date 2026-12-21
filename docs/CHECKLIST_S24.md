@@ -19,11 +19,15 @@ Sessão longa instrumentada: ver `docs/PROVA_APARELHO.md`
 - [ ] Save antigo migra e continua no vilarejo
 - [ ] Praça/mercado/fonte, catedral por dentro, Taberna do Lume
 - [ ] Rui: rotina de dia, diálogo/reparo, loja FECHADO à noite, sono
+- [ ] Dono da Taberna: balcão/cozinha/despensa de dia, movimento
+      ao entardecer, fecho 21:00, dorme no quarto, reabre de
+      manhã; prompt/diálogo com o polegar, refeição 8◉/quarto
+      12◉/descanso 4◉ sem cobrança dupla, cabeça = Nino
 - [ ] Treino: espada/esquiva/arco com o polegar; mira treme,
       arrasto/joystick compensa, cancelar funciona, HUD
       mostra Arco Nv./XP/estabilidade
 - [ ] Mochila/Configurações/modo foto abrem e fecham sem prender toque
-- [ ] FPS praça ____ / catedral ____ / loja do Rui ____ / noite ____
+- [ ] FPS praça ____ / catedral ____ / loja do Rui ____ / taberna ____ / noite ____
 
 ## FPS por zona antiga (legado, fora do caminho inicial)
 - [ ] Praia sul / destroços: ____ FPS

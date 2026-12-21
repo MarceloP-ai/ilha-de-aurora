@@ -4,7 +4,7 @@
 
 Aventura 3D medieval em câmara ortográfica isométrica (~45°/45°), estilo diorama de brinquedo em miniatura, feita em **Godot 4.7.2** para **Android em paisagem**.
 
-**Zona inicial (2026-12-21, decisão do Marcelo):** praia e premissa do naufrágio abandonadas. **Nino**, 19 anos, curioso, corajoso e teimoso, começa junto ao portão sul do vilarejo medieval e explora praça/mercado, catedral, Taberna do Lume, loja do ferreiro Rui (único NPC, rotina dia/noite) e campo de treino, com ciclo dia/noite, Mochila, Configurações, modo foto e save com migração do save antigo (legado preservado). A ilha antiga fica arquivada no código, fora do caminho inicial. O pet **Puff** continua adiado.
+**Zona inicial (2026-12-21, decisão do Marcelo):** praia e premissa do naufrágio abandonadas. **Nino**, 19 anos, curioso, corajoso e teimoso, começa junto ao portão sul do vilarejo medieval e explora praça/mercado, catedral, Taberna do Lume, loja do ferreiro Rui e Taberna do Lume com o seu dono (2 NPCs, rotinas dia/noite; refeição 8◉, quarto 12◉, descanso curto 4◉) e campo de treino, com ciclo dia/noite, Mochila, Configurações, modo foto e save com migração do save antigo (legado preservado). A ilha antiga fica arquivada no código, fora do caminho inicial. O pet **Puff** continua adiado.
 
 Sem copiar nenhum jogo, personagem ou mundo existente.
 

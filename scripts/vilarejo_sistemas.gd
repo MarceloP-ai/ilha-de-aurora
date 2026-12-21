@@ -358,6 +358,9 @@ func _estado_vila() -> Dictionary:
 		"arco_xp": vila.zona_arco_xp,
 		"rui_conhecido": vila.rui_conhecido,
 		"forja_conhecida": vila.rui_forja_conhecida,
+		"dono_conhecido": vila.dono_conhecido,
+		"dono_refeicoes": vila.dono_refeicoes,
+		"dono_descansos": vila.dono_descansos,
 		"ordem_mochila": _ordem_mochila.duplicate()}
 
 
@@ -387,6 +390,10 @@ func _aplicar_estado(d: Dictionary) -> void:
 		vila.zona_arco_xp = 0
 	vila.rui_conhecido = bool(d.get("rui_conhecido", false))
 	vila.rui_forja_conhecida = bool(d.get("forja_conhecida", false))
+	# Save v4 antigo sem o Dono da Taberna: começa por conhecer.
+	vila.dono_conhecido = bool(d.get("dono_conhecido", false))
+	vila.dono_refeicoes = maxi(0, int(d.get("dono_refeicoes", 0)))
+	vila.dono_descansos = maxi(0, int(d.get("dono_descansos", 0)))
 	if d.get("ordem_mochila") is Array:
 		var ordem: Array = d["ordem_mochila"]
 		if ordem.size() == _ordem_mochila.size():
@@ -397,6 +404,8 @@ func _aplicar_estado(d: Dictionary) -> void:
 			vila._zona_altura_jogador(vila.zona_jogador_pos),
 			vila.zona_jogador_pos.y)
 	vila._ciclo_aplicar_visual()
+	if vila.has_method("_dono_sincronizar_hora"):
+		vila._dono_sincronizar_hora(true)
 	vila._zona_atualizar_hud()
 
 
