@@ -28,7 +28,7 @@ extends Node
 const IlhaGohud := preload("res://ui/ilha_gohud.gd")
 const NinoCorrendo := preload("res://ui/nino_correndo_dados.gd")
 const LoadingLume := preload("res://ui/loading_lume_dados.gd")
-const CENA_JOGO := "res://scenes/main.tscn"
+const CENA_JOGO := "res://scenes/vilarejo_medieval.tscn"
 const TEMPO_MINIMO := 0.9
 const TEMPO_FADE := 0.35
 # Fluidez da silhueta (2026-12-17): delta da animacao
@@ -61,26 +61,15 @@ const PES_Y := 90.0
 const TAMANHO_CORREDOR := 96.0
 const SEPARACAO_PISTA_BARRA := 8.0
 const DICAS: Array[String] = [
-	"Explore a ilha para achar destroços do cruzeiro.",
-	"Sucata dos destroços ajuda a fazer ferramentas.",
-	"Use o Machado para cortar árvores.",
-	"Use a Picareta para quebrar pedras e minério.",
-	"Pedrinhas soltas podem ser pegas com a mão.",
-	"Amontoados de folhas dão folhas em dois toques.",
-	"Arbustos dão folhas e madeira com as mãos.",
-	"Abra a Mochila para fazer itens e ferramentas.",
-	"Guarde madeira e folhas para a primeira noite.",
-	"À noite, fique perto da fogueira para se aquecer.",
-	"A tocha também ajuda contra o frio da noite.",
-	"Faça um abrigo para passar a noite com segurança.",
-	"Durma na cama à noite para acordar de manhã.",
-	"Perto da mesa, você pode fazer a fogueira forte.",
-	"Ferramentas gastam com o uso e podem ser reparadas.",
-	"Cada estação muda a chuva e o tempo da ilha.",
-	"A chuva de verão pode trazer vento e raios.",
-	"Gire os espelhos para levar a luz ao cristal.",
-	"Fale com o viking para ajudar a consertar o barco.",
-	"O escudo e a armadura do viking protegem do frio.",
+	"Bem-vindo ao vilarejo: siga o objetivo no topo.",
+	"A Taberna do Lume fica perto do portão sul.",
+	"Na praça, o mercado e a fonte são o coração da vila.",
+	"A catedral pode ser explorada por dentro.",
+	"Rui, o ferreiro, repara o equipamento de treino.",
+	"A loja do Rui fecha à noite; volte de manhã.",
+	"No campo de treino, pratique espada, esquiva e arco.",
+	"O relógio mostra a hora do vilarejo.",
+	"Abra a Mochila para ver e organizar os itens.",
 	"O jogo salva sozinho a cada minuto.",
 	"Você também pode salvar nas Configurações.",
 ]

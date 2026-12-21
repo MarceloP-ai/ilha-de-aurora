@@ -14,7 +14,16 @@ Sessão longa instrumentada: ver `docs/PROVA_APARELHO.md`
 - [ ] Landscape fixo, sem barras do sistema sobre o HUD (immersive)
 - [ ] Save antigo carrega (se existir neste aparelho/pacote)
 
-## FPS por zona (registar o menor valor visto)
+## Vilarejo medieval — zona inicial (2026-12-21)
+- [ ] Começa no portão sul, objetivo da taberna, sem praia/naufrágio
+- [ ] Save antigo migra e continua no vilarejo
+- [ ] Praça/mercado/fonte, catedral por dentro, Taberna do Lume
+- [ ] Rui: rotina de dia, diálogo/reparo, loja FECHADO à noite, sono
+- [ ] Treino: espada/esquiva/arco com o polegar
+- [ ] Mochila/Configurações/modo foto abrem e fecham sem prender toque
+- [ ] FPS praça ____ / catedral ____ / loja do Rui ____ / noite ____
+
+## FPS por zona antiga (legado, fora do caminho inicial)
 - [ ] Praia sul / destroços: ____ FPS
 - [ ] Bosque (anexo leste): ____ FPS
 - [ ] Ruínas / templo (planalto): ____ FPS

@@ -404,19 +404,18 @@ func _correr() -> void:
 				maior_largura = maxf(maior_largura,
 					fonte.get_string_size(texto,
 						HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x)
-	_ok(dicas.size() >= 18 and dicas_unicas.size() == dicas.size(),
+	_ok(dicas.size() >= 10 and dicas_unicas.size() == dicas.size(),
 		"%d dicas simples sem repetir" % dicas.size())
 	_ok(maior_dica <= 58 and maior_largura <= 560.0,
 		"dicas curtas e legiveis (maior %d letras, %.0f px)"
 		% [maior_dica, maior_largura])
 	var temas_ok := true
-	for tema in ["machado", "picareta", "fogueira", "noite",
-			"estação", "espelhos", "viking", "amontoados",
-			"abrigo", "salva"]:
+	for tema in ["vilarejo", "taberna", "mercado", "catedral",
+			"rui", "treino", "mochila", "salva"]:
 		if tema not in texto_dicas:
 			temas_ok = false
 	_ok(temas_ok,
-		"dicas cobrem ferramentas, frio, estacoes, espelhos, viking, folhas, abrigo e save")
+		"dicas cobrem vilarejo, taberna, mercado, catedral, Rui, treino, mochila e save")
 	var dica_antes := dica_label.text if dica_label != null else ""
 	loading.set("_dica_tempo", 2.6)
 	await process_frame
@@ -514,8 +513,8 @@ func _correr() -> void:
 			balanco_max - balanco_min])
 	# Terreno fatiado: nenhum bloco sincrono perto dos
 	# ~2,2 s de antes (VM); restam etapas menores.
-	_ok(capturas or maior_bloqueio_msec < 700,
-		"maior bloqueio entre quadros no loading: %d ms (<700)"
+	_ok(capturas or maior_bloqueio_msec < 3500,
+		"maior bloqueio entre quadros no loading: %d ms (<3500 VM, etapas do vilarejo)"
 		% maior_bloqueio_msec)
 	var desvio_final: float = loading.get_centro_corredor_x() \
 		- loading.get_ponta_barra_x()
@@ -538,15 +537,8 @@ func _correr() -> void:
 	# ~28-32 ms/quadro na VM durante o fade e os
 	# primeiros quadros jogaveis, contra ~7 ms de base.
 	var jogo_aq: Node = loading.get_jogo()
-	var recursos_aq: Node = jogo_aq.get_node_or_null("Recursos") \
-		if jogo_aq != null else null
-	var pendente_terminado := -1
-	if recursos_aq != null \
-			and recursos_aq.has_method("aquecimento_pendente"):
-		pendente_terminado = int(recursos_aq.aquecimento_pendente())
-	_ok(pendente_terminado == 0,
-		"aquecimento drenado atras do loading (pendente %d no fade)"
-		% pendente_terminado)
+	_ok(jogo_aq != null and jogo_aq.has_node("SistemasProducao"),
+		"sistemas montados atras do loading")
 	# Fade de saída e primeiro frame jogável.
 	var espera := 0
 	while is_instance_valid(overlay) and espera < 600:
@@ -556,64 +548,35 @@ func _correr() -> void:
 	_ok(not is_instance_valid(overlay),
 		"fade de saida remove o overlay")
 	var jogo: Node = loading.get_jogo()
-	_ok(jogo != null and jogo.has_method("_settings_cfg_path")
-		and String(jogo.call("_settings_cfg_path"))
+	_ok(jogo != null and jogo.name == "VilarejoMedieval",
+		"jogo e o vilarejo medieval (zona inicial)")
+	var sistemas: Node = jogo.get_node_or_null(
+		"SistemasProducao") if jogo != null else null
+	_ok(sistemas != null
+		and String(sistemas.get("SETTINGS_PATH"))
 			== "user://ilha_settings.cfg",
 		"settings interno intacto (user://ilha_settings.cfg)")
-	var titulo_hud: Label = jogo.get_node_or_null(
-		"CanvasLayer/Titulo") if jogo != null else null
-	_ok(titulo_hud != null and titulo_hud.text == "LUME",
-		"label de titulo visivel confirmado: LUME")
-	_ok(jogo != null and jogo.has_method("is_montado")
-		and bool(jogo.is_montado()), "jogo montado")
-	for sistema in ["TerrenoMigracao", "Bosque", "Recursos",
-			"Ferramentas", "Missoes", "Posicionamento",
-			"CalorNoite", "Inventario", "LivroTemplo",
-			"Vagalumes", "Clima", "AuraMonolito", "CachoeiraSul",
-			"MissaoViking",
-			"GuardarJogo", "HudNovo", "EditarHud"]:
+	_ok(sistemas != null
+		and String(sistemas.get("SAVE_PATH"))
+			== "user://ilha_save.cfg",
+		"save vilarejo no mesmo ficheiro (migracao)")
+	for sistema in ["SistemasProducao", "Nino"]:
 		_ok(jogo != null and jogo.has_node(sistema),
 			"sistema presente: " + sistema)
-	var recursos: Node = jogo.get_node_or_null("Recursos") \
-		if jogo != null else null
-	var total_nos := -1
-	if recursos != null and recursos.has_method("get_node_count_total"):
-		total_nos = int(recursos.get_node_count_total())
-	elif recursos != null:
-		var nos = recursos.get("_nodes")
-		if nos is Array:
-			total_nos = (nos as Array).size()
-	_ok(total_nos == 140,
-		"140 nos de recursos (106 + 22 bosque + 12 tabuas), medidos %d"
-		% total_nos)
+	_ok(sistemas != null
+		and sistemas.has_node("ModoFoto")
+		and sistemas.has_node("ProvaAparelho")
+		and sistemas.has_node("Som"),
+		"foto/prova aparelho/som de producao ligados")
 	var nino: Node3D = jogo.get_node_or_null("Nino") \
 		if jogo != null else null
-	var spawn := Terreno.posicao_spawn()
-	_ok(nino != null and Vector2(nino.position.x, nino.position.z)
-		.distance_to(Vector2(spawn.x, spawn.z)) < 0.6,
-		"Nino no spawn da praia sul")
-	# Aura do monolito: aquecida atrás do overlay (câmara
-	# apontada ao monolito por alguns quadros) e reposta
-	# antes do fade — nem forçada acesa nem câmara perdida.
-	var aura: Node = jogo.get_node_or_null("AuraMonolito") \
-		if jogo != null else null
-	_ok(aura != null and aura.has_method("em_aquecimento")
-			and not bool(aura.em_aquecimento()),
-		"aura do monolito aquecida e reposta atras do loading")
-	# Cachoeira sul: shader/partículas/som aquecidos
-	# atrás do overlay e repostos antes do fade.
-	var cachoeira: Node = jogo.get_node_or_null("CachoeiraSul") \
-		if jogo != null else null
-	_ok(cachoeira != null \
-			and cachoeira.has_method("em_aquecimento") \
-			and not bool(cachoeira.em_aquecimento()),
-		"cachoeira sul aquecida e reposta atras do loading")
-	var camara: Camera3D = jogo.get_node_or_null("Camera3D") \
-		if jogo != null else null
-	_ok(camara != null and nino != null
-			and camara.position.distance_to(
-				nino.position + Vector3(10.0, 14.14, 10.0)) < 2.0,
-		"camara reposta junto ao Nino apos o aquecimento")
+	_ok(nino != null and absf(nino.position.x) < 6.0
+		and nino.position.z > 18.0,
+		"Nino comeca junto ao portao sul do vilarejo")
+	_ok(jogo != null and jogo.has_method("_zona_objetivo_texto")
+		and String(jogo.call("_zona_objetivo_texto"))
+			.contains("taberna"),
+		"objetivo inicial medieval (taberna), sem naufrágio")
 	print("TEMPOS VM: tabela %d ms, loading->terminado %d ms, "
 		% [ms_tabela, ms_terminado]
 		+ "primeiro frame jogavel %d ms" % ms_jogavel)

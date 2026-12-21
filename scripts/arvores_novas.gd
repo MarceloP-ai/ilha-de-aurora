@@ -16,6 +16,9 @@ extends RefCounted
 ## 11 folha mangue, 12 casca mangue, 13 folha muda,
 ## 14 solo, 15 petala. UV2.x vento, UV2.y brilho
 ## (flor/fruta; negativo = interior da copa, sem rim).
+## PREVIA 2026-12-20 (manha): LOD longe por variante
+## (nucleo + ~96 escamas grandes, ~450 tris vs ~1.400),
+## troca a 34 m da camara; so nesta copia da previa.
 
 const CEL_FOLHA_CARVALHO := 0
 const CEL_CASCA_CARVALHO := 1
@@ -99,6 +102,73 @@ static func dados(variante: String = "A_carvalho") -> Dictionary:
 	_cache[chave] = d
 	return d
 
+const CEL_LOD := {
+	"A_carvalho": [0, 1], "B_pinheiro": [2, 3],
+	"C_palmeira": [4, 5], "D_ipe": [6, 7],
+	"E_frutifera": [8, 1], "F_outono": [10, 1],
+	"G_mangue": [11, 12], "H_muda": [13, 7]}
+const LOD_DISTANCIA := 34.0
+
+static func dados_lod(variante: String = "A_carvalho") -> Dictionary:
+	if not VARIANTES.has(variante):
+		variante = "A_carvalho"
+	var chave := "lod_" + variante
+	if _cache.has(chave):
+		return _cache[chave]
+	var perto := dados(variante)
+	var aabb: AABB = perto["aabb"]
+	var altura_t: float = perto["altura"]
+	var cel_folha: int = CEL_LOD[variante][0]
+	var cel_casca: int = CEL_LOD[variante][1]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(variante) + 777
+	var cb := Construtor.new()
+	var raio_copa := maxf(aabb.size.x, aabb.size.z) * 0.5
+	_solo(cb, rng, raio_copa * 0.72, CEL_SOLO)
+	if variante == "B_pinheiro":
+		_prisma(cb, Vector3(0, -0.05, 0), Vector3(0, altura_t * 0.96, 0),
+				0.26, 0.06, 6, cel_casca, 0.05, 0.6, 0.35)
+		for andar in 5:
+			var t := float(andar) / 4.0
+			var y := lerpf(altura_t * 0.26, altura_t * 0.86, t)
+			var r := lerpf(raio_copa, raio_copa * 0.30, pow(t, 0.85))
+			var lados := 9
+			for k in lados:
+				var a0 := float(k) / float(lados) * TAU
+				var a1 := float(k + 1) / float(lados) * TAU
+				cb.quad(Vector3(cos(a0) * r * 0.22, y + 0.52, sin(a0) * r * 0.22),
+						Vector3(cos(a1) * r * 0.22, y + 0.52, sin(a1) * r * 0.22),
+						Vector3(cos(a1) * r, y - 0.30, sin(a1) * r),
+						Vector3(cos(a0) * r, y - 0.30, sin(a0) * r),
+						Vector3(cos(a0), 0.75, sin(a0)).normalized(),
+						cel_folha,
+						Rect2(float(k) / float(lados) * 0.9, 0.1, 0.09, 0.8),
+						[_cinza(1.14), _cinza(1.14), _cinza(0.78), _cinza(0.78)],
+						[0.35, 0.35, 0.8, 0.8])
+			for k in 9:
+				var a := rng.randf_range(0, TAU)
+				_folha(cb, Vector3(cos(a) * r * 0.94, y - 0.18, sin(a) * r * 0.94),
+						Vector3(cos(a), -0.55, sin(a)),
+						Vector3(cos(a) * 0.5, 0.85, sin(a) * 0.5),
+						0.72, 0.38, cel_folha, _cinza(0.95),
+						0.75, rng, true)
+	else:
+		var centro_copa := Vector3(aabb.get_center().x,
+				altura_t * 0.74, aabb.get_center().z)
+		_prisma(cb, Vector3(0, -0.05, 0),
+				Vector3(centro_copa.x, altura_t * 0.58, centro_copa.z),
+				0.32, 0.17, 6, cel_casca, 0.04, 0.6, 0.5)
+		var raios := Vector3(raio_copa * 0.94, altura_t * 0.24,
+				raio_copa * 0.94)
+		_nucleo_copa(cb, centro_copa, raios * 0.98, cel_folha)
+		_copa(cb, centro_copa, raios, 96, cel_folha, rng,
+				Color(1, 1, 1), 1.04)
+	var mesh := cb.construir_mesh()
+	var d := {"mesh": mesh, "tris": cb.triangulos(), "variante": variante}
+	_cache[chave] = d
+	return d
+
+
 static func construir(pai: Node,
 		material_fantasma: Material = null,
 		variante: String = "A_carvalho") -> Dictionary:
@@ -118,6 +188,22 @@ static func construir(pai: Node,
 		else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	pai.add_child(mi)
 	if material_fantasma == null:
+		mi.visibility_range_end = LOD_DISTANCIA
+		mi.visibility_range_end_margin = 0.0
+		mi.visibility_range_fade_mode = \
+			GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+		var lod := MeshInstance3D.new()
+		lod.name = "ArvoreNova_" + variante + "_LOD"
+		lod.mesh = dados_lod(variante)["mesh"]
+		lod.material_override = material()
+		lod.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		lod.visibility_range_begin = LOD_DISTANCIA
+		lod.visibility_range_begin_margin = 0.0
+		lod.visibility_range_end = 150.0
+		lod.visibility_range_end_margin = 0.0
+		lod.visibility_range_fade_mode = \
+			GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+		pai.add_child(lod)
 		var forma := CollisionShape3D.new()
 		forma.name = "ColisaoTronco"
 		var cilindro := CylinderShape3D.new()
@@ -469,7 +555,7 @@ static func _construir_cb(variante: String) -> Construtor:
 					CEL_CASCA_CARVALHO, 1.45, 1.15)
 			_nucleo_copa(cb, Vector3(0.10, 4.15, 0.05), Vector3(1.08, 0.72, 1.08), CEL_FOLHA_CARVALHO)
 			_copa(cb, Vector3(0.10, 4.15, 0.05), Vector3(1.95, 1.30, 1.95),
-					274, CEL_FOLHA_CARVALHO, rng, Color(1, 1, 1), 0.60)
+					242, CEL_FOLHA_CARVALHO, rng, Color(1, 1, 1), 0.64)
 		"B_pinheiro":
 			_solo(cb, rng, 1.35, CEL_SOLO)
 			_raizes(cb, rng, CEL_CASCA_PINHEIRO, 5, 0.65, 0.30)
@@ -494,7 +580,7 @@ static func _construir_cb(variante: String) -> Construtor:
 							Rect2(float(k) / float(lados) * 0.9, 0.1, 0.09, 0.8),
 							[_cinza(1.14), _cinza(1.14), _cinza(0.78), _cinza(0.78)],
 							[0.35, 0.35, 0.8, 0.8])
-				for k in 30:
+				for k in 26:
 					var a := rng.randf_range(0, TAU)
 					var pos := Vector3(cos(a) * r * rng.randf_range(0.82, 1.02),
 							y - 0.22 + rng.randf_range(-0.06, 0.16), sin(a) * r)
@@ -583,7 +669,7 @@ static func _construir_cb(variante: String) -> Construtor:
 			cb.brilho = 0.55
 			_nucleo_copa(cb, Vector3(-0.08, 3.95, 0), Vector3(1.03, 0.65, 1.03), CEL_FLOR_IPE)
 			_copa(cb, Vector3(-0.08, 3.95, 0), Vector3(1.85, 1.18, 1.85),
-					262, CEL_FLOR_IPE, rng, Color(1, 1, 1), 0.58)
+					232, CEL_FLOR_IPE, rng, Color(1, 1, 1), 0.62)
 			cb.brilho = 0.0
 			_copa(cb, Vector3(-0.08, 3.80, 0), Vector3(1.55, 0.95, 1.55),
 					42, CEL_FOLHA_CARVALHO, rng, Color(0.95, 1.0, 0.9), 0.62)
@@ -595,7 +681,7 @@ static func _construir_cb(variante: String) -> Construtor:
 			_galhos(cb, rng, Vector3(0.06, 1.90, 0), 5, CEL_CASCA_CARVALHO, 1.15, 0.95)
 			_nucleo_copa(cb, Vector3(0.06, 3.55, 0), Vector3(0.94, 0.68, 0.94), CEL_FOLHA_FRUTIFERA)
 			_copa(cb, Vector3(0.06, 3.55, 0), Vector3(1.70, 1.22, 1.70),
-					257, CEL_FOLHA_FRUTIFERA, rng, Color(1, 1, 1), 0.57)
+					228, CEL_FOLHA_FRUTIFERA, rng, Color(1, 1, 1), 0.61)
 			cb.brilho = 0.7
 			for i in 18:
 				var a := rng.randf_range(0, TAU)
@@ -613,7 +699,7 @@ static func _construir_cb(variante: String) -> Construtor:
 					CEL_CASCA_CARVALHO, 1.40, 1.10)
 			_nucleo_copa(cb, Vector3(-0.12, 4.25, 0.04), Vector3(1.05, 0.71, 1.05), CEL_FOLHA_OUTONO)
 			_copa(cb, Vector3(-0.12, 4.25, 0.04), Vector3(1.90, 1.28, 1.90),
-					272, CEL_FOLHA_OUTONO, rng, Color(1, 1, 1), 0.58)
+					240, CEL_FOLHA_OUTONO, rng, Color(1, 1, 1), 0.62)
 		"G_mangue":
 			_solo(cb, rng, 1.45, CEL_SOLO)
 			# raizes em arco (escoras) em dois trechos
@@ -636,7 +722,7 @@ static func _construir_cb(variante: String) -> Construtor:
 			_galhos(cb, rng, Vector3(0.05, 2.30, 0), 5, CEL_CASCA_MANGUE, 1.25, 0.95)
 			_nucleo_copa(cb, Vector3(0.05, 3.85, 0), Vector3(1.00, 0.61, 1.00), CEL_FOLHA_MANGUE)
 			_copa(cb, Vector3(0.05, 3.85, 0), Vector3(1.80, 1.10, 1.80),
-					246, CEL_FOLHA_MANGUE, rng, Color(1, 1, 1), 0.58)
+					218, CEL_FOLHA_MANGUE, rng, Color(1, 1, 1), 0.62)
 		"H_muda":
 			_solo(cb, rng, 0.85, CEL_SOLO)
 			_prisma(cb, Vector3(0, -0.04, 0), Vector3(0.04, 1.45, 0),
@@ -644,7 +730,7 @@ static func _construir_cb(variante: String) -> Construtor:
 			_galhos(cb, rng, Vector3(0.04, 1.28, 0), 5, CEL_CASCA_CLARA, 0.62, 0.62)
 			_nucleo_copa(cb, Vector3(0.04, 2.24, 0), Vector3(0.58, 0.48, 0.58), CEL_FOLHA_MUDA)
 			_copa(cb, Vector3(0.04, 2.30, 0), Vector3(1.06, 0.88, 1.06),
-					178, CEL_FOLHA_MUDA, rng, Color(1, 1, 1), 0.50)
+					158, CEL_FOLHA_MUDA, rng, Color(1, 1, 1), 0.53)
 			# estaca de apoio + amarra
 			_prisma(cb, Vector3(0.32, -0.04, 0.10), Vector3(0.32, 1.30, 0.10),
 					0.038, 0.034, 6, CEL_CASCA_CLARA, 0.0, 0.85, 0.7, true)

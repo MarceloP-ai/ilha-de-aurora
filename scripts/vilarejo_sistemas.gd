@@ -1,0 +1,460 @@
+extends Node
+## Sistemas de produção ligados ao vilarejo medieval (zona
+## inicial, 2026-12-21): save com migração do save da ilha,
+## Configurações/acessibilidade, Mochila, modo foto, som e
+## prova de aparelho — reaproveitando os módulos existentes
+## (sound.gd, modo_foto.gd, prova_aparelho.gd) e os mesmos
+## ficheiros user://ilha_save.cfg / ilha_settings.cfg, para
+## nenhum dado antigo ficar escondido com a virada medieval.
+
+const SAVE_PATH := "user://ilha_save.cfg"
+const SAVE_BACKUP := "user://ilha_save.cfg.bak"
+const SETTINGS_PATH := "user://ilha_settings.cfg"
+const SAVE_VERSION := 4
+
+var vila: Node = null
+var _som: Node = null
+var _foto: Node = null
+var _prova: Node = null
+var _camada: CanvasLayer
+var _painel: PanelContainer
+var _titulo: Label
+var _corpo: VBoxContainer
+var _modo := ""
+var _som_on := true
+var _vibracao_on := true
+var _texto_escala := 1.0
+var _reduzir_movimento := false
+var _limite_fps := 60
+var _autosave_t := 0.0
+var _ordem_mochila: Array = ["pao", "maca", "fruta",
+	"espada_treino", "escudo_treino", "arco_treino",
+	"flechas_treino"]
+var _selecionado := -1
+
+const NOMES := {
+	"pao": "Pão", "maca": "Maçã", "fruta": "Fruta",
+	"espada_treino": "Espada de treino",
+	"escudo_treino": "Escudo de treino",
+	"arco_treino": "Arco de treino",
+	"flechas_treino": "Flechas de treino"}
+
+
+func setup(vila_node: Node) -> void:
+	vila = vila_node
+	_carregar_settings()
+	_som = preload("res://scripts/sound.gd").new()
+	_som.name = "Som"
+	add_child(_som)
+	_som.set_enabled(_som_on)
+	_som.set_vibration_enabled(_vibracao_on)
+	_camada = CanvasLayer.new()
+	_camada.layer = 60
+	add_child(_camada)
+	_criar_botoes()
+	_criar_painel()
+	# Modo foto de produção, com adaptadores de hora/clima.
+	_foto = preload("res://ui/modo_foto.gd").new()
+	_foto.name = "ModoFoto"
+	add_child(_foto)
+	_foto.setup(vila, _camada, vila.cam, vila.zona_jogador,
+		self, self)
+	if _foto.has_method("set_acessibilidade"):
+		_foto.set_acessibilidade(_texto_escala, false, _reduzir_movimento)
+	_prova = preload("res://scripts/prova_aparelho.gd").new()
+	_prova.name = "ProvaAparelho"
+	add_child(_prova)
+	_prova.setup(vila.zona_jogador, self, self)
+	_aplicar_settings()
+	# Save antigo da ilha: migra já no arranque para o
+	# vilarejo, preservando todas as secções como legado.
+	if FileAccess.file_exists(SAVE_PATH):
+		var cfg := ConfigFile.new()
+		if cfg.load(SAVE_PATH) == OK \
+				and int(cfg.get_value("meta", "version", 0)) < SAVE_VERSION:
+			_migrar_save_antigo(cfg)
+			_aviso("Save antigo migrado: bem-vindo ao vilarejo!")
+
+
+func get_hour() -> float:
+	return float(vila.ciclo_hora)
+
+
+func get_night_factor() -> float:
+	return 1.0 if bool(vila.noite_atual) else 0.0
+
+
+func get_phase_name() -> String:
+	var h := fmod(float(vila.ciclo_hora), 24.0)
+	if h >= 21.0 or h < 5.5:
+		return "Noite"
+	if h >= 17.5:
+		return "Entardecer"
+	if h < 7.0:
+		return "Amanhecer"
+	return "Dia"
+
+
+func get_dia() -> int:
+	return 0
+
+
+func get_estacao_nome() -> String:
+	return "Primavera"
+
+
+func get_estado_nome() -> String:
+	return "Céu limpo"
+
+
+func play_sound(nome: String) -> void:
+	if _som != null and _som.has_method("play"):
+		_som.play(nome)
+
+
+func vibrate(ms: int = 60) -> void:
+	if _som != null and _som.has_method("vibrate"):
+		_som.vibrate(ms)
+
+
+func _aviso(texto: String) -> void:
+	if vila != null and vila.has_method("_zona_aviso"):
+		vila._zona_aviso(texto)
+
+
+func _process(delta: float) -> void:
+	_autosave_t += delta
+	if _autosave_t >= 60.0:
+		_autosave_t = 0.0
+		save_game(true)
+
+
+func _criar_botoes() -> void:
+	var mochila := Button.new()
+	mochila.text = "Mochila"
+	mochila.custom_minimum_size = Vector2(150, 54)
+	mochila.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	mochila.offset_left = -330
+	mochila.offset_right = -180
+	mochila.offset_top = 96
+	mochila.offset_bottom = 150
+	mochila.pressed.connect(func() -> void: _abrir("mochila"))
+	_camada.add_child(mochila)
+	var config := Button.new()
+	config.text = "Configurações"
+	config.custom_minimum_size = Vector2(170, 54)
+	config.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	config.offset_left = -170
+	config.offset_right = -16
+	config.offset_top = 96
+	config.offset_bottom = 150
+	config.pressed.connect(func() -> void: _abrir("config"))
+	_camada.add_child(config)
+
+
+func _criar_painel() -> void:
+	_painel = PanelContainer.new()
+	_painel.set_anchors_preset(Control.PRESET_CENTER)
+	_painel.offset_left = -320
+	_painel.offset_right = 320
+	_painel.offset_top = -300
+	_painel.offset_bottom = 300
+	_painel.visible = false
+	_camada.add_child(_painel)
+	var margem := MarginContainer.new()
+	for lado in ["margin_left", "margin_right",
+			"margin_top", "margin_bottom"]:
+		margem.add_theme_constant_override(lado, 24)
+	_painel.add_child(margem)
+	var caixa := VBoxContainer.new()
+	caixa.add_theme_constant_override("separation", 12)
+	margem.add_child(caixa)
+	_titulo = Label.new()
+	_titulo.add_theme_font_size_override("font_size", 34)
+	caixa.add_child(_titulo)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(560, 420)
+	caixa.add_child(scroll)
+	_corpo = VBoxContainer.new()
+	_corpo.add_theme_constant_override("separation", 10)
+	_corpo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.add_child(_corpo)
+	var fechar := Button.new()
+	fechar.text = "Fechar"
+	fechar.custom_minimum_size = Vector2(0, 56)
+	fechar.pressed.connect(_fechar)
+	caixa.add_child(fechar)
+
+
+func _limpar_corpo() -> void:
+	for filho in _corpo.get_children():
+		filho.queue_free()
+
+
+func _linha(texto: String) -> Label:
+	var l := Label.new()
+	l.text = texto
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.add_theme_font_size_override("font_size",
+		int(24.0 * _texto_escala))
+	_corpo.add_child(l)
+	return l
+
+
+func _botao(texto: String, acao: Callable) -> Button:
+	var b := Button.new()
+	b.text = texto
+	b.custom_minimum_size = Vector2(0, 54)
+	b.add_theme_font_size_override("font_size",
+		int(24.0 * _texto_escala))
+	b.pressed.connect(acao)
+	_corpo.add_child(b)
+	return b
+
+
+func _abrir(modo: String) -> void:
+	_modo = modo
+	_painel.visible = true
+	_limpar_corpo()
+	if modo == "mochila":
+		_titulo.text = "Mochila do Nino"
+		_linha("Moedas: %d   Vida: %d   Energia: %d" % [
+			int(vila.zona_moedas), int(vila.zona_vida),
+			int(vila.zona_energia)])
+		_linha("Toque num item para selecionar e noutro "
+			+ "para trocar de lugar. Comida pode ser comida.")
+		for i in _ordem_mochila.size():
+			var id := String(_ordem_mochila[i])
+			var qtd := int(vila.zona_inventario.get(id, 0))
+			var marca := "▶ " if i == _selecionado else ""
+			_botao("%s%s × %d" % [marca,
+				String(NOMES.get(id, id)), qtd],
+				func(idx := i) -> void: _tocar_item(idx))
+	else:
+		_titulo.text = "Configurações"
+		_botao("Som: %s" % ("ligado" if _som_on else "desligado"),
+			func() -> void:
+				_som_on = not _som_on
+				_aplicar_settings()
+				_abrir("config"))
+		_botao("Vibração: %s" % ("ligada" if _vibracao_on
+			else "desligada"),
+			func() -> void:
+				_vibracao_on = not _vibracao_on
+				_aplicar_settings()
+				_abrir("config"))
+		_botao("Texto: %d%%" % int(_texto_escala * 100.0),
+			func() -> void:
+				_texto_escala = 1.15 if _texto_escala < 1.1 \
+					else (1.30 if _texto_escala < 1.2 else 1.0)
+				_aplicar_settings()
+				_abrir("config"))
+		_botao("Reduzir movimento: %s" % ("ligado"
+			if _reduzir_movimento else "desligado"),
+			func() -> void:
+				_reduzir_movimento = not _reduzir_movimento
+				_aplicar_settings()
+				_abrir("config"))
+		_botao("Limite de FPS: %d" % _limite_fps,
+			func() -> void:
+				_limite_fps = 120 if _limite_fps == 60 else 60
+				_aplicar_settings()
+				_abrir("config"))
+		_botao("Guardar progresso", func() -> void:
+			_aviso("Progresso guardado." if save_game()
+				else "Não consegui guardar."))
+		_botao("Carregar progresso", func() -> void:
+			_aviso("Progresso carregado." if load_game()
+				else "Sem save válido.")
+			_fechar())
+		_botao("Prova do aparelho: %s" % ("ligada"
+			if _prova != null and _prova.is_ativo()
+			else "desligada"),
+			func() -> void:
+				if _prova != null:
+					_prova.set_ativo(not _prova.is_ativo())
+				_abrir("config"))
+		_botao("Reiniciar sessão", func() -> void:
+			get_tree().reload_current_scene())
+
+
+func _tocar_item(idx: int) -> void:
+	if _selecionado < 0:
+		_selecionado = idx
+		var id := String(_ordem_mochila[idx])
+		if id in ["pao", "maca", "fruta"] \
+				and int(vila.zona_inventario.get(id, 0)) > 0:
+			vila.zona_inventario[id] = \
+				int(vila.zona_inventario[id]) - 1
+			vila.zona_vida = minf(100.0, vila.zona_vida + 25.0)
+			vila.zona_energia = minf(100.0,
+				vila.zona_energia + 25.0)
+			_selecionado = -1
+			vila._zona_atualizar_hud()
+			_aviso("Comeu %s." % String(NOMES.get(id, id)))
+	else:
+		var tmp = _ordem_mochila[_selecionado]
+		_ordem_mochila[_selecionado] = _ordem_mochila[idx]
+		_ordem_mochila[idx] = tmp
+		_selecionado = -1
+	_abrir("mochila")
+
+
+func _fechar() -> void:
+	_painel.visible = false
+	_modo = ""
+	_selecionado = -1
+
+
+func painel_aberto() -> bool:
+	return _painel != null and _painel.visible
+
+
+func _carregar_settings() -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load(SETTINGS_PATH) == OK:
+		_som_on = bool(cfg.get_value("hud", "som", true))
+		_vibracao_on = bool(cfg.get_value("hud", "vibracao", true))
+		_texto_escala = clampf(float(cfg.get_value(
+			"hud", "texto_escala", 1.0)), 1.0, 1.30)
+		_reduzir_movimento = bool(cfg.get_value(
+			"hud", "reduzir_movimento", false))
+		_limite_fps = 120 if int(cfg.get_value(
+			"hud", "limite_fps", 60)) >= 120 else 60
+
+
+func _aplicar_settings() -> void:
+	Engine.max_fps = _limite_fps
+	if _som != null:
+		_som.set_enabled(_som_on)
+		_som.set_vibration_enabled(_vibracao_on)
+	if vila != null and vila.zona_jogador != null \
+			and vila.zona_jogador.has_method("set_reduzir_movimento"):
+		vila.zona_jogador.set_reduzir_movimento(_reduzir_movimento)
+	var cfg := ConfigFile.new()
+	cfg.load(SETTINGS_PATH)
+	cfg.set_value("hud", "som", _som_on)
+	cfg.set_value("hud", "vibracao", _vibracao_on)
+	cfg.set_value("hud", "texto_escala", _texto_escala)
+	cfg.set_value("hud", "reduzir_movimento", _reduzir_movimento)
+	cfg.set_value("hud", "limite_fps", _limite_fps)
+	cfg.save(SETTINGS_PATH)
+
+
+func _estado_vila() -> Dictionary:
+	return {
+		"x": vila.zona_jogador_pos.x,
+		"z": vila.zona_jogador_pos.y,
+		"dir_x": vila.zona_jogador_dir.x,
+		"dir_z": vila.zona_jogador_dir.y,
+		"hora": vila.ciclo_hora,
+		"objetivo": vila.zona_objetivo,
+		"moedas": vila.zona_moedas,
+		"vida": vila.zona_vida,
+		"energia": vila.zona_energia,
+		"inventario": vila.zona_inventario.duplicate(),
+		"desgaste": vila.zona_desgaste_equipamento,
+		"rui_conhecido": vila.rui_conhecido,
+		"forja_conhecida": vila.rui_forja_conhecida,
+		"ordem_mochila": _ordem_mochila.duplicate()}
+
+
+func _aplicar_estado(d: Dictionary) -> void:
+	vila.zona_jogador_pos = Vector2(
+		clampf(float(d.get("x", 0.0)), -34.0, 34.0),
+		clampf(float(d.get("z", 27.5)), -34.0, 34.0))
+	vila.zona_jogador_dir = Vector2(
+		float(d.get("dir_x", 0.0)), float(d.get("dir_z", -1.0)))
+	if vila.zona_jogador_dir.length() < 0.1:
+		vila.zona_jogador_dir = Vector2(0, -1)
+	vila.ciclo_hora = fmod(float(d.get("hora", 9.0)), 24.0)
+	vila.zona_objetivo = clampi(int(d.get("objetivo", 0)), 0, 7)
+	vila.zona_moedas = maxi(0, int(d.get("moedas", 30)))
+	vila.zona_vida = clampf(float(d.get("vida", 100.0)), 1.0, 100.0)
+	vila.zona_energia = clampf(
+		float(d.get("energia", 100.0)), 0.0, 100.0)
+	if d.get("inventario") is Dictionary:
+		vila.zona_inventario = (d["inventario"] as Dictionary).duplicate()
+	vila.zona_desgaste_equipamento = clampf(
+		float(d.get("desgaste", 0.0)), 0.0, 100.0)
+	vila.rui_conhecido = bool(d.get("rui_conhecido", false))
+	vila.rui_forja_conhecida = bool(d.get("forja_conhecida", false))
+	if d.get("ordem_mochila") is Array:
+		var ordem: Array = d["ordem_mochila"]
+		if ordem.size() == _ordem_mochila.size():
+			_ordem_mochila = ordem.duplicate()
+	if vila.zona_jogador != null:
+		vila.zona_jogador.position = Vector3(
+			vila.zona_jogador_pos.x,
+			vila._zona_altura_jogador(vila.zona_jogador_pos),
+			vila.zona_jogador_pos.y)
+	vila._ciclo_aplicar_visual()
+	vila._zona_atualizar_hud()
+
+
+func _migrar_save_antigo(antigo: ConfigFile) -> void:
+	var cfg := ConfigFile.new()
+	# Preserva tudo do save da ilha como legado legível.
+	for secao in antigo.get_sections():
+		for chave in antigo.get_section_keys(secao):
+			cfg.set_value("legado_" + secao, chave,
+				antigo.get_value(secao, chave))
+	cfg.set_value("meta", "version", SAVE_VERSION)
+	cfg.set_value("meta", "zona", "vilarejo_medieval")
+	cfg.set_value("meta", "migrado_de",
+		int(antigo.get_value("meta", "version", 0)))
+	var estado := _estado_vila()
+	# Começa no portão sul, de manhã, objetivo medieval novo;
+	# moedas/inventário da ilha ficam no legado, sem apagar.
+	estado["x"] = 0.0
+	estado["z"] = 27.5
+	estado["hora"] = 9.0
+	cfg.set_value("vilarejo", "estado", estado)
+	cfg.set_value("nino", "x", 0.0)
+	cfg.set_value("nino", "z", 27.5)
+	cfg.set_value("time", "hour", 9.0)
+	_gravar(cfg)
+	_aplicar_estado(estado)
+
+
+func _gravar(cfg: ConfigFile) -> bool:
+	if FileAccess.file_exists(SAVE_PATH):
+		var bytes := FileAccess.get_file_as_bytes(SAVE_PATH)
+		if not bytes.is_empty():
+			var bak := FileAccess.open(SAVE_BACKUP, FileAccess.WRITE)
+			if bak != null:
+				bak.store_buffer(bytes)
+				bak.close()
+	return cfg.save(SAVE_PATH) == OK
+
+
+func save_game(quiet: bool = false) -> bool:
+	var cfg := ConfigFile.new()
+	cfg.load(SAVE_PATH)
+	cfg.set_value("meta", "version", SAVE_VERSION)
+	cfg.set_value("meta", "zona", "vilarejo_medieval")
+	cfg.set_value("vilarejo", "estado", _estado_vila())
+	cfg.set_value("nino", "x", vila.zona_jogador_pos.x)
+	cfg.set_value("nino", "z", vila.zona_jogador_pos.y)
+	cfg.set_value("time", "hour", vila.ciclo_hora)
+	return _gravar(cfg)
+
+
+func load_game() -> bool:
+	var cfg := ConfigFile.new()
+	if cfg.load(SAVE_PATH) != OK:
+		if cfg.load(SAVE_BACKUP) != OK:
+			return false
+	var ver := int(cfg.get_value("meta", "version", 0))
+	if ver < SAVE_VERSION:
+		_migrar_save_antigo(cfg)
+		return true
+	var estado = cfg.get_value("vilarejo", "estado", {})
+	if estado is Dictionary and not (estado as Dictionary).is_empty():
+		_aplicar_estado(estado)
+		return true
+	return false
+
+
+func has_save() -> bool:
+	return FileAccess.file_exists(SAVE_PATH)

@@ -175,6 +175,7 @@ const LIE_HIP_Y := 0.19
 # Estados: deitado na intro, a acordar, a dormir na cama,
 # a pegar, a colocar, agachado, a pedir salto, squash ao aterrar.
 var _intro_lying := true
+var modo_externo := false  # vilarejo: movimento externo, animação aqui
 # Intro do cruzeiro: Nino acorda deitado dentro do bote
 # salva-vidas e, ao levantar, desliza para este alvo livre
 # ao lado do bote (main.gd define; ZERO = levantar no sitio).
@@ -740,6 +741,38 @@ func _unhandled_input(event: InputEvent) -> void:
 		set_crouch(true)
 	elif event.is_action_released("agachar"):
 		set_crouch(false)
+
+func comecar_de_pe_externo() -> void:
+	# Zona inicial medieval: sem pose de naufrágio; o
+	# vilarejo move a posição e este nó só anima.
+	_intro_lying = false
+	_waking = false
+	_sleeping = false
+	_lie_amount = 0.0
+	if body_group != null:
+		body_group.rotation.x = 0.0
+		body_group.position.y = 0.0
+	if leg_left != null:
+		leg_left.rotation.x = 0.0
+	if leg_right != null:
+		leg_right.rotation.x = 0.0
+	if arm_left != null:
+		arm_left.rotation.x = 0.0
+	if arm_right != null:
+		arm_right.rotation.x = 0.0
+	if head_group != null:
+		head_group.rotation.x = 0.0
+	modo_externo = true
+	velocity = Vector3.ZERO
+	move_direction = Vector3.ZERO
+	set_physics_process(false)
+	set_process(true)
+
+
+func _process(delta: float) -> void:
+	if modo_externo:
+		_animate(delta)
+
 
 func move(input_direction: Vector2, delta: float) -> void:
 	# O joystick devolve X (esquerda/direita) e Y (cima/baixo, Y para baixo é positivo).

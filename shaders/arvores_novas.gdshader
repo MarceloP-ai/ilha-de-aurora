@@ -25,6 +25,14 @@ void vertex() {
 
 void fragment() {
 	vec3 tex = texture(atlas, UV).rgb;
+
+	// Relevo falso por gradiente do atlas (correção 2026-12-20):
+	// junta/canal/crista ganham luz e sombra sem custo de malha.
+	float lum_c = dot(tex, vec3(0.35, 0.50, 0.15));
+	float lum_x = dot(texture(atlas, UV + vec2(0.0016, 0.0)).rgb, vec3(0.35, 0.50, 0.15));
+	float lum_y = dot(texture(atlas, UV + vec2(0.0, 0.0016)).rgb, vec3(0.35, 0.50, 0.15));
+	tex = clamp((tex - 0.5) * 1.14 + 0.5, 0.0, 1.0);
+	tex *= clamp(1.0 + ((lum_c - lum_x) + (lum_c - lum_y)) * 2.0, 0.78, 1.24);
 	ALBEDO = tex * cor_vertice.rgb * tinta;
 	float brilho_pos = clamp(brilho, 0.0, 1.0);
 	ROUGHNESS = mix(0.92, 0.55, brilho_pos);

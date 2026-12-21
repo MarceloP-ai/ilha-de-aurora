@@ -13,7 +13,7 @@ extends Node3D
 const PEDRA := Color(0.52, 0.54, 0.52)
 const PEDRA_CLARA := Color(0.64, 0.65, 0.61)
 const PEDRA_ESCURA := Color(0.42, 0.44, 0.43)
-const MUSGO := Color(0.52, 0.62, 0.45)
+const MUSGO := Color(0.40, 0.48, 0.36)
 const MADEIRA := Color(0.45, 0.30, 0.17)
 const MADEIRA_CLARA := Color(0.58, 0.40, 0.23)
 const TELHA := Color(0.68, 0.36, 0.24)
@@ -40,10 +40,37 @@ var _mats := {}
 var _grupos := {}
 var _tempo := 0.0
 
+static var _grao_cache: ImageTexture = null
+
+static func _grao() -> ImageTexture:
+	# Prévia do vilarejo: grão neutro sobre a cor por zona, para
+	# pedra/madeira/telha/corda/ferro não lerem chapados. A peça
+	# de produção segue intacta; isto é só a cópia da prévia.
+	if _grao_cache != null:
+		return _grao_cache
+	var n := 128
+	var img := Image.create(n, n, false, Image.FORMAT_RGB8)
+	for y in n:
+		for x in n:
+			var cel := sin(floor(x / 9.0) * 127.1
+				+ floor(y / 9.0) * 311.7) * 43758.5453
+			cel = cel - floor(cel)
+			var fio := sin(x * 1.35 + cel * 7.0) * 0.045
+			var junta := 0.78 if x % 32 < 3 or y % 32 < 3 else 1.0
+			var v := clampf((0.86 + cel * 0.14 + fio) * junta, 0.0, 1.0)
+			img.set_pixel(x, y, Color(v, v, v))
+	img.generate_mipmaps()
+	_grao_cache = ImageTexture.create_from_image(img)
+	return _grao_cache
+
 func _mat(cor: Color) -> StandardMaterial3D:
 	if not _mats.has(cor):
 		var m := StandardMaterial3D.new()
 		m.albedo_color = cor
+		m.albedo_texture = _grao()
+		m.uv1_scale = Vector3(2.0, 2.0, 1.0)
+		m.texture_filter = BaseMaterial3D\
+			.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		m.roughness = 0.85
 		if cor == Color.WHITE:
 			m.vertex_color_use_as_albedo = true
@@ -267,6 +294,7 @@ func _ready() -> void:
 	# Sombra de contato.
 	var sombra := _cilindro(corpo, Vector3(0, 0.02, 0), 1.45, 0.02,
 		Color(0, 0, 0, 0.22), Vector3.ZERO, 20)
+	sombra.name = "SombraContatoPoco"
 	var sm := StandardMaterial3D.new()
 	sm.albedo_color = Color(0, 0, 0, 0.22)
 	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA

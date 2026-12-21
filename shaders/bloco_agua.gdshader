@@ -9,6 +9,10 @@ uniform float rim_noite : hint_range(0.0, 1.0) = 0.0;
 uniform float vento = 1.0;
 uniform vec3 tinta : source_color = vec3(1.0);
 uniform float emissao_noite : hint_range(0.0, 1.0) = 0.0;
+// Multiplicador de alfa por faixa de profundidade (lago da
+// prévia): rasa mais transparente sobre a areia, profunda
+// quase opaca. Padrão 1.0 não muda o bloco isolado.
+uniform float alfa_mult : hint_range(0.3, 1.3) = 1.0;
 
 varying vec4 cor_vertice;
 varying float modo;
@@ -39,7 +43,7 @@ void fragment() {
 	float fres = pow(1.0 - clamp(dot(normalize(NORMAL), normalize(VIEW)), 0.0, 1.0), 3.0);
 	// alfa vem do vertice (por variante/profundidade); fresnel fecha a
 	// leitura na borda, espuma quase opaca
-	ALPHA = clamp(cor_vertice.a + fres * 0.26 * (1.0 - espuma) + espuma * cor_vertice.a * 0.15 - bolha * 0.06, 0.05, 0.97);
+	ALPHA = clamp(cor_vertice.a * alfa_mult + fres * 0.26 * (1.0 - espuma) + espuma * cor_vertice.a * 0.15 - bolha * 0.06, 0.05, 0.97);
 	ROUGHNESS = mix(0.14, 0.55, espuma);
 	SPECULAR = mix(0.9, 0.35, espuma);
 	ALBEDO *= 1.0 - rim_noite * 0.10 * (1.0 - emissao_noite);

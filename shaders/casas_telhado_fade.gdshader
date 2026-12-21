@@ -19,6 +19,16 @@ void vertex() {
 
 void fragment() {
 	vec3 tex = texture(atlas, UV).rgb;
+	// Reboco quente (melhoria 2026-12-20): células parede/parede-areia
+	// do atlas (linha 2, colunas 0 e 3) menos claras de perto, com
+	// mancha suave por UV local para não ler branco liso.
+	vec2 celula = floor(UV * 4.0);
+	if (celula.y == 2.0 && (celula.x == 0.0 || celula.x == 3.0)) {
+		vec2 local = fract(UV * 4.0);
+		float mancha = sin(local.x * 21.0 + local.y * 7.0) * 0.5
+			+ sin(local.y * 27.0 - local.x * 5.0) * 0.5;
+		tex *= vec3(0.80, 0.73, 0.62) * (0.94 + mancha * 0.05);
+	}
 	ALBEDO = tex * cor_vertice.rgb;
 	ALPHA = alfa;
 	ROUGHNESS = 0.92;
