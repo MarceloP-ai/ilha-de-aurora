@@ -6060,7 +6060,7 @@ func _fonte_bacia(no: Node3D) -> void:
 		var p0: Array = perfil[faixa]
 		var p1: Array = perfil[faixa + 1]
 		var dr := float(p1[0]) - float(p0[0])
-		var dy := float(p1[1]) - float(p0[1])
+		var dy: float = float(p1[1]) - float(p0[1])
 		for i in 8:
 			var a0 := PI / 8.0 + TAU * float(i) / 8.0
 			var a1 := PI / 8.0 + TAU * float(i + 1) / 8.0
@@ -14619,7 +14619,7 @@ func _dono_process(delta: float) -> void:
 	# Rótulo só dentro, perto e no mesmo nível.
 	var distancia := zona_jogador_pos.distance_to(_dono_pos_mundo())
 	if dono_rotulo != null:
-		var dy := 99.0
+		var dy: float = 99.0
 		if zona_jogador != null:
 			dy = absf(zona_jogador.position.y
 				- (TAB_BASE_Y + dono_pos_y))
@@ -14667,7 +14667,7 @@ func _dono_prompt_ok() -> bool:
 		return false
 	if zona_jogador == null:
 		return false
-	var dy := absf(zona_jogador.position.y
+	var dy: float = absf(zona_jogador.position.y
 		- (TAB_BASE_Y + dono_pos_y))
 	if dy >= 1.7:
 		return false
@@ -15105,7 +15105,7 @@ func _zona_atualizar_interacao() -> void:
 	# perto e no mesmo nível (não chama através do piso/parede
 	# quando dormem nos quartos).
 	zona_interacao_perto.clear()
-	var dy := 99.0
+	var dy: float = 99.0
 	if zona_jogador != null:
 		dy = absf(zona_jogador.position.y
 			- (FER_BASE_Y + rui_pos_y))
@@ -15232,6 +15232,8 @@ var pesca_zona_centro := 50.0
 var pesca_acertos := 0
 var pesca_erros := 0
 var pesca_peixe_mostrado: Node3D
+var pesca_peixe_cauda: Node3D
+var pesca_peixe_peitorais: Array = []
 var pesca_forcar_especie := ""
 var pesca_ultimo_resultado := ""
 var zona_botao_pescar: Button
@@ -15256,81 +15258,395 @@ func _peixe_pos_valida(p: Vector2) -> bool:
 	return true
 
 
+var _peixe_materiais := {}
+
+
+func _peixe_textura(especie: String) -> ImageTexture:
+	# Textura procedural por espécie (gerada em código, sem
+	# arquivo no APK): gradiente dorso escuro -> flanco ->
+	# barriga clara, escamas em arco, listras/faixa/manchas.
+	# UV das caixas fundidas é contínua no espaço local do
+	# peixe (u ao longo do corpo, cabeça em u alto; v com
+	# dorso em v alto), por isso o desenho atravessa os
+	# segmentos sem costura e tinge nadadeiras/cauda.
+	# 256x128 em bytes diretos: gerar as 5 não trava o load.
+	var barriga := Color(0.95, 0.96, 0.93)
+	var flanco := Color(0.60, 0.71, 0.78)
+	var dorso := Color(0.19, 0.33, 0.43)
+	var marca := Color(0.20, 0.32, 0.40)
+	var escamas := 18.0
+	var tipo := 0  # 0 lambari 1 tilápia 2 carpa 3 bagre 4 truta
+	match especie:
+		"peixe_tilapia":
+			tipo = 1
+			barriga = Color(0.71, 0.75, 0.51)
+			flanco = Color(0.33, 0.47, 0.23)
+			dorso = Color(0.15, 0.27, 0.13)
+			marca = Color(0.09, 0.17, 0.08)
+			escamas = 14.0
+		"peixe_carpa":
+			tipo = 2
+			barriga = Color(0.94, 0.75, 0.41)
+			flanco = Color(0.85, 0.54, 0.15)
+			dorso = Color(0.61, 0.33, 0.07)
+			marca = Color(0.62, 0.36, 0.10)
+			escamas = 9.0
+		"peixe_bagre":
+			tipo = 3
+			barriga = Color(0.61, 0.64, 0.69)
+			flanco = Color(0.19, 0.22, 0.30)
+			dorso = Color(0.09, 0.11, 0.16)
+			marca = Color(0.22, 0.26, 0.35)
+			escamas = 0.0  # pele lisa marmoreada, sem escama
+		"peixe_truta":
+			tipo = 4
+			barriga = Color(0.95, 0.91, 0.89)
+			flanco = Color(0.35, 0.59, 0.57)
+			dorso = Color(0.13, 0.29, 0.27)
+			marca = Color(0.15, 0.27, 0.24)
+			escamas = 16.0
+	var largura_img := 256
+	var altura_img := 128
+	var dados_img := PackedByteArray()
+	dados_img.resize(largura_img * altura_img * 3)
+	var listras := [0.26, 0.38, 0.50, 0.62, 0.73]
+	for py in altura_img:
+		var h := float(py) / float(altura_img - 1)  # 0 barriga, 1 dorso
+		var base_linha := flanco.lerp(barriga,
+			smoothstep(0.46, 0.30, h)).lerp(dorso,
+			smoothstep(0.54, 0.72, h))
+		var fileira: float = floor(h * 8.0)
+		var fy: float = h * 8.0 - fileira
+		var forca_escama_h := smoothstep(0.36, 0.50, h)
+		for px in largura_img:
+			var u := float(px) / float(largura_img - 1)  # 0 cauda, 1 cabeça
+			var cor := base_linha
+			if u > 0.80:  # opérculo mais liso/claro
+				cor = cor.lerp(cor.lightened(0.10),
+					smoothstep(0.80, 0.92, u) * 0.7)
+			if tipo == 0:
+				var faixa := 1.0 - clampf(absf(h - 0.50) / 0.045,
+					0.0, 1.0)
+				cor = cor.lerp(Color(0.97, 0.99, 0.99),
+					faixa * faixa * 0.85)
+				var linha := 1.0 - clampf(absf(h - 0.555) / 0.012,
+					0.0, 1.0)
+				cor = cor.lerp(marca, linha * 0.55)
+			elif tipo == 1:
+				var forca_listra := smoothstep(0.34, 0.55, h) * 0.80
+				for centro in listras:
+					var listra := 1.0 - clampf(
+						absf(u - float(centro)) / 0.030, 0.0, 1.0)
+					if listra > 0.0:
+						cor = cor.lerp(marca,
+							listra * listra * forca_listra)
+				if u > 0.78 and h < 0.42:
+					cor = cor.lerp(Color(0.71, 0.42, 0.29),
+						smoothstep(0.78, 0.95, u)
+						* smoothstep(0.42, 0.28, h) * 0.45)
+			elif tipo == 2:
+				if absf(h - 0.52) < 0.014 and fmod(u * 36.0, 1.0) < 0.55:
+					cor = cor.lerp(marca, 0.55)
+			elif tipo == 3:
+				var marmore := sin(u * 21.0 + sin(h * 13.0) * 2.2) \
+					* sin(h * 17.0 - u * 9.0)
+				cor = cor.lerp(marca, clampf(marmore, 0.0, 1.0)
+					* smoothstep(0.40, 0.60, h) * 0.55)
+			else:
+				var faixa_r := smoothstep(0.44, 0.49, h) \
+					* smoothstep(0.60, 0.55, h)
+				cor = cor.lerp(Color(0.91, 0.42, 0.54), faixa_r * 0.90)
+				if h > 0.40:
+					var cel_x: float = floor(u * 24.0)
+					var cel_y: float = floor(h * 11.0)
+					var semente := _hash2(cel_x * 3.7, cel_y * 9.1)
+					if semente < 0.42:
+						var dx: float = (u - (cel_x + 0.25 + semente) / 24.0) * 2.2
+						var dy: float = h - (cel_y + 0.5) / 11.0
+						var dist_m := sqrt(dx * dx + dy * dy)
+						if dist_m < 0.030:
+							cor = cor.lerp(marca,
+								smoothstep(0.030, 0.018, dist_m) * 0.85)
+			if escamas > 0.0 and u < 0.82 and forca_escama_h > 0.0:
+				var su := u * escamas + fmod(fileira, 2.0) * 0.5
+				var fx: float = su - floor(su) - 0.5
+				var fyy: float = (fy - 0.10) * 0.85
+				var dist_e := sqrt(fx * fx + fyy * fyy)
+				var forca := forca_escama_h * smoothstep(0.82, 0.72, u)
+				var borda := 1.0 - clampf(absf(dist_e - 0.47) / 0.07,
+					0.0, 1.0)
+				if borda > 0.0:
+					cor = cor.lerp(marca, borda * forca * 0.50)
+				var brilho := clampf(1.0 - dist_e * 1.7, 0.0, 1.0)
+				cor = cor.lerp(cor.lightened(0.22),
+					brilho * brilho * forca * 0.55)
+			var idx := (py * largura_img + px) * 3
+			dados_img[idx] = int(clampf(cor.r, 0.0, 1.0) * 255.0)
+			dados_img[idx + 1] = int(clampf(cor.g, 0.0, 1.0) * 255.0)
+			dados_img[idx + 2] = int(clampf(cor.b, 0.0, 1.0) * 255.0)
+	var img := Image.create_from_data(largura_img, altura_img, false,
+		Image.FORMAT_RGB8, dados_img)
+	img.generate_mipmaps()
+	return ImageTexture.create_from_image(img)
+
+
+func _peixe_material(especie: String) -> StandardMaterial3D:
+	if _peixe_materiais.has(especie):
+		return _peixe_materiais[especie]
+	var textura := _peixe_textura(especie)
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = textura
+	m.vertex_color_use_as_albedo = true
+	m.set("texture_repeat", 1)  # repetir UV
+	# UV em metros (0,45/m nas caixas fundidas): escala por
+	# espécie dá escama grande na carpa e fina no lambari;
+	# offset centra linha lateral (v=0,5) e meio do corpo.
+	var escala_uv := 1.9
+	var metalico := 0.10
+	var emissao := 0.16
+	match especie:
+		"peixe_lambari":
+			escala_uv = 2.4
+			metalico = 0.18  # brilho prateado
+			emissao = 0.20
+		"peixe_carpa":
+			escala_uv = 1.30
+			metalico = 0.12  # dourado
+		"peixe_bagre":
+			escala_uv = 1.6
+			metalico = 0.05
+		"peixe_truta":
+			escala_uv = 2.0
+			metalico = 0.08
+			emissao = 0.20
+	m.uv1_scale = Vector3(escala_uv, escala_uv, 1.0)
+	m.uv1_offset = Vector3(0.5, 0.5, 0.0)
+	m.roughness = 0.42  # pele molhada
+	m.metallic = metalico
+	m.metallic_specular = 0.7
+	# Emissão com a própria textura: levanta a leitura sob a
+	# lâmina d'água dia/noite sem lavar a cor de branco.
+	m.emission_enabled = true
+	m.emission = Color.WHITE
+	m.emission_texture = textura
+	m.emission_energy_multiplier = emissao
+	_peixe_materiais[especie] = m
+	return m
+
+
 func _peixe_modelo(especie: String, escala := 1.0) -> Dictionary:
-	# Corpo grande e legível em formas inteiras (diorama),
-	# fundido por cor num nó só com textura orgânica (escama)
-	# tingida por vértice; cauda em pivô próprio. Frente +Z.
+	# Método do Nino adaptado a criatura: caixas grandes em
+	# volumes escalonados (focinho/cabeça/guelra/ombro/meio/
+	# trás/pedúnculo), cor/textura por destino, nadadeiras
+	# inteiras, cauda bifurcada e peitorais em pivôs próprios.
+	# Frente +Z. Sem cilindro/esfera/pirâmide/atlas ruidoso.
 	var dados: Dictionary = PEIXES_ESPECIES[especie]
 	var tam := float(dados["tam"]) * escala
-	var cor: Color = dados["cor"]
-	var clara: Color = dados["clara"]
-	var emissao := 0.30 if especie == "peixe_truta" else 0.18
-	# Cor chapada saturada por zona (método diorama): a
-	# textura orgânica escurecia o peixe sob a lâmina d'água.
-	var mat := _mat(Color.WHITE, 0.45, emissao)
+	var mat := _peixe_material(especie)
 	var raiz := Node3D.new()
 	raiz.name = "Peixe_" + especie
-	var larg := tam * (0.34 if especie == "peixe_bagre" else 0.26)
-	var alt := tam * (0.40 if especie == "peixe_tilapia" else 0.34)
+	# Silhueta por espécie: altura/largura relativas, cabeça
+	# larga do bagre, corpo alto da tilápia, esguio lambari.
+	var alt_rel := 0.36
+	var larg_rel := 0.25
+	var cab_larg := 0.92
+	var cab_alt := 0.88
+	var foc_alt := 0.62
+	var olho_rel := 0.085
+	var nad_cor := Color(0.85, 0.88, 0.82)
+	var nad_ponta := Color(0.55, 0.60, 0.58)
+	match especie:
+		"peixe_lambari":
+			alt_rel = 0.32
+			larg_rel = 0.20
+			olho_rel = 0.105
+			nad_cor = Color(0.74, 0.81, 0.79)
+			nad_ponta = Color(0.52, 0.64, 0.63)
+		"peixe_tilapia":
+			alt_rel = 0.50
+			larg_rel = 0.22
+			cab_alt = 0.92
+			foc_alt = 0.70
+			nad_cor = Color(0.54, 0.64, 0.41)
+			nad_ponta = Color(0.74, 0.37, 0.25)
+		"peixe_carpa":
+			alt_rel = 0.44
+			larg_rel = 0.31
+			cab_larg = 0.86
+			foc_alt = 0.66
+			nad_cor = Color(0.91, 0.67, 0.35)
+			nad_ponta = Color(0.77, 0.47, 0.19)
+		"peixe_bagre":
+			alt_rel = 0.32
+			larg_rel = 0.34
+			cab_larg = 1.30
+			cab_alt = 0.74
+			foc_alt = 0.58
+			olho_rel = 0.062
+			nad_cor = Color(0.44, 0.49, 0.59)
+			nad_ponta = Color(0.29, 0.33, 0.43)
+		"peixe_truta":
+			alt_rel = 0.38
+			larg_rel = 0.24
+			nad_cor = Color(0.71, 0.61, 0.59)
+			nad_ponta = Color(0.71, 0.41, 0.45)
+	var alt := tam * alt_rel
+	var larg := tam * larg_rel
+	var branco := Color.WHITE
 	var caixas: Array = []
-	_zona_caixa(caixas, Vector3(0, 0, -tam * 0.05),
-		Vector3(larg, alt, tam * 0.72), cor)
-	_zona_caixa(caixas, Vector3(0, -alt * 0.04, tam * 0.36),
-		Vector3(larg * 0.86, alt * 0.88, tam * 0.30), cor)
-	_zona_caixa(caixas, Vector3(0, -alt * 0.34, tam * 0.02),
-		Vector3(larg * 0.92, alt * 0.34, tam * 0.78), clara)
-	_zona_caixa(caixas, Vector3(0, alt * 0.58, -tam * 0.08),
-		Vector3(0.045, alt * 0.42, tam * 0.42), clara, 0.0, 0.0, -0.18)
+	# Corpo fusiforme escalonado: [z, comprimento, altura,
+	# largura, deslocamento y] em frações de tam/alt/larg.
+	var segmentos := [
+		[0.44, 0.17, foc_alt, cab_larg * 0.80, -0.03],
+		[0.30, 0.17, cab_alt, cab_larg, 0.0],
+		[0.15, 0.17, 1.0, 1.0, 0.02],
+		[-0.02, 0.20, 0.96, 0.94, 0.02],
+		[-0.20, 0.18, 0.78, 0.74, 0.0],
+		[-0.38, 0.20, 0.46, 0.44, 0.0]]
+	for seg in segmentos:
+		_zona_caixa(caixas,
+			Vector3(0, alt * float(seg[4]), tam * float(seg[0])),
+			Vector3(larg * float(seg[3]), alt * float(seg[2]),
+				tam * float(seg[1])), branco)
+	# Crista do dorso e barriga clara em volumes próprios:
+	# silhueta escalonada vista de cima/baixo, não laje.
+	_zona_caixa(caixas, Vector3(0, alt * 0.47, -tam * 0.03),
+		Vector3(larg * 0.52, alt * 0.20, tam * 0.60),
+		Color(0.72, 0.78, 0.82))
+	_zona_caixa(caixas, Vector3(0, -alt * 0.45, tam * 0.01),
+		Vector3(larg * 0.76, alt * 0.28, tam * 0.64), branco)
+	# Boca assentada na frente + lábio inferior claro.
+	var boca_larg := larg * (0.72 if especie == "peixe_bagre" else 0.44)
+	var boca_y := -alt * (0.24 if especie in ["peixe_bagre",
+		"peixe_carpa"] else 0.15)
+	_zona_caixa(caixas, Vector3(0, boca_y, tam * 0.525),
+		Vector3(boca_larg, alt * 0.075, tam * 0.03),
+		Color(0.16, 0.13, 0.14))
+	_zona_caixa(caixas, Vector3(0, boca_y - alt * 0.085, tam * 0.515),
+		Vector3(boca_larg * 0.92, alt * 0.07, tam * 0.035),
+		Color(0.96, 0.92, 0.88))
+	for sx in [-1.0, 1.0]:
+		# Guelra: fenda escura inclinada atrás do olho.
+		_zona_caixa(caixas,
+			Vector3(sx * larg * 0.505, alt * 0.02, tam * 0.205),
+			Vector3(tam * 0.022, alt * 0.80, tam * 0.045),
+			Color(0.42, 0.44, 0.46), 0.0, 0.0, 0.20)
+		# Olho grande assentado: íris, pupila e brilho.
+		var olho := tam * olho_rel
+		var olho_x: float = sx * (larg * cab_larg * 0.5 + tam * 0.006)
+		_zona_caixa(caixas,
+			Vector3(olho_x, alt * 0.15, tam * 0.365),
+			Vector3(tam * 0.030, olho, olho),
+			Color(0.98, 0.80, 0.35))
+		_zona_caixa(caixas,
+			Vector3(olho_x + sx * tam * 0.010, alt * 0.15,
+				tam * 0.365),
+			Vector3(tam * 0.030, olho * 0.58, olho * 0.58),
+			Color(0.04, 0.05, 0.07))
+	# Nadadeira dorsal em segmentos inclinados para trás,
+	# com ponta de outra cor; forma muda por espécie.
+	var dorsal := [[0.10, 0.32, 0.30], [-0.10, 0.26, 0.28]]
+	if especie == "peixe_tilapia":
+		dorsal = [[0.14, 0.36, 0.26], [-0.04, 0.34, 0.26],
+			[-0.22, 0.28, 0.24]]
+	elif especie == "peixe_carpa":
+		dorsal = [[0.06, 0.24, 0.34], [-0.16, 0.21, 0.30]]
+	elif especie == "peixe_bagre":
+		dorsal = [[0.12, 0.32, 0.20]]
+	elif especie == "peixe_lambari":
+		dorsal = [[-0.02, 0.34, 0.24], [-0.18, 0.24, 0.20]]
+	for i_d in dorsal.size():
+		var d: Array = dorsal[i_d]
+		_zona_caixa(caixas,
+			Vector3(0, alt * (0.52 + float(d[1]) * 0.32),
+				tam * float(d[0])),
+			Vector3(tam * 0.038, alt * float(d[1]),
+				tam * float(d[2])),
+			nad_cor if i_d == 0 else nad_ponta, 0.0, 0.0, -0.42)
+	# Adiposa pequena (truta/bagre) atrás da dorsal.
+	if especie in ["peixe_truta", "peixe_bagre"]:
+		_zona_caixa(caixas, Vector3(0, alt * 0.42, -tam * 0.34),
+			Vector3(tam * 0.034, alt * 0.26, tam * 0.12),
+			nad_ponta, 0.0, 0.0, -0.35)
+	# Anal sob a parte traseira + pélvicas em par.
+	_zona_caixa(caixas, Vector3(0, -alt * 0.58, -tam * 0.24),
+		Vector3(tam * 0.038, alt * 0.28, tam * 0.24),
+		nad_ponta, 0.0, 0.0, 0.42)
 	for sx in [-1.0, 1.0]:
 		_zona_caixa(caixas,
-			Vector3(sx * larg * 0.46, alt * 0.14, tam * 0.44),
-			Vector3(0.035, tam * 0.09, tam * 0.09),
-			Color(0.05, 0.06, 0.08))
-		_zona_caixa(caixas,
-			Vector3(sx * larg * 0.62, -alt * 0.22, tam * 0.16),
-			Vector3(tam * 0.20, 0.035, tam * 0.16), clara,
-			0.0, sx * 0.55)
-	if especie == "peixe_tilapia":
-		for i in 3:
-			_zona_caixa(caixas,
-				Vector3(0, alt * 0.06, tam * (0.18 - i * 0.20)),
-				Vector3(larg * 1.04, alt * 0.92, tam * 0.07),
-				Color(0.20, 0.34, 0.20))
-	elif especie == "peixe_truta":
-		_zona_caixa(caixas, Vector3(0, alt * 0.02, 0),
-			Vector3(larg * 1.05, alt * 0.30, tam * 0.80),
-			Color(0.98, 0.45, 0.58))
-	elif especie == "peixe_bagre":
+			Vector3(sx * larg * 0.24, -alt * 0.58, tam * 0.10),
+			Vector3(tam * 0.13, tam * 0.032, tam * 0.16),
+			nad_cor, -sx * 0.35, sx * 0.55, 0.30)
+	# Bigodes: bagre 2 longos caídos + 2 curtos; carpa
+	# barbilhões curtos nos cantos da boca.
+	if especie == "peixe_bagre":
 		for sx in [-1.0, 1.0]:
 			_zona_caixa(caixas,
-				Vector3(sx * larg * 0.55, -alt * 0.22, tam * 0.62),
-				Vector3(0.03, 0.03, tam * 0.42), clara, sx * 0.45)
+				Vector3(sx * larg * 0.52, -alt * 0.20, tam * 0.66),
+				Vector3(tam * 0.028, tam * 0.028, tam * 0.52),
+				Color(0.88, 0.89, 0.92), sx * 0.58, 0.0, 0.30)
+			_zona_caixa(caixas,
+				Vector3(sx * larg * 0.34, -alt * 0.38, tam * 0.60),
+				Vector3(tam * 0.024, tam * 0.024, tam * 0.32),
+				Color(0.80, 0.82, 0.86), sx * 0.38, 0.0, 0.48)
 	elif especie == "peixe_carpa":
-		_zona_caixa(caixas, Vector3(0, alt * 0.30, -tam * 0.02),
-			Vector3(larg * 0.80, alt * 0.30, tam * 0.62),
-			Color(0.99, 0.78, 0.32))
+		for sx in [-1.0, 1.0]:
+			_zona_caixa(caixas,
+				Vector3(sx * larg * 0.30, -alt * 0.30, tam * 0.56),
+				Vector3(tam * 0.026, tam * 0.026, tam * 0.20),
+				Color(0.95, 0.88, 0.70), sx * 0.45, 0.0, 0.42)
 	_fundir_caixas("CorpoPeixeFundido", caixas, mat, raiz, false)
+	# Peitorais em pivôs próprios (batem ao nadar/pendurar).
+	var peitorais: Array = []
+	for sx in [-1.0, 1.0]:
+		var pivo := Node3D.new()
+		pivo.name = "PeitoralPeixe"
+		pivo.position = Vector3(sx * larg * 0.44, -alt * 0.14,
+			tam * 0.20)
+		raiz.add_child(pivo)
+		var caixas_p: Array = []
+		_zona_caixa(caixas_p,
+			Vector3(sx * tam * 0.13, -alt * 0.06, -tam * 0.06),
+			Vector3(tam * 0.27, tam * 0.034, tam * 0.17),
+			nad_cor, -sx * 0.48, sx * 0.22)
+		_fundir_caixas("PeitoralPeixeFundido", caixas_p, mat,
+			pivo, false)
+		peitorais.append(pivo)
+	# Cauda em pivô no pedúnculo: bifurcada na maioria,
+	# arredondada em leque na tilápia e no bagre.
 	var cauda := Node3D.new()
 	cauda.name = "CaudaPeixe"
-	cauda.position = Vector3(0, 0, -tam * 0.40)
+	cauda.position = Vector3(0, 0, -tam * 0.47)
 	raiz.add_child(cauda)
 	var caixas_cauda: Array = []
-	for sy in [-1.0, 1.0]:
-		_zona_caixa(caixas_cauda,
-			Vector3(0, sy * alt * 0.20, -tam * 0.16),
-			Vector3(0.045, alt * 0.52, tam * 0.34), clara,
-			0.0, 0.0, sy * 0.42)
-	_fundir_caixas("CaudaPeixeFundida", caixas_cauda, mat, cauda, false)
-	return {"no": raiz, "cauda": cauda, "tam": tam}
-
+	if especie in ["peixe_tilapia", "peixe_bagre"]:
+		_zona_caixa(caixas_cauda, Vector3(0, 0, -tam * 0.15),
+			Vector3(tam * 0.040, alt * 0.82, tam * 0.27),
+			nad_cor, 0.0, 0.0, 0.0)
+		for sy in [-1.0, 1.0]:
+			_zona_caixa(caixas_cauda,
+				Vector3(0, sy * alt * 0.30, -tam * 0.24),
+				Vector3(tam * 0.036, alt * 0.46, tam * 0.18),
+				nad_ponta, 0.0, 0.0, -sy * 0.30)
+	else:
+		for sy in [-1.0, 1.0]:
+			_zona_caixa(caixas_cauda,
+				Vector3(0, sy * alt * 0.26, -tam * 0.15),
+				Vector3(tam * 0.040, alt * 0.60, tam * 0.31),
+				nad_cor.lerp(Color.WHITE, 0.30),
+				0.0, 0.0, -sy * 0.46)
+	_fundir_caixas("CaudaPeixeFundida", caixas_cauda, mat,
+		cauda, false)
+	return {"no": raiz, "cauda": cauda, "peitorais": peitorais,
+		"tam": tam, "pecas": caixas.size() + caixas_cauda.size() + 2}
 
 func _peixes_criar() -> void:
 	# 16 peixes: cardume de lambaris + tilápias, carpas,
 	# bagres de fundo e 1 truta rara bem visível.
 	pesca_rng.randomize()
-	var plano := [["peixe_lambari", 5, 0.20], ["peixe_tilapia", 5, 0.30],
-		["peixe_carpa", 3, 0.34], ["peixe_bagre", 2, 0.85],
-		["peixe_truta", 1, 0.24]]
+	var plano := [["peixe_lambari", 5, 0.17], ["peixe_tilapia", 5, 0.29],
+		["peixe_carpa", 3, 0.35], ["peixe_bagre", 2, 0.72],
+		["peixe_truta", 1, 0.25]]
 	var indice := 0
 	for entrada in plano:
 		var especie := String(entrada[0])
@@ -15340,8 +15656,8 @@ func _peixes_criar() -> void:
 			var no: Node3D = modelo["no"]
 			add_child(no)
 			var sombra := _caixa(self, "SombraPeixe", Vector3.ZERO,
-				Vector3(float(modelo["tam"]) * 0.30, 0.02,
-					float(modelo["tam"]) * 0.95),
+				Vector3(float(modelo["tam"]) * 0.36, 0.02,
+					float(modelo["tam"]) * 1.08),
 				_mat(Color(0.04, 0.14, 0.18, 0.38), 0.7), 0.0, false)
 			sombra.cast_shadow = \
 				GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -15357,6 +15673,7 @@ func _peixes_criar() -> void:
 			var dir := Vector2(cos(ang + PI / 2.0),
 				sin(ang + PI / 2.0))
 			peixes_lago.append({"no": no, "cauda": modelo["cauda"],
+				"peitorais": modelo["peitorais"],
 				"sombra": sombra, "especie": especie, "pos": pos,
 				"dir": dir, "vel": 0.55 + _hash2(indice, 9.0) * 0.55,
 				"fase": float(indice) * 1.37,
@@ -15478,6 +15795,11 @@ func _peixes_process(delta: float) -> void:
 			else sin(tempo_anim * 2.0 + fase) * 0.05
 		(peixe["cauda"] as Node3D).rotation.y = \
 			sin(tempo_anim * (5.0 + float(peixe["vel"]) * 3.0) + fase) * 0.55
+		var batida := sin(tempo_anim * 6.5 + fase * 1.7) * 0.42
+		var peitorais_p: Array = peixe.get("peitorais", [])
+		if peitorais_p.size() == 2:
+			(peitorais_p[0] as Node3D).rotation.z = -0.12 - batida
+			(peitorais_p[1] as Node3D).rotation.z = 0.12 + batida
 		var sombra: MeshInstance3D = peixe["sombra"]
 		sombra.position = Vector3(pos.x,
 			maxf(LAGO_SUPERFICIE_Y - 0.30, altura(pos.x, pos.y) + 0.06),
@@ -15733,6 +16055,8 @@ func _pesca_capturar() -> void:
 		pesca_peixe_mostrado.queue_free()
 	var modelo := _peixe_modelo(especie, 1.35)
 	pesca_peixe_mostrado = modelo["no"]
+	pesca_peixe_cauda = modelo["cauda"]
+	pesca_peixe_peitorais = modelo["peitorais"]
 	add_child(pesca_peixe_mostrado)
 	_ondulacao(pesca_boia_pos, 1.4)
 	play_sound("collect")
@@ -15881,6 +16205,15 @@ func _pesca_process(delta: float) -> void:
 			pesca_peixe_mostrado.rotation.y = atan2(
 				zona_jogador_dir.x, zona_jogador_dir.y) + balanco
 			pesca_peixe_mostrado.rotation.x = 0.5
+			if pesca_peixe_cauda != null:
+				pesca_peixe_cauda.rotation.y = \
+					sin(tempo_anim * 11.0) * 0.65
+			if pesca_peixe_peitorais.size() == 2:
+				var batida_c := sin(tempo_anim * 13.0) * 0.55
+				(pesca_peixe_peitorais[0] as Node3D).rotation.z = \
+					-0.15 - batida_c
+				(pesca_peixe_peitorais[1] as Node3D).rotation.z = \
+					0.15 + batida_c
 
 
 func _pesca_comer(especie: String) -> bool:
@@ -17492,7 +17825,7 @@ func _zona_flecha_impacto(alvo: Dictionary, destino: Vector3) -> void:
 			else "Bom tiro no boneco! +5 pts · +5 XP")
 			+ (" · Arco Nv.%d!" % zona_arco_nivel if subiu_b else ""))
 	else:
-		var dy := destino.y - float(alvo["centro_y"])
+		var dy: float = destino.y - float(alvo["centro_y"])
 		var dz := destino.z - (alvo["pos"] as Vector2).y
 		var raio_rel := sqrt(dy * dy + dz * dz) / float(alvo["raio"])
 		var pontos := 0
@@ -19739,6 +20072,49 @@ func _pesca_auditar() -> void:
 		and int(zona_inventario.get("peixe_truta", 0)) == 1 \
 		and float((zona_peixes_pesos["peixe_truta"] as Array)[0]) == 1.25
 	sis_aud.free()
+	# Modelo/textura dos peixes (2026-12-21): 5 espécies com
+	# corpo escalonado, textura procedural própria, cauda e
+	# peitorais em pivôs varridos em amplitude completa.
+	var modelo_ok := true
+	var detalhe_modelo := ""
+	for especie_m in PEIXES_ESPECIES:
+		var modelo_m := _peixe_modelo(especie_m, 1.0)
+		var no_m: Node3D = modelo_m["no"]
+		add_child(no_m)
+		var mat_m := _peixe_material(especie_m)
+		var caixa_m := AABB()
+		var primeiro_m := true
+		var tris_m := 0
+		for filho_m in no_m.find_children("*", "MeshInstance3D",
+				true, false):
+			var mi_m := filho_m as MeshInstance3D
+			tris_m += mi_m.mesh.get_faces().size() / 3
+			var global_m: AABB = mi_m.global_transform * mi_m.get_aabb()
+			caixa_m = global_m if primeiro_m else caixa_m.merge(global_m)
+			primeiro_m = false
+		var cauda_m: Node3D = modelo_m["cauda"]
+		cauda_m.rotation.y = 0.65
+		cauda_m.rotation.y = -0.65
+		var peitorais_m: Array = modelo_m["peitorais"]
+		if peitorais_m.size() == 2:
+			(peitorais_m[0] as Node3D).rotation.z = -0.70
+			(peitorais_m[1] as Node3D).rotation.z = 0.70
+		var especie_ok := int(modelo_m["pecas"]) >= 24 \
+			and mat_m.albedo_texture != null \
+			and mat_m.emission_texture != null \
+			and peitorais_m.size() == 2 \
+			and caixa_m.size.z > float(modelo_m["tam"]) * 1.05 \
+			and caixa_m.size.z < float(modelo_m["tam"]) * 1.75 \
+			and caixa_m.size.y > float(modelo_m["tam"]) * 0.30 \
+			and tris_m >= 288 and tris_m <= 620
+		modelo_ok = modelo_ok and especie_ok
+		detalhe_modelo += "%s %d peças/%d tris %.2fx%.2f m; " % [
+			especie_m, int(modelo_m["pecas"]), tris_m,
+			caixa_m.size.z, caixa_m.size.y]
+		no_m.queue_free()
+	_check("peixes_modelo_textura", modelo_ok,
+		"5 espécies corpo escalonado+textura procedural+cauda/peitorais em pivô: "
+		+ detalhe_modelo)
 	_check("pesca_save_migracao", migracao_ok and roundtrip_ok,
 		"save antigo sem pesca -> Nv.1/0 XP, inventário novo a zero, ordem 7->14 itens, roundtrip Nv.4/truta 1,25 kg")
 	_zona_reiniciar_estado()
@@ -21279,7 +21655,7 @@ func _ready() -> void:
 	var auditoria := false
 	for a in ["--auditar", "--capturar", "--rapido", "--rui-noite",
 			"--animacoes", "--vitrais", "--sinos", "--varredura", "--dono-taberna",
-			"--fonte", "--praca", "--casas", "--exterior", "--pesca"]:
+			"--fonte", "--praca", "--casas", "--exterior", "--pesca", "--peixes"]:
 		if a in args:
 			auditoria = true
 	# --rapido do auditar_loading (CI) não é auditoria da vila:
@@ -21647,6 +22023,96 @@ func _ready() -> void:
 			vd[0], vd[1], vd[2])
 		print("DONO TABERNA capturas prontas checks=", checks.size(),
 			" falhas=", falhas)
+		get_tree().quit(1 if falhas > 0 else 0)
+		return
+	if "--peixes" in OS.get_cmdline_user_args():
+		# Capturas de modelo/textura dos peixes (antes/depois):
+		# 5 espécies lado a lado em escala real sobre o lago,
+		# frente 3/4, lago perto dia/noite e captura pendurada.
+		var sufixo := "antes" if "--antes" in OS.get_cmdline_user_args() \
+			else "depois"
+		_definir_noite(false)
+		_zona_reiniciar_estado()
+		dono_congelar = true
+		rui_congelar = true
+		ciclo_hora = 9.0
+		_ciclo_aplicar_visual()
+		pesca_rng.seed = 20261221
+		for i_cap in 40:
+			tempo_anim += 0.12
+			_peixes_process(0.12)
+		zona_hud.visible = false
+		if zona_painel_aviso != null:
+			zona_painel_aviso.visible = false
+		var especies_cap := ["peixe_lambari", "peixe_tilapia",
+			"peixe_carpa", "peixe_bagre", "peixe_truta"]
+		var encenados: Array = []
+		for i_esp in especies_cap.size():
+			var modelo_cap := _peixe_modelo(especies_cap[i_esp], 1.0)
+			var no_cap: Node3D = modelo_cap["no"]
+			no_cap.position = Vector3(17.3 + float(i_esp) * 1.48,
+				0.62, 21.3 - float(i_esp) * 1.48)
+			no_cap.rotation.y = 2.356
+			add_child(no_cap)
+			encenados.append(no_cap)
+			var rot_cap := Label3D.new()
+			rot_cap.text = String(PEIXES_ESPECIES[
+				especies_cap[i_esp]]["nome"])
+			rot_cap.font_size = 64
+			rot_cap.pixel_size = 0.0042
+			rot_cap.modulate = Color(1, 1, 1)
+			rot_cap.outline_size = 18
+			rot_cap.outline_modulate = Color(0.05, 0.12, 0.16)
+			rot_cap.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+			rot_cap.position = no_cap.position + Vector3(0, 0.78, 0)
+			add_child(rot_cap)
+			encenados.append(rot_cap)
+		var vp2 := _cam_jogo(Vector2(20.2, 18.4), 8.6)
+		await _capturar("154-peixes-especies-lado-" + sufixo + ".png",
+			vp2[0], vp2[1], vp2[2])
+		for no_enc in encenados:
+			if no_enc is Node3D and String(no_enc.name).begins_with("Peixe_"):
+				(no_enc as Node3D).rotation.y = 0.785
+		await _capturar("155-peixes-especies-frente-" + sufixo + ".png",
+			vp2[0], vp2[1], vp2[2])
+		for no_enc2 in encenados:
+			(no_enc2 as Node).queue_free()
+		await get_tree().process_frame
+		vp2 = _cam_jogo(Vector2(19.2, 16.8), 7.2)
+		await _capturar("156-lago-peixes-perto-dia-" + sufixo + ".png",
+			vp2[0], vp2[1], vp2[2])
+		ciclo_hora = 21.5
+		_ciclo_aplicar_visual()
+		await _capturar("157-lago-peixes-perto-noite-" + sufixo + ".png",
+			vp2[0], vp2[1], vp2[2])
+		ciclo_hora = 9.0
+		_ciclo_aplicar_visual()
+		_zona_reiniciar_estado()
+		zona_hud.visible = true
+		_zona_teleportar(Vector2(13.4, 14.4), Vector2(1, 0))
+		_pesca_pegar_vara()
+		_zona_teleportar(Vector2(16.8, 15.2), Vector2(1, 0))
+		pesca_forcar_especie = "peixe_truta"
+		_pesca_lancar()
+		_pesca_process(0.8)
+		pesca_espera_total = 0.01
+		_pesca_process(0.05)
+		_pesca_puxar()
+		for i_cap2 in 4:
+			pesca_marcador = pesca_zona_centro
+			_pesca_puxar()
+		tempo_anim += 0.35
+		_pesca_process(0.25)
+		_zona_atualizar_hud()
+		if zona_painel_aviso != null:
+			zona_painel_aviso.visible = false
+		vp2 = _cam_jogo(Vector2(17.7, 15.2), 7.8)
+		await _capturar("158-pesca-captura-truta-" + sufixo + ".png",
+			vp2[0], vp2[1], vp2[2])
+		pesca_forcar_especie = ""
+		_pesca_encerrar("capturou", "")
+		print("PEIXES capturas ", sufixo, " prontas checks=",
+			checks.size(), " falhas=", falhas)
 		get_tree().quit(1 if falhas > 0 else 0)
 		return
 	if "--pesca" in OS.get_cmdline_user_args():

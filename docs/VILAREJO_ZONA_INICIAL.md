@@ -70,5 +70,23 @@ inicial jogável.
   antigo sem pesca começa Nv.1/0 XP e a ordem antiga da
   Mochila ganha os itens novos no fim. Capturas 147-153
   em `capturas/` (`--pesca`).
+- Peixes remodelados (2026-12-21, ordem "Melhore a
+  modelagem dos peixes, textura e modelo"): corpo
+  fusiforme em volumes escalonados (focinho/cabeça/
+  guelra/ombro/meio/trás/pedúnculo, crista do dorso,
+  barriga clara), olho íris+pupila, boca+lábio, dorsal/
+  anal/pélvicas/peitorais (pivôs que batem) e cauda
+  bifurcada ou em leque (tilápia/bagre) em pivô; textura
+  procedural por espécie gerada em código (sem arquivo
+  novo no APK): gradiente dorso/barriga, escamas em arco
+  (grandes na carpa, finas no lambari), 5 listras da
+  tilápia, faixa prateada do lambari, faixa rosa+manchas
+  da truta, marmoreado do bagre (bigodes longos+curtos;
+  barbilhões na carpa). Emissão com a própria textura
+  levanta a leitura sob a água dia/noite; captura
+  pendurada bate cauda/peitorais. Rotas/pesca/economia/
+  XP/save intactos. Auditoria 109/109 VM/Xvfb, pior setor
+  55.529 tris (inalterado), estado mais caro 59.741/60
+  mil. Capturas 154-158 antes/depois (`--peixes`).
 - Prova no S24 pendente: FPS/toque/legibilidade não estão
   provados por VM/Xvfb.
