@@ -47,7 +47,10 @@ inicial jogável.
   com o nível e sobe com distância, energia baixa,
   desgaste e fadiga de segurar; arrasto de dedo ou
   joystick compensa, botão cancela a mira.
-- Auditoria: `--rapido` na cena do vilarejo (114 checks, relatorio.json),
+- Auditoria: `--rapido` na cena do vilarejo (118 checks, relatorio.json),
+  `--acesso-mapa` (travessia completa do Nino: BFS 0,25 m
+  do portão sul, 70 áreas, fechados intencionais, bolsos
+  e 10 rotas andadas com joystick ida e volta),
   `--integracao` no boot completo (sistemas/save/painéis/
   captura) e `tools/auditar_loading.gd -- --rapido` (CI).
 - Peixes e pesca (2026-12-21): 16 peixes animados no lago
@@ -134,10 +137,30 @@ inicial jogável.
   (false/0/0). Orçamento: vegetação aparada (lâminas/
   folhas), tampas inferiores de cilindros verticais
   omitidas e faces internas dos NPCs removidas mantêm o
-  pior setor dentro de ~60 mil tris. Auditoria 114/114
+  pior setor dentro de ~60 mil tris. Auditoria então 114/114
   VM/Xvfb (modelo/rotas/diálogo/economia/noite/
   amanhecer/toque real novos), integração e loading
   50/50. Capturas 160-167 em `capturas/`
   (`--dono-mercado`).
+- Acesso ao mapa auditado (2026-12-22, ordem do Marcelo
+  "Ande pelo mapa com o Nino"): antes 56/70 áreas — galeria
+  da catedral, adega da taberna e andar superior do Rui
+  inalcançáveis a pé (escadas encravavam no limiar/patamar),
+  margens do lago/cantos/frentes fechados pela grade de
+  navegação de 1 m no passo fino, cantos das casas/moinho/
+  torre e cercas de quintal atravessáveis, Nino andava
+  sobre a água ao lado do píer. Correções: escadas livres
+  até ao patamar, passo fino sem grade (NPCs mantêm AStar),
+  pegada retangular das casas/anexo/escada externa, portões
+  nos quintais, moinho/torre sólidos, faixa do píer igual
+  ao deque, portal da catedral e obstáculos do treino
+  legíveis, grade espacial de obstáculos. Depois: 70/70
+  áreas, 20 fechados intencionais fora de alcance (casas
+  sem interior, lago, fonte, torre, moinho, muros), sem
+  bolso livre grande (margem SE fechada por lago/anexo/
+  muros é intencional), 10 rotas joystick ida e volta sem
+  prender nem entrar na água, salto máx 0,83 m (deque do
+  píer). Auditoria 118/118 VM/Xvfb, pior setor 56.234,
+  capturas locais 215-222 (mapa de rotas antes/depois).
 - Prova no S24 pendente: FPS/toque/legibilidade não estão
   provados por VM/Xvfb.

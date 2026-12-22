@@ -19,6 +19,11 @@ Sessão longa instrumentada: ver `docs/PROVA_APARELHO.md`
       joystick devagar/depressa, pés plantam sem patinar nem
       flutuar, joelho dobra no balanço, parar assenta, idle
       longo senta e levanta ao mexer; escadas/interiores/píer
+- [ ] Acesso ao mapa (2026-12-22): andar com o polegar do
+      portão à galeria/cripta da catedral, adega/quartos da
+      taberna, quarto do Rui (subir e descer), quintais pelos
+      portões, margens do lago e ponta do píer sem andar
+      sobre a água nem ficar preso em escada/portal/cerca
 - [ ] NPCs auditados 2026-12-22: mercado listras do avental,
       olhos/nariz/orelha no perfil; taberna e Rui leitura
       dia/noite à distância de jogo

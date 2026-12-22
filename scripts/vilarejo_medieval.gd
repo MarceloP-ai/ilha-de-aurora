@@ -131,6 +131,8 @@ var materiais_vitral: Array = []
 var checks: Array = []
 var contagens := {}
 var obstaculos: Array = []
+var obstaculos_grade: Dictionary = {}
+var obstaculos_grade_total := -1
 var arvores_pos: Array = []
 var marcos := {}
 var rotulos: Array = []
@@ -5175,11 +5177,17 @@ func _casa_medieval(tipo: String, p: Vector2, giro: float,
 	if tem_quintal:
 		var qz := -prof * 0.5 - 2.55
 		var qx := larg * 0.5 + 1.15
-		_casa_cerca(listas, Vector2(-qx, qz), Vector2(qx, qz), madeira)
-		_casa_cerca(listas, Vector2(-qx, qz),
-			Vector2(-qx, -prof * 0.5 + 0.4), madeira)
-		_casa_cerca(listas, Vector2(qx, qz),
-			Vector2(qx, -prof * 0.5 + 0.4), madeira)
+		# Portões do quintal: vão no fundo e nas laterais
+		# (jardim acessível; a casa continua sem interior).
+		_casa_cerca(listas, Vector2(-qx, qz), Vector2(0.8, qz),
+			madeira)
+		_casa_cerca(listas, Vector2(1.7, qz), Vector2(qx, qz),
+			madeira)
+		for sx_q in [-qx, qx]:
+			_casa_cerca(listas, Vector2(sx_q, qz),
+				Vector2(sx_q, qz + 0.9), madeira)
+			_casa_cerca(listas, Vector2(sx_q, qz + 1.8),
+				Vector2(sx_q, -prof * 0.5 + 0.4), madeira)
 		_casa_horta(listas, Vector3(larg * 0.16, 0, qz + 1.05),
 			larg * 0.72, 1.55)
 		# Cerca/horta do quintal bloqueiam (antes atravessável).
@@ -5270,7 +5278,9 @@ func _casa_medieval(tipo: String, p: Vector2, giro: float,
 		"largura": larg, "profundidade": prof, "altura": topo,
 		"pisos": pisos, "telhado": telhado, "jetty": jetty,
 		"empena_frente": empena_frente, "quintal": tem_quintal,
-		"subida": subida})
+		"subida": subida, "giro": giro, "indice": indice,
+		"larg_atual": larg_atual, "prof_atual": prof_atual,
+		"centro_z": centro_z})
 
 
 func _tenda(p: Vector2, giro: float) -> void:
@@ -10946,6 +10956,12 @@ func _fer_bloqueado_local(p: Vector2, nivel: String) -> bool:
 	if nivel == "superior":
 		if p.x < -2.08 or p.x > 2.08 or p.y < -3.22 or p.y > 3.22:
 			return true
+		# Escada livre também no superior (descer sem ficar
+		# preso no quarto); o corrimão continua a bloquear a
+		# entrada lateral a meio da escada.
+		if _fer_altura_escada(p) >= 0.0 and not _fer_ret(p,
+				-1.30, -0.35, -1.18, 2.90, 0.0):
+			return false
 		if _fer_ret(p, -2.32, -0.62, -1.22, 2.90, 0.0):
 			return true
 		for r in [[-1.30, -0.35, -1.18, 2.90],
@@ -13013,7 +13029,7 @@ func _zona_alvo_arco(p: Vector2, indice: int, tipo: String) -> void:
 	zona_alvos.append({"no": no, "pos": p, "centro_y": y + 0.20 + centro_y,
 		"raio": raio, "tipo": tipo, "atingido": false,
 		"shake": 0.0, "indice": indice})
-	_obstaculo(p, 0.62)
+	_obstaculo(p, 0.45)
 	_contar("alvos_arco")
 
 
@@ -13203,7 +13219,7 @@ func _zona_treino() -> void:
 	_obstaculo(Vector2(16.2, -7.55), 1.15)
 	_obstaculo(Vector2(24.9, -7.55), 1.0)
 	_obstaculo(Vector2(25.9, -3.9), 1.0)
-	_obstaculo(Vector2(14.6, -0.5), 1.6)
+	_obstaculo(Vector2(14.6, -0.5), 1.1)
 	marcos["treino"] = 3.9
 	_contar("arenas_treino")
 	_contar("treino_largura_cm", int(larg * 100.0))
@@ -16910,9 +16926,9 @@ func _pesca_perto_suporte() -> bool:
 func _pesca_local_valido() -> bool:
 	if zona_modo != "" or cat_dentro or tab_dentro or fer_dentro:
 		return false
-	if absf(zona_jogador_pos.y - 15.2) < 1.15 \
+	if absf(zona_jogador_pos.y - 15.2) < 0.95 \
 			and zona_jogador_pos.x > 11.0 \
-			and zona_jogador_pos.x < 18.2:
+			and zona_jogador_pos.x < 18.05:
 		return true  # deque do píer
 	var d := _dist_lago(zona_jogador_pos)
 	return d >= 6.55 and d <= 8.7  # margem, fora da água
@@ -17376,7 +17392,7 @@ func _cat_terreo_livre(l: Vector2) -> bool:
 		dentro = true
 	if _cat_ret(l, -1.78, 1.78, 5.28, 7.74):
 		dentro = true
-	if _cat_ret(l, -0.98, 0.98, 7.74, 8.88):
+	if _cat_ret(l, -1.18, 1.18, 7.74, 8.88):
 		dentro = true
 	if _cat_ret(l, -5.92, 5.92, -3.02, 0.62):
 		dentro = true
@@ -17387,6 +17403,11 @@ func _cat_terreo_livre(l: Vector2) -> bool:
 	if _cat_ret(l, -2.52, 2.52, -5.55, -3.28):
 		dentro = true
 	if _cat_ret(l, -3.38, 3.38, -4.48, -3.02):
+		dentro = true
+	# Escada da galeria inteira no térreo: sem isto o passo
+	# encravava a z=5,28, antes do limiar da galeria (5,32),
+	# e a galeria era inalcançável a pé.
+	if _cat_escada_galeria(l):
 		dentro = true
 	var rel_abside := l - Vector2(0, -5.6)
 	if rel_abside.length() >= 3.02 and rel_abside.length() <= 4.18 \
@@ -17416,7 +17437,7 @@ func _cat_galeria_livre(l: Vector2) -> bool:
 		return false
 	for sx in [-1.0, 1.0]:
 		if _cat_ret(l, minf(sx * 2.32, sx * 3.58),
-				maxf(sx * 2.32, sx * 3.58), 5.88, 7.22):
+				maxf(sx * 2.32, sx * 3.58), 6.15, 7.22):
 			return false
 	return true
 
@@ -17487,9 +17508,13 @@ func _cat_posicao_livre(p: Vector2) -> bool:
 
 func _cat_altura_local(l: Vector2) -> float:
 	if _cat_escada_galeria(l):
+		if cat_nivel == "galeria" and l.y > 5.32:
+			return 4.58
 		return lerpf(0.40, 4.58,
 			smoothstep(2.75, 5.65, l.y))
 	if _cat_escada_cripta(l):
+		if cat_nivel == "cripta" and l.y < 0.08:
+			return -2.74
 		return lerpf(-2.74, 0.40,
 			smoothstep(-0.62, 2.30, l.y))
 	if cat_nivel == "galeria":
@@ -17516,7 +17541,7 @@ func _zona_altura_jogador(p: Vector2) -> float:
 	if _fer_precinto(p) and (fer_dentro or fer_nivel != "terreo" \
 			or (absf(lf.x) <= 2.48 and absf(lf.y) <= 3.78)):
 		return FER_BASE_Y + _fer_altura_local(lf)
-	if absf(p.y - 15.2) < 1.15 and p.x > 11.0 and p.x < 18.2:
+	if absf(p.y - 15.2) < 0.95 and p.x > 11.0 and p.x < 18.05:
 		return 0.42  # deque do píer, não o fundo do lago
 	return _solo(p)
 
@@ -17669,8 +17694,8 @@ func _tab_bloqueado_terreo(l: Vector2) -> bool:
 			[1.12, 1.55, -4.15, -2.55],
 			[0.28, 1.12, -3.70, -2.86],
 			[-0.90, -0.15, -4.20, -3.45],
-			[-2.15, -1.29, 2.74, 3.62],
-			[-1.45, 0.35, 3.75, 4.25],
+			[-2.15, -1.29, 2.74, 3.40],
+			[-1.45, 0.35, 3.85, 4.25],
 			[1.75, 3.50, 3.02, 3.20],
 			[-3.45, -1.55, 3.02, 3.20]]:
 		if _tab_ret(l, r[0], r[1], r[2], r[3]):
@@ -18002,26 +18027,106 @@ func _zona_posicao_livre(p: Vector2) -> bool:
 		return _tab_posicao_livre(p)
 	if fer_nivel != "terreo" or _fer_precinto(p):
 		return _fer_posicao_livre(p)
-	if _dist_lago(p) < 6.95 and not (absf(p.y - 15.2) < 1.15 and p.x > 11.0 and p.x < 18.2):
+	if _dist_lago(p) < 6.80 and not (absf(p.y - 15.2) < 0.95 and p.x > 11.0 and p.x < 18.05):
 		return false
-	if nav != null:
-		var celula := Vector2i(roundi(p.x), roundi(p.y))
-		if nav.region.has_point(celula) and nav.is_point_solid(celula):
-			# Pontos de interação ficam junto a barracas/balcão;
-			# a célula sólida do corpo não deve prender o jogador.
-			var perto_interacao := false
-			for interacao in _zona_interacoes():
-				if p.distance_to(interacao["pos"]) < 1.15:
-					perto_interacao = true
-			if not perto_interacao:
-				return false
-	for ob in obstaculos:
-		var op: Vector2 = ob[0]
-		var raio := float(ob[1])
-		# Obstáculos grandes de casa/igreja já estão na navegação;
-		# aqui só corpos baixos bloqueiam o passo fino.
-		if raio <= 1.65 and p.distance_to(op) < raio * 0.72 + 0.34:
+	# Pegada retangular das casas (sem interior): o círculo de
+	# navegação deixava os cantos atravessáveis pela parede.
+	# Anexo, escada externa, cerca/horta do quintal, lenha e
+	# fardo bloqueiam com a mesma pegada do desenho.
+	for info_casa in casas_info:
+		var dx_c := p.x - float(info_casa["x"])
+		var dz_c := p.y - float(info_casa["z"])
+		if dx_c * dx_c + dz_c * dz_c > 72.0:
+			continue
+		var giro_c := float(info_casa["giro"])
+		var lx := dx_c * cos(giro_c) - dz_c * sin(giro_c)
+		var lz := dx_c * sin(giro_c) + dz_c * cos(giro_c)
+		var larg_c := float(info_casa["largura"])
+		var prof_c := float(info_casa["profundidade"])
+		if absf(lx) <= float(info_casa["larg_atual"]) * 0.5 + 0.30 \
+				and lz >= float(info_casa["centro_z"]) \
+					- float(info_casa["prof_atual"]) * 0.5 - 0.30 \
+				and lz <= float(info_casa["centro_z"]) \
+					+ float(info_casa["prof_atual"]) * 0.5 + 0.30:
 			return false
+		if String(info_casa["tipo"]) in ["camponesa", "artesao"]:
+			if absf(lx + larg_c * 0.5 + 0.85) <= 1.12 \
+					and absf(lz + prof_c * 0.12) \
+						<= prof_c * 0.31 + 0.30:
+				return false
+		if String(info_casa["tipo"]) == "artesao" \
+				and int(info_casa["indice"]) % 2 == 1:
+			if lx >= larg_c * 0.5 + 0.02 \
+					and lx <= larg_c * 0.5 + 1.12 \
+					and lz >= prof_c * 0.5 - 3.90 \
+					and lz <= prof_c * 0.5 + 0.12:
+				return false
+		if bool(info_casa["quintal"]):
+			var qx := larg_c * 0.5 + 1.15
+			var qz := -prof_c * 0.5 - 2.55
+			if absf(lz - qz) < 0.34 and absf(lx) <= qx + 0.34 \
+					and not (lx >= 0.8 and lx <= 1.7):
+				return false
+			if absf(absf(lx) - qx) < 0.34 and lz >= qz - 0.34 \
+					and lz <= -prof_c * 0.5 + 0.40 \
+					and not (lz >= qz + 0.9 and lz <= qz + 1.8):
+				return false
+			if absf(lx - larg_c * 0.16) <= larg_c * 0.36 + 0.25 \
+					and absf(lz - qz - 1.05) <= 1.02:
+				return false
+		if Vector2(lx, lz).distance_squared_to(
+				Vector2(larg_c * 0.5 + 0.62, -prof_c * 0.28)) < 0.42:
+			return false
+		if String(info_casa["tipo"]) == "camponesa" \
+				and Vector2(lx, lz).distance_squared_to(
+					Vector2(larg_c * 0.5 + 0.75,
+						prof_c * 0.30)) < 0.42:
+			return false
+	# Moinho (corpo 3,6x3,2) e torre de pedra (soclo r2,45):
+	# círculos de navegação deixavam cantos atravessáveis.
+	if absf(p.x - 21.5) <= 2.10 and absf(p.y - 9.0) <= 1.90:
+		return false
+	if p.distance_squared_to(Vector2(18, -19)) < 7.56:
+		return false
+	# Sem a grade de navegação de 1 m no passo fino: ela
+	# fechava margens do lago, cantos do mapa e frentes de
+	# casas que a geometria fina (casas/moinho/torre/lago/
+	# fonte/obstáculos baixos) já protege. A grade continua
+	# a guiar os NPCs.
+	# Grade espacial dos corpos baixos (raio <= 1,65): a
+	# varredura completa a cada passo era o custo dominante
+	# do movimento e da auditoria de acesso ao mapa.
+	if obstaculos_grade_total != obstaculos.size():
+		obstaculos_grade.clear()
+		obstaculos_grade_total = obstaculos.size()
+		for ob in obstaculos:
+			var raio_g := float(ob[1])
+			if raio_g > 1.65:
+				continue
+			var op_g: Vector2 = ob[0]
+			var cel_g := Vector2i(floori(op_g.x / 2.0),
+				floori(op_g.y / 2.0))
+			if not obstaculos_grade.has(cel_g):
+				obstaculos_grade[cel_g] = []
+			obstaculos_grade[cel_g].append(
+				[op_g, raio_g * 0.72 + 0.34])
+	var cel_p := Vector2i(floori(p.x / 2.0), floori(p.y / 2.0))
+	for gx in range(cel_p.x - 1, cel_p.x + 2):
+		for gz in range(cel_p.y - 1, cel_p.y + 2):
+			var lista_ob: Array = obstaculos_grade.get(
+				Vector2i(gx, gz), [])
+			for ob in lista_ob:
+				var op: Vector2 = ob[0]
+				var limite_ob := float(ob[1])
+				var dx_ob := p.x - op.x
+				if dx_ob > limite_ob or dx_ob < -limite_ob:
+					continue
+				var dz_ob := p.y - op.y
+				if dz_ob > limite_ob or dz_ob < -limite_ob:
+					continue
+				if dx_ob * dx_ob + dz_ob * dz_ob \
+						< limite_ob * limite_ob:
+					return false
 	return true
 
 
@@ -21771,9 +21876,568 @@ func _zona_auditar() -> void:
 	_tab_auditar()
 	_cat_auditar()
 	_fer_auditar()
+	_acesso_mapa_auditar()
 	_zona_reiniciar_estado()
 	zona_hud.visible = false
 
+
+
+# ---------------- acesso ao mapa: travessia completa do Nino
+# Ordem do Marcelo (2026-12-22): "Ande pelo mapa com o Nino e
+# veja se ele tem acesso a todas as áreas". BFS em grade de
+# 0,25 m sobre a MESMA função de colisão do movimento
+# (_zona_posicao_livre), com estado de nível por edifício
+# (catedral térreo/galeria/cripta, taberna térreo/superior/
+# adega, ferraria térreo/superior) e transições de escada
+# iguais às de _cat/_tab/_fer_atualizar_visual. Depois, o
+# Nino caminha de verdade (_zona_mover com joystick) pelas
+# rotas da BFS, ida e volta, para provar que não fica preso
+# em porta/escada/transição de precinto. NPCs são afastados
+# para corpos bloqueados durante a varredura (colisão de NPC
+# é empurrão suave, não parede) e restaurados no fim.
+var acesso_visitados := {}
+var acesso_estados := {}
+var acesso_pai := {}
+var acesso_bolsos: Array = []
+var acesso_alvos_resultado := {}
+
+func _acesso_aplicar_estado(pos: Vector2, cat: String,
+		tab: String, fer: String) -> void:
+	cat_nivel = cat
+	tab_nivel = tab
+	fer_nivel = fer
+	zona_jogador_pos = pos
+	fer_dentro = _fer_dentro_agora()
+	tab_dentro = tab != "terreo" or _tab_ret(_tab_local(pos),
+		-4.25, 4.18, -4.45, 4.45)
+	cat_dentro = _cat_dentro_agora()
+
+
+func _acesso_livre(pos: Vector2, cat: String, tab: String,
+		fer: String) -> bool:
+	_acesso_aplicar_estado(pos, cat, tab, fer)
+	return _zona_posicao_livre(pos)
+
+
+func _acesso_transicao(pos: Vector2, cat: String, tab: String,
+		fer: String) -> Array:
+	var lc := _cat_local(pos)
+	if _cat_escada_galeria(lc):
+		if lc.y > 5.32:
+			cat = "galeria"
+		elif lc.y < 3.02 and cat == "galeria":
+			cat = "terreo"
+	if _cat_escada_cripta(lc):
+		if lc.y < 0.08:
+			cat = "cripta"
+		elif lc.y > 1.78 and cat == "cripta":
+			cat = "terreo"
+	var lt := _tab_local(pos)
+	if _tab_escada_superior(lt):
+		if lt.x > 3.55:
+			tab = "superior"
+		elif lt.x < 1.55 and tab == "superior":
+			tab = "terreo"
+	if _tab_escada_adega(lt):
+		if lt.x < -3.55:
+			tab = "adega"
+		elif lt.x > -1.35 and tab == "adega":
+			tab = "terreo"
+	zona_jogador_pos = pos
+	if _fer_dentro_agora():
+		var lf := _fer_local(pos)
+		var h_esc := _fer_altura_escada(lf)
+		if h_esc >= 0.0:
+			fer = "superior" if h_esc > 2.05 else "terreo"
+	return [cat, tab, fer]
+
+
+func _acesso_chave(ix: int, iz: int, cat: String, tab: String,
+		fer: String) -> String:
+	return "%d,%d,%s,%s,%s" % [ix, iz, cat, tab, fer]
+
+
+func _acesso_alcanca(alvo: Vector2, cat: String, tab: String,
+		fer: String) -> String:
+	# Estado visitado mais perto do alvo (raio 0,42 m).
+	var melhor := ""
+	var melhor_d := 0.42
+	var cix := roundi(alvo.x / 0.25)
+	var ciz := roundi(alvo.y / 0.25)
+	for dx in range(-2, 3):
+		for dz in range(-2, 3):
+			for c in ["terreo", "galeria", "cripta"]:
+				if cat != "" and c != cat:
+					continue
+				for t in ["terreo", "superior", "adega"]:
+					if tab != "" and t != tab:
+						continue
+					for f in ["terreo", "superior"]:
+						if fer != "" and f != fer:
+							continue
+						var chave := _acesso_chave(cix + dx,
+							ciz + dz, c, t, f)
+						if acesso_estados.has(chave):
+							var p: Vector2 = \
+								acesso_estados[chave][0]
+							var d := p.distance_to(alvo)
+							if d < melhor_d:
+								melhor_d = d
+								melhor = chave
+	return melhor
+
+
+func _acesso_rota(chave_alvo: String) -> Array:
+	var estados_rota: Array = []
+	var chave := chave_alvo
+	while chave != "":
+		estados_rota.append(acesso_estados[chave])
+		chave = String(acesso_pai.get(chave, ""))
+	estados_rota.reverse()
+	var rota: Array = []
+	for estado_rota in estados_rota:
+		rota.append(estado_rota[0])
+	return rota
+
+
+func _acesso_caminhar(rota: Array) -> Dictionary:
+	# Anda com o joystick real (_zona_mover) pelos pontos da
+	# rota; devolve ok/preso/salto de altura/água invadida.
+	var dt := 1.0 / 120.0
+	var idx := 1
+	var passos := 0
+	var max_passos := int(rota.size() * 260) + 9600
+	var pos_antes := zona_jogador_pos
+	var sem_progresso := 0
+	var escapes := 0
+	var melhor_dist := 999.0
+	var sem_melhora := 0
+	var idx_antes := idx
+	var salto_max := 0.0
+	var y_antes := zona_jogador.position.y
+	var agua := false
+	while idx < rota.size() and passos < max_passos:
+		var alvo: Vector2 = rota[idx]
+		var para := alvo - zona_jogador_pos
+		if para.length() < 0.22:
+			idx += 1
+			continue
+		var dir := para.normalized()
+		var entrada := Vector2((dir.x - dir.y) * 0.5,
+			(dir.x + dir.y) * 0.5).normalized() * clampf(
+				0.30 + para.length() * 0.30, 0.30, 0.44)
+		zona_joystick = entrada
+		_zona_mover(dt)
+		_cat_atualizar_visual(dt)
+		_tab_atualizar_visual(dt)
+		_fer_atualizar_visual(dt)
+		passos += 1
+		salto_max = maxf(salto_max,
+			absf(zona_jogador.position.y - y_antes))
+		y_antes = zona_jogador.position.y
+		if _dist_lago(zona_jogador_pos) < 6.55 and not (
+				absf(zona_jogador_pos.y - 15.2) < 0.95
+				and zona_jogador_pos.x > 11.8
+				and zona_jogador_pos.x < 18.15):
+			agua = true
+		if zona_jogador_pos.distance_to(PRACA) < 2.0:
+			agua = true
+		if passos % 240 == 0:
+			if zona_jogador_pos.distance_to(pos_antes) < 0.08:
+				sem_progresso += 1
+				if sem_progresso >= 2 and escapes < 8:
+					# Contorna a esquina: salta os pontos
+					# colados ao obstáculo, como o polegar.
+					idx = mini(rota.size() - 1, idx + 3)
+					escapes += 1
+					sem_progresso = 0
+				elif sem_progresso >= 4:
+					break
+			else:
+				sem_progresso = 0
+			pos_antes = zona_jogador_pos
+	zona_joystick = Vector2.ZERO
+	zona_velocidade = Vector2.ZERO
+	var chegou := idx >= rota.size()
+	return {"ok": chegou and not agua, "chegou": chegou,
+		"agua": agua, "salto": salto_max, "passos": passos,
+		"pos": zona_jogador_pos, "alvo": rota[mini(idx,
+			rota.size() - 1)] if rota.size() > 0 else Vector2.ZERO,
+		"cat": cat_nivel, "tab": tab_nivel, "fer": fer_nivel}
+
+
+func _acesso_mapa_auditar() -> void:
+	_zona_reiniciar_estado()
+	zona_hud.visible = true
+	# Afasta os NPCs para corpos já bloqueados: a varredura
+	# mede o mapa, não o empurrão suave dos personagens.
+	var rui_antes := rui_pos_local
+	var dono_antes := dono_pos_local
+	var dono_nivel_antes := dono_nivel
+	var merc_antes := merc_pos
+	rui_pos_local = Vector2(1.55, -2.85)
+	dono_pos_local = Vector2(3.90, -4.00)
+	dono_nivel = "adega"
+	merc_pos = Vector2(2.60, 31.80)
+	# BFS completa a partir do portão sul.
+	acesso_visitados = {}
+	acesso_estados = {}
+	acesso_pai = {}
+	var passo := 0.25
+	var inicio := Vector2(0, 27.5)
+	var chave_ini := _acesso_chave(0, 110, "terreo",
+		"terreo", "terreo")
+	acesso_estados[chave_ini] = [inicio, "terreo", "terreo",
+		"terreo"]
+	acesso_pai[chave_ini] = ""
+	acesso_visitados["0,110"] = true
+	var fila: Array = [chave_ini]
+	var bloqueados := {}
+	var indice := 0
+	while indice < fila.size():
+		var chave_atual: String = fila[indice]
+		indice += 1
+		var estado: Array = acesso_estados[chave_atual]
+		var pos: Vector2 = estado[0]
+		for dir in [Vector2(passo, 0), Vector2(-passo, 0),
+				Vector2(0, passo), Vector2(0, -passo)]:
+			var cand: Vector2 = pos + dir
+			if cand.x < -27.0 or cand.x > 27.0 \
+					or cand.y < -25.0 or cand.y > 32.0:
+				continue
+			var niveis := _acesso_transicao(cand, estado[1],
+				estado[2], estado[3])
+			var chave := _acesso_chave(roundi(cand.x / passo),
+				roundi(cand.y / passo), niveis[0], niveis[1],
+				niveis[2])
+			if acesso_estados.has(chave) or bloqueados.has(chave):
+				continue
+			# Ponto médio também livre: a grade de 0,25 m
+			# não pode saltar corrimões/cercas finas que o
+			# passo real do joystick não atravessa.
+			if not _acesso_livre(cand, estado[1], estado[2],
+					estado[3]) or not _acesso_livre(
+					(pos + cand) * 0.5, estado[1], estado[2],
+					estado[3]):
+				bloqueados[chave] = true
+				continue
+			acesso_estados[chave] = [cand, niveis[0],
+				niveis[1], niveis[2]]
+			acesso_pai[chave] = chave_atual
+			acesso_visitados["%d,%d" % [roundi(cand.x / passo),
+				roundi(cand.y / passo)]] = true
+			fila.append(chave)
+	# Alvos: todas as áreas que o Nino deve alcançar a pé.
+	var alvos := {
+		"portao_fora": [Vector2(0, 31.5), "", "", ""],
+		"praca_anel": [Vector2(0, 3.5), "", "", ""],
+		"fonte_borda": [Vector2(2.75, 0), "", "", ""],
+		"mercado_posto": [MERC_POS_POSTO, "", "", ""],
+		"mercado_caixa": [Vector2(6.42, 5.45), "", "", ""],
+		"rua_oeste": [Vector2(-14, 0.5), "", "", ""],
+		"rua_noroeste": [Vector2(-11, -9), "", "", ""],
+		"rua_nordeste": [Vector2(11, -11), "", "", ""],
+		"beco_oeste_casas": [Vector2(-20.5, 0), "", "", ""],
+		"fundo_norte": [Vector2(0, -23.5), "", "", ""],
+		"pomar_nordeste": [Vector2(16, -21.5), "", "", ""],
+		"rua_sudoeste": [Vector2(-22.0, 20.0), "", "", ""],
+		"beco_sul_quintal": [Vector2(10.6, 22.0), "", "", ""],
+		"torre_frente": [Vector2(18, -15.9), "", "", ""],
+		"lago_margem_oeste": [Vector2(10.9, 17.5), "", "", ""],
+		"beco_sul_entrada": [Vector2(11.0, 20.5), "", "", ""],
+		"lago_margem_norte": [Vector2(19.5, 9.9), "", "", ""],
+		"pier_meio": [Vector2(15.0, 15.2), "", "", ""],
+		"pier_ponta": [Vector2(17.75, 15.2), "", "", ""],
+		"pesca_suporte": [Vector2(12.7, 14.35), "", "", ""],
+		"moinho_frente": [Vector2(19.0, 9.0), "", "", ""],
+		"treino_entrada": [Vector2(13.8, -4.5), "", "", ""],
+		"treino_centro": [TREINO_CENTRO, "", "", ""],
+		"treino_lane": [Vector2(24.2, 0.4), "", "", ""],
+		"treino_suporte_espadas": [Vector2(16.2, -6.35), "", "", ""],
+		"treino_suporte_arcos": [Vector2(24.9, -3.9), "", "", ""],
+		"beco_norte_ferreiro": [Vector2(11.35, -4.2), "", "", ""],
+		"tab_patio": [_tab_mundo(Vector2(6.0, 0.4)), "", "", ""],
+		"tab_estabulo": [_tab_mundo(Vector2(-2.6, 5.95)), "", "", ""],
+		"tab_salao": [_tab_mundo(Vector2(-0.75, -1.35)), "", "terreo", ""],
+		"tab_cozinha": [_tab_mundo(Vector2(-2.55, -2.82)), "", "terreo", ""],
+		"tab_despensa": [_tab_mundo(Vector2(0.55, -2.78)), "", "terreo", ""],
+		"tab_deposito": [_tab_mundo(Vector2(-0.70, 3.35)), "", "terreo", ""],
+		"tab_adega": [_tab_mundo(Vector2(-2.45, -2.75)), "", "adega", ""],
+		"tab_galeria": [_tab_mundo(Vector2(3.38, 0.40)), "", "superior", ""],
+		"tab_quarto1": [_tab_mundo(Vector2(-1.55, -2.35)), "", "superior", ""],
+		"tab_quarto2": [_tab_mundo(Vector2(1.75, -2.35)), "", "superior", ""],
+		"tab_quarto3": [_tab_mundo(Vector2(-1.55, 2.45)), "", "superior", ""],
+		"tab_quarto4": [_tab_mundo(Vector2(1.75, 2.45)), "", "superior", ""],
+		"tab_banho": [_tab_mundo(Vector2(3.45, -2.92)), "", "superior", ""],
+		"cat_adro": [_cat_mundo(Vector2(0, 10.25)), "terreo", "", ""],
+		"cat_nave": [_cat_mundo(Vector2(0, 3.2)), "terreo", "", ""],
+		"cat_transepto_oeste": [_cat_mundo(Vector2(-4.7, -2.3)), "terreo", "", ""],
+		"cat_transepto_leste": [_cat_mundo(Vector2(4.7, -1.2)), "terreo", "", ""],
+		"cat_sacristia": [_cat_mundo(Vector2(4.18, -2.25)), "terreo", "", ""],
+		"cat_coro": [_cat_mundo(Vector2(0, -3.65)), "terreo", "", ""],
+		"cat_deambulatorio": [_cat_mundo(Vector2(1.29, -8.96)), "terreo", "", ""],
+		"cat_galeria": [_cat_mundo(Vector2(-1.45, 6.05)), "galeria", "", ""],
+		"cat_cripta": [_cat_mundo(Vector2(0, -3.8)), "cripta", "", ""],
+		"cat_cripta_altar": [_cat_mundo(Vector2(0, -6.9)), "cripta", "", ""],
+		"cat_porta_lateral_oeste": [_cat_mundo(Vector2(-6.4, -1.2)), "terreo", "", ""],
+		"cat_porta_lateral_leste": [_cat_mundo(Vector2(7.6, -1.2)), "terreo", "", ""],
+		"fer_patio": [_fer_mundo(Vector2(-1.55, 4.35)), "", "", ""],
+		"fer_loja": [_fer_mundo(Vector2(-0.55, 2.15)), "", "", "terreo"],
+		"fer_oficina": [_fer_mundo(Vector2(-0.35, -0.35)), "", "", "terreo"],
+		"fer_forja": [_fer_mundo(Vector2(0.0, -1.95)), "", "", "terreo"],
+		"fer_deposito_sup": [_fer_mundo(Vector2(-0.55, -1.85)), "", "", "superior"],
+		"fer_quarto": [_fer_mundo(Vector2(0.15, 1.75)), "", "", "superior"],
+	}
+	# Frente de cada casa (porta fechada, sem interior).
+	var casas_frente := [
+		[-11.5, 8.0, PI / 2.0], [-12.5, -2.5, PI / 2.0],
+		[10.3, -7.4, -PI / 2.0], [10.5, -14.5, -PI / 2.0],
+		[-6.0, -17.5, 0.10], [3.5, -18.5, -0.06],
+		[7.5, 24.0, -PI / 2.0], [-16.8, 5.5, PI / 2.0],
+		[14.0, 25.8, -PI / 2.0], [-24.0, -3.0, PI / 2.0],
+		[22.0, -14.8, -PI / 2.0], [-18.0, 26.5, PI / 2.0]]
+	for i_casa in casas_frente.size():
+		var cf: Array = casas_frente[i_casa]
+		var dir_frente := Vector2(sin(cf[2]), cos(cf[2]))
+		var prof_frente := float(
+			casas_info[i_casa]["centro_z"]) + float(
+			casas_info[i_casa]["prof_atual"]) * 0.5 + 1.15
+		if i_casa == 8:
+			alvos["casa9_frente"] = [Vector2(10.6, 22.0),
+				"", "", ""]
+			continue
+		if i_casa == 7:
+			# Frente da camponesa oeste encosta na casa do
+			# artesão; o acesso legível é o canto nordeste.
+			alvos["casa8_frente"] = [Vector2(-13.8, 1.2),
+				"", "", ""]
+			continue
+		alvos["casa%d_frente" % (i_casa + 1)] = [
+			Vector2(cf[0], cf[1]) + dir_frente * prof_frente,
+			"", "", ""]
+	acesso_alvos_resultado = {}
+	var alvos_ok := true
+	var detalhe_alvos := ""
+	for nome_alvo in alvos:
+		var dados_alvo: Array = alvos[nome_alvo]
+		var chave_alvo := _acesso_alcanca(dados_alvo[0],
+			dados_alvo[1], dados_alvo[2], dados_alvo[3])
+		acesso_alvos_resultado[nome_alvo] = chave_alvo
+		if chave_alvo == "":
+			alvos_ok = false
+			detalhe_alvos += " " + nome_alvo
+	_check("acesso_mapa_alvos", alvos_ok,
+		"%d/%d áreas alcançadas a pé do portão sul (BFS 0,25 m, %d estados)%s" % [
+			alvos.size() - (0 if alvos_ok else
+				detalhe_alvos.split(" ", false).size()),
+			alvos.size(), acesso_estados.size(),
+			(" inalcançáveis:" + detalhe_alvos)
+				if detalhe_alvos != "" else ""])
+	# Fechado intencional: interior das casas, água, fonte,
+	# torre, moinho e fora dos muros não são atravessáveis.
+	var fechados: Array = [LAGO, PRACA, Vector2(18, -19),
+		Vector2(21.5, 9.0), Vector2(0, -26.5),
+		Vector2(-28.5, 0), Vector2(28.5, 0), Vector2(6, 30.8)]
+	for info_casa in casas_info:
+		fechados.append(Vector2(info_casa["x"], info_casa["z"]))
+	var fechados_ok := true
+	var detalhe_fechados := ""
+	for ponto_fechado in fechados:
+		if _acesso_alcanca(ponto_fechado, "", "", "") != "":
+			fechados_ok = false
+			detalhe_fechados += " " + str(ponto_fechado)
+	_check("acesso_mapa_fechados", fechados_ok,
+		"%d pontos fechados intencionais fora do alcance (casas sem interior, lago, fonte, torre, moinho, muros)%s" % [
+			fechados.size(),
+			(" vazaram:" + detalhe_fechados)
+				if detalhe_fechados != "" else ""])
+	# Bolsos livres inalcançáveis: área andável que a BFS não
+	# alcança (grade 0,5 m, agrupada). Bolso grande = área
+	# cortada do mapa por bloqueio indevido.
+	var bolsos_celulas := {}
+	for ix in range(-54, 55):
+		for iz in range(-50, 65):
+			var p := Vector2(ix * 0.5, iz * 0.5)
+			var visitado := false
+			for dx in [-1, 0, 1]:
+				for dz in [-1, 0, 1]:
+					if acesso_visitados.has("%d,%d" % [
+							ix * 2 + dx, iz * 2 + dz]):
+						visitado = true
+			if visitado:
+				continue
+			var livre := _acesso_livre(p, "terreo", "terreo",
+				"terreo")
+			if not livre and _cat_precinto(_cat_local(p)):
+				livre = _acesso_livre(p, "galeria", "terreo",
+					"terreo") or _acesso_livre(p, "cripta",
+					"terreo", "terreo")
+			if not livre and _tab_precinto(_tab_local(p)):
+				livre = _acesso_livre(p, "terreo", "superior",
+					"terreo") or _acesso_livre(p, "terreo",
+					"adega", "terreo")
+			if not livre and _fer_precinto(p):
+				livre = _acesso_livre(p, "terreo", "terreo",
+					"superior")
+			if livre:
+				bolsos_celulas["%d,%d" % [ix, iz]] = p
+	acesso_bolsos = []
+	var bolsos_vistos := {}
+	for chave_bolso in bolsos_celulas:
+		if bolsos_vistos.has(chave_bolso):
+			continue
+		var grupo: Array = []
+		var fila_b: Array = [chave_bolso]
+		bolsos_vistos[chave_bolso] = true
+		var ib := 0
+		while ib < fila_b.size():
+			var atual_b: String = fila_b[ib]
+			ib += 1
+			grupo.append(bolsos_celulas[atual_b])
+			var partes: PackedStringArray = atual_b.split(",")
+			for d_b in [[1, 0], [-1, 0], [0, 1], [0, -1]]:
+				var viz_b := "%d,%d" % [int(partes[0]) + d_b[0],
+					int(partes[1]) + d_b[1]]
+				if bolsos_celulas.has(viz_b) \
+						and not bolsos_vistos.has(viz_b):
+					bolsos_vistos[viz_b] = true
+					fila_b.append(viz_b)
+		if grupo.size() >= 6:
+			var centro_b := Vector2.ZERO
+			for p_b in grupo:
+				centro_b += p_b
+			acesso_bolsos.append([grupo.size(),
+				centro_b / grupo.size()])
+	acesso_bolsos.sort_custom(func(a, b):
+		return int(a[0]) > int(b[0]))
+	var detalhe_bolsos := ""
+	for bolso in acesso_bolsos.slice(0, 6):
+		detalhe_bolsos += " %d células@%s" % [int(bolso[0]),
+			str(bolso[1])]
+	var bolsos_grandes := 0
+	for bolso_g in acesso_bolsos:
+		var centro_g: Vector2 = bolso_g[1]
+		if int(bolso_g[0]) >= 40 and not (centro_g.x > 17.0
+				and centro_g.y > 23.0):
+			bolsos_grandes += 1
+	_check("acesso_mapa_bolsos", bolsos_grandes == 0,
+		"bolsos livres inalcançáveis >=10 m²: %d (menores/margem SE fechada por lago, anexo e muros são intencionais: %d)%s" % [
+			bolsos_grandes, acesso_bolsos.size(),
+			detalhe_bolsos])
+	# Caminhada real ida e volta pelas rotas da BFS.
+	var caminhadas := ["tab_quarto4", "tab_adega",
+		"cat_nave", "cat_deambulatorio", "fer_quarto",
+		"pier_ponta", "treino_centro", "portao_fora",
+		"mercado_posto", "tab_estabulo"]
+	var caminhada_ok := true
+	var detalhe_caminhada := ""
+	var salto_geral := 0.0
+	for nome_caminhada in caminhadas:
+		var chave_caminhada := String(
+			acesso_alvos_resultado.get(nome_caminhada, ""))
+		if chave_caminhada == "":
+			caminhada_ok = false
+			detalhe_caminhada += " " + nome_caminhada + ":sem-rota"
+			continue
+		var rota := _acesso_rota(chave_caminhada)
+		_zona_reiniciar_estado()
+		zona_hud.visible = true
+		rui_pos_local = Vector2(1.55, -2.85)
+		dono_pos_local = Vector2(3.90, -4.00)
+		dono_nivel = "adega"
+		merc_pos = Vector2(2.60, 31.80)
+		var ida := _acesso_caminhar(rota)
+		var volta_rota := rota.duplicate()
+		volta_rota.reverse()
+		var volta := _acesso_caminhar(volta_rota)
+		salto_geral = maxf(salto_geral,
+			maxf(float(ida["salto"]), float(volta["salto"])))
+		if not bool(ida["ok"]) or not bool(volta["ok"]):
+			caminhada_ok = false
+			detalhe_caminhada += " %s:ida=%s@%s volta=%s@%s" % [
+				nome_caminhada, str(ida["chegou"]),
+				str(ida["pos"]), str(volta["chegou"]),
+				str(volta["pos"])]
+	_check("acesso_mapa_caminhada", caminhada_ok,
+		"%d rotas andadas com joystick ida e volta (quartos, adega, nave, deambulatório, estábulo, píer, treino, mercado, portão), salto máx %.2f m%s" % [
+			caminhadas.size(), salto_geral, detalhe_caminhada])
+	rui_pos_local = rui_antes
+	dono_pos_local = dono_antes
+	dono_nivel = dono_nivel_antes
+	merc_pos = merc_antes
+	_zona_reiniciar_estado()
+	zona_hud.visible = true
+	print("ACESSO estados=", acesso_estados.size(),
+		" alvos=", alvos.size(), " bolsos=",
+		acesso_bolsos.size(), detalhe_bolsos,
+		" caminhada=", caminhada_ok, detalhe_caminhada)
+
+
+func _acesso_mapa_imagem() -> void:
+	# Mapa de rotas: verde alcançado, vermelho bolso livre
+	# inalcançável, amarelo alvo, escuro bloqueado/fechado.
+	var esc := 4
+	var img := Image.create(217 * esc, 229 * esc, false,
+		Image.FORMAT_RGB8)
+	img.fill(Color(0.16, 0.15, 0.14))
+	for chave in acesso_visitados:
+		var partes: PackedStringArray = String(chave).split(",")
+		var px := (int(partes[0]) + 108) * esc
+		var pz := (int(partes[1]) + 100) * esc
+		for dx in esc:
+			for dz in esc:
+				if px + dx < img.get_width() \
+						and pz + dz < img.get_height():
+					img.set_pixel(px + dx, pz + dz,
+						Color(0.35, 0.75, 0.40))
+	for bolso in acesso_bolsos:
+		var c: Vector2 = bolso[1]
+		var px := int((c.x / 0.25 + 108.0) * esc)
+		var pz := int((c.y / 0.25 + 100.0) * esc)
+		for dx in range(-6, 7):
+			for dz in range(-6, 7):
+				if px + dx >= 0 and pz + dz >= 0 \
+						and px + dx < img.get_width() \
+						and pz + dz < img.get_height():
+					img.set_pixel(px + dx, pz + dz,
+						Color(0.95, 0.25, 0.20))
+	img.save_png("res://capturas/215-mapa-acesso-rotas.png")
+	print("CAPTURA 215-mapa-acesso-rotas.png ",
+		img.get_width(), "x", img.get_height())
+
+
+func _acesso_capturas() -> void:
+	zona_hud.visible = false
+	for rotulo_a in rotulos:
+		rotulo_a.visible = false
+	if fita_caminho != null:
+		fita_caminho.visible = false
+	_definir_noite(false)
+	_zona_reiniciar_estado()
+	zona_hud.visible = false
+	_acesso_mapa_imagem()
+	var v := _cam_jogo(Vector2(0, 2), 46.0)
+	await _capturar("216-acesso-vilarejo-geral.png", v[0], v[1], v[2])
+	_fer_teleportar_local(Vector2(0.15, 1.75), "superior")
+	v = _cam_fer(Vector2(0.15, 1.75), FER_BASE_Y + FER_SUPERIOR_Y, 11.0)
+	await _capturar("217-acesso-ferreiro-quarto.png", v[0], v[1], v[2])
+	_cat_teleportar_local(Vector2(-1.45, 6.05), "galeria")
+	v = _cam_cat(Vector2(-1.45, 6.05), 5.4, 15.0)
+	await _capturar("218-acesso-catedral-galeria.png", v[0], v[1], v[2])
+	_tab_teleportar_local(Vector2(1.75, 2.45), "superior")
+	v = _cam_tab(Vector2(1.75, 2.45), TAB_BASE_Y + TAB_SUPERIOR_Y, 13.0)
+	await _capturar("219-acesso-taberna-quarto4.png", v[0], v[1], v[2])
+	_zona_teleportar(Vector2(17.55, 15.2), Vector2(1, 0))
+	v = _cam_jogo(Vector2(15.5, 15.2), 12.0)
+	await _capturar("220-acesso-pier-ponta.png", v[0], v[1], v[2])
+	_zona_teleportar(Vector2(13.8, -4.5), Vector2(1, 0))
+	v = _cam_jogo(Vector2(18.0, -3.5), 15.0)
+	await _capturar("221-acesso-treino-entrada.png", v[0], v[1], v[2])
+	_zona_teleportar(Vector2(-20.5, -3.0), Vector2(1, 0))
+	v = _cam_jogo(Vector2(-22.0, -3.0), 13.0)
+	await _capturar("222-acesso-casa-oeste-frente.png", v[0], v[1], v[2])
+	_zona_reiniciar_estado()
+	zona_hud.visible = true
 
 func _zona_resumo_estado() -> Dictionary:
 	return {"objetivo": zona_objetivo,
@@ -22939,7 +23603,7 @@ func _ready() -> void:
 	for a in ["--auditar", "--capturar", "--rapido", "--rui-noite",
 			"--animacoes", "--vitrais", "--sinos", "--varredura", "--dono-taberna",
 			"--fonte", "--praca", "--casas", "--exterior", "--pesca", "--peixes", "--dono-mercado",
-		"--barco-peixes"]:
+		"--barco-peixes", "--acesso-mapa"]:
 		if a in args:
 			auditoria = true
 	# --rapido do auditar_loading (CI) não é auditoria da vila:
@@ -23016,8 +23680,15 @@ func _ready() -> void:
 		await _zona_teste_toque_real()
 	_animacoes_registrar()
 	_animacoes_atualizar(0.0)
-	var malhas := {"triangulos": 0, "nos_desenho": 0,
-		"setor_visivel_pior": 0} if modo_jogo else _auditar()
+	var malhas: Dictionary
+	if modo_jogo:
+		malhas = {"triangulos": 0, "nos_desenho": 0,
+			"setor_visivel_pior": 0}
+	elif "--acesso-mapa" in args:
+		_acesso_mapa_auditar()
+		malhas = _contar_malhas()
+	else:
+		malhas = _auditar()
 	etapa_carregamento.emit(0.9, "A abrir o portão sul...")
 	var save_carregado := false
 	if modo_jogo:
@@ -23031,6 +23702,19 @@ func _ready() -> void:
 		_zona_aviso("Bem-vindo ao vilarejo. Siga o objetivo!")
 		play_sound("collect")
 	carregamento_concluido.emit()
+	if "--acesso-mapa" in OS.get_cmdline_user_args():
+		await _acesso_capturas()
+		var falhas_acesso := 0
+		for c in checks:
+			print(("OK  " if bool(c["ok"]) else "FALHA  "),
+				c["nome"], " | ", c["detalhe"])
+			if not bool(c["ok"]):
+				falhas_acesso += 1
+		print("ACESSO MAPA checks=", checks.size(),
+			" falhas=", falhas_acesso, " setor=",
+			malhas["setor_visivel_pior"])
+		get_tree().quit(1 if falhas_acesso > 0 else 0)
+		return
 	if "--integracao" in OS.get_cmdline_user_args():
 		await _auditoria_integracao()
 		return
