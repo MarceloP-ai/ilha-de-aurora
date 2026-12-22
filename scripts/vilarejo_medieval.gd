@@ -136,6 +136,8 @@ var obstaculos_grade_total := -1
 var arvores_pos: Array = []
 var marcos := {}
 var rotulos: Array = []
+var zona_rotulos_respiro: Array = []
+var _respiro_rotulos_t := 0.0
 var aldeoes: Array = []
 var fumacas: Array = []
 var brilhos_noite: Array = []
@@ -5874,7 +5876,7 @@ func _animacoes_atualizar(delta: float) -> void:
 		for i in luzes_noite.size():
 			var luz := luzes_noite[i] as OmniLight3D
 			if luz != null:
-				luz.light_energy = 1.3 * _anim_flicker(float(i) * 2.17)
+				luz.light_energy = 1.014 * _anim_flicker(float(i) * 2.17)
 		for i in materiais_lampada.size():
 			(materiais_lampada[i] as StandardMaterial3D) \
 				.emission_energy_multiplier = 1.8 \
@@ -5984,6 +5986,10 @@ func _process(delta: float) -> void:
 		_perf_peixes_t = 0.0
 		_peixes_process(delta)
 	_zona_process(delta)
+	_respiro_rotulos_t += delta
+	if _respiro_rotulos_t >= 1.0 / 12.0:
+		_respiro_rotulos_t = 0.0
+		_respiro_rotulos()
 	_perf_anim_t += delta
 	if _perf_anim_t >= 1.0 / 30.0:
 		_perf_anim_t = 0.0
@@ -7019,12 +7025,11 @@ func _praca_civico() -> void:
 	# Bancos do anel interno virados para a fonte.
 	for dados_banco in [[Vector2(-3.85, 3.55), 2.35],
 			[Vector2(3.85, 3.55), -2.35], [Vector2(-1.95, -4.95), 0.38],
-			[Vector2(1.95, -4.95), -0.38], [Vector2(2.65, 4.75), -2.65],
+			[Vector2(1.95, -4.95), -0.38],
 			[Vector2(-4.95, 1.95), 1.95]]:
 		_banco(dados_banco[0], dados_banco[1], true)
 	# Floreiras de pedra com arbusto/flores entre os bancos.
 	for pf in [Vector2(-5.55, 2.15), Vector2(5.55, 2.15),
-			Vector2(-2.35, -5.45), Vector2(2.35, -5.45),
 			Vector2(5.55, -2.35)]:
 		_pra_cx("pedra", Vector3(pf.x, _solo(pf) + 0.30, pf.y),
 			Vector3(1.25, 0.52, 0.80), PRA_PEDRA,
@@ -7091,8 +7096,8 @@ func _praca_civico() -> void:
 		var a_f: Vector2 = festao[0]
 		var b_f: Vector2 = festao[1]
 		var anterior_f := Vector3.ZERO
-		for i in 13:
-			var t_f := float(i) / 12.0
+		for i in 7:
+			var t_f := float(i) / 6.0
 			var pf2 := a_f.lerp(b_f, t_f)
 			var queda := sin(t_f * PI) * 0.55
 			var pivo_bandeirinha := Node3D.new()
@@ -7131,12 +7136,12 @@ func _praca() -> void:
 	_praca_marco()
 	# Mercado: 6 barracas por ofício nas bordas, vãos nas ruas.
 	var barracas := [
-		[Vector2(-6.2, -4.6), 0.65, Color(0.72, 0.22, 0.20), "frutas"],
-		[Vector2(5.35, -5.15), -0.65, Color(0.16, 0.42, 0.55), "tecidos"],
-		[Vector2(-7.4, 2.8), 1.25, Color(0.30, 0.58, 0.34), "flores"],
-		[Vector2(7.4, 2.8), -1.25, Color(0.85, 0.62, 0.18), "paes"],
-		[Vector2(-4.8, 7.6), 2.55, Color(0.55, 0.32, 0.62), "ceramica"],
-		[Vector2(4.8, 7.6), -2.55, Color(0.72, 0.42, 0.20), "horta"],
+		[Vector2(-6.48, -4.81), 0.65, Color(0.72, 0.22, 0.20), "frutas"],
+		[Vector2(5.61, -5.40), -0.65, Color(0.16, 0.42, 0.55), "tecidos"],
+		[Vector2(-7.73, 2.93), 1.25, Color(0.30, 0.58, 0.34), "flores"],
+		[Vector2(7.73, 2.93), -1.25, Color(0.85, 0.62, 0.18), "paes"],
+		[Vector2(-4.99, 7.90), 2.55, Color(0.55, 0.32, 0.62), "ceramica"],
+		[Vector2(4.99, 7.90), -2.55, Color(0.72, 0.42, 0.20), "horta"],
 	]
 	for b in barracas:
 		_barraca(b[0], b[1], b[2], Color(0.96, 0.94, 0.86), b[3])
@@ -7154,8 +7159,7 @@ func _praca() -> void:
 		_pra_saco(dados_saco[0], 0.4, Vector3.ZERO, dados_saco[1])
 	# Lampiões da praça: cantos + norte; estandartes sul/norte.
 	for p in [Vector2(-8.2, -6.8), Vector2(8.2, -6.8), Vector2(-8.2, 8.6),
-			Vector2(8.2, 8.6), Vector2(-5.6, -8.9), Vector2(5.6, -8.9),
-			Vector2(0, -9.6)]:
+			Vector2(8.2, 8.6), Vector2(0, -9.6)]:
 		_lampada(p, 3.0)
 		_contar("lampioes_praca")
 	_estandarte(Vector2(-2.6, 10.6), 0.15, Color(0.16, 0.42, 0.55))
@@ -7172,10 +7176,10 @@ func _praca() -> void:
 	_pra_cx("madeira", Vector3(-8.85, _solo(Vector2(-8.85, 6.55)) + 1.08, 6.55),
 		Vector3(2.15, 0.09, 0.09), PRA_MADEIRA)
 	_contar("pontos_amarracao_praca", 2)
-	_flores(Vector2(-6.8, 10.8), 8, true)
-	_flores(Vector2(6.8, 10.8), 8, false)
-	_flores(Vector2(-10.4, -5.6), 7, false)
-	_flores(Vector2(10.4, -5.6), 7, true)
+	_flores(Vector2(-6.8, 10.8), 4, true)
+	_flores(Vector2(6.8, 10.8), 4, false)
+	_flores(Vector2(-10.4, -5.6), 4, false)
+	_flores(Vector2(10.4, -5.6), 4, true)
 	_pra_finalizar()
 	_rotulo("PRAÇA · MERCADO", PRACA, 8.0)
 
@@ -7702,7 +7706,7 @@ func _lago() -> void:
 	_fundir_caixas("JuncosFundidos", juncos_fundidos,
 		_mat_textura("folha", 1.0, Color.WHITE, true, 0.9), null, false, true)
 	_fundir_caixas("PedrasMargemFundidas", pedras_margem, mat_chao_textura, null, false, true)
-	for dados_lirio in [[15.6, 13.2], [22.4, 19.4], [18.2, 21.8], [23.4, 14.8], [20.6, 16.2]]:
+	for dados_lirio in [[15.6, 13.2], [18.2, 21.8], [23.4, 14.8]]:
 		var lirio := _cilindro(self, "VitoriaRegia",
 			Vector3(dados_lirio[0], LAGO_SUPERFICIE_Y + 0.035, dados_lirio[1]), 0.42, 0.06,
 			_mat_textura("folha", 1.35, Color(0.72, 1.12, 0.72), false, 0.8), 12)
@@ -7763,9 +7767,9 @@ func _bosque_vila() -> void:
 		["D_ipe", -26.5, -8.0, 1.2], ["E_frutifera", -21.0, 24.0, 1.05],
 		["A_carvalho", 24.0, -19.5, 1.25], ["F_outono", 26.5, -20.5, 0.95],
 		["A_carvalho", -27.0, -25.0, 1.15], ["B_pinheiro", 8.0, -24.0, 1.2],
-		["E_frutifera", -9.0, 28.0, 1.0], ["D_ipe", 13.5, 9.0, 0.72],
+		["E_frutifera", -9.0, 28.0, 1.0], ["D_ipe", 13.5, 9.0, 0.63],
 		["A_carvalho", 26.5, 24.5, 0.95], ["B_pinheiro", -25.5, 26.0, 1.15],
-		["H_muda", -5.7, 12.4, 0.9], ["H_muda", 8.5, -16.5, 1.0],
+		["H_muda", -5.7, 12.4, 0.79], ["H_muda", 8.5, -16.5, 0.88],
 	]
 	for a in acentos:
 		_arvore(a[0], Vector2(a[1], a[2]), float(a[3]))
@@ -8495,7 +8499,38 @@ func _zona_rotulo3d(texto: String, pos: Vector3,
 	rotulo.visibility_range_fade_mode = \
 		GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	add_child(rotulo)
+	# Respiro visual: rótulo de ofício/lugar só perto do Nino
+	# ou quando é o objetivo ativo (ver _respiro_rotulos).
+	zona_rotulos_respiro.append({"no": rotulo, "texto": texto,
+		"pos": Vector2(pos.x, pos.z)})
 	return rotulo
+
+
+func _respiro_rotulos() -> void:
+	# Rótulos por proximidade/objetivo: longe somem para não
+	# competir; o do objetivo ativo fica sempre. Histerese de
+	# 1,5 m evita piscar na borda do raio.
+	var textos_objetivo := []
+	match zona_objetivo:
+		0:
+			textos_objetivo = ["TABERNA"]
+		1:
+			textos_objetivo = ["MERCADO", "PÃES"]
+		3:
+			textos_objetivo = ["FERREIRO"]
+		4, 5:
+			textos_objetivo = ["TREINO", "ESPADA", "ARCO"]
+	var alvo := _zona_objetivo_marcador_alvo()
+	for dados in zona_rotulos_respiro:
+		var rotulo := dados["no"] as Label3D
+		if rotulo == null or not is_instance_valid(rotulo):
+			continue
+		var pos_r: Vector2 = dados["pos"]
+		var perto := zona_jogador_pos.distance_to(pos_r) <= \
+			(11.5 if rotulo.visible else 10.0)
+		var do_objetivo := String(dados["texto"]) in textos_objetivo \
+			or pos_r.distance_to(alvo) <= 6.0
+		rotulo.visible = perto or do_objetivo
 
 
 func _zona_caixa(lista: Array, pos: Vector3, tam: Vector3,
@@ -13411,12 +13446,12 @@ func _zona_placas_mercado() -> void:
 	var placas: Array = []
 	var emblemas: Array = []
 	var dados := [
-		[Vector2(-6.2, -4.6), 0.65, "FRUTAS", Color(0.78, 0.26, 0.22)],
-		[Vector2(5.35, -5.15), -0.65, "TECIDOS", Color(0.20, 0.44, 0.62)],
-		[Vector2(-7.4, 2.8), 1.25, "FLORES", Color(0.34, 0.62, 0.34)],
-		[Vector2(7.4, 2.8), -1.25, "PÃES", Color(0.88, 0.58, 0.18)],
-		[Vector2(-4.8, 7.6), 2.55, "POTES", Color(0.54, 0.34, 0.66)],
-		[Vector2(4.8, 7.6), -2.55, "HORTA", Color(0.84, 0.48, 0.20)],
+		[Vector2(-6.48, -4.81), 0.65, "FRUTAS", Color(0.78, 0.26, 0.22)],
+		[Vector2(5.61, -5.40), -0.65, "TECIDOS", Color(0.20, 0.44, 0.62)],
+		[Vector2(-7.73, 2.93), 1.25, "FLORES", Color(0.34, 0.62, 0.34)],
+		[Vector2(7.73, 2.93), -1.25, "PÃES", Color(0.88, 0.58, 0.18)],
+		[Vector2(-4.99, 7.90), 2.55, "POTES", Color(0.54, 0.34, 0.66)],
+		[Vector2(4.99, 7.90), -2.55, "HORTA", Color(0.84, 0.48, 0.20)],
 	]
 	for d in dados:
 		var p: Vector2 = d[0]
@@ -15129,11 +15164,11 @@ const MERC_PRECO_PAO := 5
 const MERC_PRECO_FRUTA := 4
 const MERC_PRECO_FLECHAS := 6
 const MERC_FLECHAS_QTD := 6
-const MERC_BARRACA := Vector2(7.4, 2.8)
+const MERC_BARRACA := Vector2(7.73, 2.93)
 const MERC_GIRO := -1.25
-const MERC_POS_POSTO := Vector2(6.35, 4.55)  # frente da barraca, visível da câmara isométrica
-const MERC_POS_FRENTE := Vector2(5.30, 5.20)
-const MERC_POS_CAIXA := Vector2(6.42, 4.76)
+const MERC_POS_POSTO := Vector2(6.68, 4.68)  # frente da barraca, visível da câmara isométrica
+const MERC_POS_FRENTE := Vector2(5.63, 5.33)
+const MERC_POS_CAIXA := Vector2(6.75, 4.89)
 const MERC_POS_PORTA := Vector2(7.35, -8.85)
 const MERC_POS_CAMA := Vector2(8.60, -8.85)
 const MERC_COMPRA := {"pao": 2, "maca": 2, "fruta": 2,
@@ -15373,7 +15408,7 @@ func _merc_criar_balanca_c(base_y: float) -> void:
 	merc_pratos = []
 	merc_balanca = Node3D.new()
 	merc_balanca.name = "BalancaMercado"
-	merc_balanca.position = Vector3(7.0, base_y + 1.05, 3.99)  # centro do balcão, legível da câmara
+	merc_balanca.position = Vector3(7.33, base_y + 1.05, 4.12)  # centro do balcão, legível da câmara
 	merc_balanca.rotation.y = MERC_GIRO + 0.55  # travessão lê da câmara isométrica
 	add_child(merc_balanca)
 	var latao := Color(1.0, 0.72, 0.30)
@@ -15489,8 +15524,8 @@ func _merc_criar_props() -> void:
 	var latao := Color(0.91, 0.66, 0.27)
 	merc_caixa_no = Node3D.new()
 	merc_caixa_no.name = "CaixaDinheiroMercado"
-	merc_caixa_no.position = Vector3(7.35, _solo(Vector2(7.35, 5.05)),
-		5.05)
+	merc_caixa_no.position = Vector3(7.68, _solo(Vector2(7.68, 5.18)),
+		5.18)
 	merc_caixa_no.rotation.y = MERC_GIRO
 	add_child(merc_caixa_no)
 	_merc_caixa(merc_caixa_no, Vector3(0, 0.30, 0),
@@ -15505,7 +15540,7 @@ func _merc_criar_props() -> void:
 		Vector3(0.16, 0.20, 0.06), latao, Vector3.ZERO, true)
 	_merc_caixa(merc_caixa_no, Vector3(0, 0.40, 0.33),
 		Vector3(0.05, 0.09, 0.03), Color(0.16, 0.14, 0.13))
-	_obstaculo(Vector2(7.35, 5.05), 0.48)
+	_obstaculo(Vector2(7.68, 5.18), 0.48)
 
 
 func _merc_criar() -> void:
@@ -15592,16 +15627,16 @@ func _merc_quadros_dia() -> Array:
 		[9.0, MERC_POS_POSTO, MERC_GIRO, "pesar"],
 		[18.0, MERC_POS_POSTO, MERC_GIRO + 2.6, "andar"],
 		[19.5, Vector2(7.75, 4.30), 2.35, "andar"],
-		[21.5, Vector2(6.42, 4.76), -2.25, "arrumar"],
-		[27.0, Vector2(6.42, 4.76), -0.85, "andar"],
+		[21.5, Vector2(6.75, 4.89), -2.25, "arrumar"],
+		[27.0, Vector2(6.75, 4.89), -0.85, "andar"],
 		[29.0, Vector2(4.90, 5.35), -0.85, "andar"],
-		[30.5, Vector2(3.68, 5.94), -2.55, "arrumar"],
-		[37.0, Vector2(3.68, 5.94), 0.60, "andar"],
+		[30.5, Vector2(3.87, 6.24), -2.55, "arrumar"],
+		[37.0, Vector2(3.87, 6.24), 0.60, "andar"],
 		[38.5, Vector2(4.90, 5.35), 0.85, "andar"],
 		[40.5, MERC_POS_FRENTE, 0.85, "andar"],
 		[42.0, MERC_POS_FRENTE, MERC_GIRO + PI, "recolher"],
 		[47.0, MERC_POS_FRENTE, 2.35, "andar"],
-		[48.5, Vector2(6.42, 4.76), 2.35, "andar"],
+		[48.5, Vector2(6.75, 4.89), 2.35, "andar"],
 		[50.0, Vector2(7.75, 4.30), -1.05, "andar"],
 		[51.5, MERC_POS_POSTO, MERC_GIRO, "vender"],
 		[56.0, MERC_POS_POSTO, MERC_GIRO, "vender"],
@@ -15616,11 +15651,11 @@ func _merc_quadros_fecho() -> Array:
 		[0.0, MERC_POS_POSTO, MERC_GIRO, "recolher"],
 		[5.0, MERC_POS_POSTO, MERC_GIRO + 2.6, "andar"],
 		[6.5, Vector2(7.75, 4.30), 2.35, "andar"],
-		[8.0, Vector2(6.42, 4.76), -0.85, "andar"],
+		[8.0, Vector2(6.75, 4.89), -0.85, "andar"],
 		[9.5, MERC_POS_FRENTE, MERC_GIRO + PI, "cobrir"],
 		[16.0, MERC_POS_FRENTE, 2.35, "andar"],
-		[17.5, Vector2(6.42, 4.76), 1.27, "fechar"],
-		[22.0, Vector2(6.42, 4.76), -0.85, "andar"],
+		[17.5, Vector2(6.75, 4.89), 1.27, "fechar"],
+		[22.0, Vector2(6.75, 4.89), -0.85, "andar"],
 		[24.0, Vector2(4.20, 1.20), -0.85, "andar"],
 		[27.0, Vector2(3.40, -2.20), PI, "andar"],
 		[31.0, Vector2(3.40, -8.30), PI, "andar"],
@@ -15648,8 +15683,8 @@ func _merc_quadros_amanhecer() -> Array:
 		[13.5, Vector2(3.40, -8.30), 0.0, "andar"],
 		[17.5, Vector2(3.40, -2.20), 0.0, "andar"],
 		[20.5, Vector2(4.20, 1.20), 2.35, "andar"],
-		[22.5, Vector2(6.42, 4.76), 1.27, "abrir"],
-		[26.5, Vector2(6.42, 4.76), -0.85, "andar"],
+		[22.5, Vector2(6.75, 4.89), 1.27, "abrir"],
+		[26.5, Vector2(6.75, 4.89), -0.85, "andar"],
 		[28.0, MERC_POS_FRENTE, MERC_GIRO + PI, "descobrir"],
 		[34.0, MERC_POS_FRENTE, 2.35, "andar"],
 		[35.5, Vector2(7.75, 4.30), -1.05, "andar"],
@@ -18380,6 +18415,14 @@ func _zona_posicao_livre(p: Vector2) -> bool:
 	# (o passo fino não entra na água nem atravessa a borda).
 	if p.distance_to(PRACA) < 2.08:
 		return false
+	# Pegada das 6 barracas do mercado (respiro: recuadas
+	# 0,35 m, a de pães encosta no precinto do ferreiro e o
+	# círculo de obstáculo sozinho deixava atravessar).
+	for centro_barraca in [Vector2(-6.48, -4.81), Vector2(5.61, -5.40),
+			Vector2(-7.73, 2.93), Vector2(7.73, 2.93),
+			Vector2(-4.99, 7.90), Vector2(4.99, 7.90)]:
+		if p.distance_squared_to(centro_barraca) < 1.69:
+			return false
 	if cat_nivel != "terreo" or _cat_precinto(_cat_local(p)):
 		return _cat_posicao_livre(p)
 	if tab_nivel != "terreo" or _tab_precinto(_tab_local(p)):
@@ -22386,7 +22429,7 @@ func _zona_auditar() -> void:
 		"diálogo/prompt de Rui e Dono, sem loja; objetivo/recursos/moedas/desgaste/treino/joystick legíveis")
 	# Colisão fina do jogador: barraca bloqueia, rua anda.
 	_zona_reiniciar_estado()
-	var bloqueado := not _zona_posicao_livre(Vector2(7.4, 2.8))
+	var bloqueado := not _zona_posicao_livre(Vector2(7.73, 2.93))
 	var livre := _zona_posicao_livre(Vector2(0, 18))
 	_check("zona_jogador_colisao", bloqueado and livre,
 		"corpo da barraca bloqueia; rua do portão livre")
@@ -23159,7 +23202,7 @@ func _ciclo_aplicar_visual() -> void:
 			1.0, 1.0, 1.0, 1.0).lerp(Color(0.32, 0.42, 0.62, 0.45), f)
 	for luz in luzes_noite:
 		if luz is OmniLight3D:
-			(luz as OmniLight3D).light_energy = 1.3 * f
+			(luz as OmniLight3D).light_energy = 1.014 * f
 			(luz as OmniLight3D).visible = f > 0.02
 	for mat in materiais_lampada:
 		(mat as StandardMaterial3D).emission_energy_multiplier = \
@@ -23239,7 +23282,7 @@ func _definir_noite(noite: bool) -> void:
 		(mat_agua as ShaderMaterial).set_shader_parameter("rim_noite", rim)
 	for luz in luzes_noite:
 		if luz is OmniLight3D:
-			(luz as OmniLight3D).light_energy = 1.3 if noite else 0.0
+			(luz as OmniLight3D).light_energy = 1.014 if noite else 0.0
 			(luz as OmniLight3D).visible = noite
 	for mat in materiais_lampada:
 		(mat as StandardMaterial3D).emission_energy_multiplier = \
@@ -23525,6 +23568,39 @@ func _auditar() -> Dictionary:
 	# Regressão S24: entrada leste do topo e saída do pé da
 	# escada do ferreiro livres (cunhas), sombra sem fade na
 	# tela (flicker exterior).
+	# Respiro visual: rótulos longe somem, perto voltam e o do
+	# objetivo ativo fica; contagens da praça já reduzidas.
+	var resp_pos_antes := zona_jogador_pos
+	var resp_obj_antes := zona_objetivo
+	zona_objetivo = 0
+	zona_jogador_pos = Vector2(0, 27.5)
+	_respiro_rotulos()
+	var resp_longe := 0
+	var resp_taberna := false
+	for dados_r in zona_rotulos_respiro:
+		if (dados_r["no"] as Label3D).visible:
+			resp_longe += 1
+			if String(dados_r["texto"]) == "TABERNA":
+				resp_taberna = true
+	zona_objetivo = 1
+	zona_jogador_pos = Vector2(0, 5.6)
+	_respiro_rotulos()
+	var resp_perto := 0
+	for dados_r2 in zona_rotulos_respiro:
+		if (dados_r2["no"] as Label3D).visible:
+			resp_perto += 1
+	zona_jogador_pos = resp_pos_antes
+	zona_objetivo = resp_obj_antes
+	_respiro_rotulos()
+	_check("respiro_visual",
+		zona_rotulos_respiro.size() >= 15 and resp_longe <= 4
+		and resp_taberna and resp_perto > resp_longe
+		and int(contagens.get("lampioes_praca", 0)) == 5
+		and int(contagens.get("bancos_praca", 0)) == 5
+		and int(contagens.get("floreiras_praca", 0)) == 3,
+		"%d rótulos, %d visíveis do portão (objetivo TABERNA %s), %d na praça; lampiões 5, bancos 5, floreiras 3, festões 7, luz noite 1,014" % [
+			zona_rotulos_respiro.size(), resp_longe,
+			str(resp_taberna), resp_perto])
 	_check("escada_ferreiro_sem_cunha",
 		_fer_livre_local(Vector2(-1.24, -0.10), "superior")
 		and _fer_livre_local(Vector2(-1.76, -0.40), "superior")
@@ -23953,7 +24029,7 @@ func _auditar() -> Dictionary:
 	_animacoes_atualizar(0.0)
 	_check("animacoes_vilarejo", anim_sinos.size() == 2
 		and folga_arco_min >= 0.04 and sino_mexeu and sino_parou
-		and anim_vento.size() >= 40 and anim_nuvens.size() >= 5
+		and anim_vento.size() >= 28 and anim_nuvens.size() >= 5
 		and anim_materiais_fogo.size() >= 3,
 		"2 sinos amp 0,07 rad folga arco mín %.3f m, mexe no ciclo %s e para fora %s; %d peças ao vento, %d nuvens, %d materiais de fogo" % [folga_arco_min, str(sino_mexeu), str(sino_parou), anim_vento.size(), anim_nuvens.size(), anim_materiais_fogo.size()])
 	# --- praça central remodelada: estrutura cívica/comercial
@@ -23970,9 +24046,9 @@ func _auditar() -> Dictionary:
 		and int(contagens.get("faixas_rua_praca", 0)) == 5
 		and int(contagens.get("grelhas_drenagem_praca", 0)) == 5
 		and int(contagens.get("rampas_boca_rua_praca", 0)) == 5
-		and int(contagens.get("floreiras_praca", 0)) >= 5
-		and int(contagens.get("bancos_praca", 0)) >= 6
-		and int(contagens.get("lampioes_praca", 0)) >= 7
+		and int(contagens.get("floreiras_praca", 0)) >= 3
+		and int(contagens.get("bancos_praca", 0)) >= 5
+		and int(contagens.get("lampioes_praca", 0)) >= 5
 		and int(contagens.get("mercadorias_praca", 0)) >= 90
 		and int(contagens.get("balancas_barraca", 0)) >= 3
 		and int(contagens.get("placas_direcao_praca", 0)) >= 3
@@ -23998,7 +24074,7 @@ func _auditar() -> Dictionary:
 		and not _zona_posicao_livre(Vector2(0, 1.8))
 		and not _zona_posicao_livre(Vector2(0, -7.15))
 		and not _zona_posicao_livre(Vector2(-8.35, -3.15))
-		and not _zona_posicao_livre(Vector2(7.4, 2.8))
+		and not _zona_posicao_livre(Vector2(7.73, 2.93))
 		and _rota(Vector2(0, 12), Vector2(-11.8, -8.2)).size() > 12
 		and _rota(Vector2(0, 12), Vector2(15.6, -4.5)).size() > 12,
 		"faixas sul/oeste/leste/NW/NE livres (bloqueados %s); fonte, balança, avisos e barraca bloqueiam; rotas catedral/treino abertas" % str(praca_bloqueados))
@@ -24170,7 +24246,7 @@ func _ready() -> void:
 	for a in ["--auditar", "--capturar", "--rapido", "--rui-noite",
 			"--animacoes", "--vitrais", "--sinos", "--varredura", "--dono-taberna",
 			"--fonte", "--praca", "--casas", "--exterior", "--pesca", "--peixes", "--dono-mercado",
-		"--barco-peixes", "--acesso-mapa", "--balanca-c"]:
+		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro"]:
 		if a in args:
 			auditoria = true
 	# --rapido do auditar_loading (CI) não é auditoria da vila:
@@ -24596,6 +24672,44 @@ func _ready() -> void:
 		_ciclo_aplicar_visual()
 		await _capturar("226-balanca-c-noite.png", vb[0], vb[1], vb[2])
 		print("BALANCA C capturas prontas checks=", checks.size(),
+			" falhas=", falhas)
+		get_tree().quit(1 if falhas > 0 else 0)
+		return
+	if "--respiro" in OS.get_cmdline_user_args():
+		# Capturas do respiro visual (VM/Xvfb, não S24): mesmas
+		# câmaras antes/depois, Nino em posição de jogo.
+		zona_hud.visible = false
+		_definir_noite(false)
+		_zona_reiniciar_estado()
+		merc_congelar = true
+		dono_congelar = true
+		rui_congelar = true
+		ciclo_hora = 9.0
+		_ciclo_aplicar_visual()
+		zona_objetivo = 1
+		_zona_teleportar(Vector2(0, 5.6), Vector2(-0.25, -1))
+		_respiro_rotulos()
+		_zona_atualizar_hud()
+		if zona_painel_aviso != null:
+			zona_painel_aviso.visible = false
+		var vr := _cam_jogo(Vector2(0, 1.2), 19.0)
+		await _capturar("228-respiro-praca-dia.png", vr[0], vr[1], vr[2])
+		zona_objetivo = 4
+		_zona_teleportar(Vector2(11.5, -4.5), Vector2(1, 0))
+		_respiro_rotulos()
+		_zona_atualizar_hud()
+		if zona_painel_aviso != null:
+			zona_painel_aviso.visible = false
+		vr = _cam_jogo(Vector2(16, -1), 19.0)
+		await _capturar("229-respiro-ferreiro-treino-dia.png", vr[0], vr[1], vr[2])
+		zona_objetivo = 1
+		_zona_teleportar(Vector2(0, 5.6), Vector2(-0.25, -1))
+		_respiro_rotulos()
+		ciclo_hora = 22.0
+		_ciclo_aplicar_visual()
+		vr = _cam_jogo(Vector2(0, 1.2), 19.0)
+		await _capturar("230-respiro-praca-noite.png", vr[0], vr[1], vr[2])
+		print("RESPIRO capturas prontas checks=", checks.size(),
 			" falhas=", falhas)
 		get_tree().quit(1 if falhas > 0 else 0)
 		return

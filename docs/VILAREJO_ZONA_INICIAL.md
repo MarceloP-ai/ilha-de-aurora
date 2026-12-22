@@ -197,3 +197,13 @@ inicial jogável.
   no S24 é CPU/draw calls/luzes, a provar no aparelho.
   Auditoria 120 checks VM/Xvfb (novo check
   `performance_zona`), pior setor 55.874 tris.
+
+## Respiro visual (2026-12-22, ordem do Marcelo)
+Aplicado o respiro parcial aprovado em prévia: rótulos de ofício/lugar por
+proximidade (10 m, histerese 1,5 m) ou objetivo ativo; festões 13→7
+bandeirinhas; lampiões da praça 7→5; bancos 6→5; floreiras 5→3; flores da
+praça pela metade; lírios do lago 5→3; luz noturna secundária −22%
+(1,3→1,014); copas −12% só nos acentos junto a rotas/câmara; 6 barracas
+recuadas 0,35 m da fonte (posto/balança/caixa/placas do Dono do Mercado
+acompanham). Edifícios, treino, lago, catedral, NPCs e objetivos intactos.
+Auditoria da vila 122/122 VM/Xvfb, acesso 70/70, capturas 228–230.

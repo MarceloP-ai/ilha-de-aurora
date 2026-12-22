@@ -146,3 +146,9 @@ Resultado: ____ / ____ itens OK. Build testada: commit ________
 - [ ] Animações (vento/sinos/fumaça/fonte) sem soluço visível
 - [ ] Peixes normais ao chegar ao lago; pesca sem atraso
 - [ ] Loading até ao portão sem travada longa; exportar log da prova
+
+## Respiro visual (build pós-respiro)
+- [ ] Rótulos de ofício/lugar só perto do Nino; o do objetivo ativo sempre visível, sem piscar ao andar
+- [ ] Praça/mercado com respiro: barracas recuadas, menos festões/lampiões/bancos/floreiras, rotas livres
+- [ ] Dono do Mercado vende/pesa/arruma/cobre/dorme sem prender na barraca recuada
+- [ ] Noite legível com luz secundária mais baixa; marcos/NPCs leem primeiro
