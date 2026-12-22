@@ -162,5 +162,17 @@ inicial jogável.
   prender nem entrar na água, salto máx 0,83 m (deque do
   píer). Auditoria 118/118 VM/Xvfb, pior setor 56.234,
   capturas locais 215-222 (mapa de rotas antes/depois).
+- Balança C do Dono do Mercado integrada (2026-12-22,
+  ordem "Pode colocar a balança C no jogo base"): leitura
+  da prévia refinada traduzida para caixas leves/ArrayMesh
+  do método Nino (53 caixas/570 tris/6 malhas, destino
+  metal/madeira de produção, escala 0,72 no balcão real,
+  pratos compensam o travessão, colisão sobre o balcão),
+  sem mudar rotina/diálogo/economia. Faces internas das
+  malhas fundidas da praça removidas compensam o custo:
+  pior setor 55.874, pior estado 59.624 tris. Auditoria
+  119 checks VM/Xvfb (gesto pesar 25 fases sem interseção
+  mão/saco/peso × pratos/pesos), capturas locais 223-226
+  (`--balanca-c`).
 - Prova no S24 pendente: FPS/toque/legibilidade não estão
   provados por VM/Xvfb.

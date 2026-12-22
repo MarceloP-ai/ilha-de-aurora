@@ -3582,7 +3582,7 @@ func _pra_finalizar() -> void:
 		if lista.is_empty():
 			continue
 		_fundir_caixas("PracaCentral_" + String(destino), lista,
-			_pra_material(String(destino)), null, true, true)
+			_pra_material(String(destino)), null, true, true, true)
 	for destino in _pra_cilindros:
 		var lista_c: Array = _pra_cilindros[destino]
 		if lista_c.is_empty():
@@ -5403,7 +5403,8 @@ func _rotulo(texto: String, p: Vector2, altura_r := 7.0) -> void:
 
 func _fundir_caixas(nome: String, caixas: Array, mat: Material,
 		pai: Node = null, sombra := true,
-		centrar_origem := false) -> MeshInstance3D:
+		centrar_origem := false,
+		remover_internas := false) -> MeshInstance3D:
 	# Muitas peças repetidas (lajes, juncos, pedras da margem)
 	# viram 1 nó: custo escondido de nós cai sem mudar leitura.
 	var verts := PackedVector3Array()
@@ -5421,7 +5422,18 @@ func _fundir_caixas(nome: String, caixas: Array, mat: Material,
 		[Vector3(0, 1, 0), [Vector3(-1,1,1), Vector3(1,1,1), Vector3(1,1,-1), Vector3(-1,1,-1)], Vector3.RIGHT, -1.0],
 		[Vector3(0,-1, 0), [Vector3(-1,-1,-1), Vector3(1,-1,-1), Vector3(1,-1,1), Vector3(-1,-1,1)], Vector3.RIGHT, 1.0],
 	]
-	for caixa in caixas:
+	var infos_internas: Array = []
+	if remover_internas:
+		for caixa_i in caixas:
+			var giro_i: float = caixa_i[2]
+			var rot_z_i: float = caixa_i[4] if caixa_i.size() > 4 else 0.0
+			var rot_x_i: float = caixa_i[5] if caixa_i.size() > 5 else 0.0
+			infos_internas.append([caixa_i[0], caixa_i[1],
+				Basis(Vector3.UP, giro_i) * Basis(Vector3.RIGHT, rot_x_i)
+				* Basis(Vector3.FORWARD, rot_z_i),
+				(caixa_i[1] as Vector3).length() * 0.5])
+	for indice_caixa in caixas.size():
+		var caixa: Array = caixas[indice_caixa]
 		var pos: Vector3 = caixa[0]
 		var tam: Vector3 = caixa[1]
 		var giro: float = caixa[2]
@@ -5431,6 +5443,51 @@ func _fundir_caixas(nome: String, caixas: Array, mat: Material,
 		var base_giro := Basis(Vector3.UP, giro) * Basis(Vector3.RIGHT, rot_x) \
 			* Basis(Vector3.FORWARD, rot_z)
 		for face in faces:
+			if remover_internas:
+				# Face só sai se as 9 amostras estiverem dentro
+				# de outra caixa: ganho sem buraco visual.
+				var normal_mundo: Vector3 = (base_giro * (face[0] as Vector3)).normalized()
+				var cantos_mundo: Array = []
+				for canto_i in face[1]:
+					cantos_mundo.append(pos + base_giro * Vector3(
+						canto_i.x * tam.x, canto_i.y * tam.y,
+						canto_i.z * tam.z) * 0.5)
+				var centro_face: Vector3 = (cantos_mundo[0]
+					+ cantos_mundo[2]) * 0.5
+				var eixo_a: Vector3 = (cantos_mundo[1]
+					- cantos_mundo[0]) * 0.5
+				var eixo_b: Vector3 = (cantos_mundo[3]
+					- cantos_mundo[0]) * 0.5
+				var interna := true
+				for fu in [-0.92, 0.0, 0.92]:
+					for fv in [-0.92, 0.0, 0.92]:
+						var amostra: Vector3 = centro_face \
+							+ eixo_a * fu + eixo_b * fv \
+							+ normal_mundo * 0.004
+						var dentro := false
+						for indice_outra in infos_internas.size():
+							if indice_outra == indice_caixa:
+								continue
+							var outra: Array = infos_internas[indice_outra]
+							if amostra.distance_squared_to(outra[0]) \
+									> pow(float(outra[3]) + 0.01, 2.0):
+								continue
+							var local_outra: Vector3 = \
+								(outra[2] as Basis).inverse() \
+								* (amostra - (outra[0] as Vector3))
+							var tam_outra: Vector3 = outra[1]
+							if absf(local_outra.x) <= tam_outra.x * 0.5 \
+									and absf(local_outra.y) <= tam_outra.y * 0.5 \
+									and absf(local_outra.z) <= tam_outra.z * 0.5:
+								dentro = true
+								break
+						if not dentro:
+							interna = false
+							break
+					if not interna:
+						break
+				if interna:
+					continue
 			var base := verts.size()
 			# UV no espaço LOCAL da caixa (antes ignorava a rotação:
 			# arquivolta/arcobotante/diagonal tinha fiada presa ao
@@ -15080,43 +15137,290 @@ func _merc_caixa(pai: Node, pos: Vector3, tam: Vector3,
 	return mi
 
 
+# Balança C traduzida (aprovada por Marcelo em 2026-12-22):
+# leitura da prévia refinada em caixas leves/ArrayMesh do
+# método Nino, destino metal/madeira de produção. A prévia
+# media 2,028x1,159x0,723 m; escala 0,72 encaixa no balcão
+# real (pratos em ±0,482 m e fundo do prato a 0,318 m, como
+# a balança anterior) sem invadir dono/mercadoria/gesto.
+const MERC_BAL_ESCALA := 0.72
+var merc_pratos: Array = []
+var merc_balanca_info := {}
+
+
+func _merc_bal_cx(listas: Dictionary, destino: String,
+		pos: Vector3, tam: Vector3, cor: Color,
+		rot := Vector3.ZERO) -> void:
+	_merc_bal_cx_basis(listas, destino, pos, tam, cor,
+		Basis.from_euler(rot))
+
+
+func _merc_bal_cx_basis(listas: Dictionary, destino: String,
+		pos: Vector3, tam: Vector3, cor: Color,
+		base: Basis) -> void:
+	if not listas.has(destino):
+		listas[destino] = []
+	(listas[destino] as Array).append([
+		pos * MERC_BAL_ESCALA, tam * MERC_BAL_ESCALA, base, cor])
+
+
+func _merc_bal_elo(listas: Dictionary, de: Vector3,
+		para: Vector3, espessura: float, cor: Color) -> void:
+	var dir := para - de
+	var eixo_y := dir.normalized()
+	var referencia := Vector3.FORWARD
+	if absf(eixo_y.dot(referencia)) > 0.9:
+		referencia = Vector3.RIGHT
+	var eixo_x := referencia.cross(eixo_y).normalized()
+	var eixo_z := eixo_x.cross(eixo_y).normalized()
+	_merc_bal_cx_basis(listas, "metal", (de + para) * 0.5,
+		Vector3(espessura, dir.length(), espessura), cor,
+		Basis(eixo_x, eixo_y, eixo_z))
+
+
+func _merc_bal_fundir(listas: Dictionary, pai: Node,
+		prefixo: String) -> void:
+	# Fusão por pivô+destino, cor por vértice sobre a textura
+	# procedural do destino. Faces inferiores entram; só sai
+	# face com 9 amostras dentro de outra caixa do mesmo pivô.
+	# Winding frontal do Godot, UV por metro e tangentes do
+	# gradiente de UV para o normal map ler no destino certo.
+	var todas: Array = []
+	for destino_t in listas:
+		for item_t in listas[destino_t]:
+			todas.append(item_t)
+	merc_balanca_info["caixas"] = int(
+		merc_balanca_info.get("caixas", 0)) + todas.size()
+	var faces := [
+		[Vector3(1,0,0), Vector3(0,1,0), Vector3(0,0,1)],
+		[Vector3(-1,0,0), Vector3(0,1,0), Vector3(0,0,-1)],
+		[Vector3(0,1,0), Vector3(0,0,1), Vector3(1,0,0)],
+		[Vector3(0,-1,0), Vector3(0,0,1), Vector3(-1,0,0)],
+		[Vector3(0,0,1), Vector3(0,1,0), Vector3(-1,0,0)],
+		[Vector3(0,0,-1), Vector3(0,1,0), Vector3(1,0,0)],
+	]
+	for destino in listas:
+		var verts := PackedVector3Array()
+		var normais := PackedVector3Array()
+		var cores := PackedColorArray()
+		var uvs := PackedVector2Array()
+		var indices := PackedInt32Array()
+		for item in listas[destino]:
+			var pos: Vector3 = item[0]
+			var tam: Vector3 = item[1]
+			var base: Basis = item[2]
+			var cor: Color = item[3]
+			for face in faces:
+				var n_local: Vector3 = face[0]
+				var u_local: Vector3 = face[1]
+				var v_local: Vector3 = face[2]
+				var meio := tam * 0.5
+				var centro := pos + base * (n_local * meio)
+				var eixo_u := base * (u_local * meio)
+				var eixo_v := base * (v_local * meio)
+				var amostras_dentro := 0
+				for fu in [-0.92, 0.0, 0.92]:
+					for fv in [-0.92, 0.0, 0.92]:
+						var amostra: Vector3 = centro \
+							+ eixo_u * fu + eixo_v * fv \
+							+ base * n_local * 0.004
+						var dentro := false
+						for outra in todas:
+							if outra == item:
+								continue
+							var local: Vector3 = \
+								(outra[2] as Basis).inverse() \
+								* (amostra - (outra[0] as Vector3))
+							var o_tam: Vector3 = outra[1]
+							if absf(local.x) <= o_tam.x * 0.5 \
+									and absf(local.y) <= o_tam.y * 0.5 \
+									and absf(local.z) <= o_tam.z * 0.5:
+								dentro = true
+								break
+						if dentro:
+							amostras_dentro += 1
+				if amostras_dentro >= 9:
+					continue
+				var normal := (base * n_local).normalized()
+				var cantos := [centro-eixo_u-eixo_v,
+					centro+eixo_u-eixo_v, centro+eixo_u+eixo_v,
+					centro-eixo_u+eixo_v]
+				var uv_cantos := [
+					Vector2(-eixo_u.length(), -eixo_v.length()),
+					Vector2(eixo_u.length(), -eixo_v.length()),
+					Vector2(eixo_u.length(), eixo_v.length()),
+					Vector2(-eixo_u.length(), eixo_v.length())]
+				var bi := verts.size()
+				for i in 4:
+					verts.append(cantos[i])
+					normais.append(normal)
+					cores.append(cor.srgb_to_linear())
+					uvs.append(uv_cantos[i] * UV_METRO * 3.0)
+				var geo_face: Vector3 = (cantos[2] - cantos[0]).cross(
+					cantos[1] - cantos[0])
+				if geo_face.dot(normal) > 0.0:
+					indices.append_array(PackedInt32Array(
+						[bi, bi+1, bi+2, bi, bi+2, bi+3]))
+				else:
+					indices.append_array(PackedInt32Array(
+						[bi, bi+2, bi+1, bi, bi+3, bi+2]))
+		if indices.is_empty():
+			continue
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		arrays[Mesh.ARRAY_NORMAL] = normais
+		arrays[Mesh.ARRAY_TANGENT] = _tangentes_float(
+			_tangentes_de(verts, normais, uvs, indices))
+		arrays[Mesh.ARRAY_COLOR] = cores
+		arrays[Mesh.ARRAY_TEX_UV] = uvs
+		arrays[Mesh.ARRAY_INDEX] = indices
+		var malha := ArrayMesh.new()
+		malha.add_surface_from_arrays(
+			Mesh.PRIMITIVE_TRIANGLES, arrays)
+		var metal: bool = destino == "metal"
+		malha.surface_set_material(0, _mat_textura(destino, 1.4,
+			Color.WHITE, true, 0.35 if metal else 0.85,
+			0.72 if metal else 0.0))
+		var mi := MeshInstance3D.new()
+		mi.name = prefixo + "_" + destino
+		mi.mesh = malha
+		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		pai.add_child(mi)
+
+
+func _merc_bal_prato(x: float) -> Node3D:
+	var pivo := Node3D.new()
+	pivo.name = "PratoEsqBalanca" if x < 0.0 else "PratoDirBalanca"
+	pivo.position = Vector3(x, -0.035, 0) * MERC_BAL_ESCALA
+	merc_travessao.add_child(pivo)
+	var latao := Color(1.0, 0.72, 0.30)
+	var latao_escuro := Color(0.72, 0.47, 0.18)
+	var listas: Dictionary = {}
+	var destinos := [Vector3(0, -0.435, 0.255),
+		Vector3(-0.225, -0.435, -0.14),
+		Vector3(0.225, -0.435, -0.14)]
+	for destino in destinos:
+		for i in 2:
+			var de: Vector3 = Vector3.ZERO.lerp(destino,
+				float(i) / 2.0 + 0.025)
+			var para: Vector3 = Vector3.ZERO.lerp(destino,
+				float(i + 1) / 2.0 - 0.025)
+			_merc_bal_elo(listas, de, para,
+				0.024 if i == 1 else 0.020,
+				latao_escuro if i == 1 else latao)
+	_merc_bal_cx(listas, "metal", Vector3(0, -0.488, 0),
+		Vector3(0.38, 0.040, 0.38), latao_escuro)
+	_merc_bal_cx(listas, "metal", Vector3(0, -0.460, 0),
+		Vector3(0.50, 0.035, 0.48), latao)
+	_merc_bal_cx(listas, "metal", Vector3(0, -0.433, 0),
+		Vector3(0.62, 0.035, 0.58), latao)
+	_merc_bal_cx(listas, "metal", Vector3(0, -0.418, 0.278),
+		Vector3(0.605, 0.070, 0.040), latao_escuro)
+	_merc_bal_cx(listas, "metal", Vector3(0, -0.418, -0.278),
+		Vector3(0.605, 0.070, 0.040), latao_escuro)
+	_merc_bal_fundir(listas, pivo, "BalancaC_Prato")
+	return pivo
+
+
+func _merc_criar_balanca_c(base_y: float) -> void:
+	merc_balanca_info = {"caixas": 0}
+	merc_pratos = []
+	merc_balanca = Node3D.new()
+	merc_balanca.name = "BalancaMercado"
+	merc_balanca.position = Vector3(7.0, base_y + 1.05, 3.99)  # centro do balcão, legível da câmara
+	merc_balanca.rotation.y = MERC_GIRO + 0.55  # travessão lê da câmara isométrica
+	add_child(merc_balanca)
+	var latao := Color(1.0, 0.72, 0.30)
+	var latao_escuro := Color(0.72, 0.47, 0.18)
+	var madeira := Color(0.48, 0.31, 0.18)
+	var madeira_escura := Color(0.34, 0.21, 0.12)
+	var marca := Color(0.62, 0.20, 0.16)
+	var estatico: Dictionary = {}
+	_merc_bal_cx(estatico, "madeira", Vector3(0, 0.045, 0),
+		Vector3(0.80, 0.09, 0.47), madeira_escura)
+	_merc_bal_cx(estatico, "madeira", Vector3(0, 0.128, 0),
+		Vector3(0.65, 0.075, 0.39), madeira)
+	_merc_bal_cx(estatico, "metal", Vector3(0, 0.193, 0),
+		Vector3(0.51, 0.065, 0.33), latao_escuro)
+	_merc_bal_cx(estatico, "metal", Vector3(0, 0.355, 0),
+		Vector3(0.155, 0.29, 0.155), latao)
+	_merc_bal_cx(estatico, "metal", Vector3(0, 0.525, 0),
+		Vector3(0.205, 0.07, 0.205), latao_escuro)
+	_merc_bal_cx(estatico, "metal", Vector3(0, 0.665, 0),
+		Vector3(0.118, 0.30, 0.118), latao)
+	_merc_bal_cx(estatico, "metal", Vector3(0, 0.805, 0),
+		Vector3(0.17, 0.06, 0.17), latao_escuro)
+	_merc_bal_cx(estatico, "metal", Vector3(0, 0.905, 0),
+		Vector3(0.092, 0.22, 0.092), latao)
+	_merc_bal_cx(estatico, "metal", Vector3(0, 1.085, 0),
+		Vector3(0.105, 0.105, 0.105), latao,
+		Vector3(0, 0, PI / 4.0))
+	_merc_bal_cx(estatico, "madeira", Vector3(0, 0.715, 0.105),
+		Vector3(0.19, 0.36, 0.028), madeira_escura)
+	for i in 3:
+		var x := -0.048 + float(i) * 0.048
+		_merc_bal_cx(estatico, "metal", Vector3(x, 0.715, 0.124),
+			Vector3(0.016, 0.20 if i == 1 else 0.13, 0.012),
+			marca if i == 1 else latao)
+	_merc_bal_fundir(estatico, merc_balanca, "BalancaC_Estatico")
+	merc_travessao = Node3D.new()
+	merc_travessao.name = "TravessaoBalanca"
+	merc_travessao.position = Vector3(0, 0.985, 0) * MERC_BAL_ESCALA
+	merc_balanca.add_child(merc_travessao)
+	var trav: Dictionary = {}
+	_merc_bal_cx(trav, "metal", Vector3.ZERO,
+		Vector3(1.44, 0.065, 0.065), latao)
+	_merc_bal_cx(trav, "metal", Vector3.ZERO,
+		Vector3(0.17, 0.17, 0.14), latao_escuro)
+	_merc_bal_cx(trav, "metal", Vector3(0, -0.20, 0.085),
+		Vector3(0.026, 0.35, 0.026), latao_escuro)
+	_merc_bal_cx(trav, "metal", Vector3(0, -0.395, 0.085),
+		Vector3(0.07, 0.07, 0.035), marca, Vector3(0, 0, PI / 4.0))
+	for sx in [-0.72, 0.72]:
+		_merc_bal_cx(trav, "metal", Vector3(sx, 0, 0),
+			Vector3(0.09, 0.09, 0.09), latao_escuro,
+			Vector3(0, PI / 4.0, 0))
+	_merc_bal_fundir(trav, merc_travessao, "BalancaC_Travessao")
+	merc_pratos.append(_merc_bal_prato(-0.67))
+	merc_pratos.append(_merc_bal_prato(0.67))
+	var pesos: Dictionary = {}
+	for spec in [[0.50, 0.27, 0.21], [0.75, 0.225, 0.185],
+			[0.97, 0.185, 0.155]]:
+		var x: float = spec[0]
+		var h: float = spec[1]
+		var w: float = spec[2]
+		_merc_bal_cx(pesos, "metal", Vector3(x, h * 0.36, 0.31),
+			Vector3(w, h * 0.72, w), latao)
+		_merc_bal_cx(pesos, "metal", Vector3(x, h * 0.80, 0.31),
+			Vector3(w * 0.72, h * 0.28, w * 0.72), latao_escuro)
+		_merc_bal_cx(pesos, "metal", Vector3(x, h + 0.085, 0.31),
+			Vector3(0.13, 0.04, 0.055), latao_escuro)
+		_merc_bal_cx(pesos, "metal",
+			Vector3(x, h * 0.38, 0.31 + w * 0.51),
+			Vector3(w * 0.55, h * 0.38, 0.016), marca)
+	_merc_bal_fundir(pesos, merc_balanca, "BalancaC_Pesos")
+	# Colisão honesta sobre o balcão, no envelope escalado da C.
+	var corpo := StaticBody3D.new()
+	corpo.name = "ColisaoBalancaMercado"
+	corpo.collision_layer = 4
+	corpo.collision_mask = 0
+	var forma := CollisionShape3D.new()
+	var caixa_col := BoxShape3D.new()
+	caixa_col.size = Vector3(1.46, 0.84, 0.52)
+	forma.shape = caixa_col
+	forma.position = Vector3(0, 0.42, 0)
+	corpo.add_child(forma)
+	merc_balanca.add_child(corpo)
+
+
 func _merc_criar_props() -> void:
 	# Balança de latão sobre o balcão da barraca de pães
 	# (local 0,85; 0,55 da barraca), travessão animado no
 	# gesto de pesar; lona listrada do fecho; caixa do
 	# dinheiro com cadeado junto ao canto da barraca.
 	var base_y := _solo(MERC_BARRACA)
-	merc_balanca = Node3D.new()
-	merc_balanca.name = "BalancaMercado"
-	merc_balanca.position = Vector3(7.15, base_y + 1.05, 3.78)
-	merc_balanca.rotation.y = MERC_GIRO
-	add_child(merc_balanca)
-	var latao := Color(0.91, 0.66, 0.27)
-	var latao_escuro := Color(0.72, 0.50, 0.20)
-	_merc_caixa(merc_balanca, Vector3(0, 0.03, 0),
-		Vector3(0.42, 0.06, 0.30), latao_escuro, Vector3.ZERO, true)
-	_merc_caixa(merc_balanca, Vector3(0, 0.34, 0),
-		Vector3(0.07, 0.62, 0.07), latao, Vector3.ZERO, true)
-	_merc_caixa(merc_balanca, Vector3(0, 0.68, 0),
-		Vector3(0.10, 0.10, 0.10), latao_escuro, Vector3.ZERO, true)
-	merc_travessao = Node3D.new()
-	merc_travessao.name = "TravessaoBalanca"
-	merc_travessao.position = Vector3(0, 0.66, 0)
-	merc_balanca.add_child(merc_travessao)
-	_merc_caixa(merc_travessao, Vector3.ZERO,
-		Vector3(1.05, 0.045, 0.045), latao, Vector3.ZERO, true)
-	for sx in [-0.48, 0.48]:
-		_merc_caixa(merc_travessao, Vector3(sx, -0.16, 0),
-			Vector3(0.025, 0.30, 0.025), latao_escuro,
-			Vector3.ZERO, true)
-		_merc_caixa(merc_travessao, Vector3(sx, -0.34, 0),
-			Vector3(0.34, 0.045, 0.30), latao, Vector3.ZERO, true)
-		_merc_caixa(merc_travessao, Vector3(sx, -0.30, 0.14),
-			Vector3(0.34, 0.07, 0.03), latao_escuro,
-			Vector3.ZERO, true)
-		_merc_caixa(merc_travessao, Vector3(sx, -0.30, -0.14),
-			Vector3(0.34, 0.07, 0.03), latao_escuro,
-			Vector3.ZERO, true)
+	_merc_criar_balanca_c(base_y)
 	# Lona do fecho sobre a frente da barraca (listras
 	# creme/vermelho do avental), escala y = cobertura.
 	merc_lona = Node3D.new()
@@ -15137,6 +15441,7 @@ func _merc_criar_props() -> void:
 	merc_lona.scale.y = 0.001
 	merc_lona.visible = false
 	# Caixa do dinheiro trancada junto à barraca.
+	var latao := Color(0.91, 0.66, 0.27)
 	merc_caixa_no = Node3D.new()
 	merc_caixa_no.name = "CaixaDinheiroMercado"
 	merc_caixa_no.position = Vector3(7.35, _solo(Vector2(7.35, 5.05)),
@@ -15374,6 +15679,8 @@ func _merc_aplicar_quadros(quadros: Array, t: float,
 			alvo_trav = -0.16 * assentar * (1.0 - confirmar) \
 				+ sin(merc_fase * 3.0) * 0.035 * assentar
 		merc_travessao.rotation.z = alvo_trav
+		for prato in merc_pratos:
+			(prato as Node3D).rotation.z = -alvo_trav
 	var andando := merc_estado == "andar"
 	var bob := absf(sin(tt * 6.4)) * 0.04 if andando \
 		else sin(tempo_anim * 1.65) * 0.008
@@ -21065,6 +21372,161 @@ func _merc_auditar() -> void:
 			int(merc_info.get("caixas", 0)),
 			int(merc_info.get("triangulos", 0)),
 			int(merc_info.get("nos_malha", 0)), destinos.size()])
+	# Balança C aprovada: geometria/destino/gesto varridos.
+	merc_travessao.rotation.z = 0.0
+	for prato_a in merc_pratos:
+		(prato_a as Node3D).rotation.z = 0.0
+	var bal_tris := 0
+	var bal_malhas := 0
+	var bal_inferiores := 0
+	var bal_winding_ok := true
+	var bal_winding_ruins := 0
+	var bal_dot_min := 1.0
+	var bal_ruins_por_malha := {}
+	var bal_dot_max := -1.0
+	var bal_uv_ok := true
+	var bal_destinos := {}
+	var bal_min := Vector3(999, 999, 999)
+	var bal_max := Vector3(-999, -999, -999)
+	for no_bal in merc_balanca.find_children("*", "MeshInstance3D", true, false):
+		var mi_bal := no_bal as MeshInstance3D
+		if mi_bal.mesh == null:
+			continue
+		bal_malhas += 1
+		var nome_bal := String(mi_bal.name)
+		var destino_bal := "metal" if nome_bal.ends_with("_metal") else "madeira"
+		bal_destinos[destino_bal] = true
+		var mat_bal := mi_bal.mesh.surface_get_material(0) as StandardMaterial3D
+		if mat_bal == null or mat_bal.albedo_texture == null \
+				or not mat_bal.vertex_color_use_as_albedo:
+			bal_uv_ok = false
+		var arr_bal := mi_bal.mesh.surface_get_arrays(0)
+		var verts_bal: PackedVector3Array = arr_bal[Mesh.ARRAY_VERTEX]
+		var normais_bal: PackedVector3Array = arr_bal[Mesh.ARRAY_NORMAL]
+		var uvs_bal: PackedVector2Array = arr_bal[Mesh.ARRAY_TEX_UV]
+		var idx_bal: PackedInt32Array = arr_bal[Mesh.ARRAY_INDEX]
+		bal_tris += idx_bal.size() / 3
+		var uv_min := Vector2(999, 999)
+		var uv_max := Vector2(-999, -999)
+		for uv_bal in uvs_bal:
+			uv_min = uv_min.min(uv_bal)
+			uv_max = uv_max.max(uv_bal)
+		if uv_max.x - uv_min.x <= 0.001 or uv_max.y - uv_min.y <= 0.001:
+			bal_uv_ok = false
+		for i_bal in range(0, idx_bal.size(), 3):
+			var a_bal := verts_bal[idx_bal[i_bal]]
+			var b_bal := verts_bal[idx_bal[i_bal + 1]]
+			var c_bal := verts_bal[idx_bal[i_bal + 2]]
+			var geo_bal := (b_bal - a_bal).cross(c_bal - a_bal)
+			var dot_bal := geo_bal.normalized().dot(
+					normais_bal[idx_bal[i_bal]]) \
+				if geo_bal.length_squared() >= 0.000000000001 else 1.0
+			bal_dot_min = minf(bal_dot_min, dot_bal)
+			bal_dot_max = maxf(bal_dot_max, dot_bal)
+			if dot_bal > -0.9:
+				bal_winding_ok = false
+				bal_winding_ruins += 1
+				bal_ruins_por_malha[nome_bal] = int(
+					bal_ruins_por_malha.get(nome_bal, 0)) + 1
+			if normais_bal[idx_bal[i_bal]].y < -0.9:
+				bal_inferiores += 1
+		var caixa_bal := mi_bal.get_aabb()
+		for ix_bal in [0.0, 1.0]:
+			for iy_bal in [0.0, 1.0]:
+				for iz_bal in [0.0, 1.0]:
+					var canto_bal := caixa_bal.position + Vector3(
+						caixa_bal.size.x * ix_bal,
+						caixa_bal.size.y * iy_bal,
+						caixa_bal.size.z * iz_bal)
+					var mundo_bal := mi_bal.global_transform * canto_bal
+					bal_min = bal_min.min(mundo_bal)
+					bal_max = bal_max.max(mundo_bal)
+	var bal_tamanho := bal_max - bal_min
+	# Varredura completa do gesto pesar: mão/saco/peso contra
+	# pratos e pesos fixos, travessão inclinando e pratos a
+	# compensar. AABB global por fase (25 fases no ciclo).
+	merc_no.position = Vector3(MERC_POS_POSTO.x,
+		_solo(MERC_POS_POSTO), MERC_POS_POSTO.y)
+	merc_no.rotation = Vector3(0, MERC_GIRO, 0)
+	var bal_intersecoes := 0
+	var bal_detalhe_intersecao := ""
+	var pesos_lista := merc_balanca.find_children(
+		"BalancaC_Pesos_metal", "MeshInstance3D", true, false)
+	var pesos_no: MeshInstance3D = pesos_lista[0] \
+		if not pesos_lista.is_empty() else null
+	for passo_bal in 25:
+		var fase_bal := float(passo_bal) * 0.2
+		merc_no.aplicar_pose("pesar", fase_bal, 0.0)
+		var assentar_bal := clampf((fase_bal - 0.9) / 0.8, 0.0, 1.0)
+		var confirmar_bal := clampf((fase_bal - 2.6) / 0.7, 0.0, 1.0)
+		var angulo_bal := -0.16 * assentar_bal * (1.0 - confirmar_bal) \
+			+ sin(fase_bal * 3.0) * 0.035 * assentar_bal
+		merc_travessao.rotation.z = angulo_bal
+		for prato_b in merc_pratos:
+			(prato_b as Node3D).rotation.z = -angulo_bal
+		var alvos_bal: Array = []
+		for prato_c in merc_pratos:
+			var caixa_prato := AABB()
+			var primeiro_prato := true
+			for no_prato in (prato_c as Node3D).find_children(
+					"*", "MeshInstance3D", true, false):
+				var mi_prato := no_prato as MeshInstance3D
+				var global_prato: AABB = mi_prato.global_transform \
+					* mi_prato.get_aabb()
+				caixa_prato = global_prato if primeiro_prato \
+					else caixa_prato.merge(global_prato)
+				primeiro_prato = false
+			alvos_bal.append(caixa_prato)
+		if pesos_no != null:
+			alvos_bal.append(pesos_no.global_transform * pesos_no.get_aabb())
+		for movel_bal in [merc_no.saco, merc_no.peso_mao,
+				merc_no.mao_esq, merc_no.mao_dir]:
+			var caixa_movel := AABB()
+			var primeiro_movel := true
+			for no_movel in (movel_bal as Node3D).find_children(
+					"*", "MeshInstance3D", true, false):
+				var mi_movel := no_movel as MeshInstance3D
+				if not mi_movel.is_visible_in_tree():
+					continue
+				var global_movel: AABB = mi_movel.global_transform \
+					* mi_movel.get_aabb()
+				caixa_movel = global_movel if primeiro_movel \
+					else caixa_movel.merge(global_movel)
+				primeiro_movel = false
+			if primeiro_movel:
+				continue
+			for alvo_bal in alvos_bal:
+				var sobreposicao: AABB = caixa_movel.intersection(alvo_bal)
+				if sobreposicao.size.x > 0.02 \
+						and sobreposicao.size.y > 0.02 \
+						and sobreposicao.size.z > 0.02:
+					bal_intersecoes += 1
+					bal_detalhe_intersecao = "fase %.1f sobre %.3fx%.3fx%.3f" % [
+						fase_bal, sobreposicao.size.x,
+						sobreposicao.size.y, sobreposicao.size.z]
+	merc_travessao.rotation.z = 0.0
+	for prato_d in merc_pratos:
+		(prato_d as Node3D).rotation.z = 0.0
+	_check("balanca_c_mercado",
+		int(merc_balanca_info.get("caixas", 0)) == 53
+		and bal_tris == 570 and bal_malhas == 6
+		and merc_pratos.size() == 2
+		and bal_destinos.has("metal") and bal_destinos.has("madeira")
+		and bal_winding_ok and bal_uv_ok and bal_inferiores >= 40
+		and maxf(bal_tamanho.x, bal_tamanho.z) >= 1.30
+		and maxf(bal_tamanho.x, bal_tamanho.z) <= 1.65
+		and bal_tamanho.y >= 0.75 and bal_tamanho.y <= 0.95
+		and not merc_balanca.find_children("ColisaoBalancaMercado",
+			"StaticBody3D", true, false).is_empty()
+		and bal_intersecoes == 0,
+		"C %d caixas/%d tris/%d malhas dest=%s wind=%s ruins=%d dot=%.3f..%.3f %s uv=%s col=%s, AABB %.3fx%.3fx%.3f m, destinos metal/madeira, winding/UV ok, %d tris inferiores, gesto 25 fases interseções %d %s" % [
+			int(merc_balanca_info.get("caixas", 0)), bal_tris,
+			bal_malhas, str(bal_destinos.keys()), str(bal_winding_ok), bal_winding_ruins, bal_dot_min, bal_dot_max, str(bal_ruins_por_malha),
+			str(bal_uv_ok), str(not merc_balanca.find_children(
+				"ColisaoBalancaMercado", "StaticBody3D", true,
+				false).is_empty()), bal_tamanho.x, bal_tamanho.y,
+			bal_tamanho.z, bal_inferiores, bal_intersecoes,
+			bal_detalhe_intersecao])
 	# Rotas amostradas: fora do posto/cama, nenhum trecho entra
 	# em obstáculo baixo (barracas/fonte/móveis) nem na casa.
 	var rotas_ok := true
@@ -23603,7 +24065,7 @@ func _ready() -> void:
 	for a in ["--auditar", "--capturar", "--rapido", "--rui-noite",
 			"--animacoes", "--vitrais", "--sinos", "--varredura", "--dono-taberna",
 			"--fonte", "--praca", "--casas", "--exterior", "--pesca", "--peixes", "--dono-mercado",
-		"--barco-peixes", "--acesso-mapa"]:
+		"--barco-peixes", "--acesso-mapa", "--balanca-c"]:
 		if a in args:
 			auditoria = true
 	# --rapido do auditar_loading (CI) não é auditoria da vila:
@@ -23991,6 +24453,42 @@ func _ready() -> void:
 		await _capturar("146-escala-nino-rui-dono.png",
 			vd[0], vd[1], vd[2])
 		print("DONO TABERNA capturas prontas checks=", checks.size(),
+			" falhas=", falhas)
+		get_tree().quit(1 if falhas > 0 else 0)
+		return
+	if "--balanca-c" in OS.get_cmdline_user_args():
+		# Capturas da balança C no jogo base (VM/Xvfb, não S24).
+		zona_hud.visible = false
+		_definir_noite(false)
+		_zona_reiniciar_estado()
+		merc_congelar = true
+		dono_congelar = true
+		rui_congelar = true
+		ciclo_hora = 9.0
+		_ciclo_aplicar_visual()
+		_merc_definir_tempo(11.3, true, 0.0)
+		merc_no.aplicar_pose("pesar", 1.3, 0.0)
+		merc_travessao.rotation.z = -0.08
+		for prato_cap in merc_pratos:
+			(prato_cap as Node3D).rotation.z = 0.08
+		_zona_teleportar(MERC_POS_FRENTE, Vector2(0.95, -0.32))
+		merc_no.position = Vector3(5.4, _solo(Vector2(5.4, 5.2)), 5.2)
+		var vb := _cam_jogo(Vector2(7.0, 3.99), 3.6)
+		await _capturar("223-balanca-c-perto-dia.png", vb[0], vb[1], vb[2])
+		merc_no.position = Vector3(MERC_POS_POSTO.x,
+			_solo(MERC_POS_POSTO), MERC_POS_POSTO.y)
+		vb = _cam_jogo(Vector2(6.6, 3.8), 5.2)
+		merc_no.aplicar_pose("pesar", 3.1, 0.0)
+		merc_travessao.rotation.z = 0.03
+		for prato_cap2 in merc_pratos:
+			(prato_cap2 as Node3D).rotation.z = -0.03
+		await _capturar("224-balanca-c-gesto-pesar.png", vb[0], vb[1], vb[2])
+		vb = _cam_jogo(Vector2(6.4, 4.2), 10.0)
+		await _capturar("225-balanca-c-distancia-dia.png", vb[0], vb[1], vb[2])
+		ciclo_hora = 22.0
+		_ciclo_aplicar_visual()
+		await _capturar("226-balanca-c-noite.png", vb[0], vb[1], vb[2])
+		print("BALANCA C capturas prontas checks=", checks.size(),
 			" falhas=", falhas)
 		get_tree().quit(1 if falhas > 0 else 0)
 		return
