@@ -71,12 +71,12 @@ static func construir(pai: Node3D) -> Array:
 			mi.rotation.y = giro + (PI if i % 2 else 0.0)
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			if par[1]:
-				mi.visibility_range_begin = 28.5
+				mi.visibility_range_begin = 40.0
 				mi.visibility_range_begin_margin = 0.0
-				mi.visibility_range_end = 46.0
+				mi.visibility_range_end = 58.0
 				mi.visibility_range_end_margin = 0.0
 			else:
-				mi.visibility_range_end = 28.5
+				mi.visibility_range_end = 40.0
 				mi.visibility_range_end_margin = 0.0
 			mi.visibility_range_fade_mode = \
 				GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED

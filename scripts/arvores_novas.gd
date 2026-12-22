@@ -107,7 +107,7 @@ const CEL_LOD := {
 	"C_palmeira": [4, 5], "D_ipe": [6, 7],
 	"E_frutifera": [8, 1], "F_outono": [10, 1],
 	"G_mangue": [11, 12], "H_muda": [13, 7]}
-const LOD_DISTANCIA := 34.0
+const LOD_DISTANCIA := 44.0
 
 static func dados_lod(variante: String = "A_carvalho") -> Dictionary:
 	if not VARIANTES.has(variante):

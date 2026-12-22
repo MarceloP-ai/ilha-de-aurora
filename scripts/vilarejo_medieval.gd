@@ -4230,6 +4230,7 @@ func _ambiente_e_luz() -> void:
 	sol.shadow_enabled = true
 	sol.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
 	sol.directional_shadow_max_distance = 58.0
+	sol.directional_shadow_fade_start = 0.95
 	sol.shadow_blur = 0.7
 	sol.shadow_bias = 0.02
 	sol.shadow_normal_bias = 0.55
@@ -4700,21 +4701,21 @@ func _casa_enxaimel(listas: Dictionary, larg: float, prof: float,
 		if travessa_media and face < 2:
 			trilhos.append((y0 + y1) * 0.5)
 		for yy in trilhos:
-			_cx_face(listas, "madeira", centro, face, 0, yy, 0.035,
+			_cx_face(listas, "madeira", centro, face, 0, yy, 0.037,
 				comp - 0.05, 0.17, 0.09, esc)
 			_contar("vigas_enxaimel")
 		var n_mont := maxi(2, int(comp / 2.1))
 		for i in n_mont + 1:
 			var u := -comp * 0.5 + comp * float(i) / float(n_mont)
 			_cx_face(listas, "madeira", centro, face, u,
-				(y0 + y1) * 0.5, 0.035, 0.16, y1 - y0 - 0.05, 0.09,
+				(y0 + y1) * 0.5, 0.029, 0.16, y1 - y0 - 0.05, 0.09,
 				madeira)
 			_contar("vigas_enxaimel")
 		if diagonais and face < 2:
 			for su in [-1.0, 1.0]:
 				var alt_d := minf(1.15, (y1 - y0) * 0.52)
 				_cx_face(listas, "madeira", centro, face,
-					su * (comp * 0.5 - 0.52), y0 + alt_d * 0.62, 0.04,
+					su * (comp * 0.5 - 0.52), y0 + alt_d * 0.62, 0.05,
 					0.14, alt_d * 1.35, 0.08, madeira, 0.0,
 					su * 0.62 if face < 2 else -su * 0.62)
 				_contar("vigas_enxaimel")
@@ -7225,7 +7226,7 @@ func _casas_ruas() -> void:
 		mi.material_override = mat_cerca
 		mi.position = Vector3(p.x, _solo(p), p.y)
 		mi.rotation.y = dados[2]
-		mi.visibility_range_end = 28.5
+		mi.visibility_range_end = 40.0
 		add_child(mi)
 		var mi_longe := MeshInstance3D.new()
 		mi_longe.name = "CercaQuintalLonge"
@@ -7233,8 +7234,8 @@ func _casas_ruas() -> void:
 		mi_longe.material_override = mat_cerca
 		mi_longe.position = mi.position
 		mi_longe.rotation.y = dados[2]
-		mi_longe.visibility_range_begin = 28.5
-		mi_longe.visibility_range_end = 46.0
+		mi_longe.visibility_range_begin = 40.0
+		mi_longe.visibility_range_end = 58.0
 		add_child(mi_longe)
 		_obstaculo(p, 1.4)
 		_contar("cercas_vivas")
@@ -9139,7 +9140,7 @@ func _zona_taberna() -> void:
 		for dados_diag in [[-2.55, 0.62], [2.55, -0.62]]:
 			_tab_cx(grupo_face, "madeira",
 				Vector3(dados_diag[0], 4.42, z_face),
-				Vector3(0.16, 1.55, 0.10), madeira,
+				Vector3(0.16, 1.55, 0.13), madeira,
 				0.0, dados_diag[1])
 			_contar("vigas_enxaimel")
 	for face in [[-4.56, "fundo_superior"], [4.56, "ocl_superior"]]:
@@ -9156,7 +9157,7 @@ func _zona_taberna() -> void:
 		for dados_diag in [[-2.70, 0.62], [2.70, -0.62]]:
 			_tab_cx(grupo_face, "madeira",
 				Vector3(x_face, 4.42, dados_diag[0]),
-				Vector3(0.10, 1.55, 0.16), madeira,
+				Vector3(0.13, 1.55, 0.16), madeira,
 				0.0, 0.0, dados_diag[1])
 			_contar("vigas_enxaimel")
 	for z in range(-4, 5):
@@ -10257,7 +10258,7 @@ func _zona_ferreiro() -> void:
 		for dados_diag in [[-1.40, 0.58], [1.40, -0.58]]:
 			_fer_cx(grupo_face, "madeira",
 				Vector3(dados_diag[0], 4.38, z_face),
-				Vector3(0.16, 1.35, 0.10), madeira, 0.0, dados_diag[1])
+				Vector3(0.16, 1.35, 0.13), madeira, 0.0, dados_diag[1])
 			_contar("vigas_enxaimel")
 	for face in [[-2.65, "fundo_superior"], [2.65, "ocl_superior"]]:
 		var x_face: float = face[0]
@@ -10273,7 +10274,7 @@ func _zona_ferreiro() -> void:
 		for dados_diag in [[-2.05, 0.58], [2.05, -0.58]]:
 			_fer_cx(grupo_face, "madeira",
 				Vector3(x_face, 4.38, dados_diag[0]),
-				Vector3(0.10, 1.35, 0.16), madeira, 0.0, 0.0, dados_diag[1])
+				Vector3(0.13, 1.35, 0.16), madeira, 0.0, 0.0, dados_diag[1])
 			_contar("vigas_enxaimel")
 	for z in range(-3, 4):
 		_fer_cx("ocl_superior", "madeira",
@@ -10644,11 +10645,11 @@ func _zona_ferreiro() -> void:
 	_fer_porta("superior", Vector3(0.16, 3.78, 0.85),
 		0.0, 0.96, 2.34, 1.45, "quarto")
 	# Guarda-corpo do vão da escada.
-	_fer_cx("superior", "madeira", Vector3(-1.24, 4.78, 1.05),
-		Vector3(0.12, 0.14, 3.55), madeira)
-	for i in 8:
+	_fer_cx("superior", "madeira", Vector3(-1.24, 4.78, 1.55),
+		Vector3(0.12, 0.14, 2.55), madeira)
+	for i in 6:
 		_fer_cx("superior", "madeira",
-			Vector3(-1.24, 4.30, -0.55 + i * 0.46),
+			Vector3(-1.24, 4.30, 0.40 + i * 0.46),
 			Vector3(0.08, 0.92, 0.08), madeira_esc)
 	for pos_luz in [Vector3(0.65, 5.92, 2.15), Vector3(0.65, 5.92, -1.85),
 			Vector3(-1.55, 5.92, -2.55)]:
@@ -11045,7 +11046,7 @@ func _fer_altura_escada(local: Vector2) -> float:
 
 
 func _fer_bloqueado_local(p: Vector2, nivel: String) -> bool:
-	var m := 0.24
+	var m := 0.15
 	if nivel == "superior":
 		if p.x < -2.08 or p.x > 2.08 or p.y < -3.22 or p.y > 3.22:
 			return true
@@ -11055,9 +11056,9 @@ func _fer_bloqueado_local(p: Vector2, nivel: String) -> bool:
 		if _fer_altura_escada(p) >= 0.0 and not _fer_ret(p,
 				-1.30, -0.35, -1.18, 2.90, 0.0):
 			return false
-		if _fer_ret(p, -2.32, -0.62, -1.22, 2.90, 0.0):
+		if _fer_ret(p, -2.32, 0.30, -1.22, 2.90, 0.0):
 			return true
-		for r in [[-1.30, -0.35, -1.18, 2.90],
+		for r in [[-1.30, 0.30, -1.18, 2.90],
 				[-1.25, 0.74, 0.16, 0.96], [1.14, 0.74, 2.28, 0.96],
 				[1.05, 1.32, 2.28, 3.45], [-1.02, 2.20, 0.32, 3.20],
 				[-1.10, -3.45, 1.35, -2.90],
@@ -18357,6 +18358,8 @@ func _tab_livre_nivel(l: Vector2, nivel: String) -> bool:
 
 func _zona_posicao_livre(p: Vector2) -> bool:
 	if FERREIRO_ATIVO and rui_no != null and fer_dentro \
+			and fer_nivel == rui_nivel \
+			and rui_estado not in ["dormir", "deitar", "reacao_sono"] \
 			and p.distance_to(_rui_pos_mundo()) < 0.58:
 		return false
 	if DONO_ATIVO and dono_no != null and tab_dentro \
@@ -18574,7 +18577,18 @@ func _zona_mover(delta: float) -> void:
 			zona_jogador_pos += Vector2(0, passo.y)
 			zona_velocidade.x *= 0.35
 		else:
-			zona_velocidade *= 0.35
+			# Anti-cunha (relato S24 escada Rui): canto com os
+			# dois eixos bloqueados desliza na diagonal livre
+			# em vez de travar com o polegar segurado.
+			var deslizou := false
+			for ang in [0.9, -0.9, 1.45, -1.45]:
+				var passo_diag := passo.rotated(ang)
+				if _zona_posicao_livre(zona_jogador_pos + passo_diag):
+					zona_jogador_pos += passo_diag
+					deslizou = true
+					break
+			if not deslizou:
+				zona_velocidade *= 0.35
 	var andando := zona_velocidade.length() > 0.45
 	zona_jogador.position = Vector3(zona_jogador_pos.x,
 		_zona_altura_jogador(zona_jogador_pos),
@@ -23508,6 +23522,15 @@ func _auditar() -> Dictionary:
 		"sombra direcional %.0f m, %d materiais em cache, far %.0f, ciclo 12 Hz, anim 30 Hz, peixes longe 10 Hz" % [
 			sol.directional_shadow_max_distance,
 			_cache_materiais.size(), cam.far])
+	# Regressão S24: entrada leste do topo e saída do pé da
+	# escada do ferreiro livres (cunhas), sombra sem fade na
+	# tela (flicker exterior).
+	_check("escada_ferreiro_sem_cunha",
+		_fer_livre_local(Vector2(-1.24, -0.10), "superior")
+		and _fer_livre_local(Vector2(-1.76, -0.40), "superior")
+		and _fer_livre_local(Vector2(-1.55, 3.05), "terreo")
+		and sol.directional_shadow_fade_start >= 0.9,
+		"topo leste + pé livres, fade sombra %.2f" % sol.directional_shadow_fade_start)
 	_check("marcos_visuais", marcos.size() >= 5, str(marcos))
 	# --- auditoria ampliada: textura/modelo/rotas/custo/noite/vida
 	var tex_destinos := 0
@@ -24132,9 +24155,10 @@ func _perf_aplicar_culling_distancia() -> void:
 		if String(mi.name) in ["Marcador", "FeixeObjetivo"]:
 			continue
 		var aabb := mi.get_aabb()
-		if aabb.size.length() > 24.0:
+		if aabb.size.length() > 12.0:
 			continue
-		mi.visibility_range_end = 52.0
+		mi.visibility_range_end = 56.0
+		mi.visibility_range_end_margin = 4.0
 		aplicadas += 1
 	contagens["perf_culling_distancia"] = aplicadas
 

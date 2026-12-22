@@ -310,7 +310,10 @@ static func _pedras_salientes(cb: Construtor, rng: RandomNumberGenerator,
 		var larg := rng.randf_range(0.26, 0.44)
 		var alt := rng.randf_range(0.17, 0.26)
 		var tom := rng.randf_range(0.90, 1.05)
-		_caixa(cb, Vector3(x, y, lado * 0.195), Vector3(larg, alt, 0.09),
+		# Flicker S24: frente variada por pedra (antes todas
+		# coplanares em z=+-0.24, z-fighting ao andar).
+		_caixa(cb, Vector3(x, y, lado * rng.randf_range(0.182, 0.212)),
+				Vector3(larg, alt, 0.09),
 				cel, cel, cel,
 				Rect2(rng.randf_range(0.0, 0.7), rng.randf_range(0.1, 0.6), 0.3, 0.3),
 				0.86, Color(tom, tom, tom))
