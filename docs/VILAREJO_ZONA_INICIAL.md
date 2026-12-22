@@ -176,3 +176,24 @@ inicial jogável.
   (`--balanca-c`).
 - Prova no S24 pendente: FPS/toque/legibilidade não estão
   provados por VM/Xvfb.
+- Performance da zona inicial otimizada (2026-12-22, ordem
+  "otimizar agora falo em melhorar a performance do game"),
+  sem mudar visual/mecânica: cache de materiais idênticos
+  (emissivos/transparentes mutados fora do cache), sombra
+  direcional 130→58 m, far da câmara 320→110, luzes da
+  noite/interiores invisíveis quando apagadas, ciclo visual
+  a 12 Hz, animações visuais a 30 Hz, peixes longe do lago
+  a 10 Hz com delta acumulado, culling por distância 52 m
+  só em modo jogo (malhas grandes fora), prompt sem
+  reescrever texto igual. Perfil VM/Xvfb antes→depois
+  (`tools/perfil_performance_zona.gd`, render software, não
+  é FPS do S24): materiais únicos 926→436, objetos
+  8.147→7.658, memória 143,0→139,8 MB; draw calls portão
+  788→714, praça dia 1.528→1.334, lago 1.544→1.264, praça
+  noite 1.595→1.419; primitivas/frame portão
+  166.548→149.533, praça dia 273.761→267.838, lago
+  249.328→208.694, praça noite 284.862→267.662. Tempo de
+  frame VM sem ganho mensurável (llvmpipe); ganho esperado
+  no S24 é CPU/draw calls/luzes, a provar no aparelho.
+  Auditoria 120 checks VM/Xvfb (novo check
+  `performance_zona`), pior setor 55.874 tris.

@@ -136,3 +136,13 @@ Sessão longa instrumentada: ver `docs/PROVA_APARELHO.md`
 - [ ] Autosave 60 s; fechar e reabrir mantém progresso
 
 Resultado: ____ / ____ itens OK. Build testada: commit ________
+
+## Performance zona inicial (build pós-otimização)
+- [ ] FPS mínimo na praça/mercado dia e noite (3 NPCs, balança)
+- [ ] FPS no lago/píer com peixes e na catedral dentro/fora
+- [ ] Sem pop-in de casas/props ao andar portão→praça→lago
+- [ ] Sombras presentes e sem corte visível nas bordas do ecrã
+- [ ] Lampiões/janelas acendem à noite; de dia sem luz fantasma
+- [ ] Animações (vento/sinos/fumaça/fonte) sem soluço visível
+- [ ] Peixes normais ao chegar ao lago; pesca sem atraso
+- [ ] Loading até ao portão sem travada longa; exportar log da prova

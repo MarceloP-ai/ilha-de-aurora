@@ -501,8 +501,21 @@ var mat_tecido_textura: StandardMaterial3D
 var mat_chao_textura: StandardMaterial3D
 var _cache_texturas := {}
 var _contraste_texturas := {}
+# Performance 2026-12-22: cache de materiais identicos.
+# Emissivos e transparentes ficam fora: janela/lampada/fogo/
+# fumaca sao mutados em runtime (flicker/alfa) e precisam de
+# material proprio por instancia.
+var _cache_materiais := {}
+var _perf_anim_t := 0.0
+var _perf_peixes_t := 0.0
+var _perf_ciclo_t := 0.0
 
 func _mat(cor: Color, rugosidade := 0.85, emissao := 0.0) -> StandardMaterial3D:
+	var chave_mat := ""
+	if emissao <= 0.0 and cor.a >= 0.999:
+		chave_mat = "mat|%s|%.3f" % [cor.to_html(), rugosidade]
+		if _cache_materiais.has(chave_mat):
+			return _cache_materiais[chave_mat]
 	var m := StandardMaterial3D.new()
 	m.albedo_color = Color(cor.r, cor.g, cor.b, cor.a).srgb_to_linear() \
 		if cor != Color.WHITE else cor
@@ -514,6 +527,8 @@ func _mat(cor: Color, rugosidade := 0.85, emissao := 0.0) -> StandardMaterial3D:
 		m.emission_enabled = true
 		m.emission = Color(cor.r, cor.g, cor.b).srgb_to_linear()
 		m.emission_energy_multiplier = emissao
+	if chave_mat != "":
+		_cache_materiais[chave_mat] = m
 	return m
 
 
@@ -902,6 +917,13 @@ func _mat_textura(tipo: String, repeticao: float,
 		tinta := Color.WHITE, cor_vertice := false,
 		rugosidade := 0.94, metalico := 0.0,
 		emissao := 0.0) -> StandardMaterial3D:
+	var chave_mat := ""
+	if emissao <= 0.0 and tinta.a >= 0.999:
+		chave_mat = "tex|%s|%.3f|%s|%s|%.3f|%.3f" % [tipo,
+			repeticao, tinta.to_html(), str(cor_vertice),
+			rugosidade, metalico]
+		if _cache_materiais.has(chave_mat):
+			return _cache_materiais[chave_mat]
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = _textura_procedural(tipo)
 	m.normal_enabled = true
@@ -926,6 +948,8 @@ func _mat_textura(tipo: String, repeticao: float,
 		m.emission = tinta.srgb_to_linear()
 		m.emission_texture = m.albedo_texture
 		m.emission_energy_multiplier = emissao
+	if chave_mat != "":
+		_cache_materiais[chave_mat] = m
 	return m
 
 
@@ -4205,7 +4229,7 @@ func _ambiente_e_luz() -> void:
 	sol.light_color = Color(1.0, 0.95, 0.84)
 	sol.shadow_enabled = true
 	sol.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-	sol.directional_shadow_max_distance = 130.0
+	sol.directional_shadow_max_distance = 58.0
 	sol.shadow_blur = 0.7
 	sol.shadow_bias = 0.02
 	sol.shadow_normal_bias = 0.55
@@ -4215,7 +4239,7 @@ func _ambiente_e_luz() -> void:
 	cam.name = "CameraPrevia"
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	cam.near = 0.1
-	cam.far = 320.0
+	cam.far = 110.0
 	add_child(cam)
 
 
@@ -5948,9 +5972,21 @@ func _process(delta: float) -> void:
 		praca_fonte_gotas.position.y = \
 			sin(tempo_anim * 7.3) * 0.012
 
-	_peixes_process(delta)
+	# Performance: peixes longe do lago atualizam a 10 Hz com
+	# delta acumulado (rota continua); perto, cada frame.
+	if zona_jogador_pos.distance_to(LAGO) > 28.0:
+		_perf_peixes_t += delta
+		if _perf_peixes_t >= 0.1:
+			_peixes_process(minf(_perf_peixes_t, 0.1))
+			_perf_peixes_t = 0.0
+	else:
+		_perf_peixes_t = 0.0
+		_peixes_process(delta)
 	_zona_process(delta)
-	_animacoes_atualizar(delta)
+	_perf_anim_t += delta
+	if _perf_anim_t >= 1.0 / 30.0:
+		_perf_anim_t = 0.0
+		_animacoes_atualizar(delta)
 	_rui_process(delta)
 	_dono_process(delta)
 	_merc_process(delta)
@@ -12750,7 +12786,10 @@ func _rui_process(delta: float) -> void:
 			ciclo_hora += delta * (11.0 / 180.0)
 			if ciclo_hora >= 17.5:
 				_rui_iniciar_fecho()
-		_ciclo_aplicar_visual()
+		_perf_ciclo_t += delta
+		if _perf_ciclo_t >= 1.0 / 12.0:
+			_perf_ciclo_t = 0.0
+			_ciclo_aplicar_visual()
 	# Rotina noturna avança mesmo com diálogo de sono aberto;
 	# fecho/amanhecer/refeição pausam só enquanto conversa.
 	var pausar_rotina := em_dialogo and rui_estado in [
@@ -16325,32 +16364,35 @@ func _zona_atualizar_interacao() -> void:
 			"tipo": "dialogo"}
 	if zona_botao_interagir != null:
 		zona_botao_interagir.visible = perto
+		var texto_prompt := zona_botao_interagir.text
 		if String(zona_interacao_perto.get("id", "")) == "dono_mercado":
 			if merc_estado in ["dormir", "reacao_sono"]:
-				zona_botao_interagir.text = "💬 Bater à porta do dono (dormindo)"
+				texto_prompt = "💬 Bater à porta do dono (dormindo)"
 			elif merc_modo == "fecho":
-				zona_botao_interagir.text = "💬 Dono do Mercado está fechando"
+				texto_prompt = "💬 Dono do Mercado está fechando"
 			elif merc_modo == "amanhecer":
-				zona_botao_interagir.text = "💬 Dono do Mercado está abrindo"
+				texto_prompt = "💬 Dono do Mercado está abrindo"
 			else:
-				zona_botao_interagir.text = "💬 Falar com o Dono do Mercado"
+				texto_prompt = "💬 Falar com o Dono do Mercado"
 		elif String(zona_interacao_perto.get("id", "")) == "dono_taberna":
 			if dono_estado in ["dormir", "reacao_sono"]:
-				zona_botao_interagir.text = "💬 Chamar o dono (dormindo)"
+				texto_prompt = "💬 Chamar o dono (dormindo)"
 			elif dono_modo == "fecho":
-				zona_botao_interagir.text = "💬 Dono está fechando"
+				texto_prompt = "💬 Dono está fechando"
 			elif dono_modo == "amanhecer":
-				zona_botao_interagir.text = "💬 Dono está abrindo"
+				texto_prompt = "💬 Dono está abrindo"
 			else:
-				zona_botao_interagir.text = "💬 Falar com o Dono da Taberna"
+				texto_prompt = "💬 Falar com o Dono da Taberna"
 		elif rui_estado in ["dormir", "reacao_sono"]:
-			zona_botao_interagir.text = "💬 Chamar Rui (dormindo)"
+			texto_prompt = "💬 Chamar Rui (dormindo)"
 		elif rui_modo == "fecho":
-			zona_botao_interagir.text = "💬 Rui está fechando"
+			texto_prompt = "💬 Rui está fechando"
 		elif rui_modo == "amanhecer":
-			zona_botao_interagir.text = "💬 Rui está abrindo"
+			texto_prompt = "💬 Rui está abrindo"
 		else:
-			zona_botao_interagir.text = "💬 Falar com Rui"
+			texto_prompt = "💬 Falar com Rui"
+		if zona_botao_interagir.text != texto_prompt:
+			zona_botao_interagir.text = texto_prompt
 	if zona_interacao_anel != null:
 		zona_interacao_anel.visible = perto
 		if perto:
@@ -17895,6 +17937,7 @@ func _cat_aplicar_estado(estado: String) -> void:
 			0.0 if estado == "fora" else 1.0)
 	for dados in cat_luzes_interior:
 		var luz: OmniLight3D = dados["luz"]
+		luz.visible = estado != "fora"
 		if estado == "fora":
 			luz.light_energy = 0.0
 		else:
@@ -18231,6 +18274,7 @@ func _tab_aplicar_estado(estado: String) -> void:
 				and nivel_luz == "superior") \
 			or (estado in ["adega", "planta_adega"]
 				and nivel_luz == "adega")
+		luz.visible = acesa
 		luz.light_energy = float(dados["noite" if noite_atual
 			else "dia"]) if acesa else 0.0
 
@@ -23097,6 +23141,7 @@ func _ciclo_aplicar_visual() -> void:
 	for luz in luzes_noite:
 		if luz is OmniLight3D:
 			(luz as OmniLight3D).light_energy = 1.3 * f
+			(luz as OmniLight3D).visible = f > 0.02
 	for mat in materiais_lampada:
 		(mat as StandardMaterial3D).emission_energy_multiplier = \
 			lerpf(0.25, 1.8, f)
@@ -23176,6 +23221,7 @@ func _definir_noite(noite: bool) -> void:
 	for luz in luzes_noite:
 		if luz is OmniLight3D:
 			(luz as OmniLight3D).light_energy = 1.3 if noite else 0.0
+			(luz as OmniLight3D).visible = noite
 	for mat in materiais_lampada:
 		(mat as StandardMaterial3D).emission_energy_multiplier = \
 			1.8 if noite else 0.25
@@ -23450,6 +23496,13 @@ func _auditar() -> Dictionary:
 			int(malhas["setor_visivel_pior"]), str(malhas["setor_pior_local"]),
 			int(malhas["triangulos"]), int(malhas["nos_desenho"]),
 			int(malhas["tris_lod"]), int(malhas["nos_lod"])])
+	_check("performance_zona", sol != null
+		and sol.directional_shadow_max_distance <= 60.0
+		and _cache_materiais.size() >= 50
+		and cam.far <= 110.0,
+		"sombra direcional %.0f m, %d materiais em cache, far %.0f, ciclo 12 Hz, anim 30 Hz, peixes longe 10 Hz" % [
+			sol.directional_shadow_max_distance,
+			_cache_materiais.size(), cam.far])
 	_check("marcos_visuais", marcos.size() >= 5, str(marcos))
 	# --- auditoria ampliada: textura/modelo/rotas/custo/noite/vida
 	var tex_destinos := 0
@@ -24023,6 +24076,7 @@ func _auditar() -> Dictionary:
 
 func _capturar(nome: String, pos_cam: Vector3, alvo: Vector3,
 		tamanho: float) -> void:
+	cam.far = maxf(110.0, pos_cam.distance_to(alvo) + 120.0)
 	cam.position = pos_cam
 	cam.size = tamanho
 	cam.look_at(alvo, Vector3.UP)
@@ -24056,6 +24110,28 @@ func _cam_fer(local: Vector2, y_alvo: float, tamanho: float) -> Array:
 	var centro := _fer_mundo(local)
 	return [Vector3(centro.x + 17, y_alvo + 16, centro.y + 17),
 		Vector3(centro.x, y_alvo, centro.y), tamanho]
+
+
+func _perf_aplicar_culling_distancia() -> void:
+	# Performance 2026-12-22: a camara orto de jogo ve ~15 m
+	# de altura a ~29 m do alvo; malhas pequenas a mais de
+	# 52 m da camara estao fora do ecra e fora da sombra util.
+	# Malhas grandes (terreno/praca fundida) ficam de fora:
+	# a origem longe nao significa geometria longe. So em
+	# modo jogo; auditorias/capturas gerais nao sao afetadas.
+	var aplicadas := 0
+	for no in find_children("*", "MeshInstance3D", true, false):
+		var mi := no as MeshInstance3D
+		if mi.mesh == null or mi.visibility_range_end > 0.0:
+			continue
+		if String(mi.name) in ["Marcador", "FeixeObjetivo"]:
+			continue
+		var aabb := mi.get_aabb()
+		if aabb.size.length() > 24.0:
+			continue
+		mi.visibility_range_end = 52.0
+		aplicadas += 1
+	contagens["perf_culling_distancia"] = aplicadas
 
 
 func _ready() -> void:
@@ -24163,6 +24239,8 @@ func _ready() -> void:
 			save_carregado = sistemas.load_game()
 		_zona_aviso("Bem-vindo ao vilarejo. Siga o objetivo!")
 		play_sound("collect")
+	if modo_jogo:
+		_perf_aplicar_culling_distancia()
 	carregamento_concluido.emit()
 	if "--acesso-mapa" in OS.get_cmdline_user_args():
 		await _acesso_capturas()
