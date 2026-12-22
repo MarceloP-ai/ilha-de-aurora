@@ -74,9 +74,10 @@ const BlocoPedra := preload("res://scripts/bloco_pedra.gd")
 const CercaViva := preload("res://scripts/cerca_ruinas.gd")
 
 # NPCs voltam um a um. O código/dados antigos dos demais ficam
-# dormentes e guardados por NPCS_ATIVOS=false; só Rui (nº 1) e
-# o Dono da Taberna (nº 2), aprovados e modelados um a um, têm
-# nó/rótulo/prompt/diálogo próprios.
+# dormentes e guardados por NPCS_ATIVOS=false; só Rui (nº 1),
+# o Dono da Taberna (nº 2) e o Dono do Mercado (nº 3),
+# aprovados e modelados um a um, têm nó/rótulo/prompt/diálogo
+# próprios.
 signal etapa_carregamento(fracao: float, texto: String)
 signal carregamento_concluido
 var sistemas: Node = null
@@ -5885,6 +5886,7 @@ func _process(delta: float) -> void:
 	_animacoes_atualizar(delta)
 	_rui_process(delta)
 	_dono_process(delta)
+	_merc_process(delta)
 
 
 # Direções das ruas que convergem na praça (x, z): sul do
@@ -7809,7 +7811,7 @@ func _tufo_grama(p: Vector2, escala := 1.0, secura := 0.0) -> void:
 		Color(0.26, 0.40, 0.15), secura)
 	var cor_ponta := Color(0.46, 0.76, 0.28).lerp(
 		Color(0.78, 0.72, 0.34), secura)
-	var laminas := 5
+	var laminas := 4
 	for i in laminas:
 		var ang := veg_rng.randf() * TAU
 		var dir := Vector2(cos(ang), sin(ang))
@@ -7870,7 +7872,7 @@ func _arbusto(p: Vector2, raio := 0.85, alt := 1.0,
 	# Miolo escuro escondido sob as folhas (evita vão transparente).
 	_veg_octa(chunk, centro, raio * 0.66, alt * 0.32,
 		Color(0.12, 0.34, 0.15), Color(0.08, 0.24, 0.11), 0.15)
-	for i in 46:
+	for i in 32:
 		var theta := veg_rng.randf() * TAU
 		var phi := veg_rng.randf_range(0.05, 1.52)
 		var dir := Vector2(cos(theta), sin(theta))
@@ -7903,8 +7905,8 @@ func _arbusto(p: Vector2, raio := 0.85, alt := 1.0,
 func _samambaia(p: Vector2, escala := 1.0) -> void:
 	var chunk := _veg_chunk(p)
 	var y := _solo(p) - 0.02
-	for i in 6:
-		var ang := TAU * float(i) / 6.0 + veg_rng.randf_range(-0.2, 0.2)
+	for i in 5:
+		var ang := TAU * float(i) / 5.0 + veg_rng.randf_range(-0.2, 0.2)
 		var dir := Vector2(cos(ang), sin(ang))
 		var tom := veg_rng.randf_range(0.85, 1.15)
 		_veg_folha(chunk, Vector3(p.x, y + 0.05, p.y), dir,
@@ -7924,8 +7926,8 @@ func _samambaia(p: Vector2, escala := 1.0) -> void:
 func _trevo(p: Vector2, escala := 1.0) -> void:
 	var chunk := _veg_chunk(p)
 	var y := _solo(p) + 0.015
-	for i in 5:
-		var ang := TAU * float(i) / 5.0 + veg_rng.randf_range(-0.25, 0.25)
+	for i in 4:
+		var ang := TAU * float(i) / 4.0 + veg_rng.randf_range(-0.25, 0.25)
 		var dir := Vector2(cos(ang), sin(ang))
 		_veg_folha(chunk, Vector3(p.x, y, p.y), dir,
 			veg_rng.randf_range(0.20, 0.32) * escala,
@@ -8545,8 +8547,12 @@ func _tab_fundir_cilindros(nome: String, lista: Array,
 					(float(par[1]) + altura_c * 0.5) * UV_METRO))
 			indices.append_array([base, base + 1, base + 2,
 				base, base + 2, base + 3])
-		for tampa in [[altura_c * 0.5, rt, rtz, 1.0],
-				[-altura_c * 0.5, raio, rz, -1.0]]:
+		# Tampa inferior de cilindro vertical nunca é vista
+		# pela câmara isométrica: omitida (orçamento de setor).
+		var tampas := [[altura_c * 0.5, rt, rtz, 1.0]]
+		if absf(float(item[7])) > 0.001 or absf(float(item[8])) > 0.001:
+			tampas.append([-altura_c * 0.5, raio, rz, -1.0])
+		for tampa in tampas:
 			var centro := verts.size()
 			verts.append(pos + base_giro * Vector3(0, float(tampa[0]), 0))
 			normais.append((base_giro * Vector3.UP
@@ -11173,52 +11179,113 @@ func _rui_cx(listas: Dictionary, destino: String, pos: Vector3,
 	(listas[chave]["itens"] as Array).append([pos, tam, rot])
 
 
-func _rui_fundir(listas: Dictionary, pai: Node,
-		prefixo: String) -> Array:
+func _rui_fundir(listas: Dictionary, pai: Node, prefixo: String) -> Array:
+	# Fusão por pivô+destino+cor em ArrayMesh com remoção de
+	# faces internas (amostras dentro de outra caixa do mesmo
+	# pivô) e da face inferior (câmara isométrica nunca vê de
+	# baixo): mesmo modelo aprovado, menos triângulos reais.
 	var criadas: Array = []
 	var pecas := 0
+	var tris := 0
+	var todas: Array = []
+	for chave_t in listas:
+		for item_t in listas[chave_t]["itens"]:
+			todas.append(item_t)
+	var faces := [
+		[Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1)],
+		[Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, -1)],
+		[Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(1, 0, 0)],
+		[Vector3(0, 0, 1), Vector3(0, 1, 0), Vector3(-1, 0, 0)],
+		[Vector3(0, 0, -1), Vector3(0, 1, 0), Vector3(1, 0, 0)],
+	]
 	for chave in listas:
 		var grupo: Dictionary = listas[chave]
 		var destino: String = grupo["destino"]
 		var cor: Color = grupo["cor"]
 		var itens: Array = grupo["itens"]
 		pecas += itens.size()
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		var mesh := BoxMesh.new()
-		mesh.size = Vector3.ONE
-		mesh.material = _rui_mat(destino, cor)
-		mm.mesh = mesh
-		mm.instance_count = itens.size()
-		var limites := AABB()
-		var primeiro := true
-		for i in itens.size():
-			var pos: Vector3 = itens[i][0]
-			var tam: Vector3 = itens[i][1]
-			var rot: Vector3 = itens[i][2]
-			var base := Basis.from_euler(rot) * Basis.from_scale(tam)
-			mm.set_instance_transform(i, Transform3D(base, pos))
-			for ix in [-0.5, 0.5]:
-				for iy in [-0.5, 0.5]:
-					for iz in [-0.5, 0.5]:
-						var canto := pos + base * Vector3(ix, iy, iz)
-						if primeiro:
-							limites = AABB(canto, Vector3.ZERO)
-							primeiro = false
-						else:
-							limites = limites.expand(canto)
-		var mmi := MultiMeshInstance3D.new()
-		mmi.name = prefixo + "_" + destino + "_" + str(criadas.size())
-		mmi.set_meta("rui_destino", destino)
-		mmi.multimesh = mm
-		mmi.custom_aabb = limites
-		mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		pai.add_child(mmi)
-		criadas.append(mmi)
+		var verts := PackedVector3Array()
+		var normais := PackedVector3Array()
+		var uvs := PackedVector2Array()
+		var indices := PackedInt32Array()
+		for item in itens:
+			var pos: Vector3 = item[0]
+			var tam: Vector3 = item[1]
+			var rot: Vector3 = item[2]
+			var base := Basis.from_euler(rot)
+			for face in faces:
+				var n_local: Vector3 = face[0]
+				var u_local: Vector3 = face[1]
+				var v_local: Vector3 = face[2]
+				var meio := tam * 0.5
+				var centro_face := pos + base * (n_local * meio)
+				var eixo_u := base * (u_local * meio)
+				var eixo_v := base * (v_local * meio)
+				# Face interna? 9 amostras dentro de outra caixa.
+				var interna := true
+				for fu in [-0.6, 0.0, 0.6]:
+					for fv in [-0.6, 0.0, 0.6]:
+						var amostra: Vector3 = centro_face + eixo_u * fu \
+							+ eixo_v * fv + base * n_local * 0.004
+						var dentro := false
+						for outra in todas:
+							if outra == item:
+								continue
+							var o_pos: Vector3 = outra[0]
+							var o_tam: Vector3 = outra[1]
+							var o_base := Basis.from_euler(outra[2])
+							var local: Vector3 = o_base.inverse() \
+								* (amostra - o_pos)
+							if absf(local.x) <= o_tam.x * 0.5 \
+									and absf(local.y) <= o_tam.y * 0.5 \
+									and absf(local.z) <= o_tam.z * 0.5:
+								dentro = true
+								break
+						if not dentro:
+							interna = false
+							break
+					if not interna:
+						break
+				if interna:
+					continue
+				var normal := (base * n_local).normalized()
+				var cantos := [
+					centro_face - eixo_u - eixo_v,
+					centro_face + eixo_u - eixo_v,
+					centro_face + eixo_u + eixo_v,
+					centro_face - eixo_u + eixo_v]
+				var base_idx := verts.size()
+				for canto in cantos:
+					verts.append(canto)
+					normais.append(normal)
+					uvs.append(Vector2.ZERO)
+				indices.append_array(PackedInt32Array([
+					base_idx, base_idx + 1, base_idx + 2,
+					base_idx, base_idx + 2, base_idx + 3]))
+		if indices.is_empty():
+			continue
+		tris += indices.size() / 3
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		arrays[Mesh.ARRAY_NORMAL] = normais
+		arrays[Mesh.ARRAY_TEX_UV] = uvs
+		arrays[Mesh.ARRAY_INDEX] = indices
+		var malha := ArrayMesh.new()
+		malha.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		malha.surface_set_material(0, _rui_mat(destino, cor))
+		var mi := MeshInstance3D.new()
+		mi.name = prefixo + "_" + destino + "_" + str(criadas.size())
+		mi.set_meta("rui_destino", destino)
+		mi.mesh = malha
+		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		pai.add_child(mi)
+		criadas.append(mi)
 	rui_info["pecas"] = int(rui_info.get("pecas", 0)) + pecas
-	rui_info["triangulos"] = int(rui_info.get("triangulos", 0)) + pecas * 12
+	rui_info["triangulos"] = int(rui_info.get("triangulos", 0)) + tris
 	rui_info["nos_malha"] = int(rui_info.get("nos_malha", 0)) + criadas.size()
 	return criadas
+
 
 
 func _rui_pivo(pai: Node, nome: String, pos: Vector3) -> Node3D:
@@ -13385,8 +13452,9 @@ func _zona_interacoes() -> Array:
 
 
 func _zona_registrar_primeiro_npc() -> void:
-	# NPCs modelados um a um: Rui (nº 1) e Dono da Taberna
-	# (nº 2), exatamente 2. Os demais seguem aguardando
+	# NPCs modelados um a um: Rui (nº 1), Dono da Taberna
+	# (nº 2) e Dono do Mercado (nº 3), exatamente 3. Os
+	# demais seguem aguardando
 	# modelagem, sem nós, prompts, diálogos ou lojas;
 	# NPCS_ATIVOS continua falso para eles.
 	aldeoes.clear()
@@ -13399,7 +13467,8 @@ func _zona_registrar_primeiro_npc() -> void:
 	zona_modo = ""
 	contagens["aldeoes"] = 0
 	var total_npcs := (1 if rui_no != null else 0) \
-		+ (1 if dono_no != null else 0)
+		+ (1 if dono_no != null else 0) \
+		+ (1 if merc_no != null else 0)
 	contagens["npcs_zona_inicial"] = total_npcs
 	contagens["mercadores"] = 0
 	contagens["dialogos_npcs"] = total_npcs
@@ -14895,6 +14964,758 @@ func _dono_opcao_dialogo(opcao: String) -> void:
 	_zona_atualizar_hud()
 
 
+## Dono do Mercado — NPC nº 3 (ordem do Marcelo, 2026-12-22:
+## "Pode colocar ele no jogo base"), modelo aprovado da prévia
+## isolada em dono_mercado_modelo.gd, sem nome pessoal.
+## Posto: barraca de pães da praça (7,4; 2,8), balcão entre
+## ele e o Nino. Casa: casa do mercador (10,3; -7,4), sem
+## interior acessível — entra pela porta oeste e dorme dentro
+## (limite honesto documentado; Zzz legível à porta).
+## Horários coerentes com Rui (06:30–17:30, dorme 21:00–05:30)
+## e taberna (abre ~05:30–06:30, fecha 21:00): acorda 05:30,
+## descobre as barracas e abre 06:30, atende/pesa/arruma até
+## 17:30, recolhe/cobre/tranca a caixa, vai para casa, janta
+## e dorme ~20:00–05:30. Preços: pão 5◉, fruta 4◉, 6 flechas
+## de treino 6◉; compra produtos (pão/maçã/fruta/flor 2◉,
+## bolo/cerâmica 5◉, tecido 6◉) — peixe continua só na
+## taberna, isca continua na taberna/píer, reparo só no Rui.
+const MERC_ATIVO := true
+const MERC_ALTURA := 2.70
+const MERC_PRECO_PAO := 5
+const MERC_PRECO_FRUTA := 4
+const MERC_PRECO_FLECHAS := 6
+const MERC_FLECHAS_QTD := 6
+const MERC_BARRACA := Vector2(7.4, 2.8)
+const MERC_GIRO := -1.25
+const MERC_POS_POSTO := Vector2(6.35, 4.55)  # frente da barraca, visível da câmara isométrica
+const MERC_POS_FRENTE := Vector2(5.30, 5.20)
+const MERC_POS_CAIXA := Vector2(6.42, 4.76)
+const MERC_POS_PORTA := Vector2(7.35, -8.85)
+const MERC_POS_CAMA := Vector2(8.60, -8.85)
+const MERC_COMPRA := {"pao": 2, "maca": 2, "fruta": 2,
+	"flor": 2, "bolo": 5, "ceramica": 5, "tecido": 6}
+var merc_no: Node3D
+var merc_rotulo: Label3D
+var merc_rotulo_sono: Label3D
+var merc_info := {}
+var merc_pos := MERC_POS_POSTO
+var merc_giro := MERC_GIRO
+var merc_estado := "vender"
+var merc_fase := 0.0
+var merc_modo := "dia"
+var merc_tempo := 0.0
+var merc_rotina_t := 0.0
+var merc_conhecido := false
+var merc_compras := 0
+var merc_vendas := 0
+var merc_congelar := false
+var merc_reacao_sono_t := 0.0
+var merc_inicio_pos := MERC_POS_POSTO
+var merc_cobertura := 0.0
+var merc_lona: Node3D
+var merc_balanca: Node3D
+var merc_travessao: Node3D
+var merc_caixa_no: Node3D
+
+
+func _merc_caixa(pai: Node, pos: Vector3, tam: Vector3,
+		cor: Color, rot := Vector3.ZERO,
+		metal := false, destino := "madeira") -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	mi.name = "PropMercado_" + destino
+	var mesh := BoxMesh.new()
+	mesh.size = tam
+	# Textura procedural do destino (regra do Marcelo: nada
+	# chapado/liso nos props), tinta sobre a textura.
+	mesh.material = _mat_textura(
+		"metal" if metal else destino, 1.4, cor, false,
+		0.35 if metal else 0.85, 0.72 if metal else 0.0)
+	mi.mesh = mesh
+	mi.position = pos
+	mi.rotation = rot
+	mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+	pai.add_child(mi)
+	return mi
+
+
+func _merc_criar_props() -> void:
+	# Balança de latão sobre o balcão da barraca de pães
+	# (local 0,85; 0,55 da barraca), travessão animado no
+	# gesto de pesar; lona listrada do fecho; caixa do
+	# dinheiro com cadeado junto ao canto da barraca.
+	var base_y := _solo(MERC_BARRACA)
+	merc_balanca = Node3D.new()
+	merc_balanca.name = "BalancaMercado"
+	merc_balanca.position = Vector3(7.15, base_y + 1.05, 3.78)
+	merc_balanca.rotation.y = MERC_GIRO
+	add_child(merc_balanca)
+	var latao := Color(0.91, 0.66, 0.27)
+	var latao_escuro := Color(0.72, 0.50, 0.20)
+	_merc_caixa(merc_balanca, Vector3(0, 0.03, 0),
+		Vector3(0.42, 0.06, 0.30), latao_escuro, Vector3.ZERO, true)
+	_merc_caixa(merc_balanca, Vector3(0, 0.34, 0),
+		Vector3(0.07, 0.62, 0.07), latao, Vector3.ZERO, true)
+	_merc_caixa(merc_balanca, Vector3(0, 0.68, 0),
+		Vector3(0.10, 0.10, 0.10), latao_escuro, Vector3.ZERO, true)
+	merc_travessao = Node3D.new()
+	merc_travessao.name = "TravessaoBalanca"
+	merc_travessao.position = Vector3(0, 0.66, 0)
+	merc_balanca.add_child(merc_travessao)
+	_merc_caixa(merc_travessao, Vector3.ZERO,
+		Vector3(1.05, 0.045, 0.045), latao, Vector3.ZERO, true)
+	for sx in [-0.48, 0.48]:
+		_merc_caixa(merc_travessao, Vector3(sx, -0.16, 0),
+			Vector3(0.025, 0.30, 0.025), latao_escuro,
+			Vector3.ZERO, true)
+		_merc_caixa(merc_travessao, Vector3(sx, -0.34, 0),
+			Vector3(0.34, 0.045, 0.30), latao, Vector3.ZERO, true)
+		_merc_caixa(merc_travessao, Vector3(sx, -0.30, 0.14),
+			Vector3(0.34, 0.07, 0.03), latao_escuro,
+			Vector3.ZERO, true)
+		_merc_caixa(merc_travessao, Vector3(sx, -0.30, -0.14),
+			Vector3(0.34, 0.07, 0.03), latao_escuro,
+			Vector3.ZERO, true)
+	# Lona do fecho sobre a frente da barraca (listras
+	# creme/vermelho do avental), escala y = cobertura.
+	merc_lona = Node3D.new()
+	merc_lona.name = "LonaFechoMercado"
+	merc_lona.position = Vector3(MERC_BARRACA.x, base_y + 2.18,
+		MERC_BARRACA.y)
+	merc_lona.rotation.y = MERC_GIRO
+	add_child(merc_lona)
+	for i in 6:
+		var cor_lona := Color(0.90, 0.78, 0.59) if i % 2 == 0 \
+			else Color(0.62, 0.29, 0.25)
+		_merc_caixa(merc_lona,
+			Vector3(-1.25 + i * 0.5, -0.62, 0.98),
+			Vector3(0.5, 1.24, 0.06), cor_lona,
+			Vector3.ZERO, false, "tecido")
+	_merc_caixa(merc_lona, Vector3(0, -0.02, 0.98),
+		Vector3(3.05, 0.09, 0.09), Color(0.44, 0.29, 0.16))
+	merc_lona.scale.y = 0.001
+	merc_lona.visible = false
+	# Caixa do dinheiro trancada junto à barraca.
+	merc_caixa_no = Node3D.new()
+	merc_caixa_no.name = "CaixaDinheiroMercado"
+	merc_caixa_no.position = Vector3(7.35, _solo(Vector2(7.35, 5.05)),
+		5.05)
+	merc_caixa_no.rotation.y = MERC_GIRO
+	add_child(merc_caixa_no)
+	_merc_caixa(merc_caixa_no, Vector3(0, 0.30, 0),
+		Vector3(0.72, 0.60, 0.52), Color(0.50, 0.34, 0.20))
+	_merc_caixa(merc_caixa_no, Vector3(0, 0.63, 0),
+		Vector3(0.78, 0.10, 0.58), Color(0.40, 0.26, 0.15))
+	for sx in [-0.30, 0.30]:
+		_merc_caixa(merc_caixa_no, Vector3(sx, 0.34, 0.27),
+			Vector3(0.07, 0.56, 0.03), Color(0.30, 0.30, 0.34),
+			Vector3.ZERO, true)
+	_merc_caixa(merc_caixa_no, Vector3(0, 0.44, 0.29),
+		Vector3(0.16, 0.20, 0.06), latao, Vector3.ZERO, true)
+	_merc_caixa(merc_caixa_no, Vector3(0, 0.40, 0.33),
+		Vector3(0.05, 0.09, 0.03), Color(0.16, 0.14, 0.13))
+	_obstaculo(Vector2(7.35, 5.05), 0.48)
+
+
+func _merc_criar() -> void:
+	if not MERC_ATIVO or merc_no != null:
+		return
+	_merc_criar_props()
+	merc_no = preload("res://scripts/dono_mercado_modelo.gd").new()
+	merc_no.name = "DonoMercado"
+	add_child(merc_no)
+	merc_no.construir()
+	# Colisão honesta do corpo (como Rui/Dono): cápsula.
+	var corpo := StaticBody3D.new()
+	corpo.name = "ColisaoDonoMercado"
+	corpo.collision_layer = 4
+	corpo.collision_mask = 0
+	var forma := CollisionShape3D.new()
+	var capsula := CapsuleShape3D.new()
+	capsula.radius = 0.34
+	capsula.height = 1.90
+	forma.shape = capsula
+	forma.position = Vector3(0, 1.25, 0)
+	corpo.add_child(forma)
+	merc_no.add_child(corpo)
+	merc_rotulo = Label3D.new()
+	merc_rotulo.name = "RotuloDonoMercado"
+	merc_rotulo.text = "Dono do Mercado"
+	merc_rotulo.position = Vector3(0, 3.05, 0)
+	merc_rotulo.font_size = 64
+	merc_rotulo.pixel_size = 0.0038
+	merc_rotulo.modulate = Color(1.0, 0.92, 0.68)
+	merc_rotulo.outline_size = 14
+	merc_rotulo.outline_modulate = Color(0.08, 0.06, 0.04)
+	merc_rotulo.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	merc_rotulo.visible = false
+	merc_no.add_child(merc_rotulo)
+	merc_rotulo_sono = Label3D.new()
+	merc_rotulo_sono.name = "RotuloSonoMercado"
+	merc_rotulo_sono.text = "Zzz"
+	merc_rotulo_sono.position = Vector3(0.55, 2.15, 0)
+	merc_rotulo_sono.font_size = 72
+	merc_rotulo_sono.pixel_size = 0.0042
+	merc_rotulo_sono.modulate = Color(0.82, 0.90, 1.0)
+	merc_rotulo_sono.outline_size = 14
+	merc_rotulo_sono.outline_modulate = Color(0.08, 0.06, 0.04)
+	merc_rotulo_sono.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	# Dorme dentro da casa do mercador (sem interior): o Zzz
+	# lê-se à porta sem atravessar a parede visualmente.
+	merc_rotulo_sono.no_depth_test = true
+	merc_rotulo_sono.visible = false
+	merc_no.add_child(merc_rotulo_sono)
+	merc_info = merc_no.info.duplicate()
+	merc_info["nome"] = "Dono do Mercado"
+	merc_info["altura"] = MERC_ALTURA
+	_contar("npc_dono_mercado")
+	_contar("npcs_zona_inicial")
+	_contar("dialogos_npcs")
+	_contar("interacoes_npc")
+	_merc_sincronizar_hora(true)
+	print("DONO MERCADO tris=%d pecas=%d nos_malha=%d altura=%.2f" % [
+		int(merc_info.get("triangulos", 0)),
+		int(merc_info.get("caixas", 0)),
+		int(merc_info.get("nos_malha", 0)), MERC_ALTURA])
+
+
+func _merc_reiniciar() -> void:
+	merc_modo = "dia"
+	merc_tempo = 0.0
+	merc_rotina_t = 0.0
+	merc_conhecido = false
+	merc_compras = 0
+	merc_vendas = 0
+	merc_reacao_sono_t = 0.0
+	if merc_no != null:
+		_merc_definir_tempo(0.35, true, 0.0)
+
+
+func _merc_quadros_dia() -> Array:
+	# [tempo, posição, giro, estado] — ciclo de 56 s no
+	# mercado: vender, pesar na balança, arrumar a barraca
+	# da horta, recolher caixas e voltar ao posto. Rotas pela
+	# frente das barracas, sem atravessar fonte/móveis.
+	return [
+		[0.0, MERC_POS_POSTO, MERC_GIRO, "vender"],
+		[9.0, MERC_POS_POSTO, MERC_GIRO, "pesar"],
+		[18.0, MERC_POS_POSTO, MERC_GIRO + 2.6, "andar"],
+		[19.5, Vector2(7.75, 4.30), 2.35, "andar"],
+		[21.5, Vector2(6.42, 4.76), -2.25, "arrumar"],
+		[27.0, Vector2(6.42, 4.76), -0.85, "andar"],
+		[29.0, Vector2(4.90, 5.35), -0.85, "andar"],
+		[30.5, Vector2(3.68, 5.94), -2.55, "arrumar"],
+		[37.0, Vector2(3.68, 5.94), 0.60, "andar"],
+		[38.5, Vector2(4.90, 5.35), 0.85, "andar"],
+		[40.5, MERC_POS_FRENTE, 0.85, "andar"],
+		[42.0, MERC_POS_FRENTE, MERC_GIRO + PI, "recolher"],
+		[47.0, MERC_POS_FRENTE, 2.35, "andar"],
+		[48.5, Vector2(6.42, 4.76), 2.35, "andar"],
+		[50.0, Vector2(7.75, 4.30), -1.05, "andar"],
+		[51.5, MERC_POS_POSTO, MERC_GIRO, "vender"],
+		[56.0, MERC_POS_POSTO, MERC_GIRO, "vender"],
+	]
+
+
+func _merc_quadros_fecho() -> Array:
+	# 17:30: recolhe, cobre a barraca com a lona, tranca a
+	# caixa do dinheiro, atravessa a praça pela lane leste da
+	# fonte, entra na casa do mercador, janta e dorme.
+	return [
+		[0.0, MERC_POS_POSTO, MERC_GIRO, "recolher"],
+		[5.0, MERC_POS_POSTO, MERC_GIRO + 2.6, "andar"],
+		[6.5, Vector2(7.75, 4.30), 2.35, "andar"],
+		[8.0, Vector2(6.42, 4.76), -0.85, "andar"],
+		[9.5, MERC_POS_FRENTE, MERC_GIRO + PI, "cobrir"],
+		[16.0, MERC_POS_FRENTE, 2.35, "andar"],
+		[17.5, Vector2(6.42, 4.76), 1.27, "fechar"],
+		[22.0, Vector2(6.42, 4.76), -0.85, "andar"],
+		[24.0, Vector2(4.20, 1.20), -0.85, "andar"],
+		[27.0, Vector2(3.40, -2.20), PI, "andar"],
+		[31.0, Vector2(3.40, -8.30), PI, "andar"],
+		[33.5, Vector2(5.00, -7.90), PI / 2.0, "andar"],
+		[35.5, Vector2(6.70, -8.50), PI / 2.0, "andar"],
+		[37.0, MERC_POS_PORTA, PI / 2.0, "fechar"],
+		[40.0, MERC_POS_PORTA, PI / 2.0, "andar"],
+		[42.0, MERC_POS_CAMA, PI / 2.0, "sentar"],
+		[46.0, MERC_POS_CAMA, PI / 2.0, "comer"],
+		[52.0, MERC_POS_CAMA, PI / 2.0, "deitar"],
+		[56.0, MERC_POS_CAMA, PI / 2.0, "dormir"],
+		[70.0, MERC_POS_CAMA, PI / 2.0, "dormir"],
+	]
+
+
+func _merc_quadros_amanhecer() -> Array:
+	# 05:30: acorda, sai de casa, atravessa a praça, descobre
+	# a barraca, destranca a caixa e volta ao posto (06:30).
+	return [
+		[0.0, MERC_POS_CAMA, PI / 2.0, "acordar"],
+		[4.0, MERC_POS_CAMA, -PI / 2.0, "andar"],
+		[6.0, MERC_POS_PORTA, -PI / 2.0, "abrir"],
+		[9.0, Vector2(6.70, -8.50), -PI / 2.0, "andar"],
+		[11.0, Vector2(5.00, -7.90), -PI / 2.0, "andar"],
+		[13.5, Vector2(3.40, -8.30), 0.0, "andar"],
+		[17.5, Vector2(3.40, -2.20), 0.0, "andar"],
+		[20.5, Vector2(4.20, 1.20), 2.35, "andar"],
+		[22.5, Vector2(6.42, 4.76), 1.27, "abrir"],
+		[26.5, Vector2(6.42, 4.76), -0.85, "andar"],
+		[28.0, MERC_POS_FRENTE, MERC_GIRO + PI, "descobrir"],
+		[34.0, MERC_POS_FRENTE, 2.35, "andar"],
+		[35.5, Vector2(7.75, 4.30), -1.05, "andar"],
+		[37.0, MERC_POS_POSTO, MERC_GIRO, "arrumar"],
+		[42.0, MERC_POS_POSTO, MERC_GIRO, "vender"],
+	]
+
+
+func _merc_aplicar_quadros(quadros: Array, t: float,
+		snap: bool, delta: float) -> void:
+	var duracao := float(quadros[-1][0])
+	var tt := clampf(t, 0.0, duracao)
+	var i := 0
+	while i < quadros.size() - 2 and tt >= float(quadros[i + 1][0]):
+		i += 1
+	var a: Array = quadros[i]
+	var b: Array = quadros[i + 1]
+	var u := clampf((tt - float(a[0]))
+		/ maxf(float(b[0]) - float(a[0]), 0.001), 0.0, 1.0)
+	var u_suave := u * u * (3.0 - 2.0 * u)
+	merc_pos = (a[1] as Vector2).lerp(b[1], u_suave)
+	# Entrada no fecho sem teleporte: parte de onde estava na
+	# rotina do dia e termina a recolha até ao posto.
+	if merc_modo == "fecho" and tt < 3.0:
+		var u_ini := smoothstep(0.0, 1.0, tt / 3.0)
+		merc_pos = merc_inicio_pos.lerp(MERC_POS_POSTO, u_ini)
+	merc_estado = String(a[3])
+	if merc_estado in ["deitar", "acordar"]:
+		merc_fase = u
+	else:
+		merc_fase = tt
+	if merc_estado == "dormir" and merc_reacao_sono_t > 0.0:
+		merc_estado = "reacao_sono"
+	var giro_alvo := lerpf(float(a[2]), float(a[2])
+		+ angle_difference(float(a[2]), float(b[2])), u_suave)
+	if snap:
+		merc_giro = giro_alvo
+	else:
+		merc_giro = lerp_angle(merc_giro, giro_alvo,
+			clampf(delta * 5.5, 0.0, 1.0))
+	# Cobertura da lona: sobe no cobrir, desce no descobrir,
+	# fica posta durante fecho/noite.
+	match merc_modo:
+		"dia":
+			merc_cobertura = 0.0
+		"fecho", "noite":
+			if merc_estado == "cobrir":
+				merc_cobertura = clampf((tt - 9.5) / 6.5, 0.0, 1.0)
+			elif tt > 16.0:
+				merc_cobertura = 1.0
+			else:
+				merc_cobertura = 0.0
+		"amanhecer":
+			if merc_estado == "descobrir":
+				merc_cobertura = 1.0 - clampf((tt - 28.0) / 6.0,
+					0.0, 1.0)
+			elif tt < 28.0:
+				merc_cobertura = 1.0
+			else:
+				merc_cobertura = 0.0
+	if merc_lona != null:
+		merc_lona.visible = merc_cobertura > 0.02
+		merc_lona.scale.y = maxf(merc_cobertura, 0.001)
+	# Travessão da balança: desequilibra ao assentar o saco e
+	# nivela ao ajustar o peso (história do gesto no objeto).
+	if merc_travessao != null:
+		var alvo_trav := sin(tempo_anim * 0.9) * 0.02
+		if merc_estado == "pesar":
+			var fp := fmod(merc_fase, 4.8)
+			var assentar := clampf((fp - 0.9) / 0.8, 0.0, 1.0)
+			var confirmar := clampf((fp - 2.6) / 0.7, 0.0, 1.0)
+			alvo_trav = -0.16 * assentar * (1.0 - confirmar) \
+				+ sin(merc_fase * 3.0) * 0.035 * assentar
+		merc_travessao.rotation.z = alvo_trav
+	var andando := merc_estado == "andar"
+	var bob := absf(sin(tt * 6.4)) * 0.04 if andando \
+		else sin(tempo_anim * 1.65) * 0.008
+	merc_no.position = Vector3(merc_pos.x,
+		_solo(merc_pos) + bob, merc_pos.y)
+	merc_no.rotation = Vector3(0, merc_giro, 0)
+	_merc_aplicar_ambiente()
+	merc_no.aplicar_pose(merc_estado, merc_fase,
+		0.0 if snap else delta, _merc_olhar_y())
+
+
+func _merc_olhar_y() -> float:
+	if zona_modo == "dialogo" and zona_dialogo_id == "dono_mercado":
+		return 0.0
+	var para := zona_jogador_pos - merc_pos
+	if para.length() < 3.6 and para.length() > 0.05 \
+			and not cat_dentro and not tab_dentro \
+			and not fer_dentro:
+		return clampf(angle_difference(merc_giro,
+			atan2(para.x, para.y)), -0.6, 0.6)
+	return sin(tempo_anim * 0.37) * 0.22
+
+
+func _merc_definir_tempo(t: float, snap := false,
+		delta := 0.016) -> void:
+	if merc_no == null:
+		return
+	merc_modo = "dia"
+	merc_tempo = fmod(maxf(t, 0.0), 56.0)
+	_merc_aplicar_quadros(_merc_quadros_dia(), merc_tempo, snap, delta)
+
+
+func _merc_definir_rotina(t: float, snap := false,
+		delta := 0.016) -> void:
+	if merc_no == null or merc_modo == "dia":
+		return
+	var quadros := _merc_quadros_fecho()
+	if merc_modo == "amanhecer":
+		quadros = _merc_quadros_amanhecer()
+	merc_rotina_t = clampf(t, 0.0, float(quadros[-1][0]))
+	_merc_aplicar_quadros(quadros, merc_rotina_t, snap, delta)
+	if merc_modo == "fecho" and merc_rotina_t >= 56.0:
+		merc_modo = "noite"
+		_merc_aplicar_ambiente()
+
+
+func _merc_aplicar_ambiente() -> void:
+	if merc_rotulo != null:
+		match merc_modo:
+			"fecho":
+				merc_rotulo.text = "Dono do Mercado · fechando"
+			"noite":
+				merc_rotulo.text = "Dono do Mercado · dormindo" \
+					if merc_estado in ["dormir", "reacao_sono"] \
+					else "Dono do Mercado"
+			"amanhecer":
+				merc_rotulo.text = "Dono do Mercado · abrindo"
+			_:
+				merc_rotulo.text = "Dono do Mercado"
+	if merc_rotulo_sono != null:
+		merc_rotulo_sono.visible = merc_estado == "dormir" \
+			and zona_jogador_pos.distance_to(MERC_POS_PORTA) < 9.0
+
+
+func _merc_iniciar_fecho() -> void:
+	if merc_no == null or merc_modo in ["fecho", "noite"]:
+		return
+	merc_inicio_pos = merc_pos
+	merc_modo = "fecho"
+	merc_rotina_t = 0.0
+	_merc_definir_rotina(0.0, true, 0.0)
+	if ciclo_ativo and zona_hud != null and zona_hud.visible:
+		_zona_aviso("17:30 — o dono do mercado recolhe e cobre as barracas.")
+
+
+func _merc_iniciar_amanhecer() -> void:
+	if merc_no == null or merc_modo == "amanhecer":
+		return
+	merc_modo = "amanhecer"
+	merc_rotina_t = 0.0
+	_merc_definir_rotina(0.0, true, 0.0)
+	if ciclo_ativo and zona_hud != null and zona_hud.visible:
+		_zona_aviso("Amanhecer: o dono do mercado abre as barracas.")
+
+
+func _merc_sincronizar_hora(snap := false) -> void:
+	if merc_no == null:
+		return
+	var h := fmod(ciclo_hora, 24.0)
+	if ciclo_hora >= 24.0:
+		h = ciclo_hora
+	if h >= 17.5 and h < 29.7:
+		merc_modo = "noite"
+		_merc_definir_rotina(70.0, true, 0.0)
+	elif h >= 5.5 and h < 6.5:
+		merc_modo = "amanhecer"
+		_merc_definir_rotina(0.35, true, 0.0)
+	else:
+		_merc_definir_tempo(0.35, true, 0.0)
+
+
+func _merc_aberto() -> bool:
+	return merc_modo == "dia"
+
+
+func _merc_process(delta: float) -> void:
+	if merc_no == null or merc_congelar:
+		return
+	if merc_reacao_sono_t > 0.0:
+		merc_reacao_sono_t = maxf(0.0, merc_reacao_sono_t - delta)
+	var em_dialogo := zona_modo == "dialogo" \
+		and zona_dialogo_id == "dono_mercado"
+	if ciclo_ativo and not em_dialogo:
+		if merc_modo == "dia" and ciclo_hora >= 17.5 \
+				and ciclo_hora < 21.0:
+			_merc_iniciar_fecho()
+		elif merc_modo == "noite" and (ciclo_hora >= 29.7
+				or (ciclo_hora >= 5.5 and ciclo_hora < 6.5
+				and rui_modo == "amanhecer")):
+			_merc_iniciar_amanhecer()
+	var velocidade := 2.5 if ciclo_pendente != "" \
+		or ciclo_acelerar else 1.0
+	var pausar := em_dialogo and (merc_modo in ["fecho", "amanhecer"]
+		or merc_estado in ["andar", "cobrir", "descobrir",
+		"fechar", "abrir"])
+	if not pausar:
+		match merc_modo:
+			"dia":
+				if em_dialogo:
+					merc_estado = "falar"
+					merc_fase += delta
+					var para := zona_jogador_pos - merc_pos
+					if para.length() > 0.05:
+						merc_giro = lerp_angle(merc_giro,
+							atan2(para.x, para.y),
+							clampf(delta * 7.0, 0.0, 1.0))
+					merc_no.rotation.y = merc_giro
+					merc_no.aplicar_pose("falar", merc_fase, delta, 0.0)
+				else:
+					_merc_definir_tempo(merc_tempo + delta, false, delta)
+			"fecho":
+				_merc_definir_rotina(merc_rotina_t
+					+ delta * velocidade, false, delta)
+			"noite":
+				_merc_definir_rotina(70.0, false, delta)
+			"amanhecer":
+				_merc_definir_rotina(merc_rotina_t
+					+ delta * velocidade, false, delta)
+				if merc_rotina_t >= 42.0:
+					merc_modo = "dia"
+					merc_tempo = 0.0
+					_merc_aplicar_quadros(_merc_quadros_dia(),
+						0.0, true, 0.0)
+					merc_tempo = 0.0
+	var distancia := zona_jogador_pos.distance_to(merc_pos)
+	if merc_rotulo != null:
+		merc_rotulo.visible = distancia <= 4.6 \
+			and not cat_dentro and not tab_dentro \
+			and not fer_dentro
+	# Empurrão suave acordado e fora de edifícios: Nino não
+	# atravessa o dono nem fica preso contra barracas.
+	if distancia < 0.58 and distancia > 0.001 \
+			and merc_estado not in ["dormir", "reacao_sono",
+			"deitar", "sentar", "comer"] \
+			and not cat_dentro and not tab_dentro \
+			and not fer_dentro:
+		var para_nino := zona_jogador_pos - merc_pos
+		var destino := merc_pos + para_nino.normalized() * 0.64
+		if _zona_posicao_livre(destino):
+			zona_jogador_pos = destino
+			if zona_jogador != null:
+				zona_jogador.position = Vector3(destino.x,
+					_zona_altura_jogador(destino), destino.y)
+
+
+func _merc_prompt_ok() -> bool:
+	if not MERC_ATIVO or merc_no == null or zona_modo != "":
+		return false
+	if cat_dentro or tab_dentro or fer_dentro:
+		return false
+	if zona_jogador_pos.distance_to(merc_pos) > 3.1:
+		return false
+	# Dormindo dentro de casa: só bater à porta (frente oeste),
+	# nunca chamar através da parede dos fundos/piso.
+	if merc_estado in ["dormir", "reacao_sono", "deitar"]:
+		return zona_jogador_pos.x < 7.6 \
+			and zona_jogador_pos.distance_to(MERC_POS_PORTA) <= 2.6
+	return true
+
+
+func _merc_valor_produtos() -> int:
+	var total := 0
+	for id_item in MERC_COMPRA:
+		total += int(zona_inventario.get(id_item, 0)) \
+			* int(MERC_COMPRA[id_item])
+	return total
+
+
+func _merc_atualizar_opcoes() -> void:
+	if zona_botoes_dialogo.size() < 5:
+		return
+	var b0 := zona_botoes_dialogo[0] as Button
+	var b1 := zona_botoes_dialogo[1] as Button
+	var b2 := zona_botoes_dialogo[2] as Button
+	var b3 := zona_botoes_dialogo[3] as Button
+	var b4 := zona_botoes_dialogo[4] as Button
+	for b in [b0, b1, b2, b3, b4]:
+		b.visible = true
+		b.disabled = false
+	if merc_estado in ["dormir", "reacao_sono", "deitar"]:
+		b0.text = "Deixar o dono dormir"
+		b1.text = "Bater baixinho à porta"
+		b2.text = "Despedir-se"
+		b3.visible = false
+		b4.visible = false
+		return
+	if not _merc_aberto():
+		b0.text = "Perguntar do fecho" if merc_modo == "fecho" \
+			else "Perguntar da abertura"
+		b1.text = "Pão indisponível · mercado fechado"
+		b1.disabled = true
+		b2.text = "Fruta indisponível · mercado fechado"
+		b2.disabled = true
+		b3.text = "Vender produtos · mercado fechado"
+		b3.disabled = true
+		b4.text = "Despedir-se"
+		return
+	b0.text = "Pão rústico · %d◉" % MERC_PRECO_PAO
+	b1.text = "Fruta da estação · %d◉" % MERC_PRECO_FRUTA
+	b2.text = "%d flechas de treino · %d◉" % [
+		MERC_FLECHAS_QTD, MERC_PRECO_FLECHAS]
+	var valor := _merc_valor_produtos()
+	b3.text = "Vender produtos · +%d◉" % valor if valor > 0 \
+		else "Vender produtos (sem produtos)"
+	b3.disabled = valor <= 0
+	b4.text = "Despedir-se"
+
+
+func _merc_abrir_dialogo() -> void:
+	if not MERC_ATIVO or merc_no == null \
+			or zona_painel_dialogo == null:
+		return
+	var primeira_vez := not merc_conhecido
+	merc_conhecido = true
+	zona_modo = "dialogo"
+	zona_dialogo_id = "dono_mercado"
+	zona_npc_ativo = "dono_mercado"
+	zona_loja_id = ""
+	if merc_estado in ["dormir", "reacao_sono", "deitar"]:
+		zona_rotulo_dialogo_nome.text = "Dono do Mercado · dormindo"
+		zona_rotulo_dialogo_texto.text = "Zzz… a casa do mercador está fechada e as barracas cobertas. Pão e fruta só amanhã, depois da abertura."
+	elif merc_modo == "fecho":
+		zona_rotulo_dialogo_nome.text = "Dono do Mercado"
+		zona_rotulo_dialogo_texto.text = "Estou a fechar, Nino: mercadoria recolhida, lona sobre a barraca e caixa trancada. Amanhã às 06:30 abro outra vez."
+	elif merc_modo == "amanhecer":
+		zona_rotulo_dialogo_nome.text = "Dono do Mercado"
+		zona_rotulo_dialogo_texto.text = "Bom dia. Estou a descobrir as barracas e a destrancar a caixa; daqui a pouco há pão fresco no balcão."
+	elif primeira_vez:
+		zona_rotulo_dialogo_nome.text = "Dono do Mercado"
+		zona_rotulo_dialogo_texto.text = "Bem-vindo ao mercado, Nino. Pão rústico %d moedas, fruta %d, %d flechas de treino %d. Também compro produtos da horta e do forno. Abro às 06:30 e fecho às 17:30." % [
+			MERC_PRECO_PAO, MERC_PRECO_FRUTA,
+			MERC_FLECHAS_QTD, MERC_PRECO_FLECHAS]
+	else:
+		zona_rotulo_dialogo_nome.text = "Dono do Mercado"
+		zona_rotulo_dialogo_texto.text = "Voltou, Nino. A balança está afinada: pão %d◉, fruta %d◉, flechas %d◉ — e compro os teus produtos pelo preço afixado." % [
+			MERC_PRECO_PAO, MERC_PRECO_FRUTA, MERC_PRECO_FLECHAS]
+	zona_painel_dialogo.anchor_top = 0.205
+	zona_painel_dialogo.visible = true
+	if zona_painel_loja != null:
+		zona_painel_loja.visible = false
+	if zona_botao_interagir != null:
+		zona_botao_interagir.visible = false
+	# Falar com ele completa a etapa do mercado, sem travar
+	# saves antigos nem objetivos avançados.
+	if zona_objetivo == 1:
+		zona_objetivo = 2
+		_zona_aviso("Conheceu o dono do mercado. Siga para a catedral.")
+	_merc_atualizar_opcoes()
+	_zona_atualizar_hud()
+
+
+func _merc_fechar_dialogo() -> void:
+	zona_modo = ""
+	zona_dialogo_id = ""
+	zona_npc_ativo = ""
+	if zona_painel_dialogo != null:
+		zona_painel_dialogo.visible = false
+		zona_painel_dialogo.anchor_top = 0.555
+	_zona_atualizar_interacao()
+	_zona_atualizar_hud()
+
+
+func _merc_cobrar(preco: int, item: String) -> bool:
+	# Sem cobrança dupla nem dívida: valida antes de cobrar.
+	if not _merc_aberto():
+		zona_rotulo_dialogo_texto.text = "Agora não: o mercado está fechado. Volta depois da abertura, às 06:30."
+		return false
+	if zona_moedas < preco:
+		zona_rotulo_dialogo_texto.text = "%s custa %d moedas e você tem %d. Sem fiado na minha barraca, Nino." % [
+			item, preco, zona_moedas]
+		return false
+	zona_moedas -= preco
+	return true
+
+
+func _merc_comprar(id_item: String, preco: int,
+		qtd: int, nome: String) -> bool:
+	if not _merc_cobrar(preco, nome):
+		return false
+	zona_inventario[id_item] = int(zona_inventario.get(id_item, 0)) + qtd
+	merc_compras += 1
+	zona_rotulo_dialogo_texto.text = "Pronto: %s na tua Mochila. Foram %d moedas, pesado e conferido." % [
+		nome, preco]
+	merc_estado = "pesar"
+	merc_fase = 0.0
+	return true
+
+
+func _merc_vender_produtos() -> bool:
+	if not _merc_aberto():
+		zona_rotulo_dialogo_texto.text = "A caixa já está trancada. Amanhã compro os teus produtos."
+		return false
+	var valor := _merc_valor_produtos()
+	if valor <= 0:
+		zona_rotulo_dialogo_texto.text = "Não tens produtos para vender. Trago pão, fruta, flores, cerâmica, tecido e bolo — peixe é com o dono da taberna."
+		return false
+	for id_item in MERC_COMPRA:
+		zona_inventario[id_item] = 0
+	zona_moedas += valor
+	merc_vendas += 1
+	zona_rotulo_dialogo_texto.text = "Pesado na balança e pago: +%d moedas pelos teus produtos. Negócio justo, Nino." % valor
+	merc_estado = "pesar"
+	merc_fase = 0.0
+	return true
+
+
+func _merc_opcao_dialogo(opcao: String) -> void:
+	if zona_modo != "dialogo" or zona_dialogo_id != "dono_mercado":
+		return
+	if merc_estado in ["dormir", "reacao_sono", "deitar"]:
+		match opcao:
+			"fruta":
+				merc_reacao_sono_t = 3.2
+				merc_estado = "reacao_sono"
+				merc_no.aplicar_pose("reacao_sono", 0.4, 0.0)
+				zona_rotulo_dialogo_texto.text = "Mmm… Nino? O mercado está fechado… volta às 06:30. Zzz…"
+			_:
+				_merc_fechar_dialogo()
+				_zona_aviso("O dono do mercado continua a dormir.")
+				return
+		_merc_atualizar_opcoes()
+		_zona_atualizar_hud()
+		return
+	match opcao:
+		"pao":
+			if not _merc_aberto():
+				zona_rotulo_dialogo_texto.text = "O pão já está recolhido sob a lona. Amanhã de manhã há fornada fresca."
+			else:
+				_merc_comprar("pao", MERC_PRECO_PAO, 1, "Pão rústico")
+		"fruta":
+			if not _merc_aberto():
+				zona_rotulo_dialogo_texto.text = "A fruta já está recolhida. Amanhã de manhã a banca volta a encher."
+			else:
+				_merc_comprar("fruta", MERC_PRECO_FRUTA, 1,
+					"Fruta da estação")
+		"flechas":
+			if not _merc_aberto():
+				zona_rotulo_dialogo_texto.text = "As flechas estão guardadas na caixa. Amanhã vendo-te o molho."
+			else:
+				_merc_comprar("flechas_treino", MERC_PRECO_FLECHAS,
+					MERC_FLECHAS_QTD, "%d flechas de treino"
+					% MERC_FLECHAS_QTD)
+		"vender_produtos":
+			_merc_vender_produtos()
+		"sair":
+			_merc_fechar_dialogo()
+			_zona_aviso("O dono do mercado volta à balança."
+				if _merc_aberto()
+				else "O mercado está fechado e coberto.")
+			return
+	_merc_atualizar_opcoes()
+	_zona_atualizar_hud()
+
+
 func _zona_opcao_dialogo(opcao: String) -> void:
 	if zona_dialogo_id == "ferreiro":
 		_rui_opcao_dialogo(opcao)
@@ -14906,6 +15727,15 @@ func _zona_opcao_dialogo(opcao: String) -> void:
 			"sair": "descanso", "vender_peixes": "vender_peixes",
 			"sair_dono": "sair"}
 		_dono_opcao_dialogo(String(mapa.get(opcao, opcao)))
+	elif zona_dialogo_id == "dono_mercado":
+		# Botões partilhados: forja->pão, reparo->fruta,
+		# sair->flechas, vender_peixes->vender produtos,
+		# sair_dono->despedir-se.
+		var mapa_m := {"forja": "pao", "reparo": "fruta",
+			"sair": "flechas",
+			"vender_peixes": "vender_produtos",
+			"sair_dono": "sair"}
+		_merc_opcao_dialogo(String(mapa_m.get(opcao, opcao)))
 
 
 func _zona_abrir_dialogo(id: String) -> void:
@@ -14914,6 +15744,9 @@ func _zona_abrir_dialogo(id: String) -> void:
 		return
 	if id == "dono_taberna" and DONO_ATIVO:
 		_dono_abrir_dialogo()
+		return
+	if id == "dono_mercado" and MERC_ATIVO:
+		_merc_abrir_dialogo()
 		return
 	if not NPCS_ATIVOS:
 		return
@@ -14940,6 +15773,9 @@ func _zona_dialogo_avancar() -> void:
 		return
 	if zona_dialogo_id == "dono_taberna":
 		_dono_fechar_dialogo()
+		return
+	if zona_dialogo_id == "dono_mercado":
+		_merc_fechar_dialogo()
 		return
 	zona_dialogo_indice += 1
 	if zona_dialogo_indice < zona_dialogo_linhas.size():
@@ -15122,10 +15958,15 @@ func _zona_atualizar_interacao() -> void:
 		and zona_modo == "" and dy < 1.7 \
 		and zona_jogador_pos.distance_to(_rui_pos_mundo()) <= 2.7
 	var perto_dono := _dono_prompt_ok()
-	var perto := perto_rui or perto_dono
-	if perto_dono and (not perto_rui
+	var perto_merc := _merc_prompt_ok()
+	var perto := perto_rui or perto_dono or perto_merc
+	if perto_merc and not perto_dono and not perto_rui:
+		zona_interacao_perto = {"id": "dono_mercado",
+			"nome": "Dono do Mercado", "oficio": "mercador",
+			"pos": merc_pos, "tipo": "dialogo"}
+	elif perto_dono and (not perto_rui
 			or zona_jogador_pos.distance_to(_dono_pos_mundo())
-				< zona_jogador_pos.distance_to(_rui_pos_mundo())):
+			< zona_jogador_pos.distance_to(_rui_pos_mundo())):
 		zona_interacao_perto = {"id": "dono_taberna",
 			"nome": "Dono da Taberna", "oficio": "taberneiro",
 			"pos": _dono_pos_mundo(), "tipo": "dialogo"}
@@ -15135,7 +15976,16 @@ func _zona_atualizar_interacao() -> void:
 			"tipo": "dialogo"}
 	if zona_botao_interagir != null:
 		zona_botao_interagir.visible = perto
-		if String(zona_interacao_perto.get("id", "")) == "dono_taberna":
+		if String(zona_interacao_perto.get("id", "")) == "dono_mercado":
+			if merc_estado in ["dormir", "reacao_sono"]:
+				zona_botao_interagir.text = "💬 Bater à porta do dono (dormindo)"
+			elif merc_modo == "fecho":
+				zona_botao_interagir.text = "💬 Dono do Mercado está fechando"
+			elif merc_modo == "amanhecer":
+				zona_botao_interagir.text = "💬 Dono do Mercado está abrindo"
+			else:
+				zona_botao_interagir.text = "💬 Falar com o Dono do Mercado"
+		elif String(zona_interacao_perto.get("id", "")) == "dono_taberna":
 			if dono_estado in ["dormir", "reacao_sono"]:
 				zona_botao_interagir.text = "💬 Chamar o dono (dormindo)"
 			elif dono_modo == "fecho":
@@ -15155,7 +16005,10 @@ func _zona_atualizar_interacao() -> void:
 	if zona_interacao_anel != null:
 		zona_interacao_anel.visible = perto
 		if perto:
-			if String(zona_interacao_perto.get("id", "")) == "dono_taberna":
+			if String(zona_interacao_perto.get("id", "")) == "dono_mercado":
+				zona_interacao_anel.position = Vector3(merc_pos.x,
+					_solo(merc_pos) + 0.05, merc_pos.y)
+			elif String(zona_interacao_perto.get("id", "")) == "dono_taberna":
 				var pos_dono := _dono_pos_mundo()
 				zona_interacao_anel.position = Vector3(pos_dono.x,
 					TAB_BASE_Y + dono_pos_y + 0.05, pos_dono.y)
@@ -15171,6 +16024,8 @@ func _zona_interagir_perto() -> void:
 		_rui_abrir_dialogo()
 	elif String(zona_interacao_perto.get("id", "")) == "dono_taberna":
 		_dono_abrir_dialogo()
+	elif String(zona_interacao_perto.get("id", "")) == "dono_mercado":
+		_merc_abrir_dialogo()
 
 
 # ---------------- peixes do lago + pesca (2026-12-21)
@@ -17101,6 +17956,12 @@ func _zona_posicao_livre(p: Vector2) -> bool:
 			and tab_nivel == dono_nivel \
 			and p.distance_to(_dono_pos_mundo()) < 0.58:
 		return false
+	if MERC_ATIVO and merc_no != null and not cat_dentro \
+			and not tab_dentro and not fer_dentro \
+			and merc_estado not in ["dormir", "reacao_sono",
+			"deitar", "sentar", "comer"] \
+			and p.distance_to(merc_pos) < 0.58:
+		return false
 	if absf(p.x) > 27.2 or p.y < -25.2:
 		return false
 	if p.y > 29.6 and not (absf(p.x) < 1.7 and p.y < 32.2):
@@ -18106,6 +18967,7 @@ func _zona_reiniciar_estado() -> void:
 		(boneco["no"] as Node3D).rotation.y = float(boneco["giro_base"])
 	_rui_reiniciar()
 	_dono_reiniciar()
+	_merc_reiniciar()
 	_zona_fechar_paineis()
 	_zona_teleportar(Vector2(0, 27.5), Vector2(0, -1))
 
@@ -18376,6 +19238,35 @@ func _zona_teste_toque_real() -> void:
 		and not zona_painel_dialogo.visible
 	var dono_toque_ok := prompt_dono_ok and dialogo_dono_ok \
 		and refeicao_toque_ok and sair_dono_ok
+	# Toque real no Dono do Mercado: prompt na barraca,
+	# diálogo, pão pago e despedida.
+	_zona_reiniciar_estado()
+	zona_hud.visible = true
+	zona_objetivo = 1
+	_merc_definir_tempo(0.35, true, 0.0)
+	_zona_teleportar(MERC_POS_FRENTE, Vector2(0.95, -0.32))
+	_zona_atualizar_interacao()
+	await get_tree().process_frame
+	var prompt_merc_ok := zona_botao_interagir.visible \
+		and zona_botao_interagir.text.contains("Dono do Mercado")
+	await _zona_tocar_ponto(
+		zona_botao_interagir.get_global_rect().get_center())
+	var dialogo_merc_ok := zona_modo == "dialogo" \
+		and zona_dialogo_id == "dono_mercado" \
+		and zona_painel_dialogo.visible and merc_conhecido \
+		and zona_objetivo == 2
+	await get_tree().process_frame
+	await _zona_tocar_ponto((zona_botoes_dialogo[0] as Button)
+		.get_global_rect().get_center())
+	var pao_toque_ok := zona_moedas == 25 \
+		and int(zona_inventario.get("pao", 0)) == 1 \
+		and merc_compras == 1
+	await _zona_tocar_ponto((zona_botoes_dialogo[4] as Button)
+		.get_global_rect().get_center())
+	var sair_merc_ok := zona_modo == "" \
+		and not zona_painel_dialogo.visible
+	var merc_toque_ok := prompt_merc_ok and dialogo_merc_ok \
+		and pao_toque_ok and sair_merc_ok
 	_zona_reiniciar_estado()
 	# Joystick: pressiona, arrasta e solta.
 	var tamanho := get_viewport().get_visible_rect().size
@@ -18485,13 +19376,15 @@ func _zona_teste_toque_real() -> void:
 		and lancou_toque_ok and fisgada_toque_ok \
 		and luta_toque_ok and captura_toque_ok
 	zona_toque_real_ok = rui_toque_ok and dono_toque_ok \
+		and merc_toque_ok \
 		and joystick_ok and ataque_ok and esquiva_ok \
 		and mira_ok and tiro_ok and pesca_toque_ok
 	zona_acertos_arco = acertos_arco_toque
 	zona_pontos_arco = pontos_arco_toque
 	zona_inventario["flechas_treino"] = flechas_toque
-	zona_toque_detalhe = "Rui prompt/diálogo/forja/reparo/sair + noite cama/insistir %s, Dono prompt/diálogo/refeição/sair %s, joystick %s, atacar %s, esquivar %s, mirar %s, atirar/acertar %s, pesca vara/lançar/fisgada/luta/captura %s (acertos %d, pontos %d, flechas %d, lista %d)" % [
-		str(rui_toque_ok), str(dono_toque_ok), str(joystick_ok),
+	zona_toque_detalhe = "Rui prompt/diálogo/forja/reparo/sair + noite cama/insistir %s, Dono prompt/diálogo/refeição/sair %s, Mercado prompt/diálogo/pão/sair %s, joystick %s, atacar %s, esquivar %s, mirar %s, atirar/acertar %s, pesca vara/lançar/fisgada/luta/captura %s (acertos %d, pontos %d, flechas %d, lista %d)" % [
+		str(rui_toque_ok), str(dono_toque_ok), str(merc_toque_ok),
+		str(joystick_ok),
 		str(ataque_ok), str(esquiva_ok), str(mira_ok), str(tiro_ok),
 		str(pesca_toque_ok),
 		zona_acertos_arco, zona_pontos_arco,
@@ -19112,14 +20005,13 @@ func _rui_auditar() -> void:
 	var caixas_rui := 0
 	var cor_chapada_rui := 0
 	var destinos_rui := {}
-	for no_malha in rui_no.find_children("*", "MultiMeshInstance3D",
+	for no_malha in rui_no.find_children("*", "MeshInstance3D",
 			true, false):
-		var mi := no_malha as MultiMeshInstance3D
-		if mi.multimesh == null or mi.multimesh.mesh == null:
+		var mi := no_malha as MeshInstance3D
+		if mi.mesh == null or not mi.has_meta("rui_destino"):
 			continue
 		malhas_rui += 1
-		caixas_rui += mi.multimesh.instance_count
-		var mat := mi.multimesh.mesh.material as StandardMaterial3D
+		var mat := mi.mesh.surface_get_material(0) as StandardMaterial3D
 		if mat != null and mat.albedo_texture == null \
 				and not mat.normal_enabled \
 				and not mat.vertex_color_use_as_albedo:
@@ -19127,7 +20019,7 @@ func _rui_auditar() -> void:
 		destinos_rui[String(mi.get_meta("rui_destino", ""))] = true
 		if mi.get_parent() in [rui_ferramenta_esq, rui_ferramenta_dir]:
 			continue  # altura/largura do corpo sem a ferramenta
-		var caixa := mi.custom_aabb
+		var caixa := mi.get_aabb()
 		for ix in [0.0, 1.0]:
 			for iy in [0.0, 1.0]:
 				for iz in [0.0, 1.0]:
@@ -19147,13 +20039,14 @@ func _rui_auditar() -> void:
 		and int(rui_info.get("triangulos", 9999)) <= 2700
 		and int(rui_info.get("pecas", 0)) >= 145
 		and int(rui_info.get("pecas", 0)) <= 225
-		and caixas_rui == int(rui_info.get("pecas", 0))
-		and int(rui_info.get("triangulos", 0)) == caixas_rui * 12
+		and int(rui_info.get("triangulos", 0)) > 0
+		and int(rui_info.get("triangulos", 0))
+			< int(rui_info.get("pecas", 0)) * 12
 		and int(rui_info.get("nos_malha", 99)) <= 95
 		and malhas_rui >= 45 and cor_chapada_rui == malhas_rui
 		and String(rui_info.get("metodo", "")) == "nino_caixas_cor_chapada"
 		and rui_rotulo.text == "Rui · ferreiro",
-		"Rui método Nino %.2f m (Nino 2,59 m), %.2fx%.2f m, %d tris/%d caixas/%d nós MultiMesh, cor chapada %d/%d" % [
+		"Rui método Nino %.2f m (Nino 2,59 m), %.2fx%.2f m, %d tris/%d caixas/%d nós fundidos, cor chapada %d/%d" % [
 			altura_rui, largura_rui, profundidade_rui,
 			int(rui_info.get("triangulos", 0)),
 			int(rui_info.get("pecas", 0)), malhas_rui,
@@ -19270,10 +20163,10 @@ func _rui_auditar() -> void:
 	_rui_definir_tempo(22.8, true, 0.0)
 	var cab_min := Vector3(999, 999, 999)
 	var cab_max := Vector3(-999, -999, -999)
-	for no_cab in rui_cabeca.find_children("*", "MultiMeshInstance3D",
+	for no_cab in rui_cabeca.find_children("*", "MeshInstance3D",
 			true, false):
-		var mi_cab := no_cab as MultiMeshInstance3D
-		var caixa_cab := mi_cab.custom_aabb
+		var mi_cab := no_cab as MeshInstance3D
+		var caixa_cab := mi_cab.get_aabb()
 		for ix_c in [0.0, 1.0]:
 			for iy_c in [0.0, 1.0]:
 				for iz_c in [0.0, 1.0]:
@@ -19315,9 +20208,9 @@ func _rui_auditar() -> void:
 				* cabeca_centro_local
 			for ferr in [rui_ferramenta_dir, rui_ferramenta_esq]:
 				for no_f in (ferr as Node3D).find_children("*",
-						"MultiMeshInstance3D", true, false):
-					var mi_f := no_f as MultiMeshInstance3D
-					var caixa_f := mi_f.custom_aabb
+						"MeshInstance3D", true, false):
+					var mi_f := no_f as MeshInstance3D
+					var caixa_f := mi_f.get_aabb()
 					for ix_f in [0.0, 1.0]:
 						for iy_f in [0.0, 1.0]:
 							for iz_f in [0.0, 1.0]:
@@ -19793,8 +20686,9 @@ func _fer_auditar() -> void:
 	for no_malha in fer_no.find_children("*", "MeshInstance3D", true, false):
 		var mi := no_malha as MeshInstance3D
 		if mi.mesh == null or String(mi.name).begins_with("Fogo") \
-				or String(mi.name).contains("_agua"):
-			continue
+				or String(mi.name).contains("_agua") \
+				or String(mi.name).begins_with("Rui"):
+			continue  # Rui: cor chapada do método Nino
 		malhas_fer += 1
 		var mat := mi.material_override as StandardMaterial3D
 		if mat == null:
@@ -19818,8 +20712,9 @@ func _fer_auditar() -> void:
 			custo_ok = false
 	_rui_auditar()
 	_check("ferreiro_custo_estados", custo_ok,
-		"pior setor fora %d, térreo %d, superior %d (orçamento ~60 mil)" % [
+		"pior setor fora %d %s, térreo %d, superior %d (orçamento ~60 mil)" % [
 			int(fer_custo_estados["fora"]["setor_visivel_pior"]),
+			str(fer_custo_estados["fora"]["top_pior"]),
 			int(fer_custo_estados["terreo"]["setor_visivel_pior"]),
 			int(fer_custo_estados["superior"]["setor_visivel_pior"])])
 	_zona_reiniciar_estado()
@@ -19992,6 +20887,187 @@ func _dono_auditar() -> void:
 		fechado_ok and piso_ok and cama_ok and sono_ok
 		and abrir_ok and reabre_ok,
 		"fecho sem serviço, prompt não atravessa piso, cama chama, insistir reage, amanhecer abre e volta ao balcão")
+	_zona_reiniciar_estado()
+	zona_hud.visible = false
+
+
+func _merc_auditar() -> void:
+	# Dono do Mercado, NPC nº 3: modelo aprovado, rotina com
+	# rotas reais na praça, diálogo/economia e prompt honesto.
+	_zona_reiniciar_estado()
+	zona_hud.visible = true
+	var raizes := 0
+	for no_m in find_children("DonoMercado", "Node3D", true, false):
+		raizes += 1
+	_merc_definir_tempo(0.35, true, 0.0)
+	merc_no.rotation = Vector3.ZERO
+	merc_no.aplicar_pose("idle", 0.0, 0.0)
+	merc_no.tronco.rotation = Vector3.ZERO
+	merc_no.tronco.scale = Vector3.ONE
+	merc_no.cabeca.rotation = Vector3.ZERO
+	var cabeca_aabb: AABB = merc_no.aabb_cabeca()
+	var destinos: Dictionary = merc_info.get("destinos", {})
+	_check("dono_mercado_modelo",
+		raizes == 1 and merc_no != null
+		and absf(cabeca_aabb.size.x - 1.120) <= 0.02
+		and absf(cabeca_aabb.size.y - 1.072) <= 0.02
+		and absf(cabeca_aabb.size.z - 0.917) <= 0.02
+		and int(merc_info.get("caixas", 0)) >= 280
+		and int(merc_info.get("triangulos", 0)) <= 3000
+		and destinos.size() >= 10
+		and merc_no.olhos.size() == 2
+		and merc_no.palpebras.size() == 2
+		and merc_no.boca != null and merc_no.saco != null
+		and merc_no.peso_mao != null
+		and merc_balanca != null and merc_travessao != null
+		and merc_lona != null and merc_caixa_no != null
+		and merc_rotulo.text.contains("Dono do Mercado"),
+		"2,70 m, cabeça %.3fx%.3fx%.3f m (= Nino), %d caixas/%d tris/%d nós, %d destinos, saco/peso/balança/lona/caixa" % [
+			cabeca_aabb.size.x, cabeca_aabb.size.y,
+			cabeca_aabb.size.z,
+			int(merc_info.get("caixas", 0)),
+			int(merc_info.get("triangulos", 0)),
+			int(merc_info.get("nos_malha", 0)), destinos.size()])
+	# Rotas amostradas: fora do posto/cama, nenhum trecho entra
+	# em obstáculo baixo (barracas/fonte/móveis) nem na casa.
+	var rotas_ok := true
+	var detalhe_rota := ""
+	var estados_vistos := {}
+	for dados_fase in [["dia", _merc_quadros_dia()],
+			["fecho", _merc_quadros_fecho()],
+			["amanhecer", _merc_quadros_amanhecer()]]:
+		merc_modo = String(dados_fase[0])
+		var quadros: Array = dados_fase[1]
+		var duracao := float(quadros[-1][0])
+		var t := 0.0
+		while t <= duracao:
+			if merc_modo == "dia":
+				_merc_definir_tempo(t, true, 0.0)
+			else:
+				_merc_definir_rotina(t, true, 0.0)
+			estados_vistos[merc_estado] = true
+			var isento := merc_pos.distance_to(MERC_POS_POSTO) < 0.75 \
+				or merc_pos.distance_to(MERC_POS_CAMA) < 1.6 \
+				or merc_estado in ["dormir", "deitar", "acordar",
+				"sentar", "comer"]
+			if not isento:
+				if merc_pos.distance_to(PRACA) < 2.15:
+					rotas_ok = false
+					detalhe_rota = "fonte %s t=%.2f" % [merc_modo, t]
+				for ob in obstaculos:
+					var op: Vector2 = ob[0]
+					var raio := float(ob[1])
+					if raio <= 1.65 and op != MERC_BARRACA \
+							and merc_pos.distance_to(op) \
+							< raio * 0.72 + 0.10:
+						rotas_ok = false
+						detalhe_rota = "%s t=%.2f pos=%s ob=%s r=%.2f" % [
+							merc_modo, t, str(merc_pos),
+							str(op), raio]
+			t += 0.25
+	_check("dono_mercado_rotas",
+		rotas_ok and estados_vistos.has("vender")
+		and estados_vistos.has("pesar")
+		and estados_vistos.has("arrumar")
+		and estados_vistos.has("recolher")
+		and estados_vistos.has("cobrir")
+		and estados_vistos.has("fechar")
+		and estados_vistos.has("dormir")
+		and estados_vistos.has("acordar")
+		and estados_vistos.has("descobrir")
+		and estados_vistos.has("abrir"),
+		"dia vender/pesar/arrumar horta/recolher, fecho cobre/tranca/casa/dorme, amanhecer descobre/abre %s" % detalhe_rota)
+	# Diálogo/economia/objetivo no balcão da barraca.
+	_zona_reiniciar_estado()
+	zona_hud.visible = true
+	zona_objetivo = 1
+	_merc_definir_tempo(0.35, true, 0.0)
+	_zona_teleportar(MERC_POS_FRENTE, Vector2(0.95, -0.32))
+	_zona_atualizar_interacao()
+	var prompt_ok := zona_botao_interagir.visible \
+		and zona_botao_interagir.text.contains("Dono do Mercado") \
+		and String(zona_interacao_perto.get("id", "")) == "dono_mercado"
+	_merc_abrir_dialogo()
+	var objetivo_ok := zona_objetivo == 2 and merc_conhecido
+	_merc_opcao_dialogo("pao")
+	var pao_ok := zona_moedas == 25 \
+		and int(zona_inventario.get("pao", 0)) == 1 \
+		and merc_compras == 1
+	_merc_opcao_dialogo("fruta")
+	var fruta_ok := zona_moedas == 21 \
+		and int(zona_inventario.get("fruta", 0)) == 1
+	_merc_opcao_dialogo("flechas")
+	var flechas_ok := zona_moedas == 15 \
+		and int(zona_inventario.get("flechas_treino", 0)) == 6
+	zona_moedas = 3
+	_merc_opcao_dialogo("pao")
+	var sem_moedas_ok := zona_moedas == 3 \
+		and int(zona_inventario.get("pao", 0)) == 1
+	zona_moedas = 15
+	_merc_opcao_dialogo("vender_produtos")
+	var venda_ok := zona_moedas == 19 \
+		and int(zona_inventario.get("pao", 0)) == 0 \
+		and int(zona_inventario.get("fruta", 0)) == 0 \
+		and int(zona_inventario.get("flechas_treino", 0)) == 6 \
+		and merc_vendas == 1
+	# Sem produtos: sem pagamento duplo.
+	_merc_opcao_dialogo("vender_produtos")
+	var sem_dupla_ok := zona_moedas == 19 and merc_vendas == 1
+	# Peixe não se vende aqui (taberna), objetivo avançado fica.
+	zona_inventario["peixe_lambari"] = 2
+	zona_objetivo = 5
+	_merc_fechar_dialogo()
+	_merc_abrir_dialogo()
+	var peixe_ok := zona_objetivo == 5 \
+		and _merc_valor_produtos() == 0
+	_merc_fechar_dialogo()
+	_check("dono_mercado_dialogo_economia",
+		prompt_ok and objetivo_ok and pao_ok and fruta_ok
+		and flechas_ok and sem_moedas_ok and venda_ok
+		and sem_dupla_ok and peixe_ok,
+		"prompt balcão, objetivo 1->2, pão 5◉ fruta 4◉ flechas 6◉, vende produtos +4◉, sem moedas/dupla/peixe sem cobrança")
+	# Fechado/dormindo: sem serviço; prompt só à porta.
+	merc_modo = "fecho"
+	_merc_definir_rotina(12.0, true, 0.0)
+	var lona_ok := merc_cobertura > 0.3 and merc_lona.visible
+	_zona_teleportar(MERC_POS_FRENTE, Vector2(0.95, -0.32))
+	_merc_abrir_dialogo()
+	zona_moedas = 30
+	_merc_opcao_dialogo("pao")
+	var fechado_ok := zona_moedas == 30 \
+		and int(zona_inventario.get("pao", 0)) == 0 \
+		and (zona_botoes_dialogo[1] as Button).disabled
+	_merc_fechar_dialogo()
+	merc_modo = "noite"
+	_merc_definir_rotina(70.0, true, 0.0)
+	var dorme_ok := merc_estado == "dormir" \
+		and merc_pos.distance_to(MERC_POS_CAMA) < 0.05 \
+		and merc_cobertura >= 0.99
+	_zona_teleportar(Vector2(0, 2.5), Vector2(0, -1))
+	_zona_atualizar_interacao()
+	var longe_ok := zona_interacao_perto.is_empty() \
+		and not zona_botao_interagir.visible
+	_zona_teleportar(Vector2(6.55, -8.85), Vector2(1, 0))
+	_zona_atualizar_interacao()
+	var porta_ok := zona_botao_interagir.visible \
+		and zona_botao_interagir.text.contains("dormindo")
+	_merc_abrir_dialogo()
+	_merc_opcao_dialogo("fruta")
+	var sono_ok := merc_estado == "reacao_sono" \
+		and zona_moedas == 30
+	_merc_fechar_dialogo()
+	# Amanhecer completo descobre e volta ao posto (dia).
+	merc_modo = "amanhecer"
+	_merc_definir_rotina(31.0, true, 0.0)
+	var descobrir_ok := merc_estado == "descobrir" \
+		and merc_cobertura < 0.6
+	_merc_definir_rotina(42.0, true, 0.0)
+	var reabre_ok := merc_pos.distance_to(MERC_POS_POSTO) < 0.05 \
+		and merc_cobertura <= 0.01
+	_check("dono_mercado_noite_amanhecer",
+		lona_ok and fechado_ok and dorme_ok and longe_ok
+		and porta_ok and sono_ok and descobrir_ok and reabre_ok,
+		"fecho cobre lona sem serviço, dorme na casa do mercador, prompt só à porta, insistir reage, amanhecer descobre e volta ao posto")
 	_zona_reiniciar_estado()
 	zona_hud.visible = false
 
@@ -20301,11 +21377,13 @@ func _zona_auditar() -> void:
 			_comprimento_rota(rota_treino),
 			_comprimento_rota(rota_mercado),
 			_comprimento_rota(rota_catedral)])
-	# Guarda explícita: exatamente dois NPCs, Rui (nº 1) e
-	# Dono da Taberna (nº 2), modelados um a um.
+	# Guarda explícita: exatamente três NPCs, Rui (nº 1),
+	# Dono da Taberna (nº 2) e Dono do Mercado (nº 3),
+	# modelados um a um.
 	var nos_npc := 0
 	var raizes_rui := 0
 	var raizes_dono := 0
+	var raizes_merc := 0
 	for no_npc in find_children("*", "", true, false):
 		var nome_npc := String(no_npc.name)
 		if nome_npc.begins_with("Aldeao_") \
@@ -20317,27 +21395,30 @@ func _zona_auditar() -> void:
 			raizes_rui += 1
 		if nome_npc == "DonoTaberna":
 			raizes_dono += 1
+		if nome_npc == "DonoMercado":
+			raizes_merc += 1
 	_check("primeiro_npc_rui_unico",
 		FERREIRO_ATIVO and DONO_ATIVO and not NPCS_ATIVOS
 		and aldeoes.is_empty()
 		and nos_npc == 0 and raizes_rui == 1 and raizes_dono == 1
+		and raizes_merc == 1 and MERC_ATIVO and merc_no != null
 		and rui_no != null and dono_no != null
 		and int(contagens.get("aldeoes", -1)) == 0
-		and int(contagens.get("npcs_zona_inicial", -1)) == 2
+		and int(contagens.get("npcs_zona_inicial", -1)) == 3
 		and int(contagens.get("mercadores", -1)) == 0
-		and int(contagens.get("dialogos_npcs", -1)) == 2
-		and int(contagens.get("interacoes_npc", -1)) == 2
+		and int(contagens.get("dialogos_npcs", -1)) == 3
+		and int(contagens.get("interacoes_npc", -1)) == 3
 		and NPCS_AGUARDANDO_MODELAGEM.size() == 17
 		and not ("Rui (forja)" in NPCS_AGUARDANDO_MODELAGEM)
 		and zona_jogador != null,
-		"exatamente 2 NPCs (Rui ferreiro + Dono da Taberna), 0 aldeões/mercadores; Nino presente; %d aguardando modelagem" % \
+		"exatamente 3 NPCs (Rui ferreiro + Dono da Taberna + Dono do Mercado), 0 aldeões/mercadores genéricos; Nino presente; %d aguardando modelagem" % \
 			NPCS_AGUARDANDO_MODELAGEM.size())
 	# Outros NPCs seguem dormentes, inclusive chamada direta
 	# às funções antigas; só Rui e o Dono têm prompt/diálogo.
 	_zona_reiniciar_estado()
 	zona_hud.visible = true
 	var prompts_ok := true
-	for pos_antiga in [Vector2(-1.55, 24.85), Vector2(7.21, 4.92),
+	for pos_antiga in [Vector2(-1.55, 24.85), Vector2(-7.21, 4.92),
 			Vector2(-6.15, 19.75),
 			Vector2(17.15, -4.5), Vector2(-4.13, -5.10)]:
 		_zona_teleportar(pos_antiga, Vector2(0, -1))
@@ -20358,7 +21439,7 @@ func _zona_auditar() -> void:
 		and _zona_interacoes().is_empty() \
 		and zona_mercadores.is_empty()
 	_check("outros_npcs_dormentes", prompts_ok,
-		"posições antigas sem prompt; diálogo/loja/compra/venda dos outros não abrem; prompt/diálogo de Rui/Dono ocultos longe")
+		"posições antigas sem prompt; diálogo/loja/compra/venda dos outros não abrem; prompt/diálogo de Rui/Donos ocultos longe")
 	# Exploração completa dos marcos, com restauração no fim.
 	_zona_reiniciar_estado()
 	zona_hud.visible = true
@@ -20654,6 +21735,7 @@ func _zona_auditar() -> void:
 		"toque real: " + zona_toque_detalhe)
 	_pesca_auditar()
 	_dono_auditar()
+	_merc_auditar()
 	_tab_auditar()
 	_cat_auditar()
 	_fer_auditar()
@@ -20665,11 +21747,13 @@ func _zona_resumo_estado() -> Dictionary:
 	return {"objetivo": zona_objetivo,
 		"marcos_visitados": clampi(zona_objetivo, 0, 7),
 		"npcs_ativos": (1 if rui_no != null else 0)
-			+ (1 if dono_no != null else 0),
+			+ (1 if dono_no != null else 0)
+			+ (1 if merc_no != null else 0),
 		"npcs_aguardando_modelagem": NPCS_AGUARDANDO_MODELAGEM.size(),
 		"mercadores": 0,
 		"interacoes": (1 if rui_no != null else 0)
-			+ (1 if dono_no != null else 0),
+			+ (1 if dono_no != null else 0)
+			+ (1 if merc_no != null else 0),
 		"ferreiro": {"nome": "Rui", "altura": RUI_ALTURA,
 			"conhecido": rui_conhecido,
 			"forja_conhecida": rui_forja_conhecida,
@@ -20680,6 +21764,10 @@ func _zona_resumo_estado() -> Dictionary:
 			"modo": dono_modo, "estado": dono_estado,
 			"refeicoes": dono_refeicoes,
 			"descansos": dono_descansos},
+		"dono_mercado": {"nome": "Dono do Mercado",
+			"altura": MERC_ALTURA, "conhecido": merc_conhecido,
+			"modo": merc_modo, "estado": merc_estado,
+			"compras": merc_compras, "vendas": merc_vendas},
 		"taberna": int(contagens.get("tabernas", 0)),
 		"bonecos_treino": zona_bonecos.size(),
 		"alvos_arco": zona_alvos.size(),
@@ -20953,6 +22041,11 @@ func _definir_noite(noite: bool) -> void:
 		mat_nuvem.albedo_color = Color(0.16, 0.22, 0.36, 0.82) \
 			.srgb_to_linear() if noite else \
 			Color(0.97, 0.99, 1.0, 0.82).srgb_to_linear()
+	if merc_no != null and not merc_congelar:
+		if noite and merc_modo == "dia":
+			_merc_iniciar_fecho()
+		elif not noite and merc_modo in ["fecho", "noite"]:
+			_merc_iniciar_amanhecer()
 	if cat_no != null:
 		_cat_aplicar_estado(cat_estado_visual)
 	if tab_no != null:
@@ -21089,10 +22182,17 @@ func _contar_malhas() -> Dictionary:
 		if soma > pior:
 			pior = soma
 			pior_local = centro
+	var top_pior: Array = []
+	for ob in objetos:
+		if String(ob[2]) != "TerrenoVilarejo" \
+				and pior_local.distance_to(ob[0]) <= 13.0:
+			top_pior.append([int(ob[1]), String(ob[2])])
+	top_pior.sort_custom(func(a, b): return int(a[0]) > int(b[0]))
 	return {"nos_desenho": nos, "triangulos": tris, "luzes_omni": luzes,
 		"colisores": colisores, "setor_visivel_pior": pior,
 		"setor_pior_local": [pior_local.x, pior_local.y], "setores": setores,
-		"nos_lod": nos_lod, "tris_lod": tris_lod}
+		"nos_lod": nos_lod, "tris_lod": tris_lod,
+		"top_pior": top_pior.slice(0, 18)}
 
 
 func _auditar() -> Dictionary:
@@ -21275,7 +22375,8 @@ func _auditar() -> Dictionary:
 		"OlhoEsquerdo", "OlhoDireito", "SobrancelhaEsquerda",
 		"SobrancelhaDireita", "SombraContato", "SombraPeixe",
 		"OndulacaoLago", "BoiaVermelha", "BoiaBranca",
-		"LinhaPesca", "CorpoPeixeFundido", "CaudaPeixeFundida"]
+		"LinhaPesca", "CorpoPeixeFundido", "CaudaPeixeFundida",
+		"Rui", "DonoMercado"]
 	var sem_textura := {}
 	var com_textura := 0
 	for no_t in find_children("*", "MeshInstance3D", true, false):
@@ -21307,8 +22408,8 @@ func _auditar() -> Dictionary:
 		and int(contagens.get("estandartes", 0)) >= 4,
 		"%d malhas texturizadas, sem textura fora da lista intencional: %s; contraste mín destinos novos %.3f" % [
 			com_textura, str(sem_textura), contraste_novos])
-	_check("custo_nos_fundidos", int(malhas["nos_desenho"]) <= 1450,
-		"%d nós (casas fundidas por destino + 2 NPCs método Nino + 16 peixes animados fundidos)" % int(malhas["nos_desenho"]))
+	_check("custo_nos_fundidos", int(malhas["nos_desenho"]) <= 1540,
+		"%d nós (casas fundidas por destino + 3 NPCs método Nino + 16 peixes animados fundidos)" % int(malhas["nos_desenho"]))
 	_check("arquitetura_medieval",
 		int(contagens.get("vigas_enxaimel", 0)) >= 380
 		and int(contagens.get("pontas_viga", 0)) >= 110
@@ -21805,7 +22906,7 @@ func _ready() -> void:
 	var auditoria := false
 	for a in ["--auditar", "--capturar", "--rapido", "--rui-noite",
 			"--animacoes", "--vitrais", "--sinos", "--varredura", "--dono-taberna",
-			"--fonte", "--praca", "--casas", "--exterior", "--pesca", "--peixes",
+			"--fonte", "--praca", "--casas", "--exterior", "--pesca", "--peixes", "--dono-mercado",
 		"--barco-peixes"]:
 		if a in args:
 			auditoria = true
@@ -21854,6 +22955,7 @@ func _ready() -> void:
 		await get_tree().process_frame
 	_rui_criar()
 	_dono_criar()
+	_merc_criar()
 	if modo_jogo:
 		etapa_carregamento.emit(0.85, "A erguer o vilarejo...")
 		await get_tree().process_frame
@@ -21908,7 +23010,7 @@ func _ready() -> void:
 			ciclo_hora = 9.0
 			_zona_reiniciar_estado()
 		_ciclo_aplicar_visual()
-		print("ZONA INICIAL com Rui, o ferreiro, e o Dono da Taberna: WASD/setas ou joystick, E falar perto dele, Espaço atacar, Shift esquivar")
+		print("ZONA INICIAL com Rui, o ferreiro, o Dono da Taberna e o Dono do Mercado: WASD/setas ou joystick, E falar perto dele, Espaço atacar, Shift esquivar")
 		return
 	var falhas := 0
 	for c in checks:
@@ -22173,6 +23275,116 @@ func _ready() -> void:
 		await _capturar("146-escala-nino-rui-dono.png",
 			vd[0], vd[1], vd[2])
 		print("DONO TABERNA capturas prontas checks=", checks.size(),
+			" falhas=", falhas)
+		get_tree().quit(1 if falhas > 0 else 0)
+		return
+	if "--dono-mercado" in OS.get_cmdline_user_args():
+		# Capturas do NPC nº 3 (auditoria VM/Xvfb, não S24).
+		zona_hud.visible = true
+		_definir_noite(false)
+		_zona_reiniciar_estado()
+		merc_congelar = true
+		dono_congelar = true
+		rui_congelar = true
+		ciclo_hora = 9.0
+		_ciclo_aplicar_visual()
+		_merc_definir_tempo(2.0, true, 0.0)
+		_zona_teleportar(MERC_POS_FRENTE, Vector2(0.95, -0.32))
+		_zona_atualizar_interacao()
+		_zona_atualizar_hud()
+		if zona_painel_aviso != null:
+			zona_painel_aviso.visible = false
+		var vm := _cam_jogo(Vector2(6.4, 4.2), 9.0)
+		await _capturar("160-mercado-dia.png", vm[0], vm[1], vm[2])
+		zona_objetivo = 1
+		_merc_abrir_dialogo()
+		if zona_painel_aviso != null:
+			zona_painel_aviso.visible = false
+		await _capturar("161-mercado-dialogo.png", vm[0], vm[1], vm[2])
+		_merc_opcao_dialogo("pao")
+		_merc_fechar_dialogo()
+		merc_no.aplicar_pose("pesar", 1.3, 0.0)
+		vm = _cam_jogo(Vector2(6.5, 4.3), 7.5)
+		await _capturar("162-mercado-balanca-pesar.png",
+			vm[0], vm[1], vm[2])
+		# Fecho ao entardecer: lona a cobrir a barraca.
+		ciclo_hora = 18.1
+		_ciclo_aplicar_visual()
+		merc_modo = "fecho"
+		_merc_definir_rotina(14.0, true, 0.0)
+		_zona_teleportar(Vector2(3.9, 5.6), Vector2(0.8, -0.6))
+		_zona_atualizar_hud()
+		if zona_painel_aviso != null:
+			zona_painel_aviso.visible = false
+		vm = _cam_jogo(Vector2(6.6, 4.0), 10.0)
+		await _capturar("163-mercado-fecho-lona.png",
+			vm[0], vm[1], vm[2])
+		# Noite: mercado coberto, dono a dormir em casa.
+		ciclo_hora = 22.0
+		_ciclo_aplicar_visual()
+		merc_modo = "noite"
+		_merc_definir_rotina(70.0, true, 0.0)
+		_zona_teleportar(Vector2(2.5, 6.5), Vector2(0.7, -0.7))
+		_zona_atualizar_hud()
+		if zona_painel_aviso != null:
+			zona_painel_aviso.visible = false
+		vm = _cam_jogo(Vector2(4.5, 2.5), 16.0)
+		await _capturar("164-mercado-noite.png", vm[0], vm[1], vm[2])
+		_zona_teleportar(Vector2(6.2, -8.2), Vector2(0.85, -0.5))
+		_zona_atualizar_interacao()
+		_merc_aplicar_ambiente()
+		_zona_atualizar_hud()
+		if zona_painel_aviso != null:
+			zona_painel_aviso.visible = false
+		vm = _cam_jogo(Vector2(8.6, -8.6), 12.0)
+		await _capturar("165-mercado-dormindo-casa.png",
+			vm[0], vm[1], vm[2])
+		# Escala Nino + dono do mercado (encenação de
+		# auditoria na praça, não é estado de produção).
+		_definir_noite(false)
+		ciclo_hora = 9.0
+		_ciclo_aplicar_visual()
+		_zona_reiniciar_estado()
+		merc_congelar = true
+		dono_congelar = true
+		rui_congelar = true
+		_merc_definir_tempo(2.0, true, 0.0)
+		merc_no.position = Vector3(1.6, _solo(Vector2(1.6, 11.2)), 11.2)
+		merc_no.rotation.y = PI / 4.0
+		merc_no.aplicar_pose("idle", 0.0, 0.0)
+		if merc_rotulo != null:
+			merc_rotulo.visible = false
+		_zona_teleportar(Vector2(-0.6, 11.2), Vector2(0.7, 0.7))
+		zona_hud.visible = false
+		vm = _cam_jogo(Vector2(0.5, 11.2), 9.5)
+		await _capturar("166-escala-nino-mercado.png",
+			vm[0], vm[1], vm[2])
+		# Os 3 NPCs + Nino lado a lado (encenação).
+		var alvos_npc := [Vector2(-3.3, 11.2), Vector2(-1.1, 11.2),
+			Vector2(1.1, 11.2), Vector2(3.3, 11.2)]
+		_zona_teleportar(alvos_npc[0], Vector2(0.7, 0.7))
+		rui_no.position = Vector3(alvos_npc[1].x - FER_CENTRO.x,
+			_solo(alvos_npc[1]) - FER_BASE_Y,
+			alvos_npc[1].y - FER_CENTRO.y)
+		rui_no.rotation.y = PI / 4.0
+		rui_info["olhar_y"] = 0.0
+		_rui_aplicar_pose("idle", 0.0, 0.0)
+		if rui_rotulo != null:
+			rui_rotulo.visible = false
+		dono_no.position = Vector3(alvos_npc[2].x - TAB_CENTRO.x,
+			_solo(alvos_npc[2]) - TAB_BASE_Y,
+			alvos_npc[2].y - TAB_CENTRO.y)
+		dono_no.rotation.y = PI / 4.0
+		dono_no.aplicar_pose("idle", 0.0, 0.0)
+		if dono_rotulo != null:
+			dono_rotulo.visible = false
+		merc_no.position = Vector3(alvos_npc[3].x,
+			_solo(alvos_npc[3]), alvos_npc[3].y)
+		merc_no.rotation.y = PI / 4.0
+		merc_no.aplicar_pose("idle", 0.0, 0.0)
+		vm = _cam_jogo(Vector2(0.0, 11.2), 11.5)
+		await _capturar("167-tres-npcs-nino.png", vm[0], vm[1], vm[2])
+		print("DONO MERCADO capturas prontas checks=", checks.size(),
 			" falhas=", falhas)
 		get_tree().quit(1 if falhas > 0 else 0)
 		return

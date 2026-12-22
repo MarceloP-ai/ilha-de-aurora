@@ -13,20 +13,21 @@ inicial jogável.
   Taberna do Lume acessível, loja/forja do Rui, treino com
   arco, 12 casas, lago escavado, muros/portão, vegetação,
   animações ambientais e ciclo dia/noite com relógio.
-- NPCs: exatamente 2, modelados um a um pelo método do
+- NPCs: exatamente 3, modelados um a um pelo método do
   Nino — Rui, o ferreiro (nº 1), rotina diurna de 28 s,
   fecho 17:30, sono 21:00–05:30, diálogo/reparo só em
-  horário de trabalho; e o Dono da Taberna (nº 2, sem nome
+  horário de trabalho; o Dono da Taberna (nº 2, sem nome
   definitivo, modelo aprovado da prévia, cabeça do tamanho
   da do Nino), que abre/prepara de manhã, trabalha balcão/
   cozinha/despensa de dia, atende o movimento do fim da
   tarde, fecha às 21:00, dorme no quarto 4 e reabre ao
-  amanhecer. Diálogo/economia mínimos: refeição quente
-  8◉ (+45 vida/+55 energia), quarto 12◉ (tudo cheio,
-  quarto 1), descanso curto na lareira 4◉ (+20/+45); sem
-  cobrança dupla, sem moedas insuficientes, sem serviço
-  com a taberna fechada/dormindo. Falar com o dono completa
-  a etapa inicial da taberna sem travar saves/objetivos.
+  amanhecer; e o Dono do Mercado (nº 3, abaixo). Diálogo/
+  economia da taberna: refeição quente 8◉ (+45 vida/+55
+  energia), quarto 12◉ (tudo cheio, quarto 1), descanso
+  curto na lareira 4◉ (+20/+45); sem cobrança dupla, sem
+  moedas insuficientes, sem serviço com a taberna
+  fechada/dormindo. Falar com o dono completa a etapa
+  inicial da taberna sem travar saves/objetivos.
 - Sistemas de produção reaproveitados
   (`scripts/vilarejo_sistemas.gd`): som, modo foto, prova
   de aparelho, Mochila organizável, Configurações/
@@ -46,7 +47,7 @@ inicial jogável.
   com o nível e sobe com distância, energia baixa,
   desgaste e fadiga de segurar; arrasto de dedo ou
   joystick compensa, botão cancela a mira.
-- Auditoria: `--rapido` na cena do vilarejo (108 checks, relatorio.json),
+- Auditoria: `--rapido` na cena do vilarejo (114 checks, relatorio.json),
   `--integracao` no boot completo (sistemas/save/painéis/
   captura) e `tools/auditar_loading.gd -- --rapido` (CI).
 - Peixes e pesca (2026-12-21): 16 peixes animados no lago
@@ -99,5 +100,44 @@ inicial jogável.
   amostradas, folga mínima corpo-casco 0,060 m, distância
   mínima entre peixes 0,387 m, pior setor 55.529 tris.
   Capturas 159 antes/depois (`--barco-peixes`).
+- Dono do Mercado, NPC nº 3 (2026-12-22, ordem "Pode
+  colocar ele no jogo base"): modelo aprovado da prévia
+  (`dono-mercado-previa`, nota cega 8,1) integrado sem
+  regredir cabeça/cabelo/perfil/gesto — 2,70 m, cabeça
+  1,120×1,074×0,916 m (= Nino), 294 caixas/2.178 tris/
+  88 nós (ArrayMesh fundido por pivô+destino+cor com
+  faces internas/inferiores removidas; mesmo método
+  aplicado ao Rui, 1.352 tris), 10 destinos de cor
+  chapada, camisa mostarda, avental listrado creme/
+  vermelho, bolsas no cinto, balança de latão no balcão
+  da barraca de pães. Rotina: acorda 05:30, destranca a
+  caixa do dinheiro e descobre a barraca (abre 06:30);
+  de dia vende/pesa na balança/arruma barracas e caixas
+  em ciclo de 56 s; 17:30 recolhe, cobre a barraca com
+  lona listrada, tranca a caixa, atravessa a praça,
+  entra na casa do mercador (10,3,-7,4), janta e dorme
+  ~20:00–05:30; ao amanhecer reabre. Limite honesto: as
+  12 casas não têm interior acessível — ele entra pela
+  porta oeste e dorme dentro sem interior detalhado,
+  com Zzz legível à porta; o prompt de dormir só aparece
+  em frente à porta (bater à porta), nunca através da
+  parede. Economia sem duplicar a taberna: vende pão
+  rústico 5◉, fruta da estação 4◉ e 6 flechas de treino
+  6◉; compra produtos (pão/maçã/fruta/flor 2◉, bolo/
+  cerâmica 5◉, tecido 6◉); peixe e iscas continuam só
+  na taberna, reparo só no Rui. Sem cobrança dupla, sem
+  compra sem moedas, sem serviço fechado/dormindo.
+  Falar com ele completa a etapa do mercado (objetivo
+  1→2) sem regredir saves avançados. Save v4 guarda
+  `merc_conhecido`/`merc_compras`/`merc_vendas`; save v4
+  antigo sem os campos abre com padrão seguro
+  (false/0/0). Orçamento: vegetação aparada (lâminas/
+  folhas), tampas inferiores de cilindros verticais
+  omitidas e faces internas dos NPCs removidas mantêm o
+  pior setor dentro de ~60 mil tris. Auditoria 114/114
+  VM/Xvfb (modelo/rotas/diálogo/economia/noite/
+  amanhecer/toque real novos), integração e loading
+  50/50. Capturas 160-167 em `capturas/`
+  (`--dono-mercado`).
 - Prova no S24 pendente: FPS/toque/legibilidade não estão
   provados por VM/Xvfb.

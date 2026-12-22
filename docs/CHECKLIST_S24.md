@@ -79,6 +79,16 @@ Sessão longa instrumentada: ver `docs/PROVA_APARELHO.md`
 - [ ] Vender peixes ao Dono (taberna aberta) e comprar iscas
 - [ ] Cancelar pesca liberta o movimento; nível/XP persistem
 
+## Dono do Mercado (NPC nº 3)
+- [ ] Cabeça/escala legíveis à distância de jogo, dia e noite; cabelo com volume, sem franja
+- [ ] Gesto de pesar na balança sem cruzar o rosto; balança/lona/caixa do dinheiro legíveis
+- [ ] Diálogo por toque: pão 5◉, fruta 4◉, flechas 6◉, vender produtos; sem moedas não cobra
+- [ ] Objetivo do mercado avança ao falar com ele
+- [ ] Fecho 17:30: cobre a barraca, tranca a caixa, vai para casa; noite dorme com Zzz à porta
+- [ ] Prompt só em frente à porta quando dorme; insistir reage sem cobrar
+- [ ] Amanhecer: descobre a barraca e volta ao posto; FPS na praça com os 3 NPCs
+- [ ] Nino não fica preso nele nem atravessa o NPC
+
 ## Toque e HUD
 - [ ] Joystick, botões do arco e botão de interação respondem
 - [ ] Mover/Remover dentro do botão de interação, centro livre
