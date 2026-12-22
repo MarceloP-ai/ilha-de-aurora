@@ -69,16 +69,16 @@ static func _mat(cor: Color) -> StandardMaterial3D:
 		if cor == METAL:
 			m.metallic = 0.85
 			m.roughness = 0.35
-			m.specular = 0.6
+			m.metallic_specular = 0.6
 		elif cor == BRANCO or cor == OLHO:
 			m.roughness = 0.25
-			m.specular = 0.5
+			m.metallic_specular = 0.5
 		elif cor == PELE or cor == PELE_ESCURA:
 			m.roughness = 0.55
-			m.specular = 0.3
+			m.metallic_specular = 0.3
 		else:
 			m.roughness = 0.8
-			m.specular = 0.25
+			m.metallic_specular = 0.25
 		m.specular_mode = BaseMaterial3D.SPECULAR_SCHLICK_GGX
 		_mats[cor] = m
 	return _mats[cor]
@@ -296,21 +296,41 @@ static func aplicar(nino: Node3D) -> int:
 		sob.rotation.z = 0.26 * lado
 
 	# --- Pernas: cargo + bainha dobrada + botas ---
+	# Joelho (2026-12-22, correção "Nino não anda, flutua"):
+	# a canela/bota vive num pivô próprio a -0,26 (fundo da
+	# coxa), como nos NPCs (Canela). Com o joelho a 0 a
+	# geometria é EXATAMENTE a aprovada (caixas deslocadas
+	# +0,26 em relação ao pivô); a dobrar, o pé de balanço
+	# levanta do chão em vez de arrastar/flutuar com a perna
+	# rígida. Bolso cargo fica na coxa, como estava.
 	for lado in [-1.0, 1.0]:
 		var perna: Node3D = nino.get_node("PernaEsquerda" if lado < 0.0 else "PernaDireita")
 		var s := "E" if lado < 0.0 else "D"
 		# Coxa larga, canela estreita: perna afunilada.
 		_caixa(perna, "NovaCoxa" + s, Vector3(0, -0.13, 0), Vector3(0.28, 0.26, 0.35), CALCA)
-		_caixa(perna, "NovaCanela" + s, Vector3(0, -0.32, 0), Vector3(0.24, 0.18, 0.31), CALCA)
 		_caixa(perna, "NovoBolsoCargo" + s, Vector3(0.145 * lado, -0.27, 0.02), Vector3(0.05, 0.19, 0.22), CALCA_CLARA)
 		_caixa(perna, "NovoBolsoCargoAba" + s, Vector3(0.15 * lado, -0.19, 0.02), Vector3(0.05, 0.07, 0.23), CALCA)
-		_caixa(perna, "NovaBainha" + s, Vector3(0, -0.425, 0), Vector3(0.27, 0.07, 0.34), CALCA_CLARA)
+		var canela := Node3D.new()
+		canela.name = "CanelaEsquerda" if lado < 0.0 else "CanelaDireita"
+		canela.position = Vector3(0, -0.26, 0)
+		perna.add_child(canela)
+		_caixa(canela, "NovaCanela" + s, Vector3(0, -0.06, 0), Vector3(0.24, 0.18, 0.31), CALCA)
+		_caixa(canela, "NovaBainha" + s, Vector3(0, -0.165, 0), Vector3(0.27, 0.07, 0.34), CALCA_CLARA)
+		# Tornozelo: sem ele, o joelho dobrado apontava a
+		# biqueira para baixo e ela atravessava o chão ~10 cm
+		# no balanço (medido). Com tornozelo a 0 a geometria
+		# é a aprovada; na passada ele mantém a sola legível
+		# (calcanhar no contato, biqueira na saída).
+		var tornozelo := Node3D.new()
+		tornozelo.name = "TornozeloEsquerdo" if lado < 0.0 else "TornozeloDireito"
+		tornozelo.position = Vector3(0, -0.20, 0)
+		canela.add_child(tornozelo)
 		# Bota com cano, tira, biqueira e sola escura grossa.
-		_caixa(perna, "NovaBota" + s, Vector3(0, -0.46, 0.02), Vector3(0.27, 0.09, 0.38), BOTA)
-		_caixa(perna, "NovaBotaBiqueira" + s, Vector3(0, -0.46, 0.19), Vector3(0.25, 0.09, 0.05), BOTA_ESCURA)
-		_caixa(perna, "NovaBotaSola" + s, Vector3(0, -0.50, 0.02), Vector3(0.29, 0.04, 0.40), BOTA_ESCURA)
-		_caixa(perna, "NovaBotaCano" + s, Vector3(0, -0.445, -0.02), Vector3(0.28, 0.09, 0.34), BOTA)
-		_caixa(perna, "NovaBotaTira" + s, Vector3(0, -0.46, -0.02), Vector3(0.29, 0.035, 0.355), BOTA_ESCURA)
+		_caixa(tornozelo, "NovaBota" + s, Vector3(0, 0.0, 0.02), Vector3(0.27, 0.09, 0.38), BOTA)
+		_caixa(tornozelo, "NovaBotaBiqueira" + s, Vector3(0, 0.0, 0.19), Vector3(0.25, 0.09, 0.05), BOTA_ESCURA)
+		_caixa(tornozelo, "NovaBotaSola" + s, Vector3(0, -0.04, 0.02), Vector3(0.29, 0.04, 0.40), BOTA_ESCURA)
+		_caixa(tornozelo, "NovaBotaCano" + s, Vector3(0, 0.015, -0.02), Vector3(0.28, 0.09, 0.34), BOTA)
+		_caixa(tornozelo, "NovaBotaTira" + s, Vector3(0, 0.0, -0.02), Vector3(0.29, 0.035, 0.355), BOTA_ESCURA)
 
 	# --- Braços: manga curta + pele + relógio no esquerdo ---
 	for lado in [-1.0, 1.0]:

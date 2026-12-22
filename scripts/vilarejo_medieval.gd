@@ -11592,14 +11592,21 @@ func _rui_criar() -> void:
 			Vector3(0.12, 0.16, 0.045), branco)
 		_rui_fundir(olho_listas, olho, "RuiOlhoMalha")
 		var pupila := _rui_pivo(olho, "RuiPupila", Vector3.ZERO)
-		var pupila_listas: Dictionary = {}
-		_rui_cx(pupila_listas, "olho", Vector3(0, -0.005, 0.028),
+		# Listas separadas: na mesma lista a remocao de faces
+		# internas comia a face frontal da pupila (auditoria
+		# NPCs 2026-12-22, mesmo defeito do dono do mercado).
+		var iris_listas: Dictionary = {}
+		_rui_cx(iris_listas, "olho", Vector3(0, -0.005, 0.028),
 			Vector3(0.085, 0.135, 0.035), iris)
+		_rui_fundir(iris_listas, pupila, "RuiIrisMalha")
+		var pupila_listas: Dictionary = {}
 		_rui_cx(pupila_listas, "olho", Vector3(0, -0.005, 0.045),
 			Vector3(0.062, 0.115, 0.03), pupila_cor)
-		_rui_cx(pupila_listas, "olho", Vector3(-0.018, 0.035, 0.062),
-			Vector3(0.028, 0.04, 0.018), branco)
 		_rui_fundir(pupila_listas, pupila, "RuiPupilaMalha")
+		var brilho_listas: Dictionary = {}
+		_rui_cx(brilho_listas, "olho", Vector3(-0.018, 0.035, 0.062),
+			Vector3(0.028, 0.04, 0.018), branco)
+		_rui_fundir(brilho_listas, pupila, "RuiBrilhoMalha")
 		var palpebra := _rui_pivo(olho, "RuiPalpebra",
 			Vector3(0, 0.075, 0.035))
 		var palpebra_listas: Dictionary = {}
@@ -18002,6 +18009,9 @@ func _zona_posicao_livre(p: Vector2) -> bool:
 func _zona_mover(delta: float) -> void:
 	if zona_jogador == null:
 		return
+	# Idle longo do Nino não senta a meio de diálogo/pesca/mira.
+	zona_jogador.set("idle_bloqueado_externo",
+		zona_modo != "" or pesca_estado != "" or zona_mirando)
 	if zona_mirando and (not _zona_dentro_treino(zona_jogador_pos)
 			or cat_dentro or tab_dentro or fer_dentro
 			or zona_modo != ""

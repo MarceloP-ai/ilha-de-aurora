@@ -5,17 +5,17 @@
 [sub_resource type="StandardMaterial3D" id="MatPele"]
 albedo_color = Color(0.93, 0.78, 0.62, 1)
 roughness = 0.7
-specular = 0.25
+metallic_specular = 0.25
 
 [sub_resource type="StandardMaterial3D" id="MatPeleEscura"]
 albedo_color = Color(0.82, 0.65, 0.48, 1)
 roughness = 0.7
-specular = 0.25
+metallic_specular = 0.25
 
 [sub_resource type="StandardMaterial3D" id="MatCamisa"]
 albedo_color = Color(0.16, 0.55, 0.62, 1)
 roughness = 0.7
-specular = 0.3
+metallic_specular = 0.3
 
 [sub_resource type="StandardMaterial3D" id="MatCamisaEscura"]
 albedo_color = Color(0.11, 0.42, 0.48, 1)

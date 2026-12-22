@@ -15,6 +15,13 @@ Sessão longa instrumentada: ver `docs/PROVA_APARELHO.md`
 - [ ] Save antigo carrega (se existir neste aparelho/pacote)
 
 ## Vilarejo medieval — zona inicial (2026-12-21)
+- [ ] Andar do Nino (correção 2026-12-22 "não anda, flutua"):
+      joystick devagar/depressa, pés plantam sem patinar nem
+      flutuar, joelho dobra no balanço, parar assenta, idle
+      longo senta e levanta ao mexer; escadas/interiores/píer
+- [ ] NPCs auditados 2026-12-22: mercado listras do avental,
+      olhos/nariz/orelha no perfil; taberna e Rui leitura
+      dia/noite à distância de jogo
 - [ ] Começa no portão sul, objetivo da taberna, sem praia/naufrágio
 - [ ] Save antigo migra e continua no vilarejo
 - [ ] Praça/mercado/fonte, catedral por dentro, Taberna do Lume

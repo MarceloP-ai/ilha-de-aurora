@@ -98,6 +98,27 @@ const JANELA_COYOTE := 0.12
 
 var move_direction := Vector3.ZERO
 var _walk_phase := 0.0
+# Andar corrigido (2026-12-22, "Nino não anda ele flutua"):
+# no vilarejo o movimento é externo (sem move_and_slide),
+# por isso is_on_floor() era sempre false: o código punha as
+# pernas encolhidas de salto (-0,9) e a AnimationTree nunca
+# assumia (esperava pernas ~0) — Nino deslizava a flutuar
+# com os pés 7-11 cm acima do chão. Agora o modo externo
+# conta como chão (_no_chao) e a passada é do código,
+# sincronizada com a DISTÂNCIA real percorrida (fase avança
+# por metros, não por relógio): amplitude cresce com a
+# velocidade, joelho dobra no balanço e o quadril segue a
+# extensão da bota plantada. A árvore fica com Parado/Pular.
+var _pos_anterior := Vector3.ZERO
+var _velocidade_andar := 0.0
+var _gait_amount := 0.0
+var _canela_esq: Node3D
+var _canela_dir: Node3D
+var _tornozelo_esq: Node3D
+var _tornozelo_dir: Node3D
+# Vilarejo: diálogo/pesca/mira bloqueiam o idle longo
+# (sentar a pescar ou a meio de um diálogo lia errado).
+var idle_bloqueado_externo := false
 var _idle_time := 0.0
 var _blink_timer := 3.0
 var _blink_t := 0.0
@@ -498,6 +519,13 @@ func _ready() -> void:
 	# instância da Mochila (pedestal), que entra na árvore antes
 	# de o script ser retirado.
 	NinoVisual.aplicar(self)
+	_canela_esq = get_node_or_null("PernaEsquerda/CanelaEsquerda") as Node3D
+	_canela_dir = get_node_or_null("PernaDireita/CanelaDireita") as Node3D
+	_tornozelo_esq = get_node_or_null(
+		"PernaEsquerda/CanelaEsquerda/TornozeloEsquerdo") as Node3D
+	_tornozelo_dir = get_node_or_null(
+		"PernaDireita/CanelaDireita/TornozeloDireito") as Node3D
+	_pos_anterior = position
 	# Boca do bocejo: sobreposição escondida sobre a boca reta
 	# fundida no visual; só abre no gesto de idle longo. Um nó,
 	# sem custo quando escondida e sem tocar no modelo aprovado.
@@ -629,19 +657,23 @@ func _anim_arvore_parado() -> Animation:
 
 
 func _anim_arvore_andar() -> Animation:
-	# Andar (0,8 s, loop): pernas ±0,55 rad em oposição, tronco
-	# inclinado 0,07 rad, balanço vertical 0,05 m — os mesmos
-	# valores do _animate (swing 0.55, body_rot 0.07,
-	# body_y |sin|*0.05). Sem braços (ficam no código, a seguir
-	# as pernas reais em oposição).
+	# Andar (0,8 s, loop): referência da passada do código a
+	# amplitude 0,62 — seno amostrado (antes triângulo linear
+	# ±0,55 com reversão seca) e quadril a seguir a extensão
+	# da bota plantada (0,52·cos|a| + 0,19·sin|a|). A passada
+	# em jogo é do código, sincronizada com a distância real
+	# (ver _animate); este clipe fica coerente com ela.
 	var a := Animation.new()
 	a.length = 0.8
 	a.loop_mode = Animation.LOOP_LINEAR
-	var t := [0.0, 0.2, 0.4, 0.6, 0.8]
-	_arvore_chave(a, "PernaEsquerda:rotation:x", t, [0.0, 0.55, 0.0, -0.55, 0.0])
-	_arvore_chave(a, "PernaDireita:rotation:x", t, [0.0, -0.55, 0.0, 0.55, 0.0])
-	_arvore_chave(a, "CorpoGrupo:rotation:x", [0.0, 0.8], [0.07, 0.07])
-	_arvore_chave(a, "CorpoGrupo:position:y", t, [HIP_Y, HIP_Y + 0.05, HIP_Y, HIP_Y + 0.05, HIP_Y])
+	var t := [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8]
+	_arvore_chave(a, "PernaEsquerda:rotation:x", t,
+		[0.0, 0.438, 0.62, 0.438, 0.0, -0.438, -0.62, -0.438, 0.0])
+	_arvore_chave(a, "PernaDireita:rotation:x", t,
+		[0.0, -0.438, -0.62, -0.438, 0.0, 0.438, 0.62, 0.438, 0.0])
+	_arvore_chave(a, "CorpoGrupo:rotation:x", [0.0, 0.8], [0.09, 0.09])
+	_arvore_chave(a, "CorpoGrupo:position:y", t,
+		[0.52, 0.551, 0.534, 0.551, 0.52, 0.551, 0.534, 0.551, 0.52])
 	_arvore_chave(a, "CorpoGrupo:scale:y", [0.0, 0.8], [1.0, 1.0])
 	return a
 
@@ -664,14 +696,20 @@ func _anim_arvore_pular() -> Animation:
 	return a
 
 
-# Estado que o CÓDIGO quer (a árvore só mistura): no ar é Pular,
-# a andar é Andar, parado é Parado. Chamado só quando a árvore
-# pode conduzir (locomoção pura — ver _animate).
-func _estado_arvore_desejado(moving: bool) -> String:
-	if not is_on_floor():
+# Chão para animação: no vilarejo quem move é o código da
+# zona (posição posta na superfície, sem física), por isso
+# is_on_floor() nunca é true lá — sem isto o Nino ficava
+# para sempre na pose de salto a deslizar ("flutua").
+func _no_chao() -> bool:
+	return modo_externo or is_on_floor()
+
+
+# Estado que o CÓDIGO quer (a árvore só mistura): no ar é
+# Pular, parado é Parado. A andar a passada é do código
+# (distância real), a árvore cede — ver _animate.
+func _estado_arvore_desejado(_moving: bool) -> String:
+	if not _no_chao():
 		return "Pular"
-	if moving:
-		return "Andar"
 	return "Parado"
 
 
@@ -751,18 +789,32 @@ func comecar_de_pe_externo() -> void:
 	_lie_amount = 0.0
 	if body_group != null:
 		body_group.rotation.x = 0.0
-		body_group.position.y = 0.0
+		# Quadril em HIP_Y (antes 0,0: tronco/pernas afundados
+		# 0,52 locais até o primeiro lerp corrigir).
+		body_group.position.y = HIP_Y
 	if leg_left != null:
 		leg_left.rotation.x = 0.0
 	if leg_right != null:
 		leg_right.rotation.x = 0.0
+	if _canela_esq != null:
+		_canela_esq.rotation.x = 0.0
+	if _canela_dir != null:
+		_canela_dir.rotation.x = 0.0
+	if _tornozelo_esq != null:
+		_tornozelo_esq.rotation.x = 0.0
+	if _tornozelo_dir != null:
+		_tornozelo_dir.rotation.x = 0.0
 	if arm_left != null:
 		arm_left.rotation.x = 0.0
 	if arm_right != null:
 		arm_right.rotation.x = 0.0
 	if head_group != null:
 		head_group.rotation.x = 0.0
+	_gait_amount = 0.0
+	_velocidade_andar = 0.0
+	_pos_anterior = position
 	modo_externo = true
+	_seguir_tronco()
 	velocity = Vector3.ZERO
 	move_direction = Vector3.ZERO
 	set_physics_process(false)
@@ -992,21 +1044,100 @@ func _animate(delta: float) -> void:
 	_lie_amount = move_toward(_lie_amount, lie_target, delta * 2.5)
 	var lie := _lie_amount
 	var moving := move_direction.length() > 0.1 and lie < 0.05
+	# --- Passada sincronizada com a distância real ---
+	# Mede o deslocamento horizontal deste quadro (vale para
+	# a física da ilha e para o movimento externo do
+	# vilarejo). Salto de posição >0,35 m num quadro é
+	# teleporte (descanso/diálogo), não passo.
+	var dist_frame := Vector2(position.x - _pos_anterior.x,
+		position.z - _pos_anterior.z).length()
+	_pos_anterior = position
+	if dist_frame > 1.5 or (dist_frame > 0.35
+			and move_direction.length() <= 0.1):
+		dist_frame = 0.0
+	var vel_inst := dist_frame / maxf(delta, 0.001)
+	_velocidade_andar = lerpf(_velocidade_andar,
+		minf(vel_inst, 11.0), 1.0 - exp(-12.0 * delta))
+	var gait_livre := lie < 0.05 and _no_chao() \
+		and not _intro_lying and not _waking \
+		and not _sleeping and not _going_to_bed \
+		and _place_t <= 0.0 and not _book_block \
+		and _book_amount <= 0.01 and not _push_block \
+		and _push_amount <= 0.01 \
+		and _sentado_amount <= 0.02
+	var gait_alvo := 0.0
+	if gait_livre and (moving or _velocidade_andar > 0.45):
+		gait_alvo = clampf((_velocidade_andar - 0.2) / 0.9,
+			0.0, 1.0)
+	if _gait_amount < 0.02 and gait_alvo > 0.0:
+		# Arranca da pose de passagem (pés sob o corpo), não
+		# de um extremo congelado do ciclo anterior.
+		_walk_phase = 0.0
+	_gait_amount = lerpf(_gait_amount, gait_alvo,
+		1.0 - exp(-8.0 * delta))
+	if gait_alvo <= 0.0 and _gait_amount < 0.01:
+		_gait_amount = 0.0
+	# Amplitude e joelho crescem com a velocidade: andar
+	# curto e calmo, correr largo com joelho alto. O passo
+	# (m) fecha com a geometria: 2·(0,52·escala)·sin(amp);
+	# a fase avança por metros percorridos, por isso o pé
+	# plantado não patina a nenhuma velocidade do joystick.
+	var vel_norm := clampf((_velocidade_andar - 0.6) / 4.8,
+		0.0, 1.0)
+	var amp := lerpf(0.40, 0.80, vel_norm)
+	if _crouch_held:
+		amp *= 0.45
+	var joelho_amp := lerpf(0.45, 0.95, vel_norm)
+	var passo_m := 2.0 * 0.52 * maxf(absf(scale.y), 0.5) \
+		* sin(amp)
+	if _gait_amount > 0.01 and dist_frame > 0.0:
+		_walk_phase = fmod(_walk_phase
+			+ dist_frame * PI / maxf(passo_m, 0.2), TAU)
+	var sin_f := sin(_walk_phase)
+	var cos_f := cos(_walk_phase)
+	var leg_l_gait := amp * sin_f * _gait_amount
+	var leg_r_gait := -amp * sin_f * _gait_amount
+	# Joelho só dobra no balanço (perna a avançar): esquerda
+	# balança quando cos<0, direita quando cos>0. No apoio
+	# fica esticado e o pé planta.
+	var joelho_l := joelho_amp \
+		* pow(maxf(0.0, -cos_f), 1.15) * _gait_amount
+	var joelho_r := joelho_amp \
+		* pow(maxf(0.0, cos_f), 1.15) * _gait_amount
+	# Tornozelo: no apoio a sola rola do calcanhar (contato)
+	# para a biqueira (saída) com pitch 0,8·a; no balanço
+	# fica quase nivelada (-0,08) para a biqueira não cavar
+	# o chão com o joelho dobrado.
+	var pitch_l := leg_l_gait * 0.8 if cos_f > 0.0 \
+		else -0.08 * _gait_amount
+	var pitch_r := leg_r_gait * 0.8 if cos_f < 0.0 \
+		else -0.08 * _gait_amount
+	var tornozelo_l := pitch_l - leg_l_gait - joelho_l
+	var tornozelo_r := pitch_r - leg_r_gait - joelho_r
+	# Quadril segue a extensão real da bota plantada
+	# (ajuste medido sobre as caixas da bota: penetração
+	# <=1 cm, pé de apoio <=2,1 cm do chão a correr).
+	var a_abs := absf(amp * sin_f)
+	var a_apoio := amp * sin_f if cos_f > 0.0 else -amp * sin_f
+	var body_y_gait := (0.12 * sin(a_abs)
+		- 0.20 * sin(a_abs) * sin(a_abs)
+		+ 0.015 * sin(a_apoio)) * _gait_amount
 	# Idle longo só conta parado, no chão e sem outro estado a
 	# mandar na pose. Qualquer interrupção zera o relógio; as
 	# quantidades abaixo desfazem a pose sem bloquear o input.
-	var idle_livre := not moving and lie < 0.05 \
-		and is_on_floor() and not _intro_lying and not _waking \
+	var idle_livre := not moving and _gait_amount <= 0.02 \
+		and lie < 0.05 \
+		and _no_chao() and not _intro_lying and not _waking \
 		and not _sleeping and not _going_to_bed \
 		and _pickup_t <= 0.0 and _place_t <= 0.0 \
 		and _swing_t <= 0.0 and not _book_block \
 		and _book_amount <= 0.01 and not _push_block \
 		and _push_amount <= 0.01 and not _crouch_held \
-		and not _shivering and _squash_t <= 0.0
+		and not _shivering and _squash_t <= 0.0 \
+		and not idle_bloqueado_externo
 	var maos_livres := not _tool_equipped and not _has_torch \
 		and not _reduzir_movimento
-	if moving:
-		_walk_phase += delta * 10.0
+	if moving or _gait_amount > 0.02:
 		_idle_time = 0.0
 	elif idle_livre:
 		_idle_time += delta
@@ -1044,7 +1175,7 @@ func _animate(delta: float) -> void:
 			0.0, delta * 3.6)
 	var idle_longo_ativo := _alongar_amount > 0.02 \
 		or _bocejar_amount > 0.02 or _sentado_amount > 0.02
-	var swing := sin(_walk_phase) * 0.55 if moving else 0.0
+	var swing := leg_l_gait
 	var t := minf(delta * 10.0, 1.0)
 	# --- AnimationTree (Onda 2 item 3): o CÓDIGO decide, a
 	# árvore só mistura. A árvore só conduz em locomoção pura
@@ -1055,7 +1186,9 @@ func _animate(delta: float) -> void:
 	# Ao assumir, usa playback.start() no estado desejado — nunca
 	# travel() a partir da pose parada obsoleta — e só assume com
 	# a pose do código perto da pose da árvore (sem salto).
-	var arvore_pode := _usar_arvore and _playback != null and lie < 0.05 and not _intro_lying and not _waking and not _sleeping and not _going_to_bed and _pickup_t <= 0.0 and _place_t <= 0.0 and _swing_t <= 0.0 and not _book_block and _book_amount <= 0.01 and not _push_block and _push_amount <= 0.01 and not _crouch_held and not _shivering and _squash_t <= 0.0 and not idle_longo_ativo
+	# A andar quem conduz é a passada do código (distância
+	# real); a árvore só assume parado/no ar.
+	var arvore_pode := _usar_arvore and _playback != null and _gait_amount <= 0.02 and not moving and lie < 0.05 and not _intro_lying and not _waking and not _sleeping and not _going_to_bed and _pickup_t <= 0.0 and _place_t <= 0.0 and _swing_t <= 0.0 and not _book_block and _book_amount <= 0.01 and not _push_block and _push_amount <= 0.01 and not _crouch_held and not _shivering and _squash_t <= 0.0 and not idle_longo_ativo
 	if arvore_pode:
 		var desejado := _estado_arvore_desejado(moving)
 		if not _arvore_ativa:
@@ -1072,15 +1205,13 @@ func _animate(delta: float) -> void:
 		_arvore_ativa = false
 		_estado_arvore = ""
 	# Alvos base (andar / parado).
-	var leg_l := swing
-	var leg_r := -swing
-	# Braços LIVRES com a árvore ativa: seguem as pernas REAIS
-	# em oposição (lidas do pivô — a árvore escreveu-as no quadro
-	# anterior), para o balanço continuar sincronizado com as
-	# pernas da árvore; no ar ficam a -0,6, como o código fazia.
-	# Sem árvore ativa, o balanço vem do _walk_phase, como antes.
-	var livre_l := -swing
-	var livre_r := swing
+	var leg_l := leg_l_gait
+	var leg_r := leg_r_gait
+	# Braços livres em oposição à perna do mesmo lado, com
+	# amplitude menor que a da perna; com a árvore ativa
+	# (parado/no ar) seguem as pernas reais.
+	var livre_l := -leg_l_gait * 0.72
+	var livre_r := -leg_r_gait * 0.72
 	if _arvore_ativa:
 		if _estado_arvore == "Pular":
 			livre_l = -0.6
@@ -1101,17 +1232,19 @@ func _animate(delta: float) -> void:
 	var arm_r := TORCH_ARM_ROT_X if (_tool_equipped or (_has_torch and not _torch_left)) else livre_r
 	var arm_l_z := -0.12
 	var arm_r_z := 0.12
-	var body_rot := 0.07 if moving else 0.0
+	# Inclinação para a frente cresce com a velocidade
+	# (andar 0,05, correr 0,15), misturada pela passada.
+	var body_rot := lerpf(0.05, 0.15, vel_norm) * _gait_amount
 	var body_twist := 0.0
 	# Tremer de frio: vibração leve do tronco (só de pé, parado
 	# ou a andar — nunca deitado, a dormir ou a acordar).
 	if _shivering and lie < 0.05:
 		_shiver_phase += delta * 28.0
 		body_rot += sin(_shiver_phase) * 0.05
-	var body_y := absf(sin(_walk_phase)) * 0.05 if moving else 0.0
+	var body_y := body_y_gait
 	var body_scale := Vector3.ONE
 	# Respiração idle: o peito sobe e desce levemente quando parado.
-	if not moving and lie < 0.05:
+	if _gait_amount <= 0.02 and lie < 0.05:
 		var breath := 1.0 + sin(_idle_time * 2.2) * 0.02
 		body_scale = Vector3(1.0, breath, 1.0)
 	# PEGAR (~0,6 s): inclina para a frente e estende os braços
@@ -1136,6 +1269,10 @@ func _animate(delta: float) -> void:
 		body_y = -0.26 * env2
 		leg_l = -1.0 * env2
 		leg_r = -1.0 * env2
+		joelho_l = 0.0
+		joelho_r = 0.0
+		tornozelo_l = 0.0
+		tornozelo_r = 0.0
 		arm_l = -1.0 * env2
 		arm_r = TORCH_ARM_ROT_X if (_has_torch and not _torch_left) else -1.0 * env2
 	# GOLPE COM FERRAMENTA (~0,55 s): cada ferramenta tem o seu, e
@@ -1192,6 +1329,10 @@ func _animate(delta: float) -> void:
 		body_rot = 0.25
 		leg_l = -1.0 + swing * 0.3
 		leg_r = -1.0 - swing * 0.3
+		joelho_l *= 0.3
+		joelho_r *= 0.3
+		tornozelo_l *= 0.3
+		tornozelo_r *= 0.3
 		# Agachado, a ferramenta/tocha continua SEGURADA levantada
 		# (antes o braço caía para -0,3 e a ferramenta voltava a
 		# colar ao braço); só o braço livre baixa para -0,3.
@@ -1199,9 +1340,13 @@ func _animate(delta: float) -> void:
 		arm_r = TORCH_ARM_ROT_X if (_tool_equipped or (_has_torch and not _torch_left)) else -0.3
 	# PULAR (no ar): pernas encolhidas, braços ligeiramente erguidos.
 	# A ferramenta/tocha continua segurada levantada, como a agachar.
-	if not is_on_floor() and lie < 0.05 and _place_t <= 0.0 and _swing_t <= 0.0:
+	if not _no_chao() and lie < 0.05 and _place_t <= 0.0 and _swing_t <= 0.0:
 		leg_l = -0.9
 		leg_r = -0.9
+		joelho_l = 0.0
+		joelho_r = 0.0
+		tornozelo_l = 0.0
+		tornozelo_r = 0.0
 		arm_l = TORCH_ARM_ROT_X if _torch_left else -0.6
 		arm_r = TORCH_ARM_ROT_X if (_tool_equipped or (_has_torch and not _torch_left)) else -0.6
 	# Squash ao aterrar: achata-se um instante e volta.
@@ -1235,6 +1380,10 @@ func _animate(delta: float) -> void:
 			if idle_livre else 0.0
 		leg_l = lerpf(leg_l, -1.28 + balanco_pernas, s)
 		leg_r = lerpf(leg_r, -1.28 - balanco_pernas, s)
+		joelho_l = lerpf(joelho_l, 0.0, s)
+		joelho_r = lerpf(joelho_r, 0.0, s)
+		tornozelo_l = lerpf(tornozelo_l, 0.0, s)
+		tornozelo_r = lerpf(tornozelo_r, 0.0, s)
 		arm_l = lerpf(arm_l, 0.58, s)
 		arm_r = lerpf(arm_r, 0.58, s)
 		arm_l_z = lerpf(arm_l_z, -0.34, s)
@@ -1257,6 +1406,10 @@ func _animate(delta: float) -> void:
 		var esforco := sin(_push_t * 34.0) * 0.018 if deslize > 0.0 else 0.0
 		leg_l = lerpf(leg_l, -0.48 + passo * 0.26, _push_amount)
 		leg_r = lerpf(leg_r, 0.42 - passo * 0.26, _push_amount)
+		joelho_l = lerpf(joelho_l, 0.0, _push_amount)
+		joelho_r = lerpf(joelho_r, 0.0, _push_amount)
+		tornozelo_l = lerpf(tornozelo_l, 0.0, _push_amount)
+		tornozelo_r = lerpf(tornozelo_r, 0.0, _push_amount)
 		arm_l = lerpf(arm_l, -0.78 + esforco, _push_amount)
 		arm_r = lerpf(arm_r, -0.78 - esforco, _push_amount)
 		body_rot = lerpf(body_rot, 0.40 + esforco * 1.6, _push_amount)
@@ -1282,6 +1435,10 @@ func _animate(delta: float) -> void:
 	var lie_pose := lie * lie * (3.0 - 2.0 * lie)
 	leg_l = lerpf(leg_l, -LIE_LEG_ROT, lie_pose)
 	leg_r = lerpf(leg_r, -LIE_LEG_ROT, lie_pose)
+	joelho_l = lerpf(joelho_l, 0.0, lie_pose)
+	joelho_r = lerpf(joelho_r, 0.0, lie_pose)
+	tornozelo_l = lerpf(tornozelo_l, 0.0, lie_pose)
+	tornozelo_r = lerpf(tornozelo_r, 0.0, lie_pose)
 	arm_l = lerpf(arm_l, -LIE_ROT, lie_pose)
 	arm_r = lerpf(arm_r, -LIE_ROT, lie_pose)
 	body_rot = lerpf(body_rot, -LIE_ROT, lie_pose)
@@ -1299,19 +1456,57 @@ func _animate(delta: float) -> void:
 	# escrever os dois seria uma luta a cada quadro. Braços e
 	# torção do tronco são sempre do código (a árvore não tem
 	# essas faixas). Sem árvore ativa, tudo como antes (FALLBACK).
+	# Na passada os alvos já são suaves (seno + quantidade da
+	# passada); aplicar direto evita o lerp achatar a
+	# amplitude e atrasar o contato a correr (filtro de
+	# 10/s contra fase de ~17 rad/s cortava metade).
+	var passada_direta := _gait_amount > 0.02 \
+		and _place_t <= 0.0 and not _crouch_held \
+		and lie < 0.05 and _push_amount <= 0.01 \
+		and _sentado_amount <= 0.02 and _no_chao()
 	if not _arvore_ativa:
-		leg_left.rotation.x = lerpf(leg_left.rotation.x, leg_l, t)
-		leg_right.rotation.x = lerpf(leg_right.rotation.x, leg_r, t)
-		body_group.rotation.x = lerpf(body_group.rotation.x, body_rot, t)
-		body_group.position.y = lerpf(body_group.position.y, HIP_Y + body_y, t)
+		if passada_direta:
+			leg_left.rotation.x = leg_l
+			leg_right.rotation.x = leg_r
+			body_group.rotation.x = body_rot
+			body_group.position.y = HIP_Y + body_y
+		else:
+			leg_left.rotation.x = lerpf(leg_left.rotation.x, leg_l, t)
+			leg_right.rotation.x = lerpf(leg_right.rotation.x, leg_r, t)
+			body_group.rotation.x = lerpf(body_group.rotation.x, body_rot, t)
+			body_group.position.y = lerpf(body_group.position.y, HIP_Y + body_y, t)
 		body_group.scale = body_scale
-	arm_left.rotation.x = lerpf(arm_left.rotation.x, arm_l, t)
-	arm_right.rotation.x = lerpf(arm_right.rotation.x, arm_r, t)
+	if passada_direta:
+		arm_left.rotation.x = arm_l
+		arm_right.rotation.x = arm_r
+	else:
+		arm_left.rotation.x = lerpf(arm_left.rotation.x, arm_l, t)
+		arm_right.rotation.x = lerpf(arm_right.rotation.x, arm_r, t)
 	# Repouso com bracos ligeiramente abertos: a mao nao entra
 	# na bolsa do cinto; livro/empurrar fecham por cima.
 	arm_left.rotation.z = lerpf(arm_left.rotation.z, arm_l_z + 0.28 * _book_amount + 0.24 * _push_amount, t)
 	arm_right.rotation.z = lerpf(arm_right.rotation.z, arm_r_z - 0.28 * _book_amount - 0.24 * _push_amount, t)
 	body_group.rotation.y = lerpf(body_group.rotation.y, body_twist, t)
+	# Joelhos e balanço lateral do tronco: sempre do código
+	# (a árvore não tem estas faixas). Fora da passada o
+	# joelho volta a 0 e a geometria é a aprovada.
+	if _canela_esq != null:
+		_canela_esq.rotation.x = joelho_l if passada_direta \
+			else lerpf(_canela_esq.rotation.x, joelho_l, t)
+	if _canela_dir != null:
+		_canela_dir.rotation.x = joelho_r if passada_direta \
+			else lerpf(_canela_dir.rotation.x, joelho_r, t)
+	if _tornozelo_esq != null:
+		_tornozelo_esq.rotation.x = tornozelo_l \
+			if passada_direta else lerpf(
+				_tornozelo_esq.rotation.x, tornozelo_l, t)
+	if _tornozelo_dir != null:
+		_tornozelo_dir.rotation.x = tornozelo_r \
+			if passada_direta else lerpf(
+				_tornozelo_dir.rotation.x, tornozelo_r, t)
+	body_group.rotation.z = sin_f * 0.04 * _gait_amount \
+		if passada_direta else lerpf(body_group.rotation.z,
+			sin_f * 0.04 * _gait_amount, t)
 	# PIVÔS SEGUEM O TRONCO: braços, cabeça e pernas são
 	# filhos diretos do Nino, NÃO do CorpoGrupo; cada pivô é o
 	# seu ponto de fixação, transformado pela rotação/altura

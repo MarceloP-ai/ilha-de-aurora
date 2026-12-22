@@ -333,14 +333,14 @@ func construir() -> void:
 	_cx(av, "avental", Vector3(0, -0.44, 0.455), Vector3(0.98, 0.32, 0.11), AVENTAL, Vector3(0.02, 0, 0))
 	_cx(av, "avental", Vector3(0, -0.61, 0.44), Vector3(0.96, 0.07, 0.10), AVENTAL_ESCURO)
 	for lx in [-0.36, -0.18, 0.0, 0.18, 0.36]:
-		_cx(av, "avental", Vector3(lx, 0.17, 0.458), Vector3(0.095, 0.56, 0.02), LISTRA)
-		_cx(av, "avental", Vector3(lx, -0.16, 0.512), Vector3(0.085, 0.30, 0.02), LISTRA, Vector3(0.08, 0, 0))
-		_cx(av, "avental", Vector3(lx, -0.44, 0.518), Vector3(0.085, 0.32, 0.02), LISTRA_ESCURA, Vector3(0.02, 0, 0))
+		_cx(av, "avental", Vector3(lx, 0.17, 0.472), Vector3(0.11, 0.56, 0.02), LISTRA)
+		_cx(av, "avental", Vector3(lx, -0.16, 0.528), Vector3(0.10, 0.30, 0.02), LISTRA, Vector3(0.08, 0, 0))
+		_cx(av, "avental", Vector3(lx, -0.44, 0.535), Vector3(0.10, 0.32, 0.02), LISTRA_ESCURA, Vector3(0.02, 0, 0))
 	# Barriga e dobras laterais: o avental deixa de ser placa
 	# unica e acompanha o corpo largo de comerciante.
 	_cx(av, "avental", Vector3(0, -0.28, 0.50), Vector3(0.54, 0.42, 0.07), AVENTAL_CLARO, Vector3(0.05, 0, 0))
 	for lx in [-0.18, 0.0, 0.18]:
-		_cx(av, "avental", Vector3(lx, -0.28, 0.542), Vector3(0.085, 0.42, 0.018), LISTRA, Vector3(0.05, 0, 0))
+		_cx(av, "avental", Vector3(lx, -0.28, 0.562), Vector3(0.11, 0.42, 0.018), LISTRA, Vector3(0.05, 0, 0))
 	for sx in [-1.0, 1.0]:
 		_cx(av, "avental", Vector3(sx * 0.43, -0.30, 0.50),
 			Vector3(0.055, 0.48, 0.035), AVENTAL_ESCURO, Vector3(0.04, 0, sx * 0.05))
@@ -420,16 +420,16 @@ func construir() -> void:
 		_cx(c, "pele", Vector3(sx * 0.425, 0.335, 0.04),
 			Vector3(0.055, 0.235, 0.175), PELE_ESCURA)
 		_cx(c, "pele", Vector3(sx * 0.44, 0.335, 0.05),
-			Vector3(0.07, 0.21, 0.15), PELE)
+			Vector3(0.07, 0.21, 0.15), PELE_ESCURA)
 		_cx(c, "pele", Vector3(sx * 0.465, 0.42, 0.035),
 			Vector3(0.04, 0.055, 0.12), PELE)
 		_cx(c, "pele", Vector3(sx * 0.47, 0.33, 0.06),
-			Vector3(0.03, 0.10, 0.07), PELE_ESCURA)
+			Vector3(0.035, 0.13, 0.09), PELE)
 		_cx(c, "pele", Vector3(sx * 0.455, 0.245, 0.05),
 			Vector3(0.045, 0.07, 0.095), PELE)
 	# Perfil: nariz e o ponto mais avancado; labios recuam,
 	# barba/queixo recuam mais e o pescoco fica sob o maxilar.
-	_cx(c, "pele", Vector3(0, 0.42, 0.345), Vector3(0.065, 0.21, 0.075), NARIZ, Vector3(0.20, 0, 0))
+	_cx(c, "pele", Vector3(0, 0.43, 0.33), Vector3(0.07, 0.22, 0.10), NARIZ, Vector3(0.20, 0, 0))
 	_cx(c, "pele", Vector3(0, 0.315, 0.39), Vector3(0.09, 0.10, 0.10), NARIZ, Vector3(0.14, 0, 0))
 	_cx(c, "pele", Vector3(0, 0.285, 0.402), Vector3(0.12, 0.095, 0.125), NARIZ, Vector3(0.08, 0, 0))
 	_cx(c, "pele", Vector3(0, 0.235, 0.41), Vector3(0.135, 0.04, 0.07), NARIZ)
@@ -614,14 +614,21 @@ func construir() -> void:
 		_cx(olho_l, "olho", Vector3.ZERO, Vector3(0.15, 0.19, 0.045), BRANCO)
 		_fundir(olho_l, olho, "OlhoMalha")
 		var pupila := _pivo(olho, "Pupila", Vector3.ZERO)
+		# Listas separadas: na mesma lista a remocao de faces
+		# internas comia a face frontal da pupila (olho lia
+		# moldura vazia castanha, sem preto nem brilho).
+		var iris_l: Dictionary = {}
+		_cx(iris_l, "olho", Vector3(0, -0.004, 0.018),
+			Vector3(0.088, 0.132, 0.035), IRIS)
+		_fundir(iris_l, pupila, "IrisMalha")
 		var pupila_l: Dictionary = {}
-		_cx(pupila_l, "olho", Vector3(0, -0.004, 0.028),
-			Vector3(0.098, 0.142, 0.035), IRIS)
-		_cx(pupila_l, "olho", Vector3(0, -0.004, 0.046),
-			Vector3(0.072, 0.118, 0.03), PUPILA)
-		_cx(pupila_l, "olho", Vector3(-0.018, 0.036, 0.064),
-			Vector3(0.028, 0.04, 0.018), BRANCO)
+		_cx(pupila_l, "olho", Vector3(0, -0.004, 0.034),
+			Vector3(0.068, 0.112, 0.03), PUPILA)
 		_fundir(pupila_l, pupila, "PupilaMalha")
+		var brilho_l: Dictionary = {}
+		_cx(brilho_l, "olho", Vector3(-0.016, 0.034, 0.052),
+			Vector3(0.034, 0.048, 0.018), BRANCO)
+		_fundir(brilho_l, pupila, "BrilhoMalha")
 		var palpebra := _pivo(olho, "Palpebra", Vector3(0, 0.086, 0.036))
 		var palpebra_l: Dictionary = {}
 		_cx(palpebra_l, "pele", Vector3.ZERO, Vector3(0.15, 0.19, 0.045), PELE)
