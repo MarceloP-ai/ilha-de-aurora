@@ -1941,7 +1941,7 @@ func _cat_portal(centro_x: float, z_frente: float, larg: float,
 				_mat_textura("metal", 1.8, Color.WHITE, true, 0.45,
 					0.75), pivo)
 			cat_portas.append({"pivo": pivo, "tipo": "principal",
-				"aberto": -sx * PI * 0.52})
+				"aberto": -sx * PI * 0.52, "estado_aberta": false})
 		else:
 			_cat_cx("madeira", Vector3(centro_x + sx * larg * 0.25,
 				base_y + alt_porta * 0.5, z_frente + 0.04),
@@ -2118,7 +2118,8 @@ func _catedral(p: Vector2, giro: float) -> void:
 				_mat_textura("metal", 1.8, Color.WHITE, true, 0.45,
 					0.75), pivo_tr)
 			cat_portas.append({"pivo": pivo_tr, "tipo": "transepto",
-				"sx": sx, "aberto": -sx * lado_z * PI * 0.52})
+				"sx": sx, "aberto": -sx * lado_z * PI * 0.52,
+				"estado_aberta": false})
 		# contrafortes dos cantos do braço
 		for sz in [-1.0, 1.0]:
 			_cat_contraforte(Vector3(sx * 6.28, 0.35,
@@ -8873,7 +8874,7 @@ func _tab_porta(grupo: String, pos: Vector3, giro: float,
 		_tab_material("metal"), pivo)
 	tab_portas.append({"pivo": pivo, "pos": Vector2(pos.x, pos.z),
 		"giro": giro, "aberto": aberto, "tipo": tipo,
-		"grupo": grupo})
+		"grupo": grupo, "estado_aberta": false})
 	_contar("portas_taberna")
 
 
@@ -9286,9 +9287,9 @@ func _zona_taberna() -> void:
 			Vector3(0.28, 3.05, 0.34), Color(0.80, 0.76, 0.66))
 		_tab_lampiao("ocl_terreo", Vector3(4.72, 2.62, 0.40 + sz * 1.42))
 	_tab_porta("ocl_terreo", Vector3(4.30, 0.30, -0.45),
-		PI / 2.0, 0.85, 2.62, 1.85, "principal_esquerda")
+		-PI / 2.0, 0.85, 2.62, -1.85, "principal_esquerda")
 	_tab_porta("ocl_terreo", Vector3(4.30, 0.30, 1.25),
-		-PI / 2.0, 0.85, 2.62, -1.85, "principal_direita")
+		PI / 2.0, 0.85, 2.62, 1.85, "principal_direita")
 	_tab_cx("ocl_terreo", "madeira", Vector3(4.52, 1.55, 2.18),
 		Vector3(0.10, 1.25, 0.88), Color(0.48, 0.33, 0.20))
 	for i in 4:
@@ -9409,15 +9410,15 @@ func _zona_taberna() -> void:
 	_tab_porta("terreo", Vector3(-0.17, 0.30, -2.45),
 		0.0, 1.02, 2.38, -1.45, "despensa")
 	_tab_porta("terreo", Vector3(-0.92, 0.30, -3.82),
-		PI / 2.0, 0.92, 2.38, 1.45, "cozinha_despensa")
+		-PI / 2.0, 0.92, 2.38, -1.45, "cozinha_despensa")
 	_tab_porta("terreo", Vector3(1.65, 0.30, -1.72),
-		PI / 2.0, 0.92, 2.38, -1.45, "balcao")
+		-PI / 2.0, 0.92, 2.38, 1.45, "balcao")
 	_tab_porta("terreo", Vector3(-1.22, 0.30, 2.72),
 		0.0, 1.02, 2.38, 1.45, "deposito")
 	_tab_porta("terreo", Vector3(1.03, 0.30, 2.72),
 		0.0, 1.02, 2.38, -1.45, "escada_superior")
 	_tab_porta("terreo", Vector3(-2.42, 0.30, 3.08),
-		PI / 2.0, 0.92, 2.38, 1.45, "escada_adega")
+		-PI / 2.0, 0.92, 2.38, -1.45, "escada_adega")
 	# Vigas do teto, postes, ervas e lampiões do salão.
 	for z in [-2.4, 0.0, 2.4]:
 		_tab_cx("terreo", "madeira", Vector3(0, 3.34, z),
@@ -9659,7 +9660,7 @@ func _zona_taberna() -> void:
 	_tab_porta("superior", Vector3(2.52, 3.72, -0.67),
 		-PI / 2.0, 0.92, 2.38, 1.45, "quarto_norte")
 	_tab_porta("superior", Vector3(2.52, 3.72, 3.52),
-		-PI / 2.0, 0.92, 2.38, -1.45, "quarto_sul")
+		PI / 2.0, 0.92, 2.38, 1.45, "quarto_sul")
 	_tab_porta("superior", Vector3(2.52, 3.72, -3.82),
 		-PI / 2.0, 0.92, 2.38, 1.45, "banho_corredor")
 	_tab_porta("superior", Vector3(2.91, 3.72, -2.62),
@@ -9673,9 +9674,9 @@ func _zona_taberna() -> void:
 	_tab_porta("superior", Vector3(0.38, 3.72, 1.72),
 		0.0, 0.92, 2.38, 1.45, "quarto4_corredor_interno")
 	_tab_porta("superior", Vector3(-0.78, 3.72, -3.37),
-		PI / 2.0, 0.92, 2.38, 1.45, "quartos_norte")
+		-PI / 2.0, 0.92, 2.38, -1.45, "quartos_norte")
 	_tab_porta("superior", Vector3(-0.78, 3.72, 2.53),
-		PI / 2.0, 0.92, 2.38, -1.45, "quartos_sul")
+		-PI / 2.0, 0.92, 2.38, 1.45, "quartos_sul")
 	# Galeria interna sobre a entrada, com guarda-corpo.
 	_tab_cx("superior", "madeira", Vector3(2.58, 4.72, 1.05),
 		Vector3(0.12, 0.14, 1.05), madeira)
@@ -10047,7 +10048,7 @@ func _fer_porta(grupo: String, pos: Vector3, giro: float,
 		_tab_material("metal"), pivo)
 	fer_portas.append({"pivo": pivo, "pos": Vector2(pos.x, pos.z),
 		"giro": giro, "aberto": aberto, "tipo": tipo,
-		"grupo": grupo})
+		"grupo": grupo, "estado_aberta": false})
 	_contar("portas_ferreiro")
 
 
@@ -11220,16 +11221,27 @@ func _fer_atualizar_visual(delta: float) -> void:
 	var p_jog := _fer_local(zona_jogador_pos)
 	for porta in fer_portas:
 		var pivo := porta["pivo"] as Node3D
-		var perto: bool = p_jog.distance_to(porta["pos"]) < 1.70 \
+		# Histerese: abre a 1,70 m, só fecha além de 2,55 m.
+		var dist_jog := p_jog.distance_to(porta["pos"])
+		var dist_rui := INF
+		if rui_no != null and ((String(porta["tipo"]) == "quarto" \
+				and rui_nivel == "superior") \
+				or (String(porta["tipo"]) == "principal" \
+				and rui_nivel == "terreo")):
+			dist_rui = rui_pos_local.distance_to(porta["pos"])
+		var perto: bool = dist_jog < 1.70 or dist_rui < 1.45 \
 			or estado.begins_with("plano")
-		if rui_no != null and String(porta["tipo"]) == "quarto" \
-				and rui_nivel == "superior" \
-				and rui_pos_local.distance_to(porta["pos"]) < 1.45:
-			perto = true
-		var alvo: float = float(porta["aberto"]) if perto else 0.0
+		var longe: bool = dist_jog > 2.55 and dist_rui > 2.15 \
+			and not estado.begins_with("plano")
+		if perto:
+			porta["estado_aberta"] = true
+		elif longe:
+			porta["estado_aberta"] = false
+		var aberta := bool(porta["estado_aberta"])
+		var alvo: float = float(porta["aberto"]) if aberta else 0.0
 		if String(porta["tipo"]) == "principal" \
 				and rui_estado in ["fechar_loja", "abrir_loja"] \
-				and not perto:
+				and not aberta:
 			alvo = float(porta["aberto"]) \
 				* (1.0 - rui_fecho_progresso)
 		var alvo_porta := float(porta["giro"]) + alvo
@@ -18017,19 +18029,32 @@ func _cat_atualizar_visual(delta: float) -> void:
 	if estado != cat_estado_visual:
 		_cat_aplicar_estado(estado)
 		_zona_atualizar_hud()
-	# Portas abrem por proximidade e fecham longe, sem travar.
+	# Portas nascem fechadas, abrem por proximidade e só
+	# fecham mais longe (histerese: sem fechar na cara nem
+	# reabrir na fronteira), sem travar.
 	for dados in cat_portas:
 		var pivo: Node3D = dados["pivo"]
 		var perto := false
+		var longe := true
 		if String(dados["tipo"]) == "principal":
 			perto = absf(l.x) < 3.1 and l.y > 6.35 and l.y < 11.3
+			longe = absf(l.x) > 4.2 or l.y < 5.4 or l.y > 12.4
 		else:
 			perto = absf(l.y + 1.2) < 2.6 \
 				and absf(l.x) > 4.55 and absf(l.x) < 9.2 \
 				and signf(l.x) == float(dados["sx"])
+			longe = absf(l.y + 1.2) > 3.6 \
+				or absf(l.x) < 3.8 or absf(l.x) > 10.4 \
+				or signf(l.x) != float(dados["sx"])
 		if cat_forcar_estado in ["dentro", "galeria", "planta", "cripta"]:
 			perto = true
-		var alvo := float(dados["aberto"]) if perto else 0.0
+			longe = false
+		if perto:
+			dados["estado_aberta"] = true
+		elif longe:
+			dados["estado_aberta"] = false
+		var alvo := float(dados["aberto"]) \
+			if bool(dados["estado_aberta"]) else 0.0
 		pivo.rotation.y = lerpf(pivo.rotation.y, alvo,
 			minf(1.0, delta * (2.2 + 5.0 * clampf(absf(alvo - pivo.rotation.y), 0.0, 1.0))))
 
@@ -18352,26 +18377,42 @@ func _tab_atualizar_visual(delta: float) -> void:
 	if estado == "fora" and tab_grupos.has("estavel_teto"):
 		(tab_grupos["estavel_teto"] as Node3D).visible = \
 			not _tab_ret(l, -4.55, -0.65, 4.55, 6.55)
+	# Portas nascem fechadas (folha no vão), abrem ao
+	# aproximar e só fecham mais longe: histerese para não
+	# fechar na cara nem oscilar na fronteira. O dono também
+	# abre ao passar; à noite a porta principal continua
+	# abrindo para o Nino (sem serviço, mas sem o prender
+	# fora) e fecha atrás dele.
 	for dados in tab_portas:
 		var pivo: Node3D = dados["pivo"]
 		var grupo_porta: String = dados["grupo"]
-		var perto := false
-		if String(dados["tipo"]).begins_with("principal"):
-			perto = l.distance_to(dados["pos"]) < 2.75
-		elif grupo_porta == "terreo":
-			perto = tab_nivel == "terreo" \
-				and l.distance_to(dados["pos"]) < 1.95
-		elif grupo_porta == "superior":
-			perto = tab_nivel == "superior" \
-				and l.distance_to(dados["pos"]) < 1.95
-		elif grupo_porta == "adega":
-			perto = tab_nivel == "adega" \
-				and l.distance_to(dados["pos"]) < 1.95
+		var principal := String(dados["tipo"]).begins_with("principal")
+		var raio_abrir := 2.45 if principal else 1.85
+		var raio_fechar := 3.35 if principal else 2.65
+		var dist_jog := INF
+		if principal or grupo_porta == tab_nivel:
+			# Folha dupla abre/fecha junta pelo centro do vão.
+			dist_jog = l.distance_to(Vector2(4.30, 0.40)) \
+				if principal else l.distance_to(dados["pos"])
+		var dist_dono := INF
+		if dono_no != null and (principal \
+				or grupo_porta == dono_nivel):
+			dist_dono = dono_pos_local.distance_to(
+				Vector2(4.30, 0.40)) if principal \
+				else dono_pos_local.distance_to(dados["pos"])
+		var perto := dist_jog < raio_abrir or dist_dono < 1.45
+		var longe := dist_jog > raio_fechar and dist_dono > 2.15
 		if tab_forcar_estado in ["terreo", "superior", "adega",
 				"planta", "planta_superior", "planta_adega"]:
 			perto = true
+			longe = false
+		if perto:
+			dados["estado_aberta"] = true
+		elif longe:
+			dados["estado_aberta"] = false
 		var alvo := float(dados["giro"]) \
-			+ (float(dados["aberto"]) if perto else 0.0)
+			+ (float(dados["aberto"]) \
+			if bool(dados["estado_aberta"]) else 0.0)
 		pivo.rotation.y = lerp_angle(pivo.rotation.y, alvo,
 			minf(1.0, delta * (2.2 + 5.0 * clampf(absf(alvo - pivo.rotation.y), 0.0, 1.0))))
 
@@ -23607,6 +23648,77 @@ func _auditar() -> Dictionary:
 		and _fer_livre_local(Vector2(-1.55, 3.05), "terreo")
 		and sol.directional_shadow_fade_start >= 0.9,
 		"topo leste + pé livres, fade sombra %.2f" % sol.directional_shadow_fade_start)
+	# Portas: nascem fechadas no vão (giro certo nas 8 da
+	# taberna que nasciam abertas encostadas na parede),
+	# abrem ao aproximar, histerese mantém aberta na faixa
+	# intermédia e fecham ao afastar.
+	var portas_giros := {}
+	for dados_pg in tab_portas:
+		portas_giros[String(dados_pg["tipo"])] = float(dados_pg["giro"])
+	var portas_pos_antes := zona_jogador_pos
+	var portas_nivel_antes := tab_nivel
+	tab_nivel = "terreo"
+	zona_jogador_pos = _tab_mundo(Vector2(12.0, 0.40))
+	for i_pg in 40:
+		_tab_atualizar_visual(0.05)
+	var portas_fechadas_longe := true
+	for dados_pg2 in tab_portas:
+		if String(dados_pg2["tipo"]).begins_with("principal") \
+				and absf(angle_difference(
+				(dados_pg2["pivo"] as Node3D).rotation.y,
+				float(dados_pg2["giro"]))) > 0.03:
+			portas_fechadas_longe = false
+	zona_jogador_pos = _tab_mundo(Vector2(6.2, 0.40))
+	for i_pg2 in 40:
+		_tab_atualizar_visual(0.05)
+	var portas_abertas_perto := true
+	for dados_pg3 in tab_portas:
+		if String(dados_pg3["tipo"]).begins_with("principal") \
+				and absf(angle_difference(
+				(dados_pg3["pivo"] as Node3D).rotation.y,
+				float(dados_pg3["giro"]))) < 1.2:
+			portas_abertas_perto = false
+	zona_jogador_pos = _tab_mundo(Vector2(7.3, 0.40))
+	for i_pg3 in 40:
+		_tab_atualizar_visual(0.05)
+	var portas_histerese := true
+	for dados_pg4 in tab_portas:
+		if String(dados_pg4["tipo"]).begins_with("principal") \
+				and not bool(dados_pg4["estado_aberta"]):
+			portas_histerese = false
+	zona_jogador_pos = _tab_mundo(Vector2(12.0, 0.40))
+	for i_pg4 in 40:
+		_tab_atualizar_visual(0.05)
+	var portas_fecham_longe := true
+	for dados_pg5 in tab_portas:
+		if String(dados_pg5["tipo"]).begins_with("principal") \
+				and bool(dados_pg5["estado_aberta"]):
+			portas_fecham_longe = false
+	zona_jogador_pos = portas_pos_antes
+	tab_nivel = portas_nivel_antes
+	_tab_atualizar_visual(0.05)
+	_check("portas_estado",
+		portas_fechadas_longe and portas_abertas_perto
+		and portas_histerese and portas_fecham_longe
+		and is_equal_approx(float(portas_giros.get(
+			"principal_esquerda", 0.0)), -PI / 2.0)
+		and is_equal_approx(float(portas_giros.get(
+			"principal_direita", 0.0)), PI / 2.0)
+		and is_equal_approx(float(portas_giros.get(
+			"cozinha_despensa", 0.0)), -PI / 2.0)
+		and is_equal_approx(float(portas_giros.get(
+			"balcao", 0.0)), -PI / 2.0)
+		and is_equal_approx(float(portas_giros.get(
+			"escada_adega", 0.0)), -PI / 2.0)
+		and is_equal_approx(float(portas_giros.get(
+			"quarto_sul", 0.0)), PI / 2.0)
+		and is_equal_approx(float(portas_giros.get(
+			"quartos_norte", 0.0)), -PI / 2.0)
+		and is_equal_approx(float(portas_giros.get(
+			"quartos_sul", 0.0)), -PI / 2.0),
+		"taberna longe fechada %s, perto aberta %s, histerese %s, afastou fechou %s; 8 giros corrigidos" % [
+			str(portas_fechadas_longe), str(portas_abertas_perto),
+			str(portas_histerese), str(portas_fecham_longe)])
 	_check("marcos_visuais", marcos.size() >= 5, str(marcos))
 	# --- auditoria ampliada: textura/modelo/rotas/custo/noite/vida
 	var tex_destinos := 0
@@ -24246,7 +24358,7 @@ func _ready() -> void:
 	for a in ["--auditar", "--capturar", "--rapido", "--rui-noite",
 			"--animacoes", "--vitrais", "--sinos", "--varredura", "--dono-taberna",
 			"--fonte", "--praca", "--casas", "--exterior", "--pesca", "--peixes", "--dono-mercado",
-		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro"]:
+		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas"]:
 		if a in args:
 			auditoria = true
 	# --rapido do auditar_loading (CI) não é auditoria da vila:
@@ -24710,6 +24822,36 @@ func _ready() -> void:
 		vr = _cam_jogo(Vector2(0, 1.2), 19.0)
 		await _capturar("230-respiro-praca-noite.png", vr[0], vr[1], vr[2])
 		print("RESPIRO capturas prontas checks=", checks.size(),
+			" falhas=", falhas)
+		get_tree().quit(1 if falhas > 0 else 0)
+		return
+	if "--portas" in OS.get_cmdline_user_args():
+		# Sequência das portas (VM/Xvfb, não S24): longe
+		# fechada, perto aberta, dentro e longe fechada outra
+		# vez, na mesma câmara da entrada da taberna.
+		var sufixo_p := "antes" if "--antes" in OS.get_cmdline_user_args() \
+			else "depois"
+		zona_hud.visible = false
+		_definir_noite(false)
+		_zona_reiniciar_estado()
+		merc_congelar = true
+		dono_congelar = true
+		rui_congelar = true
+		ciclo_hora = 9.0
+		_ciclo_aplicar_visual()
+		if zona_painel_aviso != null:
+			zona_painel_aviso.visible = false
+		var vp := _cam_tab(Vector2(4.30, 0.40), 1.55, 10.5)
+		for etapa_p in [[Vector2(10.5, 0.40), "231-portas-longe-fechada-"],
+				[Vector2(6.2, 0.40), "232-portas-perto-aberta-"],
+				[Vector2(2.6, 0.40), "233-portas-dentro-"],
+				[Vector2(10.5, 0.40), "234-portas-afastou-fechada-"]]:
+			_zona_teleportar(_tab_mundo(etapa_p[0]), Vector2(-1, 0))
+			for i_p in 40:
+				_tab_atualizar_visual(0.05)
+			await _capturar(String(etapa_p[1]) + sufixo_p + ".png",
+				vp[0], vp[1], vp[2])
+		print("PORTAS capturas prontas checks=", checks.size(),
 			" falhas=", falhas)
 		get_tree().quit(1 if falhas > 0 else 0)
 		return
