@@ -27,6 +27,11 @@ Sessão longa instrumentada: ver `docs/PROVA_APARELHO.md`
       pesar, cobrir, sentar e dormir; taberna/mercado de
       olhos fechados a dormir; Nino/taberna sem cintilação
       em lenço/mochila/colete/avental; FPS praça/loja
+- [ ] Rosto do Rui (correção 2026-12-22): testa sólida sem
+      céu entre franja e sobrancelhas, olhos/sobrancelhas
+      legíveis, cabeça do tamanho da do Nino, barba ligada
+      ao maxilar, martelar/enxugar/falar/dormir sem oco nem
+      cintilação, leitura dia/noite à distância de jogo
 - [ ] Começa no portão sul, objetivo da taberna, sem praia/naufrágio
 - [ ] Save antigo migra e continua no vilarejo
 - [ ] Praça/mercado/fonte, catedral por dentro, Taberna do Lume

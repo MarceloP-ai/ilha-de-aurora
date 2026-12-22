@@ -11235,11 +11235,16 @@ func _rui_fundir(listas: Dictionary, pai: Node, prefixo: String) -> Array:
 				var centro_face := pos + base * (n_local * meio)
 				var eixo_u := base * (u_local * meio)
 				var eixo_v := base * (v_local * meio)
-				# Face interna? 9 amostras, bordas incluídas,
-				# dentro de outra caixa do mesmo pivô.
+				# Face interna? 49 amostras, bordas incluídas,
+				# dentro de outra caixa do mesmo pivô. Com 9
+				# amostras a face frontal da pele do Rui era
+				# apagada inteira (testa oca, céu entre a
+				# franja e as sobrancelhas, auditoria do rosto
+				# 2026-12-22): franja/barba/nariz cobriam os 9
+				# pontos sem cobrir a face toda.
 				var interna := true
-				for fu in [-0.9, 0.0, 0.9]:
-					for fv in [-0.9, 0.0, 0.9]:
+				for fu in [-0.9, -0.6, -0.3, 0.0, 0.3, 0.6, 0.9]:
+					for fv in [-0.9, -0.6, -0.3, 0.0, 0.3, 0.6, 0.9]:
 						var amostra: Vector3 = centro_face + eixo_u * fu \
 							+ eixo_v * fv + base * n_local * 0.004
 						var dentro := false
@@ -11326,12 +11331,12 @@ func _rui_criar() -> void:
 		"metodo": "nino_caixas_cor_chapada"}
 	# Paleta chapada por zona, como no Nino: tom base + claro +
 	# escuro da mesma família, sem textura no personagem.
-	var pele := Color(0.97, 0.79, 0.63)
-	var pele_escura := Color(0.90, 0.64, 0.47)
-	var cabelo := Color(0.70, 0.41, 0.23)
-	var cabelo_claro := Color(0.90, 0.62, 0.40)
-	var cabelo_escuro := Color(0.62, 0.35, 0.20)
-	var barba := Color(0.90, 0.60, 0.37)
+	var pele := Color(0.97, 0.81, 0.68)
+	var pele_escura := Color(0.92, 0.72, 0.60)
+	var cabelo := Color(0.77, 0.51, 0.31)
+	var cabelo_claro := Color(0.87, 0.63, 0.44)
+	var cabelo_escuro := Color(0.65, 0.41, 0.25)
+	var barba := Color(0.81, 0.56, 0.38)
 	var camisa := Color(0.36, 0.64, 0.66)
 	var camisa_escura := Color(0.22, 0.48, 0.52)
 	var punho := Color(0.56, 0.64, 0.68)
@@ -11494,96 +11499,97 @@ func _rui_criar() -> void:
 		_rui_cx(cinto_martelo, "metal", Vector3(sx * 0.20, 0.13, 0),
 			Vector3(0.09, 0.18, 0.21), metal)
 	_rui_fundir(cinto_martelo, rui_martelo_cinto, "RuiMarteloCintoMalha")
-	# Cabeça-caixa grande do método Nino: uma forma principal,
-	# cabelo em base/franja/laterais/costas/mechas-caixa e barba
-	# em poucos volumes grandes em degrau. Topo local 0,84 m:
-	# tronco 1,42 + pivô 0,54 + 0,84 = 2,80 m.
+	# Cabeça do método Nino, caixa igual à do Nino
+	# (1,120x1,072x0,917 m com cabelo/barba; auditoria do
+	# rosto 2026-12-22: antes 1,040x1,286x0,934, estreita e
+	# alta demais, cabelo só 0,146 m acima da pele e topo em
+	# laje). Crânio/meio-rosto/maxilar em volumes escalonados,
+	# cabelo base fina + 9 mechas em 3 fileiras subindo para
+	# trás (~0,24 m acima da pele), franja com falhas acima
+	# das sobrancelhas, orelhas fora do cabelo, barba ligada
+	# ao maxilar com a boca na abertura do bigode. Topo local
+	# 0,84 m: tronco 1,42 + pivô 0,54 + 0,84 = 2,80 m.
 	rui_cabeca = _rui_pivo(rui_tronco, "RuiCabeca", Vector3(0, 0.54, 0))
 	var cabeca: Dictionary = {}
-	_rui_cx(cabeca, "pele", Vector3(0, 0.38, 0),
-		Vector3(0.90, 0.72, 0.68), pele)
-	_rui_cx(cabeca, "pele", Vector3(0, 0.10, 0.05),
-		Vector3(0.74, 0.24, 0.58), pele)
+	_rui_cx(cabeca, "pele", Vector3(0, 0.30, -0.02),
+		Vector3(0.98, 0.60, 0.72), pele)
+	_rui_cx(cabeca, "pele", Vector3(0, 0.10, 0.02),
+		Vector3(0.90, 0.34, 0.68), pele)
+	_rui_cx(cabeca, "pele", Vector3(0, -0.04, 0.03),
+		Vector3(0.74, 0.28, 0.58), pele_escura)
 	for sx in [-1.0, 1.0]:
 		# Orelha fora do cabelo, como no Nino.
-		_rui_cx(cabeca, "pele", Vector3(sx * 0.47, 0.38, 0.06),
-			Vector3(0.09, 0.24, 0.19), pele_escura)
-		_rui_cx(cabeca, "pele", Vector3(sx * 0.50, 0.38, 0.06),
-			Vector3(0.04, 0.13, 0.11), pele)
-	# Nariz em dois degraus e bochechas por valor.
-	_rui_cx(cabeca, "pele", Vector3(0, 0.38, 0.36),
-		Vector3(0.13, 0.22, 0.09), pele_escura)
-	_rui_cx(cabeca, "pele", Vector3(0, 0.26, 0.40),
-		Vector3(0.21, 0.10, 0.11), pele_escura)
-	# Cabelo: base, topo em mechas desencontradas, franja com
-	# falhas, laterais atrás das orelhas e costas em degrau.
-	_rui_cx(cabeca, "cabelo", Vector3(0, 0.75, -0.04),
-		Vector3(0.96, 0.17, 0.76), cabelo)
+		_rui_cx(cabeca, "pele", Vector3(sx * 0.52, 0.34, 0.04),
+			Vector3(0.08, 0.24, 0.20), pele_escura)
+	# Nariz em degraus: ponte, ponta e base com narinas.
+	_rui_cx(cabeca, "pele", Vector3(0, 0.34, 0.37),
+		Vector3(0.14, 0.24, 0.10), pele_escura)
+	_rui_cx(cabeca, "pele", Vector3(0, 0.22, 0.40),
+		Vector3(0.22, 0.11, 0.12), pele_escura)
+	# Cabelo: base fina, 9 mechas de topo em 3 fileiras
+	# desencontradas subindo para trás, franja com falhas,
+	# laterais atrás das orelhas e nuca afunilada em degraus.
+	_rui_cx(cabeca, "cabelo", Vector3(0, 0.64, -0.05),
+		Vector3(1.04, 0.14, 0.80), cabelo)
 	var mechas_topo := [
-		[-0.31, 0.755, 0.10, 0.24, 0.11, 0.38, 0],
-		[-0.11, 0.77, 0.12, 0.24, 0.12, 0.36, 1],
-		[0.10, 0.76, 0.10, 0.24, 0.11, 0.38, 0],
-		[0.31, 0.75, 0.08, 0.22, 0.10, 0.36, 1],
-		[-0.26, 0.77, -0.20, 0.26, 0.12, 0.34, 1],
-		[-0.02, 0.78, -0.18, 0.26, 0.13, 0.36, 0],
-		[0.23, 0.765, -0.21, 0.24, 0.11, 0.32, 1],
+		[-0.36, 0.73, 0.14, 0.28, 0.13, 0.34, 0],
+		[-0.12, 0.75, 0.16, 0.28, 0.14, 0.32, 1],
+		[0.12, 0.74, 0.14, 0.28, 0.13, 0.34, 0],
+		[0.36, 0.72, 0.12, 0.26, 0.12, 0.32, 1],
+		[-0.30, 0.76, -0.10, 0.30, 0.14, 0.32, 1],
+		[-0.02, 0.77, -0.08, 0.30, 0.14, 0.34, 0],
+		[0.27, 0.75, -0.11, 0.28, 0.13, 0.30, 1],
+		[-0.20, 0.78, -0.30, 0.32, 0.12, 0.26, 0],
+		[0.16, 0.77, -0.31, 0.30, 0.12, 0.24, 1],
 	]
 	for mt in mechas_topo:
 		_rui_cx(cabeca, "cabelo", Vector3(mt[0], mt[1], mt[2]),
 			Vector3(mt[3], mt[4], mt[5]),
 			cabelo_claro if mt[6] == 1 else cabelo)
-	_rui_cx(cabeca, "cabelo", Vector3(0, 0.725, 0.32),
-		Vector3(0.86, 0.13, 0.12), cabelo)
+	_rui_cx(cabeca, "cabelo", Vector3(0, 0.60, 0.34),
+		Vector3(0.94, 0.12, 0.14), cabelo)
 	var franja := [
-		[-0.33, 0.705, 0.20, 0.11], [-0.14, 0.69, 0.20, 0.14],
-		[0.05, 0.70, 0.20, 0.12], [0.25, 0.685, 0.20, 0.15],
-		[0.40, 0.705, 0.13, 0.10],
+		[-0.38, 0.565, 0.20, 0.11], [-0.18, 0.55, 0.20, 0.14],
+		[0.02, 0.565, 0.20, 0.11], [0.22, 0.545, 0.20, 0.15],
+		[0.40, 0.565, 0.15, 0.10],
 	]
 	for i in franja.size():
 		var fr: Array = franja[i]
-		_rui_cx(cabeca, "cabelo", Vector3(fr[0], fr[1], 0.34),
+		_rui_cx(cabeca, "cabelo", Vector3(fr[0], fr[1], 0.355),
 			Vector3(fr[2], fr[3], 0.14),
 			cabelo_claro if i % 2 == 1 else cabelo)
-	_rui_cx(cabeca, "cabelo", Vector3(0, 0.46, -0.36),
-		Vector3(0.86, 0.52, 0.12), cabelo)
-	_rui_cx(cabeca, "cabelo", Vector3(0, 0.16, -0.38),
-		Vector3(0.74, 0.16, 0.12), cabelo_claro)
+	_rui_cx(cabeca, "cabelo", Vector3(0, 0.42, -0.39),
+		Vector3(0.94, 0.52, 0.12), cabelo)
+	_rui_cx(cabeca, "cabelo", Vector3(0, 0.13, -0.40),
+		Vector3(0.78, 0.18, 0.11), cabelo)
 	for sx in [-1.0, 1.0]:
-		_rui_cx(cabeca, "cabelo", Vector3(sx * 0.455, 0.50, -0.14),
-			Vector3(0.11, 0.52, 0.50), cabelo)
-		_rui_cx(cabeca, "cabelo", Vector3(sx * 0.45, 0.34, 0.16),
-			Vector3(0.08, 0.20, 0.14), cabelo_escuro)
-	# Barba/bigode: laterais, volume frontal, degrau inferior e
-	# ponta central; boca livre na abertura do bigode.
+		_rui_cx(cabeca, "cabelo", Vector3(sx * 0.49, 0.42, -0.13),
+			Vector3(0.10, 0.50, 0.52), cabelo)
+		_rui_cx(cabeca, "cabelo", Vector3(sx * 0.49, 0.28, 0.22),
+			Vector3(0.10, 0.28, 0.16), cabelo_escuro)
+	# Barba/bigode ligados ao maxilar: laterais, volume
+	# frontal, degrau inferior e ponta; boca livre na
+	# abertura entre bigode e barba.
 	for sx in [-1.0, 1.0]:
-		_rui_cx(cabeca, "cabelo", Vector3(sx * 0.35, 0.14, 0.20),
-			Vector3(0.22, 0.56, 0.44), barba)
-		_rui_cx(cabeca, "cabelo", Vector3(sx * 0.37, 0.00, 0.24),
-			Vector3(0.19, 0.30, 0.38), cabelo_escuro)
-		_rui_cx(cabeca, "cabelo", Vector3(sx * 0.15, 0.205, 0.43),
-			Vector3(0.30, 0.11, 0.11), cabelo_claro,
+		_rui_cx(cabeca, "cabelo", Vector3(sx * 0.38, 0.02, 0.16),
+			Vector3(0.24, 0.52, 0.46), barba)
+		_rui_cx(cabeca, "cabelo", Vector3(sx * 0.40, -0.08, 0.20),
+			Vector3(0.20, 0.28, 0.40), cabelo_escuro)
+		_rui_cx(cabeca, "cabelo", Vector3(sx * 0.16, 0.17, 0.42),
+			Vector3(0.32, 0.11, 0.11), cabelo_claro,
 			Vector3(0, sx * 0.06, -sx * 0.13))
-	_rui_cx(cabeca, "cabelo", Vector3(0, 0.02, 0.34),
-		Vector3(0.70, 0.42, 0.19), barba)
-	_rui_cx(cabeca, "cabelo", Vector3(0, -0.10, 0.33),
-		Vector3(0.56, 0.30, 0.19), barba)
-	_rui_cx(cabeca, "cabelo", Vector3(0, -0.21, 0.32),
-		Vector3(0.42, 0.26, 0.18), cabelo_claro)
-	_rui_cx(cabeca, "cabelo", Vector3(0, -0.32, 0.31),
-		Vector3(0.26, 0.16, 0.16), barba)
+	_rui_cx(cabeca, "cabelo", Vector3(0, -0.02, 0.325),
+		Vector3(0.72, 0.40, 0.20), barba)
+	_rui_cx(cabeca, "cabelo", Vector3(0, -0.11, 0.31),
+		Vector3(0.56, 0.24, 0.19), barba)
+	_rui_cx(cabeca, "cabelo", Vector3(0, -0.17, 0.30),
+		Vector3(0.34, 0.14, 0.18), cabelo_claro)
 	# Mechas frontais da barba: três degraus grandes, não lascas.
 	for i in 3:
 		var bx := -0.20 + float(i) * 0.20
-		_rui_cx(cabeca, "cabelo", Vector3(bx, -0.06, 0.455),
-			Vector3(0.16, 0.30, 0.06),
+		_rui_cx(cabeca, "cabelo", Vector3(bx, -0.04, 0.435),
+			Vector3(0.17, 0.30, 0.06),
 			cabelo_claro if i == 1 else cabelo_escuro)
-	for sx in [-1.0, 1.0]:
-		_rui_cx(cabeca, "cabelo", Vector3(sx * 0.30, 0.02, 0.43),
-			Vector3(0.17, 0.30, 0.07), cabelo_claro,
-			Vector3(0, sx * 0.10, sx * 0.08))
-	_rui_cx(cabeca, "cabelo", Vector3(-0.16, 0.80, 0.16),
-		Vector3(0.52, 0.10, 0.30), cabelo_claro,
-		Vector3(0, -0.12, 0.14))
 	_rui_fundir(cabeca, rui_cabeca, "RuiCabecaMalha")
 	# Sobrancelhas em nós próprios, inclinadas e separadas da
 	# franja; olhos/pupilas/pálpebras também, para piscar/olhar.
@@ -11593,20 +11599,18 @@ func _rui_criar() -> void:
 	for sx in [-1.0, 1.0]:
 		var sob := _rui_pivo(rui_cabeca,
 			"RuiSobrancelhaEsq" if sx < 0.0 else "RuiSobrancelhaDir",
-			Vector3(sx * 0.17, 0.575, 0.37))
+			Vector3(sx * 0.19, 0.49, 0.40))
 		sob.rotation.z = -0.08 * sx
 		var sob_listas: Dictionary = {}
 		_rui_cx(sob_listas, "cabelo", Vector3.ZERO,
-			Vector3(0.24, 0.075, 0.055), cabelo)
-		_rui_cx(sob_listas, "cabelo", Vector3(-sx * 0.07, 0.035, 0.01),
-			Vector3(0.12, 0.045, 0.045), cabelo)
+			Vector3(0.27, 0.07, 0.055), cabelo_escuro)
 		_rui_fundir(sob_listas, sob, "RuiSobrancelhaMalha")
 		var olho := _rui_pivo(rui_cabeca,
 			"RuiOlhoEsq" if sx < 0.0 else "RuiOlhoDir",
-			Vector3(sx * 0.16, 0.43, 0.345))
+			Vector3(sx * 0.19, 0.38, 0.36))
 		var olho_listas: Dictionary = {}
 		_rui_cx(olho_listas, "olho", Vector3.ZERO,
-			Vector3(0.12, 0.16, 0.045), branco)
+			Vector3(0.17, 0.22, 0.045), branco)
 		_rui_fundir(olho_listas, olho, "RuiOlhoMalha")
 		var pupila := _rui_pivo(olho, "RuiPupila", Vector3.ZERO)
 		# Listas separadas: na mesma lista a remocao de faces
@@ -11614,39 +11618,37 @@ func _rui_criar() -> void:
 		# NPCs 2026-12-22, mesmo defeito do dono do mercado).
 		var iris_listas: Dictionary = {}
 		_rui_cx(iris_listas, "olho", Vector3(0, -0.005, 0.028),
-			Vector3(0.085, 0.135, 0.035), iris)
+			Vector3(0.11, 0.17, 0.035), iris)
 		_rui_fundir(iris_listas, pupila, "RuiIrisMalha")
 		var pupila_listas: Dictionary = {}
 		_rui_cx(pupila_listas, "olho", Vector3(0, -0.005, 0.045),
-			Vector3(0.062, 0.115, 0.03), pupila_cor)
+			Vector3(0.08, 0.145, 0.03), pupila_cor)
 		_rui_fundir(pupila_listas, pupila, "RuiPupilaMalha")
 		var brilho_listas: Dictionary = {}
-		_rui_cx(brilho_listas, "olho", Vector3(-0.016, 0.035, 0.062),
-			Vector3(0.028, 0.04, 0.018), branco)
+		_rui_cx(brilho_listas, "olho", Vector3(-0.02, 0.045, 0.062),
+			Vector3(0.032, 0.045, 0.018), branco)
 		_rui_fundir(brilho_listas, pupila, "RuiBrilhoMalha")
 		var palpebra := _rui_pivo(olho, "RuiPalpebra",
-			Vector3(0, 0.075, 0.035))
+			Vector3(0, 0.10, 0.035))
 		var palpebra_listas: Dictionary = {}
 		_rui_cx(palpebra_listas, "pele", Vector3.ZERO,
-			Vector3(0.145, 0.185, 0.045), pele)
-		_rui_cx(palpebra_listas, "pele", Vector3(0, -0.085, 0.012),
-			Vector3(0.15, 0.035, 0.04), pele_escura)
+			Vector3(0.20, 0.26, 0.045), pele)
+		_rui_cx(palpebra_listas, "pele", Vector3(0, -0.115, 0.012),
+			Vector3(0.20, 0.035, 0.04), pele_escura)
 		_rui_fundir(palpebra_listas, palpebra, "RuiPalpebraMalha")
 		palpebra.scale = Vector3(1.0, 0.12, 1.0)
 		rui_olhos.append(olho)
 		rui_pupilas.append(pupila)
 		rui_palpebras.append(palpebra)
 	# Boca em pivô próprio para falar, à frente da barba.
-	rui_boca = _rui_pivo(rui_cabeca, "RuiBoca", Vector3(0, 0.14, 0.465))
+	rui_boca = _rui_pivo(rui_cabeca, "RuiBoca", Vector3(0, 0.10, 0.46))
 	var boca_listas: Dictionary = {}
 	_rui_cx(boca_listas, "pele", Vector3.ZERO,
-		Vector3(0.17, 0.045, 0.04), boca_cor)
-	_rui_cx(boca_listas, "pele", Vector3(0, -0.045, -0.005),
-		Vector3(0.13, 0.04, 0.035), Color(0.80, 0.48, 0.38))
+		Vector3(0.19, 0.045, 0.04), boca_cor)
 	_rui_fundir(boca_listas, rui_boca, "RuiBocaMalha")
-	rui_info["cabeca_largura"] = 0.98
-	rui_info["cabeca_altura"] = 1.31
-	rui_info["cabeca_profundidade"] = 0.94
+	rui_info["cabeca_largura"] = 1.12
+	rui_info["cabeca_altura"] = 1.07
+	rui_info["cabeca_profundidade"] = 0.92
 	# Braços fortes: manga, punho enrolado, antebraço e luva-caixa
 	# com dedos em degrau e polegar, sem pontas de pirâmide.
 	var bracos: Array = []
@@ -12176,8 +12178,8 @@ func _rui_aplicar_pose(estado: String, fase: float,
 		var olho := rui_olhos[i] as Node3D
 		var lado_olho := -1.0 if i == 0 else 1.0
 		olho.scale = Vector3.ONE
-		olho.position = Vector3(lado_olho * 0.16,
-			0.43 + (0.010 if estado == "inspecionar" else 0.0), 0.345)
+		olho.position = Vector3(lado_olho * 0.19,
+			0.38 + (0.010 if estado == "inspecionar" else 0.0), 0.36)
 		var pupila := rui_pupilas[i] as Node3D
 		pupila.visible = fecha < 0.85
 		pupila.position = Vector3(
@@ -12185,7 +12187,7 @@ func _rui_aplicar_pose(estado: String, fase: float,
 			-0.012 if estado in ["martelar", "fole", "forja"] else 0.0, 0.0)
 		var palpebra := rui_palpebras[i] as Node3D
 		palpebra.scale = Vector3(1.0, lerpf(0.12, 1.06, fecha), 1.0)
-		palpebra.position = Vector3(0, lerpf(0.075, 0.0, fecha), 0.035)
+		palpebra.position = Vector3(0, lerpf(0.10, 0.0, fecha), 0.035)
 	if rui_boca != null:
 		var abre := 1.0
 		if estado in ["falar", "falar_sentado"]:
@@ -20223,7 +20225,7 @@ func _rui_auditar() -> void:
 	rui_info["olhar_y"] = 0.6
 	_rui_aplicar_pose("idle", 0.0, 0.0)
 	var olhar_ok := (rui_pupilas[0] as Node3D).position.x > 0.015 \
-		and absf((rui_olhos[0] as Node3D).position.x + 0.16) < 0.001
+		and absf((rui_olhos[0] as Node3D).position.x + 0.19) < 0.001
 	rui_info["olhar_y"] = -0.6
 	_rui_aplicar_pose("idle", 0.0, 0.0)
 	olhar_ok = olhar_ok and (rui_pupilas[0] as Node3D).position.x < -0.015
@@ -20253,9 +20255,9 @@ func _rui_auditar() -> void:
 									.distance_to(centro_mundo))
 	_rui_definir_tempo(22.8, true, 0.0)
 	_check("rui_cabeca",
-		cab_larg >= 0.92 and cab_larg <= 1.05
-		and cab_alt >= 1.22 and cab_alt <= 1.46
-		and cab_prof >= 0.84 and cab_prof <= 1.02
+		cab_larg >= 1.06 and cab_larg <= 1.18
+		and cab_alt >= 1.00 and cab_alt <= 1.16
+		and cab_prof >= 0.86 and cab_prof <= 0.99
 		and boca_frente > 0.44 and simetria_ok and palpebra_ok
 		and olhar_ok and pior_dist_mao > 0.40,
 		"cabeça-caixa método Nino %.2fx%.2fx%.2f m com barba, boca frente %.3f, simetria %s, pálpebra cobre %s, olhar pupila %s, mão/martelo-cabeça mín %.2f m" % [
