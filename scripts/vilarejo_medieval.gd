@@ -125,6 +125,7 @@ var ambiente: Environment
 var ceu_mat: ProceduralSkyMaterial
 var cam: Camera3D
 var luzes_noite: Array = []
+var luzes_noite_alcance_base: Array = []
 var materiais_lampada: Array = []
 var materiais_janela: Array = []
 var materiais_vitral: Array = []
@@ -23190,6 +23191,30 @@ func _ciclo_fator_noite() -> float:
 
 
 
+func _luzes_praticas_aplicar(energia: float, alcance_fator: float,
+		lampada: float, janela: float) -> void:
+	# Entardecer/noite v2: cada luz pratica tem emissor visivel
+	# alinhado; alcance base guardado uma vez para fechar as
+	# pocas a noite (x0,92) sem encolher a cada aplicacao.
+	if luzes_noite_alcance_base.size() != luzes_noite.size():
+		luzes_noite_alcance_base.clear()
+		for luz_base in luzes_noite:
+			luzes_noite_alcance_base.append(
+				(luz_base as OmniLight3D).omni_range
+				if luz_base is OmniLight3D else 0.0)
+	for i in luzes_noite.size():
+		if luzes_noite[i] is OmniLight3D:
+			var omni := luzes_noite[i] as OmniLight3D
+			omni.light_energy = energia
+			omni.omni_range = float(
+				luzes_noite_alcance_base[i]) * alcance_fator
+			omni.visible = energia > 0.02
+	for mat in materiais_lampada:
+		(mat as StandardMaterial3D).emission_energy_multiplier = lampada
+	for mat in materiais_janela:
+		(mat as StandardMaterial3D).emission_energy_multiplier = janela
+
+
 func _ciclo_aplicar_visual() -> void:
 	# Entardecer/amanhecer suaves entre os dois estados visuais
 	# existentes, sem trocar o ciclo binário das capturas.
@@ -23213,16 +23238,24 @@ func _ciclo_aplicar_visual() -> void:
 		Color(0.08, 0.14, 0.24), f).lerp(
 		Color(0.85, 0.52, 0.36), quente * 0.4)
 	ambiente.ambient_light_color = Color(0.76, 0.86, 0.96).lerp(
-		Color(0.30, 0.42, 0.66), f).lerp(
+		Color(0.24, 0.36, 0.62), f).lerp(
 		Color(0.96, 0.68, 0.50), quente * 0.35)
-	ambiente.ambient_light_energy = lerpf(0.42, 0.45, f)
+	# Dia intacto (0,42); entardecer ambiente menor para a
+	# chave quente moldar; noite fria 0,44 sem lavar a cena.
+	ambiente.ambient_light_energy = lerpf(0.42, 0.44, f) \
+		- 0.07 * quente * (1.0 - f * 0.35)
+	ambiente.fog_density = 0.0007 + 0.0003 * quente * (1.0 - f) \
+		+ 0.0002 * f
 	ambiente.fog_light_color = Color(0.72, 0.84, 0.92).lerp(
 		Color(0.08, 0.15, 0.28), f).lerp(
 		Color(0.92, 0.62, 0.44), quente * 0.4)
 	sol.light_color = Color(1.0, 0.95, 0.84).lerp(
 		Color(0.62, 0.76, 1.0), f).lerp(
-		Color(1.0, 0.58, 0.32), quente * 0.7)
-	sol.light_energy = lerpf(1.28, 0.38, f)
+		Color(1.0, 0.55, 0.30), quente * 0.85)
+	# Sol quente baixo no entardecer; lua fria 0,36 a noite.
+	sol.light_energy = lerpf(1.28, 0.36, f) \
+		+ 0.18 * quente * (1.0 - f)
+	sol.shadow_opacity = 0.74 + 0.08 * maxf(quente, f)
 	sol.rotation_degrees = Vector3(
 		lerpf(-54.0, -48.0, f) + quente * 18.0,
 		lerpf(-38.0, 35.0, f), 0)
@@ -23241,20 +23274,25 @@ func _ciclo_aplicar_visual() -> void:
 		# era o elemento mais claro do quadrante SE à noite).
 		(mat_lago_n as StandardMaterial3D).albedo_color = Color(
 			1.0, 1.0, 1.0, 1.0).lerp(Color(0.32, 0.42, 0.62, 0.45), f)
-	for luz in luzes_noite:
-		if luz is OmniLight3D:
-			(luz as OmniLight3D).light_energy = 1.014 * f
-			(luz as OmniLight3D).visible = f > 0.02
-	for mat in materiais_lampada:
-		(mat as StandardMaterial3D).emission_energy_multiplier = \
-			lerpf(0.25, 1.8, f)
+	# Praticas acendem cedo no entardecer (0,55 as 18:03,
+	# lampiao 1,35, janela 0,85) e fecham em pocas quentes
+	# a noite (1,12, alcance x0,92, lampiao 1,95, janela
+	# 1,05). Transicao continua, sem flicker nem luz nova.
+	var pratica := maxf(f, quente * 0.55)
+	var energia_pratica := pratica if pratica <= 0.55 else \
+		lerpf(0.55, 1.12, (pratica - 0.55) / 0.45)
+	var lampada_pratica := lerpf(0.25, 1.35, pratica / 0.55) \
+		if pratica <= 0.55 else lerpf(1.35, 1.95,
+			(pratica - 0.55) / 0.45)
+	var janela_pratica := lerpf(0.18, 0.85, pratica / 0.55) \
+		if pratica <= 0.55 else lerpf(0.85, 1.05,
+			(pratica - 0.55) / 0.45)
+	_luzes_praticas_aplicar(energia_pratica,
+		lerpf(1.0, 0.92, f), lampada_pratica, janela_pratica)
 	for brilho in brilhos_noite:
 		(brilho as MeshInstance3D).visible = f > 0.45
 	if vagalumes != null:
 		vagalumes.visible = f > 0.55
-	for mat in materiais_janela:
-		(mat as StandardMaterial3D).emission_energy_multiplier = \
-			lerpf(0.18, 1.12, f)
 	for mat in materiais_vitral:
 		(mat as ShaderMaterial).set_shader_parameter(
 			"emissao", lerpf(0.50, 0.62, f))
@@ -23294,11 +23332,13 @@ func _definir_noite(noite: bool) -> void:
 		ceu_mat.sky_horizon_color = Color(0.10, 0.18, 0.32)
 		ceu_mat.ground_bottom_color = Color(0.02, 0.04, 0.08)
 		ceu_mat.ground_horizon_color = Color(0.08, 0.14, 0.24)
-		ambiente.ambient_light_color = Color(0.30, 0.42, 0.66)
-		ambiente.ambient_light_energy = 0.45
-		ambiente.fog_light_color = Color(0.08, 0.15, 0.28)
+		ambiente.ambient_light_color = Color(0.24, 0.36, 0.62)
+		ambiente.ambient_light_energy = 0.44
+		ambiente.fog_light_color = Color(0.06, 0.12, 0.24)
+		ambiente.fog_density = 0.0009
 		sol.light_color = Color(0.62, 0.76, 1.0)
-		sol.light_energy = 0.38
+		sol.light_energy = 0.36
+		sol.shadow_opacity = 0.82
 		sol.rotation_degrees = Vector3(-48, 35, 0)
 	else:
 		ceu_mat.sky_top_color = Color(0.30, 0.55, 0.85)
@@ -23312,8 +23352,10 @@ func _definir_noite(noite: bool) -> void:
 		ambiente.adjustment_contrast = 1.09
 		ambiente.adjustment_saturation = 1.10
 		ambiente.fog_light_color = Color(0.72, 0.84, 0.92)
+		ambiente.fog_density = 0.0007
 		sol.light_color = Color(1.0, 0.95, 0.84)
 		sol.light_energy = 1.28
+		sol.shadow_opacity = 0.74
 		sol.rotation_degrees = Vector3(-54, -38, 0)
 	var rim := 0.85 if noite else 0.0
 	Arvores.definir_rim_noite(rim)
@@ -23321,20 +23363,14 @@ func _definir_noite(noite: bool) -> void:
 	Casas.definir_rim_noite(rim)
 	for mat_agua in materiais_agua_lago:
 		(mat_agua as ShaderMaterial).set_shader_parameter("rim_noite", rim)
-	for luz in luzes_noite:
-		if luz is OmniLight3D:
-			(luz as OmniLight3D).light_energy = 1.014 if noite else 0.0
-			(luz as OmniLight3D).visible = noite
-	for mat in materiais_lampada:
-		(mat as StandardMaterial3D).emission_energy_multiplier = \
-			1.8 if noite else 0.25
+	if noite:
+		_luzes_praticas_aplicar(1.12, 0.92, 1.95, 1.05)
+	else:
+		_luzes_praticas_aplicar(0.0, 1.0, 0.25, 0.18)
 	for brilho in brilhos_noite:
 		(brilho as MeshInstance3D).visible = noite
 	if vagalumes != null:
 		vagalumes.visible = noite
-	for mat in materiais_janela:
-		(mat as StandardMaterial3D).emission_energy_multiplier = \
-			1.12 if noite else 0.18
 	for mat in materiais_vitral:
 		# Noite: brilho quente de vela por célula, dosado — sem
 		# branco chapado nem tela azul (antes 1,15 azul uniforme).
@@ -23719,6 +23755,55 @@ func _auditar() -> Dictionary:
 		"taberna longe fechada %s, perto aberta %s, histerese %s, afastou fechou %s; 8 giros corrigidos" % [
 			str(portas_fechadas_longe), str(portas_abertas_perto),
 			str(portas_histerese), str(portas_fecham_longe)])
+	# Entardecer/noite v2: dia intacto, praticas acendem
+	# cedo, noite em pocas fechadas, transicao continua.
+	var ciclo_antes_v2 := ciclo_hora
+	var amostras_v2 := {}
+	for hora_v2 in [9.0, 17.3, 18.05, 18.6, 22.0, 5.5, 6.6]:
+		ciclo_hora = hora_v2
+		_ciclo_aplicar_visual()
+		var omni_v2 := 0.0
+		var alcance_v2 := 0.0
+		for luz_v2 in luzes_noite:
+			if luz_v2 is OmniLight3D:
+				omni_v2 = maxf(omni_v2,
+					(luz_v2 as OmniLight3D).light_energy)
+				alcance_v2 = maxf(alcance_v2,
+					(luz_v2 as OmniLight3D).omni_range)
+		amostras_v2[hora_v2] = {
+			"ambiente": ambiente.ambient_light_energy,
+			"sol": sol.light_energy, "omni": omni_v2,
+			"alcance": alcance_v2,
+			"lampada": (materiais_lampada[0] as StandardMaterial3D).emission_energy_multiplier if materiais_lampada.size() > 0 else 0.0,
+			"janela": (materiais_janela[0] as StandardMaterial3D).emission_energy_multiplier if materiais_janela.size() > 0 else 0.0,
+			"saturacao": ambiente.adjustment_saturation,
+			"contraste": ambiente.adjustment_contrast}
+	ciclo_hora = ciclo_antes_v2
+	_ciclo_aplicar_visual()
+	var dia_v2: Dictionary = amostras_v2[9.0]
+	var ent_v2: Dictionary = amostras_v2[18.05]
+	var noite_v2: Dictionary = amostras_v2[22.0]
+	_check("entardecer_noite_v2",
+		is_equal_approx(float(dia_v2["ambiente"]), 0.42)
+		and is_equal_approx(float(dia_v2["sol"]), 1.28)
+		and is_equal_approx(float(dia_v2["saturacao"]), 1.10)
+		and float(ent_v2["omni"]) >= 0.50
+		and float(ent_v2["lampada"]) >= 1.30
+		and float(ent_v2["ambiente"]) < 0.39
+		and is_equal_approx(float(noite_v2["omni"]), 1.12)
+		and is_equal_approx(float(noite_v2["lampada"]), 1.95)
+		and is_equal_approx(float(noite_v2["janela"]), 1.05)
+		and float(noite_v2["alcance"]) < float(ent_v2["alcance"])
+		and float(amostras_v2[17.3]["omni"]) <= float(ent_v2["omni"])
+		and float(ent_v2["omni"]) <= float(amostras_v2[18.6]["omni"])
+		and float(amostras_v2[18.6]["omni"]) <= float(noite_v2["omni"]),
+		"dia amb %.2f sol %.2f sat %.2f; 18:03 omni %.2f lamp %.2f amb %.2f; noite omni %.2f lamp %.2f janela %.2f alcance %.1f<%.1f" % [
+			float(dia_v2["ambiente"]), float(dia_v2["sol"]),
+			float(dia_v2["saturacao"]), float(ent_v2["omni"]),
+			float(ent_v2["lampada"]), float(ent_v2["ambiente"]),
+			float(noite_v2["omni"]), float(noite_v2["lampada"]),
+			float(noite_v2["janela"]), float(noite_v2["alcance"]),
+			float(ent_v2["alcance"])])
 	_check("marcos_visuais", marcos.size() >= 5, str(marcos))
 	# --- auditoria ampliada: textura/modelo/rotas/custo/noite/vida
 	var tex_destinos := 0
@@ -24358,7 +24443,7 @@ func _ready() -> void:
 	for a in ["--auditar", "--capturar", "--rapido", "--rui-noite",
 			"--animacoes", "--vitrais", "--sinos", "--varredura", "--dono-taberna",
 			"--fonte", "--praca", "--casas", "--exterior", "--pesca", "--peixes", "--dono-mercado",
-		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas"]:
+		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite"]:
 		if a in args:
 			auditoria = true
 	# --rapido do auditar_loading (CI) não é auditoria da vila:
@@ -24824,6 +24909,42 @@ func _ready() -> void:
 		print("RESPIRO capturas prontas checks=", checks.size(),
 			" falhas=", falhas)
 		get_tree().quit(1 if falhas > 0 else 0)
+		return
+	if "--entardecer-noite" in OS.get_cmdline_user_args():
+		zona_hud.visible = false
+		_definir_noite(false)
+		_zona_reiniciar_estado()
+		merc_congelar = true
+		dono_congelar = true
+		rui_congelar = true
+		if zona_painel_aviso != null:
+			zona_painel_aviso.visible = false
+		var cenas_v2 := [
+			["235-praca-entardecer-depois.png", 18.05,
+				Vector2(0, 5.6), Vector2(0, 1.2), 19.0, 1],
+			["236-praca-noite-depois.png", 22.0,
+				Vector2(0, 5.6), Vector2(0, 1.2), 19.0, 1],
+			["237-lago-entardecer-depois.png", 18.05,
+				Vector2(14, 12), Vector2(20, 16), 19.0, 0],
+		]
+		for cena_v2 in cenas_v2:
+			ciclo_hora = float(cena_v2[1])
+			_ciclo_aplicar_visual()
+			zona_objetivo = int(cena_v2[5])
+			_zona_teleportar(cena_v2[2], Vector2(-0.25, -1))
+			_respiro_rotulos()
+			_zona_atualizar_hud()
+			if zona_painel_aviso != null:
+				zona_painel_aviso.visible = false
+			var vv2 := _cam_jogo(cena_v2[3], float(cena_v2[4]))
+			await _capturar(String(cena_v2[0]), vv2[0], vv2[1], vv2[2])
+			print("ENTARDECER_NOITE_V2 ", cena_v2[0],
+				" draw=", Performance.get_monitor(
+					Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+				" prim=", Performance.get_monitor(
+					Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+		print("ENTARDECER_NOITE_V2 capturas prontas")
+		get_tree().quit(0)
 		return
 	if "--portas" in OS.get_cmdline_user_args():
 		# Sequência das portas (VM/Xvfb, não S24): longe
