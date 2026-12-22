@@ -23642,6 +23642,42 @@ func _auditar() -> Dictionary:
 		"sombra direcional %.0f m, %d materiais em cache, far %.0f, ciclo 12 Hz, anim 30 Hz, peixes longe 10 Hz" % [
 			sol.directional_shadow_max_distance,
 			_cache_materiais.size(), cam.far])
+	# Pacote térmico: S24/padrão mantém MSAA 4X e sombra
+	# 2048/58; fraco/economia reduz; escala 100->90->85 e
+	# volta degrau a degrau; quadro ruim/bom por limite.
+	var Termico := preload("res://scripts/pacote_termico.gd")
+	var vp_antes := get_viewport().scaling_3d_scale
+	var msaa_antes := int(get_viewport().msaa_3d)
+	var estado_eco := Termico.aplicar(get_viewport(), sol,
+		"economia", 0.85)
+	var eco_ok := is_equal_approx(
+			float(estado_eco["escala_3d"]), 0.85) \
+		and int(estado_eco["msaa_3d"]) == 1 \
+		and int(estado_eco["sombra_tamanho"]) == 1024 \
+		and is_equal_approx(sol.directional_shadow_max_distance, 45.0)
+	var estado_pad := Termico.aplicar(get_viewport(), sol,
+		"padrao", 1.0)
+	var pad_ok := is_equal_approx(
+			float(estado_pad["escala_3d"]), 1.0) \
+		and int(estado_pad["msaa_3d"]) == 2 \
+		and int(estado_pad["sombra_tamanho"]) == 2048 \
+		and is_equal_approx(sol.directional_shadow_max_distance, 58.0)
+	get_viewport().scaling_3d_scale = vp_antes
+	get_viewport().msaa_3d = msaa_antes as Viewport.MSAA
+	_check("pacote_termico",
+		Termico.perfil_para("SM-S921B", 10, 8192.0, false, true) == "padrao"
+		and Termico.perfil_para("SM-A145M", 8, 4096.0, false, true) == "fraco"
+		and Termico.perfil_para("SM-S921B", 10, 8192.0, true, true) == "economia"
+		and Termico.perfil_para("GenericDevice", 4, 8192.0, false, false) == "padrao"
+		and is_equal_approx(Termico.escala_abaixo(1.0), 0.90)
+		and is_equal_approx(Termico.escala_abaixo(0.90), 0.85)
+		and is_equal_approx(Termico.escala_abaixo(0.85), 0.85)
+		and is_equal_approx(Termico.escala_acima(0.85), 0.90)
+		and Termico.quadro_ruim(20.0, 60)
+		and not Termico.quadro_ruim(16.7, 60)
+		and Termico.quadro_bom(16.7, 60)
+		and eco_ok and pad_ok,
+		"S24 padrao MSAA4X sombra2048/58 escala100; fraco/economia MSAA2X sombra1024/45; escala 100->90->85 volta devagar")
 	# Regressão S24: entrada leste do topo e saída do pé da
 	# escada do ferreiro livres (cunhas), sombra sem fade na
 	# tela (flicker exterior).
@@ -24443,7 +24479,7 @@ func _ready() -> void:
 	for a in ["--auditar", "--capturar", "--rapido", "--rui-noite",
 			"--animacoes", "--vitrais", "--sinos", "--varredura", "--dono-taberna",
 			"--fonte", "--praca", "--casas", "--exterior", "--pesca", "--peixes", "--dono-mercado",
-		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite"]:
+		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico"]:
 		if a in args:
 			auditoria = true
 	# --rapido do auditar_loading (CI) não é auditoria da vila:
@@ -24945,6 +24981,35 @@ func _ready() -> void:
 					Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 		print("ENTARDECER_NOITE_V2 capturas prontas")
 		get_tree().quit(0)
+		return
+	if "--termico" in OS.get_cmdline_user_args():
+		# Perfis térmicos na mesma câmara (VM/Xvfb): padrão
+		# S24 100%/MSAA4X/sombra2048-58 e economia
+		# 85%/MSAA2X/sombra1024-45; HUD continua nítido.
+		zona_hud.visible = true
+		_definir_noite(false)
+		_zona_reiniciar_estado()
+		merc_congelar = true
+		dono_congelar = true
+		rui_congelar = true
+		ciclo_hora = 9.0
+		_ciclo_aplicar_visual()
+		zona_objetivo = 1
+		_zona_teleportar(Vector2(0, 5.6), Vector2(-0.25, -1))
+		_respiro_rotulos()
+		_zona_atualizar_hud()
+		if zona_painel_aviso != null:
+			zona_painel_aviso.visible = false
+		var TermicoCap := preload("res://scripts/pacote_termico.gd")
+		var vt := _cam_jogo(Vector2(0, 1.2), 19.0)
+		TermicoCap.aplicar(get_viewport(), sol, "padrao", 1.0)
+		await _capturar("238-termico-padrao-praca.png", vt[0], vt[1], vt[2])
+		TermicoCap.aplicar(get_viewport(), sol, "economia", 0.85)
+		await _capturar("239-termico-economia-praca.png", vt[0], vt[1], vt[2])
+		TermicoCap.aplicar(get_viewport(), sol, "padrao", 1.0)
+		print("TERMICO capturas prontas checks=", checks.size(),
+			" falhas=", falhas)
+		get_tree().quit(1 if falhas > 0 else 0)
 		return
 	if "--portas" in OS.get_cmdline_user_args():
 		# Sequência das portas (VM/Xvfb, não S24): longe

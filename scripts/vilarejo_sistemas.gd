@@ -26,6 +26,14 @@ var _vibracao_on := true
 var _texto_escala := 1.0
 var _reduzir_movimento := false
 var _limite_fps := 60
+var _economia_30 := false
+var _perfil_termico := "padrao"
+var _escala_3d := 1.0
+var _termico_frame_ema_ms := 16.7
+var _termico_ruim_t := 0.0
+var _termico_bom_t := 0.0
+var _termico_cooldown_t := 0.0
+const PacoteTermico := preload("res://scripts/pacote_termico.gd")
 var _autosave_t := 0.0
 var _ordem_mochila: Array = ["pao", "maca", "fruta",
 	"espada_treino", "escudo_treino", "arco_treino",
@@ -129,6 +137,7 @@ func _aviso(texto: String) -> void:
 
 
 func _process(delta: float) -> void:
+	_termico_processar(delta)
 	_autosave_t += delta
 	if _autosave_t >= 60.0:
 		_autosave_t = 0.0
@@ -292,6 +301,17 @@ func _abrir(modo: String) -> void:
 				_limite_fps = 120 if _limite_fps == 60 else 60
 				_aplicar_settings()
 				_abrir("config"))
+		_botao("Economia 30 FPS: %s" % ("ligada" if _economia_30
+			else "desligada"),
+			func() -> void:
+				_economia_30 = not _economia_30
+				_aplicar_settings()
+				_abrir("config"))
+		_linha("Perfil térmico: %s · escala 3D %d%% · MSAA %s · sombra %d/%.0f m" % [
+			_perfil_termico, int(round(_escala_3d * 100.0)),
+			"4X" if PacoteTermico.msaa_para(_perfil_termico) == 2 else "2X",
+			PacoteTermico.sombra_para(_perfil_termico),
+			PacoteTermico.sombra_dist_para(_perfil_termico)])
 		_botao("Guardar progresso", func() -> void:
 			_aviso("Progresso guardado." if save_game()
 				else "Não consegui guardar."))
@@ -358,10 +378,85 @@ func _carregar_settings() -> void:
 			"hud", "reduzir_movimento", false))
 		_limite_fps = 120 if int(cfg.get_value(
 			"hud", "limite_fps", 60)) >= 120 else 60
+		_economia_30 = bool(cfg.get_value(
+			"hud", "economia_30_fps", false))
+
+
+func limite_fps_efetivo() -> int:
+	return 30 if _economia_30 else _limite_fps
+
+
+func _detectar_perfil_termico() -> String:
+	var memoria_mb := 0.0
+	var info := OS.get_memory_info()
+	if info.has("physical"):
+		memoria_mb = float(info["physical"]) / 1048576.0
+	return PacoteTermico.perfil_para(OS.get_model_name(),
+		OS.get_processor_count(), memoria_mb, _economia_30,
+		OS.get_name() == "Android")
+
+
+func get_estado_termico() -> Dictionary:
+	var sol: DirectionalLight3D = null
+	if vila != null and vila.get("sol") is DirectionalLight3D:
+		sol = vila.sol
+	var estado := PacoteTermico.estado(get_viewport(), sol,
+		_perfil_termico)
+	estado["economia_30_fps"] = _economia_30
+	estado["limite_fps"] = limite_fps_efetivo()
+	return estado
+
+
+func _aplicar_termico() -> void:
+	_perfil_termico = _detectar_perfil_termico()
+	if _perfil_termico == "economia" and _escala_3d > 0.90:
+		_escala_3d = 0.90
+	var sol: DirectionalLight3D = null
+	if vila != null and vila.get("sol") is DirectionalLight3D:
+		sol = vila.sol
+	PacoteTermico.aplicar(get_viewport(), sol, _perfil_termico,
+		_escala_3d)
+
+
+func _termico_processar(delta: float) -> void:
+	# Só no Android em jogo real: VM/Xvfb (render software)
+	# e capturas/auditorias nunca rebaixam a escala.
+	if OS.get_name() != "Android" or delta <= 0.0:
+		return
+	var frame_ms := delta * 1000.0
+	_termico_frame_ema_ms = lerpf(_termico_frame_ema_ms,
+		minf(frame_ms, 100.0), 0.03)
+	_termico_cooldown_t = maxf(0.0, _termico_cooldown_t - delta)
+	if _termico_cooldown_t > 0.0:
+		return
+	var limite := limite_fps_efetivo()
+	if PacoteTermico.quadro_ruim(_termico_frame_ema_ms, limite):
+		_termico_ruim_t += delta
+		_termico_bom_t = 0.0
+		if _termico_ruim_t >= 4.0 and _escala_3d > 0.85:
+			_escala_3d = PacoteTermico.escala_abaixo(_escala_3d)
+			_termico_ruim_t = 0.0
+			_termico_cooldown_t = 8.0
+			_aplicar_termico()
+	elif PacoteTermico.quadro_bom(_termico_frame_ema_ms, limite):
+		_termico_bom_t += delta
+		_termico_ruim_t = 0.0
+		# Volta devagar: 25 s bons por degrau, e economia
+		# não passa de 90%.
+		var teto := 0.90 if _economia_30 else 1.0
+		if _termico_bom_t >= 25.0 and _escala_3d < teto:
+			_escala_3d = minf(PacoteTermico.escala_acima(_escala_3d), teto)
+			_termico_bom_t = 0.0
+			_termico_cooldown_t = 8.0
+			_aplicar_termico()
+	else:
+		_termico_ruim_t = 0.0
+		_termico_bom_t = 0.0
 
 
 func _aplicar_settings() -> void:
-	Engine.max_fps = _limite_fps
+	Engine.max_fps = limite_fps_efetivo()
+	_aplicar_termico()
 	if _som != null:
 		_som.set_enabled(_som_on)
 		_som.set_vibration_enabled(_vibracao_on)
@@ -375,6 +470,7 @@ func _aplicar_settings() -> void:
 	cfg.set_value("hud", "texto_escala", _texto_escala)
 	cfg.set_value("hud", "reduzir_movimento", _reduzir_movimento)
 	cfg.set_value("hud", "limite_fps", _limite_fps)
+	cfg.set_value("hud", "economia_30_fps", _economia_30)
 	cfg.save(SETTINGS_PATH)
 
 

@@ -166,6 +166,7 @@ var _fps_btn: Button = null
 # severo (41,3 C). Padrao 60 (a meta do projeto); 120 fica
 # como opcao de quem prefere fluidez a bateria/temperatura.
 var _limite_fps := 60
+var _economia_30 := false
 var _limite_fps_btn: Button = null
 # Gotas na tela: overlay shader abaixo do HUD,
 # interruptor nas Configuracoes (ui/gotas_tela.gd).
@@ -817,13 +818,14 @@ func _load_settings() -> void:
 		_vibracao_on = bool(cfg.get_value("hud", "vibracao", true))
 		_prova_on = bool(cfg.get_value("hud", "prova_aparelho", false))
 		_limite_fps = 120 if int(cfg.get_value("hud", "limite_fps", 60)) >= 120 else 60
+		_economia_30 = bool(cfg.get_value("hud", "economia_30_fps", false))
 		_texto_escala = clampf(float(cfg.get_value("hud", "texto_escala", 1.0)), 1.0, 1.30)
 		_alto_contraste = bool(cfg.get_value("hud", "alto_contraste", false))
 		_icones_texto = bool(cfg.get_value("hud", "icones_texto", false))
 		_reduzir_movimento = bool(cfg.get_value("hud", "reduzir_movimento", false))
 		_chuva_suave = bool(cfg.get_value("hud", "chuva_suave", false))
 		_coleta_modo = clampi(int(cfg.get_value("hud", "coleta_modo", 0)), 0, 2)
-	Engine.max_fps = _limite_fps
+	Engine.max_fps = 30 if _economia_30 else _limite_fps
 	if _sound != null and _sound.has_method("set_enabled"):
 		_sound.set_enabled(_sound_on)
 	if _gotas_tela != null and _gotas_tela.has_method("set_ligado"):
@@ -844,6 +846,7 @@ func _save_settings() -> void:
 	cfg.set_value("hud", "vibracao", _vibracao_on)
 	cfg.set_value("hud", "prova_aparelho", _prova_on)
 	cfg.set_value("hud", "limite_fps", _limite_fps)
+	cfg.set_value("hud", "economia_30_fps", _economia_30)
 	cfg.set_value("hud", "texto_escala", _texto_escala)
 	cfg.set_value("hud", "alto_contraste", _alto_contraste)
 	cfg.set_value("hud", "icones_texto", _icones_texto)
@@ -982,7 +985,7 @@ func _on_vibracao_toggle() -> void:
 func _on_limite_fps_toggle() -> void:
 	play_sound("click")
 	_limite_fps = 120 if _limite_fps <= 60 else 60
-	Engine.max_fps = _limite_fps
+	Engine.max_fps = 30 if _economia_30 else _limite_fps
 	_save_settings()
 	_update_settings_labels()
 

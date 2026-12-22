@@ -1,0 +1,2130 @@
+{
+	"catedral_custo_estados": {
+		"cripta": {
+			"colisores": 379,
+			"luzes_omni": 40,
+			"nos_desenho": 1485,
+			"nos_lod": 111,
+			"setor_pior_local": [
+				11.3500003814697,
+				0.25
+			],
+			"setor_visivel_pior": 56925,
+			"setores": {
+				"-10.6,18.0": 52452,
+				"-11.0,4.0": 50597,
+				"-14.0,-10.0": 34971,
+				"-5.6,18.4": 39554,
+				"0.0,0.0": 55199,
+				"0.0,16.0": 36795,
+				"0.0,28.0": 27707,
+				"11.4,0.2": 56925,
+				"12.0,-12.0": 48770,
+				"14.0,8.0": 53628,
+				"20.0,-3.0": 34259
+			},
+			"top_pior": [
+				[
+					3262,
+					"PracaCentral_madeira"
+				],
+				[
+					2644,
+					"PracaCentral_pedra"
+				],
+				[
+					1906,
+					"PracaCentralCil_metal"
+				],
+				[
+					1860,
+					"VegetacaoSetor_4_3"
+				],
+				[
+					1525,
+					"PracaCentralCil_madeira"
+				],
+				[
+					1468,
+					"PracaCentral_tecido"
+				],
+				[
+					1418,
+					"ArvoreNova_D_ipe"
+				],
+				[
+					1302,
+					"VegetacaoSetor_3_3"
+				],
+				[
+					1164,
+					"TreinoMadeira"
+				],
+				[
+					1140,
+					"Casa_mercador_madeira"
+				],
+				[
+					1128,
+					"Ferreiro_ocl_terreo_madeira"
+				],
+				[
+					936,
+					"PracaCentralCil_pedra"
+				],
+				[
+					780,
+					"Ferreiro_base_madeira"
+				],
+				[
+					696,
+					"PracaCentral_organico"
+				],
+				[
+					666,
+					"VegetacaoSetor_3_2"
+				],
+				[
+					636,
+					"Ferreiro_fundo_superior_madeira"
+				],
+				[
+					628,
+					"PracaCentral_metal"
+				],
+				[
+					612,
+					"Ferreiro_base_pedra"
+				]
+			],
+			"triangulos": 335406,
+			"tris_lod": 51212
+		},
+		"dentro": {
+			"colisores": 379,
+			"luzes_omni": 40,
+			"nos_desenho": 1517,
+			"nos_lod": 111,
+			"setor_pior_local": [
+				11.3500003814697,
+				0.25
+			],
+			"setor_visivel_pior": 56925,
+			"setores": {
+				"-10.6,18.0": 52452,
+				"-11.0,4.0": 50597,
+				"-14.0,-10.0": 43071,
+				"-5.6,18.4": 39554,
+				"0.0,0.0": 55199,
+				"0.0,16.0": 36795,
+				"0.0,28.0": 27707,
+				"11.4,0.2": 56925,
+				"12.0,-12.0": 48770,
+				"14.0,8.0": 53628,
+				"20.0,-3.0": 34259
+			},
+			"top_pior": [
+				[
+					3262,
+					"PracaCentral_madeira"
+				],
+				[
+					2644,
+					"PracaCentral_pedra"
+				],
+				[
+					1906,
+					"PracaCentralCil_metal"
+				],
+				[
+					1860,
+					"VegetacaoSetor_4_3"
+				],
+				[
+					1525,
+					"PracaCentralCil_madeira"
+				],
+				[
+					1468,
+					"PracaCentral_tecido"
+				],
+				[
+					1418,
+					"ArvoreNova_D_ipe"
+				],
+				[
+					1302,
+					"VegetacaoSetor_3_3"
+				],
+				[
+					1164,
+					"TreinoMadeira"
+				],
+				[
+					1140,
+					"Casa_mercador_madeira"
+				],
+				[
+					1128,
+					"Ferreiro_ocl_terreo_madeira"
+				],
+				[
+					936,
+					"PracaCentralCil_pedra"
+				],
+				[
+					780,
+					"Ferreiro_base_madeira"
+				],
+				[
+					696,
+					"PracaCentral_organico"
+				],
+				[
+					666,
+					"VegetacaoSetor_3_2"
+				],
+				[
+					636,
+					"Ferreiro_fundo_superior_madeira"
+				],
+				[
+					628,
+					"PracaCentral_metal"
+				],
+				[
+					612,
+					"Ferreiro_base_pedra"
+				]
+			],
+			"triangulos": 343778,
+			"tris_lod": 51212
+		},
+		"fora": {
+			"colisores": 379,
+			"luzes_omni": 40,
+			"nos_desenho": 1509,
+			"nos_lod": 111,
+			"setor_pior_local": [
+				11.3500003814697,
+				0.25
+			],
+			"setor_visivel_pior": 56925,
+			"setores": {
+				"-10.6,18.0": 52452,
+				"-11.0,4.0": 50597,
+				"-14.0,-10.0": 55027,
+				"-5.6,18.4": 39554,
+				"0.0,0.0": 55199,
+				"0.0,16.0": 36795,
+				"0.0,28.0": 27707,
+				"11.4,0.2": 56925,
+				"12.0,-12.0": 48770,
+				"14.0,8.0": 53628,
+				"20.0,-3.0": 34259
+			},
+			"top_pior": [
+				[
+					3262,
+					"PracaCentral_madeira"
+				],
+				[
+					2644,
+					"PracaCentral_pedra"
+				],
+				[
+					1906,
+					"PracaCentralCil_metal"
+				],
+				[
+					1860,
+					"VegetacaoSetor_4_3"
+				],
+				[
+					1525,
+					"PracaCentralCil_madeira"
+				],
+				[
+					1468,
+					"PracaCentral_tecido"
+				],
+				[
+					1418,
+					"ArvoreNova_D_ipe"
+				],
+				[
+					1302,
+					"VegetacaoSetor_3_3"
+				],
+				[
+					1164,
+					"TreinoMadeira"
+				],
+				[
+					1140,
+					"Casa_mercador_madeira"
+				],
+				[
+					1128,
+					"Ferreiro_ocl_terreo_madeira"
+				],
+				[
+					936,
+					"PracaCentralCil_pedra"
+				],
+				[
+					780,
+					"Ferreiro_base_madeira"
+				],
+				[
+					696,
+					"PracaCentral_organico"
+				],
+				[
+					666,
+					"VegetacaoSetor_3_2"
+				],
+				[
+					636,
+					"Ferreiro_fundo_superior_madeira"
+				],
+				[
+					628,
+					"PracaCentral_metal"
+				],
+				[
+					612,
+					"Ferreiro_base_pedra"
+				]
+			],
+			"triangulos": 355422,
+			"tris_lod": 51212
+		},
+		"galeria": {
+			"colisores": 379,
+			"luzes_omni": 40,
+			"nos_desenho": 1500,
+			"nos_lod": 111,
+			"setor_pior_local": [
+				11.3500003814697,
+				0.25
+			],
+			"setor_visivel_pior": 56925,
+			"setores": {
+				"-10.6,18.0": 52452,
+				"-11.0,4.0": 50597,
+				"-14.0,-10.0": 41235,
+				"-5.6,18.4": 39554,
+				"0.0,0.0": 55199,
+				"0.0,16.0": 36795,
+				"0.0,28.0": 27707,
+				"11.4,0.2": 56925,
+				"12.0,-12.0": 48770,
+				"14.0,8.0": 53628,
+				"20.0,-3.0": 34259
+			},
+			"top_pior": [
+				[
+					3262,
+					"PracaCentral_madeira"
+				],
+				[
+					2644,
+					"PracaCentral_pedra"
+				],
+				[
+					1906,
+					"PracaCentralCil_metal"
+				],
+				[
+					1860,
+					"VegetacaoSetor_4_3"
+				],
+				[
+					1525,
+					"PracaCentralCil_madeira"
+				],
+				[
+					1468,
+					"PracaCentral_tecido"
+				],
+				[
+					1418,
+					"ArvoreNova_D_ipe"
+				],
+				[
+					1302,
+					"VegetacaoSetor_3_3"
+				],
+				[
+					1164,
+					"TreinoMadeira"
+				],
+				[
+					1140,
+					"Casa_mercador_madeira"
+				],
+				[
+					1128,
+					"Ferreiro_ocl_terreo_madeira"
+				],
+				[
+					936,
+					"PracaCentralCil_pedra"
+				],
+				[
+					780,
+					"Ferreiro_base_madeira"
+				],
+				[
+					696,
+					"PracaCentral_organico"
+				],
+				[
+					666,
+					"VegetacaoSetor_3_2"
+				],
+				[
+					636,
+					"Ferreiro_fundo_superior_madeira"
+				],
+				[
+					628,
+					"PracaCentral_metal"
+				],
+				[
+					612,
+					"Ferreiro_base_pedra"
+				]
+			],
+			"triangulos": 341862,
+			"tris_lod": 51212
+		}
+	},
+	"checks": [
+		{
+			"detalhe": "terreno 72x72 m",
+			"nome": "dimensoes_72x72",
+			"ok": true
+		},
+		{
+			"detalhe": "portão->praça 31 m",
+			"nome": "portao_ate_praca",
+			"ok": true
+		},
+		{
+			"detalhe": "catedral 24 m, torre 42 m, píer 24 m",
+			"nome": "rotas_marcos",
+			"ok": true
+		},
+		{
+			"detalhe": "rota para fora só pelo portão sul (0 células)",
+			"nome": "muro_controla_saida",
+			"ok": true
+		},
+		{
+			"detalhe": "12 casas com telhado",
+			"nome": "casas_e_variantes",
+			"ok": true
+		},
+		{
+			"detalhe": "6 barracas, poço central, forja",
+			"nome": "mercado_e_poco",
+			"ok": true
+		},
+		{
+			"detalhe": "catedral 20.8 m, torre 12.7 m, 4 torretas",
+			"nome": "catedral_e_torre",
+			"ok": true
+		},
+		{
+			"detalhe": "2 torres, 13 arcobotantes, 23 contrafortes, 3 rosáceas, 3 portais, 36 vitrais, 35 pináculos, 20.8 m",
+			"nome": "catedral_fidelidade",
+			"ok": true
+		},
+		{
+			"detalhe": "84 peças de muro",
+			"nome": "muros_e_portao",
+			"ok": true
+		},
+		{
+			"detalhe": "água contínua sem blocos, moinho, barco, píer",
+			"nome": "lago_e_moinho",
+			"ok": true
+		},
+		{
+			"detalhe": "106 árvores, 11/12 setores, 0 invasoras",
+			"nome": "bosque_cercando",
+			"ok": true
+		},
+		{
+			"detalhe": "6 raios físicos",
+			"nome": "colisao_terreno_raios",
+			"ok": true
+		},
+		{
+			"detalhe": "379 formas de colisão",
+			"nome": "colisores_presentes",
+			"ok": true
+		},
+		{
+			"detalhe": "altura=2.505 m",
+			"nome": "nino_escala",
+			"ok": true
+		},
+		{
+			"detalhe": "40 luzes omni, 21 lampadas, 28 janelas",
+			"nome": "iluminacao_noite",
+			"ok": true
+		},
+		{
+			"detalhe": "pior setor ~55027 tris em [-14.0, -10.0]; total 352998 tris/1472 nós (+LOD 51212/111)",
+			"nome": "custo_setor_visivel",
+			"ok": true
+		},
+		{
+			"detalhe": "sombra direcional 58 m, 157 materiais em cache, far 110, ciclo 12 Hz, anim 30 Hz, peixes longe 10 Hz",
+			"nome": "performance_zona",
+			"ok": true
+		},
+		{
+			"detalhe": "S24 padrao MSAA4X sombra2048/58 escala100; fraco/economia MSAA2X sombra1024/45; escala 100->90->85 volta devagar",
+			"nome": "pacote_termico",
+			"ok": true
+		},
+		{
+			"detalhe": "23 rótulos, 4 visíveis do portão (objetivo TABERNA true), 6 na praça; lampiões 5, bancos 5, floreiras 3, festões 7, luz noite 1,014",
+			"nome": "respiro_visual",
+			"ok": true
+		},
+		{
+			"detalhe": "topo leste + pé livres, fade sombra 0.95",
+			"nome": "escada_ferreiro_sem_cunha",
+			"ok": true
+		},
+		{
+			"detalhe": "taberna longe fechada true, perto aberta true, histerese true, afastou fechou true; 8 giros corrigidos",
+			"nome": "portas_estado",
+			"ok": true
+		},
+		{
+			"detalhe": "dia amb 0.42 sol 1.28 sat 1.10; 18:03 omni 0.55 lamp 1.35 amb 0.36; noite omni 1.12 lamp 1.95 janela 1.05 alcance 10.1<10.8",
+			"nome": "entardecer_noite_v2",
+			"ok": true
+		},
+		{
+			"detalhe": "{ \"poco_praca\": 5.3, \"cruz_mercado\": 5.3, \"catedral\": 20.8, \"torre_pedra\": 12.7, \"portao_sul\": 4.2, \"moinho\": 5.5, \"taberna\": 11.25, \"ferreiro\": 10.92, \"treino\": 3.9 }",
+			"nome": "marcos_visuais",
+			"ok": true
+		},
+		{
+			"detalhe": "5/5 destinos com textura (pedra/reboco/ardósia/telha/madeira)",
+			"nome": "textura_destinos",
+			"ok": true
+		},
+		{
+			"detalhe": "telhados em prisma com UV contínuo",
+			"nome": "prisma_com_uv",
+			"ok": true
+		},
+		{
+			"detalhe": "0 amostras estreitas no corredor portão->praça",
+			"nome": "corredor_portao_praca",
+			"ok": true
+		},
+		{
+			"detalhe": "0 aldeões genéricos, Rui + Dono presentes; 7 fumaças de chaminé + vagalumes",
+			"nome": "ambiente_primeiro_npc",
+			"ok": true
+		},
+		{
+			"detalhe": "roda do moinho girou e fumaça subiu 0.37 m",
+			"nome": "animacao_avanca",
+			"ok": true
+		},
+		{
+			"detalhe": "24 janelas quentes fundidas + vagalumes à noite",
+			"nome": "noite_janelas_quentes",
+			"ok": true
+		},
+		{
+			"detalhe": "desvio luminância mín 0.077, 7/7 destinos com normal map",
+			"nome": "textura_contraste_relevo",
+			"ok": true
+		},
+		{
+			"detalhe": "sombra 0.74, ambiente 0.42, contraste 1.09",
+			"nome": "sombra_contraste",
+			"ok": true
+		},
+		{
+			"detalhe": "886 malhas texturizadas, sem textura fora da lista intencional: {  }; contraste mín destinos novos 0.080",
+			"nome": "elementos_com_textura",
+			"ok": true
+		},
+		{
+			"detalhe": "1472 nós (casas fundidas por destino + 3 NPCs método Nino + 16 peixes animados fundidos)",
+			"nome": "custo_nos_fundidos",
+			"ok": true
+		},
+		{
+			"detalhe": "463 vigas enxaimel, 134 pontas de viga, 3 sacadas, 254 persianas, 15 chaminés novas, 64 manchas de desgaste, 14 pilhas de lenha, 5 coberturas de porta",
+			"nome": "arquitetura_medieval",
+			"ok": true
+		},
+		{
+			"detalhe": "camponesa 4, artesão 3, burguesa 3, mercador 2; palha 4, telha 4, ardósia 2, tábua 2",
+			"nome": "casas_fieis_tipos",
+			"ok": true
+		},
+		{
+			"detalhe": "altura 5.1-10.5 m, largura 3.8-6.4 m, 3 oficinas, 6 quintais, 7 anexos, 6 hortas",
+			"nome": "casas_fieis_variacao",
+			"ok": true
+		},
+		{
+			"detalhe": "32 portas fechadas, 90 janelas, 12 chaminés com fumaça registada, 56 cunhais",
+			"nome": "casas_fieis_detalhe",
+			"ok": true
+		},
+		{
+			"detalhe": "1041 tufos, 388 flores, 43 arbustos, 172 samambaias, 89 juncos, 15 hera",
+			"nome": "vegetacao_chao",
+			"ok": true
+		},
+		{
+			"detalhe": "0 invasoras em ruas/praça/água de 1824 posições",
+			"nome": "vegetacao_fora_rotas",
+			"ok": true
+		},
+		{
+			"detalhe": "40743 tris de vegetação em 36 nós de setor 12 m",
+			"nome": "vegetacao_fundida_custo",
+			"ok": true
+		},
+		{
+			"detalhe": "lago contínuo elíptico, 5 cercas na malha perto, reboco quente",
+			"nome": "melhoria_reboco_cerca_lago",
+			"ok": true
+		},
+		{
+			"detalhe": "shader do terreno com lâminas/manchas/musgo/faixa úmida",
+			"nome": "terreno_detalhe_grama",
+			"ok": true
+		},
+		{
+			"detalhe": "centro 2.72 m, margem 0.22 m, raio orgânico 5.82-7.28 m, 0 blocos, superfície 1665 vért, volume 729 vért, espuma 114 seg, capim 89, peixes 16, lum fundo 0.125<0.647",
+			"nome": "lago_buraco_continuo",
+			"ok": true
+		},
+		{
+			"detalhe": "padrões dividem 256 (pedra/ardósia/telha/madeira/chão/folha), junta alinha no wrap",
+			"nome": "textura_sem_seam_wrap",
+			"ok": true
+		},
+		{
+			"detalhe": "UV em metros: parede catedral amplitude 7.8, lajes praça 9.2 (face 0..1 antiga = 1)",
+			"nome": "uv_escala_metros",
+			"ok": true
+		},
+		{
+			"detalhe": "8 cores joia, canal máx 0.94, desenho simétrico true, emissão por célula true",
+			"nome": "vitral_celulas_joia",
+			"ok": true
+		},
+		{
+			"detalhe": "2 sinos bronze, 3 fundos de portal, 0 árvores no precinto, rótulos com profundidade, confessionário bloqueia sem fechar colateral",
+			"nome": "modelo_contatos_precinto",
+			"ok": true
+		},
+		{
+			"detalhe": "2 sinos em câmara oca aprofundada: frente 8,32 atrás do mainel 8,495 e venezianas 8,545, costas 7,28 à frente do fundo 7,125, folga mín 0.010 m, 14 nós sino/jugo/corda",
+			"nome": "sinos_folga_camara",
+			"ok": true
+		},
+		{
+			"detalhe": "2 sinos amp 0,07 rad folga arco mín 0.047 m, mexe no ciclo true e para fora true; 30 peças ao vento, 5 nuvens, 3 materiais de fogo",
+			"nome": "animacoes_vilarejo",
+			"ok": true
+		},
+		{
+			"detalhe": "fonte-cruz com 4 bicas/3 baldes, balança, avisos, pregão, bebedouro, 3 anéis, 5 faixas/grelhas/rampas, 3 floreiras, 5 bancos, 5 lampiões, 94 mercadorias",
+			"nome": "praca_central_estrutura",
+			"ok": true
+		},
+		{
+			"detalhe": "faixas sul/oeste/leste/NW/NE livres (bloqueados []); fonte, balança, avisos e barraca bloqueiam; rotas catedral/treino abertas",
+			"nome": "praca_rotas_colisao",
+			"ok": true
+		},
+		{
+			"detalhe": "shader com anéis/faixas/canal/xadrez/medalhao; 4 jatos em arco + superfície polar animada",
+			"nome": "praca_pavimento_shader",
+			"ok": true
+		},
+		{
+			"detalhe": "borda 1,28 água 0,92 fundo 0,50/0,36; profundidade 0,42-0,56 m, borda-água 0,36 m, espessura 0,46 m, alfa 0.32-0.62, UV bacia 8.0, winding 520/520",
+			"nome": "praca_fonte_profundidade",
+			"ok": true
+		},
+		{
+			"detalhe": "pedra/mosaico/bronze/madeira/ferro com cor+normal, água/jato/espuma/gotas em shader, 4 bicas, 3 baldes ocos, 12 gotas, dreno",
+			"nome": "praca_fonte_textura_modelo",
+			"ok": true
+		},
+		{
+			"detalhe": "6 barracas com placas de ofício, taberna com 11 mesas, campo com 5 bonecos e 4 alvos",
+			"nome": "zona_inicial_estrutura",
+			"ok": true
+		},
+		{
+			"detalhe": "deque livre até a ponta, lago não atravessável a pé",
+			"nome": "exterior_pier_fechado",
+			"ok": true
+		},
+		{
+			"detalhe": "portão->taberna 12 m, praça->treino 22 m, portão->mercado 24 m, mercado->catedral 21 m",
+			"nome": "zona_inicial_rotas",
+			"ok": true
+		},
+		{
+			"detalhe": "exatamente 3 NPCs (Rui ferreiro + Dono da Taberna + Dono do Mercado), 0 aldeões/mercadores genéricos; Nino presente; 17 aguardando modelagem",
+			"nome": "primeiro_npc_rui_unico",
+			"ok": true
+		},
+		{
+			"detalhe": "posições antigas sem prompt; diálogo/loja/compra/venda dos outros não abrem; prompt/diálogo de Rui/Donos ocultos longe",
+			"nome": "outros_npcs_dormentes",
+			"ok": true
+		},
+		{
+			"detalhe": "portão->taberna->mercado->catedral->ferreiro->treino->portão, objetivo final 7",
+			"nome": "zona_exploracao_marcos",
+			"ok": true
+		},
+		{
+			"detalhe": "equip true ataques true esquiva true arco true (acertos 1 pontos 5 flechas 11), objetivo 7",
+			"nome": "zona_treino_sem_instrutor",
+			"ok": true
+		},
+		{
+			"detalhe": "longe não avança, sem espada não ataca nem cita ausente, esquiva tem recarga",
+			"nome": "zona_erros_gameplay",
+			"ok": true
+		},
+		{
+			"detalhe": "12,7x10,9 m, 5 bonecos, 4 alvos, 4 lanes, 3 distâncias, 3 suportes, backstop; lanes livres, alvo/boneco bloqueiam",
+			"nome": "treino_amplo_estrutura",
+			"ok": true
+		},
+		{
+			"detalhe": "sem arco/sem flecha/fora recusam; lane 9 m acerta +5 pts; reposição no suporte; 2 flechas fincadas (máx 8)",
+			"nome": "arco_treino_gameplay",
+			"ok": true
+		},
+		{
+			"detalhe": "amp Nv1 0.297 Nv5 0.134 Nv10 0.050 fadiga 0.618 energia 0.404 desgaste 0.445; arrasto ajusta, HUD Nv/XP/estabilidade, cancelar, XP 28+12->Nv2",
+			"nome": "arco_mira_tremor_nivel",
+			"ok": true
+		},
+		{
+			"detalhe": "joystick multitouch por índice, portão aberto atravessável só na abertura, píer na altura do deque, água translúcida sem vidro chumbo",
+			"nome": "varredura_bugs_2026_12_21",
+			"ok": true
+		},
+		{
+			"detalhe": "21 rótulos de lugar/ofício (maior 0.0042), 0 nomes pessoais, 4 placas de rota, 11 marcas",
+			"nome": "zona_rotulos_lugar_oficio",
+			"ok": true
+		},
+		{
+			"detalhe": "diálogo/prompt de Rui e Dono, sem loja; objetivo/recursos/moedas/desgaste/treino/joystick legíveis",
+			"nome": "zona_hud_primeiro_npc",
+			"ok": true
+		},
+		{
+			"detalhe": "corpo da barraca bloqueia; rua do portão livre",
+			"nome": "zona_jogador_colisao",
+			"ok": true
+		},
+		{
+			"detalhe": "toque real: Rui prompt/diálogo/forja/reparo/sair + noite cama/insistir true, Dono prompt/diálogo/refeição/sair true, Mercado prompt/diálogo/pão/sair true, joystick true, atacar true, esquivar true, mirar true, atirar/acertar true, pesca vara/lançar/fisgada/luta/captura true (acertos 1, pontos 5, flechas 11, lista 1)",
+			"nome": "zona_hud_toque",
+			"ok": true
+		},
+		{
+			"detalhe": "16 peixes/5 espécies, 180 s de rotas dentro do lago true, cauda true, salto+respingo true/true",
+			"nome": "peixes_lago_animados",
+			"ok": true
+		},
+		{
+			"detalhe": "folga mínima corpo-casco 0.0602 m em 180 s, distância mínima entre peixes 0.281 m",
+			"nome": "peixes_barco_sem_atravessar",
+			"ok": true
+		},
+		{
+			"detalhe": "suporte vara+5 iscas, prompt píer, lançar/espera/fisgada/luta 3 acertos -> carpa na mochila +XP (isca 5->4)",
+			"nome": "pesca_fluxo_captura",
+			"ok": true
+		},
+		{
+			"detalhe": "fora do lago recusa, cancelar devolve isca, fisgada expirada escapa, 2 erros na luta escapam",
+			"nome": "pesca_escape_cancelar",
+			"ok": true
+		},
+		{
+			"detalhe": "comer tilápia +18/+22, vender 0,50 kg por 10◉ sem duplo, 5 iscas 3◉, fechado não compra",
+			"nome": "pesca_economia_mochila",
+			"ok": true
+		},
+		{
+			"detalhe": "XP 25 p/ Nv.2 (+20/nível), janela 0.95->1.49 s, zona verde 26%->40%, truta mais provável",
+			"nome": "pesca_nivel_xp",
+			"ok": true
+		},
+		{
+			"detalhe": "5 espécies corpo escalonado+textura procedural+cauda/peitorais em pivô: peixe_lambari 25 peças/300 tris 0.86x0.37 m; peixe_tilapia 27 peças/324 tris 1.29x0.80 m; peixe_carpa 27 peças/324 tris 1.88x0.95 m; peixe_bagre 30 peças/360 tris 1.90x0.63 m; peixe_truta 26 peças/312 tris 1.38x0.68 m; ",
+			"nome": "peixes_modelo_textura",
+			"ok": true
+		},
+		{
+			"detalhe": "save antigo sem pesca -> Nv.1/0 XP, inventário novo a zero, ordem 7->14 itens, roundtrip Nv.4/truta 1,25 kg",
+			"nome": "pesca_save_migracao",
+			"ok": true
+		},
+		{
+			"detalhe": "2,70 m, cabeça 1.131x1.072x0.927 m (= Nino), 198 caixas/1868 tris/66 nós, 12 destinos, caneca/pano/chave",
+			"nome": "dono_taberna_modelo",
+			"ok": true
+		},
+		{
+			"detalhe": "dia balcão/despensa/cozinha, entardecer mesas, fecho porta/escada/cama, amanhecer abre/cozinha ",
+			"nome": "dono_taberna_rotas",
+			"ok": true
+		},
+		{
+			"detalhe": "prompt balcão, objetivo 0->1, refeição 8◉, descanso 4◉, quarto 12◉, sem moedas/dupla sem cobrança",
+			"nome": "dono_taberna_dialogo_economia",
+			"ok": true
+		},
+		{
+			"detalhe": "fecho sem serviço, prompt não atravessa piso, cama chama, insistir reage, amanhecer abre e volta ao balcão",
+			"nome": "dono_taberna_noite_amanhecer",
+			"ok": true
+		},
+		{
+			"detalhe": "2,70 m, cabeça 1.126x1.074x0.916 m (= Nino), 294 caixas/2688 tris/88 nós, 10 destinos, saco/peso/balança/lona/caixa",
+			"nome": "dono_mercado_modelo",
+			"ok": true
+		},
+		{
+			"detalhe": "C 53 caixas/570 tris/6 malhas dest=[\"madeira\", \"metal\"] wind=true ruins=0 dot=-1.000..-1.000 {  } uv=true col=true, AABB 1.356x0.835x1.339 m, destinos metal/madeira, winding/UV ok, 60 tris inferiores, gesto 25 fases interseções 0 ",
+			"nome": "balanca_c_mercado",
+			"ok": true
+		},
+		{
+			"detalhe": "dia vender/pesar/arrumar horta/recolher, fecho cobre/tranca/casa/dorme, amanhecer descobre/abre ",
+			"nome": "dono_mercado_rotas",
+			"ok": true
+		},
+		{
+			"detalhe": "prompt balcão, objetivo 1->2, pão 5◉ fruta 4◉ flechas 6◉, vende produtos +4◉, sem moedas/dupla/peixe sem cobrança",
+			"nome": "dono_mercado_dialogo_economia",
+			"ok": true
+		},
+		{
+			"detalhe": "fecho cobre lona sem serviço, dorme na casa do mercador, prompt só à porta, insistir reage, amanhecer descobre e volta ao posto",
+			"nome": "dono_mercado_noite_amanhecer",
+			"ok": true
+		},
+		{
+			"detalhe": "8,8x9,2 m, 11,25 m, 11 mesas, 15 barris, 4 quartos, 21 portas, 26 janelas",
+			"nome": "taberna_maior_estrutura",
+			"ok": true
+		},
+		{
+			"detalhe": "39 áreas ligadas por portas/escadas reais",
+			"nome": "taberna_areas_rotas",
+			"ok": true
+		},
+		{
+			"detalhe": "escada superior e da adega sobem sem salto; níveis trocam nos extremos",
+			"nome": "taberna_escadas_niveis",
+			"ok": true
+		},
+		{
+			"detalhe": "dupla principal e porta da cozinha abrem por proximidade",
+			"nome": "taberna_portas_abrem",
+			"ok": true
+		},
+		{
+			"detalhe": "lareira/mesas/balcão/fogão/paredes/camas/tonéis bloqueiam; corredores livres",
+			"nome": "taberna_colisao_fina",
+			"ok": true
+		},
+		{
+			"detalhe": "fora íntegro/interior oculto; térreo/superior/adega sem teto nem oclusores",
+			"nome": "taberna_teto_some_dentro",
+			"ok": true
+		},
+		{
+			"detalhe": "marcador na entrada, objetivo só dentro; botões/equipamento somem e combate recusa",
+			"nome": "taberna_objetivo_hud_sem_combate",
+			"ok": true
+		},
+		{
+			"detalhe": "120 malhas texturizadas por destino, 0 sem textura (fogo intencional)",
+			"nome": "taberna_texturas_destino",
+			"ok": true
+		},
+		{
+			"detalhe": "pior setor fora 56925, térreo 56925, superior 56925, adega 56925 (orçamento ~60 mil)",
+			"nome": "taberna_custo_estados",
+			"ok": true
+		},
+		{
+			"detalhe": "14 áreas livres; 10 bancos, 21 pilares, 5 capelas, sacristia/órgão/cripta",
+			"nome": "interior_catedral_areas",
+			"ok": true
+		},
+		{
+			"detalhe": "adro->14/14 áreas por BFS local 0,25 m (térreo/galeria/cripta), 3921 células",
+			"nome": "interior_catedral_rotas",
+			"ok": true
+		},
+		{
+			"detalhe": "galeria 0.41->4.58 m, cripta 0.40->-2.73 m, níveis sobem/descem",
+			"nome": "interior_catedral_escadas",
+			"ok": true
+		},
+		{
+			"detalhe": "bancos/altar/pilar/pia/sacristia/órgão/sarcófago bloqueiam; corredores livres",
+			"nome": "interior_catedral_colisao",
+			"ok": true
+		},
+		{
+			"detalhe": "porta 1.63 rad, dentro corte+interior, objetivo avança, sem combate, fora exterior íntegro",
+			"nome": "interior_catedral_portas_corte_objetivo",
+			"ok": true
+		},
+		{
+			"detalhe": "dentro teto/oclusor 0 galeria 0/0; galeria teto/oclusor 0 galeria 3/3; cripta teto/oclusor 0 galeria 0/0; planta teto/oclusor 0 galeria 0/0; fora teto exterior 7/7",
+			"nome": "interior_catedral_teto_some_dentro",
+			"ok": true
+		},
+		{
+			"detalhe": "83 malhas internas texturizadas, sem textura: []; 47 velas, 13 tubos",
+			"nome": "interior_catedral_texturas",
+			"ok": true
+		},
+		{
+			"detalhe": "pior setor fora 56925, dentro 56925, galeria 56925, cripta 56925 (orçamento ~60 mil)",
+			"nome": "interior_catedral_custo_estados",
+			"ok": true
+		},
+		{
+			"detalhe": "4,9x7,2 m, 10.92 m, 7 áreas, 2 portas, 18 janelas, placa/balcão/mostrador/forja/fole/bigorna/cocho/roda",
+			"nome": "ferreiro_estrutura",
+			"ok": true
+		},
+		{
+			"detalhe": "14 áreas ligadas entrada/loja/oficina/escada/depósito/quarto",
+			"nome": "ferreiro_rotas_areas",
+			"ok": true
+		},
+		{
+			"detalhe": "forja/bigorna/balcão/bancada/cocho/prateleira/cama bloqueiam; beco norte, entrada do treino e rua livres",
+			"nome": "ferreiro_colisao_rotas_fora",
+			"ok": true
+		},
+		{
+			"detalhe": "fora íntegro/interior oculto; térreo e superior sem teto nem oclusores da câmera",
+			"nome": "ferreiro_teto_some_dentro",
+			"ok": true
+		},
+		{
+			"detalhe": "porta abre perto do Nino, fole respira, luz quente da forja à noite (porta=true fole=true luz=true)",
+			"nome": "ferreiro_porta_fole_luz",
+			"ok": true
+		},
+		{
+			"detalhe": "marcador na entrada, objetivo só na oficina; botões/equipamento somem e combate/arco recusam",
+			"nome": "ferreiro_objetivo_hud_sem_combate",
+			"ok": true
+		},
+		{
+			"detalhe": "74 malhas texturizadas por destino, 0 sem textura (fogo intencional)",
+			"nome": "ferreiro_texturas_destino",
+			"ok": true
+		},
+		{
+			"detalhe": "Rui método Nino 2.82 m (Nino 2,59 m), 1.81x1.69 m, 1680 tris/171 caixas/77 nós fundidos, cor chapada 77/77",
+			"nome": "rui_modelo_escala_textura",
+			"ok": true
+		},
+		{
+			"detalhe": "martelo ergue/impacta com faíscas, inspeciona, enxuga testa, fole responde, pisca; rotina 28 s sem atravessar bigorna/forja/balcão/cocho/escada",
+			"nome": "rui_animacao_rotina",
+			"ok": true
+		},
+		{
+			"detalhe": "9 destinos de cor chapada (achados 9), sem atlas/cilindro/esfera/pirâmide, metal 0.68, lâmina emissão 0.12; varredura 28 s chão true pior RuiBota_couro_2@andar 0.303 martelo-cabeça true cinto true",
+			"nome": "rui_erros_modelo_textura",
+			"ok": true
+		},
+		{
+			"detalhe": "cabeça-caixa método Nino 1.12x1.08x0.94 m com barba, boca frente 0.480, simetria true, pálpebra cobre true, olhar pupila true, mão/martelo-cabeça mín 0.48 m",
+			"nome": "rui_cabeca",
+			"ok": true
+		},
+		{
+			"detalhe": "prompt/rótulo perto, diálogo registra objetivo, forja explica, reparo 5◉ só com equipamento/desgaste/moedas sem duplicar, sair libera, empurrão suave sem fechar rota",
+			"nome": "rui_dialogo_reparo_colisao",
+			"ok": true
+		},
+		{
+			"detalhe": "última martelada, tempera no cocho, guarda martelo/tenaz sem duplicar, forja em brasas 0.18, portinhola/placa FECHADO, rota livre",
+			"nome": "rui_rotina_fecho",
+			"ok": true
+		},
+		{
+			"detalhe": "sobe escada, tira avental/luvas true, come/lê true, deita sob cobertor/pálpebras/Zzz true; prompt dormindo true, diálogo true, insistir sem reparo/cobrança true, saída livre true, sem prompt através do piso true",
+			"nome": "rui_rotina_noite_sono",
+			"ok": true
+		},
+		{
+			"detalhe": "acorda/espicha, veste avental/luvas, desce escada, abre portinhola, reacende forja, pega ferramentas, retoma rotina diurna e reparo 5◉",
+			"nome": "rui_rotina_amanhecer",
+			"ok": true
+		},
+		{
+			"detalhe": "troca manual rápida completa sem prender (pos (1.28, -0.28)), relógio/HUD honestos; pior setor fechada 57937, térreo noite 57327, quarto 55631, aberta 56421 (orçamento ~60 mil)",
+			"nome": "rui_rotina_ciclo_custo",
+			"ok": true
+		},
+		{
+			"detalhe": "pior setor fora 58083 [[3262, \"PracaCentral_madeira\"], [2644, \"PracaCentral_pedra\"], [1906, \"PracaCentralCil_metal\"], [1860, \"VegetacaoSetor_4_3\"], [1525, \"PracaCentralCil_madeira\"], [1468, \"PracaCentral_tecido\"], [1418, \"ArvoreNova_D_ipe\"], [1302, \"VegetacaoSetor_3_3\"], [1164, \"TreinoMadeira\"], [1140, \"Casa_mercador_madeira\"], [1128, \"Ferreiro_ocl_terreo_madeira\"], [936, \"PracaCentralCil_pedra\"], [780, \"Ferreiro_base_madeira\"], [696, \"PracaCentral_organico\"], [666, \"VegetacaoSetor_3_2\"], [636, \"Ferreiro_fundo_superior_madeira\"], [628, \"PracaCentral_metal\"], [612, \"Ferreiro_base_pedra\"]], térreo 57413, superior 56081 (orçamento ~60 mil)",
+			"nome": "ferreiro_custo_estados",
+			"ok": true
+		},
+		{
+			"detalhe": "70/70 áreas alcançadas a pé do portão sul (BFS 0,25 m, 27028 estados)",
+			"nome": "acesso_mapa_alvos",
+			"ok": true
+		},
+		{
+			"detalhe": "20 pontos fechados intencionais fora do alcance (casas sem interior, lago, fonte, torre, moinho, muros)",
+			"nome": "acesso_mapa_fechados",
+			"ok": true
+		},
+		{
+			"detalhe": "bolsos livres inalcançáveis >=10 m²: 0 (menores/margem SE fechada por lago, anexo e muros são intencionais: 6) 214 células@(22.15421, 26.10981) 24 células@(-7.9375, -24.04167) 22 células@(-25.97727, 28.0) 7 células@(-6.071429, 14.85714) 6 células@(-22.25, 28.75) 6 células@(-20.33333, 7.416667)",
+			"nome": "acesso_mapa_bolsos",
+			"ok": true
+		},
+		{
+			"detalhe": "10 rotas andadas com joystick ida e volta (quartos, adega, nave, deambulatório, estábulo, píer, treino, mercado, portão), salto máx 0.83 m",
+			"nome": "acesso_mapa_caminhada",
+			"ok": true
+		}
+	],
+	"contagens": {
+		"abobadas_catedral": 2,
+		"adega_taberna": 1,
+		"agua_continua": 1,
+		"aldeoes": 0,
+		"altar_catedral": 1,
+		"alvos_arco": 4,
+		"aneis_pavimento_praca": 3,
+		"anexos_casas": 7,
+		"anim_nuvens": 5,
+		"anim_sinos": 2,
+		"anim_vento": 30,
+		"arbustos": 43,
+		"arcobotantes_catedral": 13,
+		"areas_catedral": 11,
+		"areas_ferreiro": 7,
+		"areas_taberna": 15,
+		"arenas_treino": 1,
+		"arvores": 106,
+		"backstop_arco": 1,
+		"balanca_publica_praca": 1,
+		"balancas_barraca": 3,
+		"balcao_ferreiro": 1,
+		"balcao_taberna": 1,
+		"baldes_fonte_praca": 3,
+		"bancada_ferreiro": 1,
+		"bancos": 6,
+		"bancos_catedral": 10,
+		"bancos_praca": 5,
+		"banho_taberna": 1,
+		"barcos": 1,
+		"barracas_mercado": 6,
+		"barras_ferro_oficina": 6,
+		"barris": 6,
+		"barris_ferreiro": 5,
+		"barris_taberna": 15,
+		"bebedouro_praca": 1,
+		"bicas_fonte_praca": 4,
+		"bigorna_ferreiro": 1,
+		"bonecos_treino": 5,
+		"caixas": 6,
+		"caixotes_ferreiro": 8,
+		"caixotes_taberna": 12,
+		"camas_taberna": 4,
+		"canteiros": 8,
+		"canteiros_cultivo": 5,
+		"capelas_catedral": 5,
+		"capim_submerso": 89,
+		"carrocas": 1,
+		"casas": 12,
+		"casas_artesao": 3,
+		"casas_burguesa": 3,
+		"casas_camponesa": 4,
+		"casas_mercador": 2,
+		"catedrais": 1,
+		"cercas_quintal": 36,
+		"cercas_vivas": 5,
+		"chamines_casas": 12,
+		"chamines_ferreiro": 1,
+		"chamines_novas": 15,
+		"chamines_taberna": 2,
+		"coberturas_porta": 5,
+		"cocho_tempera": 1,
+		"cogumelos": 28,
+		"colisores": 391,
+		"confessionarios_catedral": 2,
+		"contrafortes_catedral": 23,
+		"cozinha_taberna": 1,
+		"cripta_catedral": 1,
+		"cruz_mercado_praca": 1,
+		"cunhais_pedra": 56,
+		"deposito_ferreiro": 1,
+		"deposito_superior_ferreiro": 1,
+		"deposito_taberna": 1,
+		"desgaste_manchas": 64,
+		"desgaste_rodas_praca": 3,
+		"despensa_taberna": 1,
+		"dialogos_npcs": 3,
+		"drenagem_anel_praca": 1,
+		"escada_cripta_catedral": 1,
+		"escada_galeria_catedral": 1,
+		"escadas_externas_casas": 1,
+		"escadas_ferreiro": 1,
+		"escadas_taberna": 2,
+		"escudos_exposicao": 5,
+		"espadas_exposicao": 5,
+		"especies_peixe": 5,
+		"espuma_margem": 114,
+		"estabulo_taberna": 1,
+		"estandartes": 8,
+		"faiscas_ferreiro": 18,
+		"faixas_rua_praca": 5,
+		"fardos_casas": 4,
+		"ferraduras_exposicao": 10,
+		"ferreiro_altura_cm": 1092,
+		"ferreiro_largura_cm": 490,
+		"ferreiro_profundidade_cm": 720,
+		"ferro_bruto_patio": 1,
+		"festoes_praca": 2,
+		"floreiras_praca": 3,
+		"flores_chao": 388,
+		"fole_ferreiro": 1,
+		"folhas_caidas": 336,
+		"fonte_agua_polar": 24,
+		"fonte_bacia_oca": 1,
+		"fonte_baldes_ocos": 3,
+		"fonte_bicas_bronze": 4,
+		"fonte_dreno": 1,
+		"fonte_espuma": 1,
+		"fonte_fundo_mosaico": 24,
+		"fonte_gotas": 12,
+		"fonte_parede_interna": 8,
+		"forja_pedra_ferreiro": 1,
+		"forjas": 1,
+		"fumacas": 7,
+		"fundos_portal_catedral": 3,
+		"galeria_taberna": 1,
+		"gargulas_catedral": 8,
+		"grelhas_drenagem_praca": 5,
+		"hera_manchas": 15,
+		"hortas_casas": 6,
+		"igrejas": 1,
+		"interacoes_npc": 3,
+		"janelas_casas": 90,
+		"janelas_catedral": 40,
+		"janelas_ferreiro": 18,
+		"janelas_taberna": 26,
+		"juncos": 25,
+		"juncos_altos": 89,
+		"lampadas": 21,
+		"lampioes_ferreiro": 9,
+		"lampioes_praca": 5,
+		"lampioes_taberna": 20,
+		"lanes_arco": 4,
+		"lanternas_marco_praca": 2,
+		"lapides": 8,
+		"lareira_taberna": 1,
+		"linhas_distancia_arco": 3,
+		"lojas_ferreiro": 1,
+		"machados_exposicao": 3,
+		"marcas_rota": 11,
+		"marco_central_praca": 1,
+		"martelos_ferreiro": 10,
+		"mercadores": 0,
+		"mercadorias_praca": 94,
+		"mesas_taberna": 11,
+		"moinhos": 1,
+		"mostrador_ferreiro": 1,
+		"npc_dono_mercado": 1,
+		"npc_dono_taberna": 1,
+		"npc_ferreiro_rui": 1,
+		"npcs_aguardando_modelagem": 17,
+		"npcs_zona_inicial": 3,
+		"oficinas_casas": 3,
+		"orgao_catedral": 1,
+		"parede_margem_lago_triangulos": 192,
+		"parede_margem_lago_vertices": 194,
+		"patio_ferreiro": 1,
+		"pecas_muro": 84,
+		"pedrinhas_borda": 243,
+		"peixes_lago": 16,
+		"persianas": 254,
+		"pia_batismal_catedral": 1,
+		"piers": 1,
+		"pilares_catedral": 21,
+		"pilhas_carvao": 2,
+		"pilhas_lenha": 14,
+		"pinaculos_catedral": 35,
+		"placa_bigorna": 1,
+		"placa_caneca_taberna": 1,
+		"placa_fechado_ferreiro": 1,
+		"placas": 2,
+		"placas_direcao_praca": 3,
+		"placas_mercado": 6,
+		"placas_oficio": 1,
+		"placas_rota": 4,
+		"plataforma_pregao_praca": 1,
+		"pocos": 1,
+		"pontas_viga": 134,
+		"pontos_amarracao_praca": 4,
+		"portais_catedral": 3,
+		"portas_casas": 32,
+		"portas_ferreiro": 2,
+		"portas_taberna": 21,
+		"portinhola_ferreiro": 1,
+		"portoes": 1,
+		"prateleiras_ferreiro": 2,
+		"prateleiras_taberna": 7,
+		"pregos_exposicao": 12,
+		"pulpito_catedral": 1,
+		"quadro_avisos_praca": 1,
+		"quarto_ferreiro": 1,
+		"quartos_taberna": 4,
+		"quintais_casas": 6,
+		"rampas_boca_rua_praca": 5,
+		"relicario_catedral": 1,
+		"roda_amolar": 1,
+		"rodas_patio": 1,
+		"rosaceas_catedral": 3,
+		"rotina_noturna_ferreiro": 1,
+		"sacadas": 3,
+		"sacristia_catedral": 1,
+		"samambaias": 172,
+		"sarcofagos_catedral": 6,
+		"sinos_catedral": 2,
+		"superficie_lago_triangulos": 3200,
+		"superficie_lago_vertices": 1665,
+		"suporte_pesca": 1,
+		"suportes_armas_treino": 3,
+		"taberna_altura_cm": 1125,
+		"taberna_largura_cm": 880,
+		"taberna_profundidade_cm": 920,
+		"tabernas": 1,
+		"telhados_ardosia": 2,
+		"telhados_palha": 4,
+		"telhados_tabua": 2,
+		"telhados_telha": 4,
+		"tenazes_ferreiro": 4,
+		"topiarias_praca": 2,
+		"torres_catedral": 2,
+		"torres_pedra": 1,
+		"torretas": 4,
+		"treino_largura_cm": 1270,
+		"treino_profundidade_cm": 1090,
+		"trevos": 91,
+		"tubos_orgao_catedral": 13,
+		"tufos_grama": 1041,
+		"velas_catedral": 47,
+		"vigas_enxaimel": 463,
+		"vitrais_catedral": 36,
+		"volume_lago_triangulos": 1400,
+		"volume_lago_vertices": 729
+	},
+	"falhas": 0,
+	"ferreiro_custo_estados": {
+		"fora": {
+			"colisores": 379,
+			"luzes_omni": 40,
+			"nos_desenho": 1507,
+			"nos_lod": 111,
+			"setor_pior_local": [
+				11.3500003814697,
+				0.25
+			],
+			"setor_visivel_pior": 58083,
+			"setores": {
+				"-10.6,18.0": 52452,
+				"-11.0,4.0": 50597,
+				"-14.0,-10.0": 55027,
+				"-5.6,18.4": 38348,
+				"0.0,0.0": 55853,
+				"0.0,16.0": 35589,
+				"0.0,28.0": 26501,
+				"11.4,0.2": 58083,
+				"12.0,-12.0": 50432,
+				"14.0,8.0": 54786,
+				"20.0,-3.0": 35417
+			},
+			"top_pior": [
+				[
+					3262,
+					"PracaCentral_madeira"
+				],
+				[
+					2644,
+					"PracaCentral_pedra"
+				],
+				[
+					1906,
+					"PracaCentralCil_metal"
+				],
+				[
+					1860,
+					"VegetacaoSetor_4_3"
+				],
+				[
+					1525,
+					"PracaCentralCil_madeira"
+				],
+				[
+					1468,
+					"PracaCentral_tecido"
+				],
+				[
+					1418,
+					"ArvoreNova_D_ipe"
+				],
+				[
+					1302,
+					"VegetacaoSetor_3_3"
+				],
+				[
+					1164,
+					"TreinoMadeira"
+				],
+				[
+					1140,
+					"Casa_mercador_madeira"
+				],
+				[
+					1128,
+					"Ferreiro_ocl_terreo_madeira"
+				],
+				[
+					936,
+					"PracaCentralCil_pedra"
+				],
+				[
+					780,
+					"Ferreiro_base_madeira"
+				],
+				[
+					696,
+					"PracaCentral_organico"
+				],
+				[
+					666,
+					"VegetacaoSetor_3_2"
+				],
+				[
+					636,
+					"Ferreiro_fundo_superior_madeira"
+				],
+				[
+					628,
+					"PracaCentral_metal"
+				],
+				[
+					612,
+					"Ferreiro_base_pedra"
+				]
+			],
+			"triangulos": 355374,
+			"tris_lod": 51212
+		},
+		"superior": {
+			"colisores": 379,
+			"luzes_omni": 40,
+			"nos_desenho": 1497,
+			"nos_lod": 111,
+			"setor_pior_local": [
+				11.3500003814697,
+				0.25
+			],
+			"setor_visivel_pior": 56081,
+			"setores": {
+				"-10.6,18.0": 52452,
+				"-11.0,4.0": 50597,
+				"-14.0,-10.0": 55027,
+				"-5.6,18.4": 38348,
+				"0.0,0.0": 54429,
+				"0.0,16.0": 35589,
+				"0.0,28.0": 26501,
+				"11.4,0.2": 56081,
+				"12.0,-12.0": 49302,
+				"14.0,8.0": 52784,
+				"20.0,-3.0": 33511
+			},
+			"top_pior": [
+				[
+					3262,
+					"PracaCentral_madeira"
+				],
+				[
+					2644,
+					"PracaCentral_pedra"
+				],
+				[
+					1906,
+					"PracaCentralCil_metal"
+				],
+				[
+					1860,
+					"VegetacaoSetor_4_3"
+				],
+				[
+					1525,
+					"PracaCentralCil_madeira"
+				],
+				[
+					1468,
+					"PracaCentral_tecido"
+				],
+				[
+					1418,
+					"ArvoreNova_D_ipe"
+				],
+				[
+					1302,
+					"VegetacaoSetor_3_3"
+				],
+				[
+					1164,
+					"TreinoMadeira"
+				],
+				[
+					1140,
+					"Casa_mercador_madeira"
+				],
+				[
+					936,
+					"PracaCentralCil_pedra"
+				],
+				[
+					780,
+					"Ferreiro_base_madeira"
+				],
+				[
+					696,
+					"PracaCentral_organico"
+				],
+				[
+					666,
+					"VegetacaoSetor_3_2"
+				],
+				[
+					636,
+					"Ferreiro_fundo_superior_madeira"
+				],
+				[
+					628,
+					"PracaCentral_metal"
+				],
+				[
+					612,
+					"Ferreiro_base_pedra"
+				],
+				[
+					484,
+					"VegetacaoSetor_4_2"
+				]
+			],
+			"triangulos": 353372,
+			"tris_lod": 51212
+		},
+		"terreo": {
+			"colisores": 379,
+			"luzes_omni": 40,
+			"nos_desenho": 1505,
+			"nos_lod": 111,
+			"setor_pior_local": [
+				11.3500003814697,
+				0.25
+			],
+			"setor_visivel_pior": 57413,
+			"setores": {
+				"-10.6,18.0": 52452,
+				"-11.0,4.0": 50597,
+				"-14.0,-10.0": 55027,
+				"-5.6,18.4": 38348,
+				"0.0,0.0": 55001,
+				"0.0,16.0": 35589,
+				"0.0,28.0": 26501,
+				"11.4,0.2": 57413,
+				"12.0,-12.0": 49686,
+				"14.0,8.0": 54116,
+				"20.0,-3.0": 34843
+			},
+			"top_pior": [
+				[
+					3262,
+					"PracaCentral_madeira"
+				],
+				[
+					2644,
+					"PracaCentral_pedra"
+				],
+				[
+					1906,
+					"PracaCentralCil_metal"
+				],
+				[
+					1860,
+					"VegetacaoSetor_4_3"
+				],
+				[
+					1525,
+					"PracaCentralCil_madeira"
+				],
+				[
+					1468,
+					"PracaCentral_tecido"
+				],
+				[
+					1418,
+					"ArvoreNova_D_ipe"
+				],
+				[
+					1302,
+					"VegetacaoSetor_3_3"
+				],
+				[
+					1164,
+					"TreinoMadeira"
+				],
+				[
+					1140,
+					"Casa_mercador_madeira"
+				],
+				[
+					936,
+					"PracaCentralCil_pedra"
+				],
+				[
+					780,
+					"Ferreiro_base_madeira"
+				],
+				[
+					744,
+					"Ferreiro_terreo_aco"
+				],
+				[
+					696,
+					"PracaCentral_organico"
+				],
+				[
+					666,
+					"VegetacaoSetor_3_2"
+				],
+				[
+					628,
+					"PracaCentral_metal"
+				],
+				[
+					612,
+					"Ferreiro_base_pedra"
+				],
+				[
+					564,
+					"Ferreiro_vitrine_aco"
+				]
+			],
+			"triangulos": 354704,
+			"tris_lod": 51212
+		}
+	},
+	"malhas": {
+		"colisores": 379,
+		"luzes_omni": 40,
+		"nos_desenho": 1472,
+		"nos_lod": 111,
+		"setor_pior_local": [
+			-14.0,
+			-10.0
+		],
+		"setor_visivel_pior": 55027,
+		"setores": {
+			"-10.6,18.0": 52956,
+			"-11.0,4.0": 48653,
+			"-14.0,-10.0": 55027,
+			"-5.6,18.4": 39930,
+			"0.0,0.0": 52751,
+			"0.0,16.0": 37169,
+			"0.0,28.0": 28163,
+			"11.4,0.2": 54333,
+			"12.0,-12.0": 48722,
+			"14.0,8.0": 51024,
+			"20.0,-3.0": 33611
+		},
+		"top_pior": [
+			[
+				9336,
+				"Catedral_oculta_clara"
+			],
+			[
+				4572,
+				"Catedral_base_clara"
+			],
+			[
+				3756,
+				"Catedral_oculta_media"
+			],
+			[
+				2676,
+				"Catedral_oculta_parede"
+			],
+			[
+				2448,
+				"Casa_burguesa_madeira"
+			],
+			[
+				2244,
+				"Catedral_oculta_ardosia"
+			],
+			[
+				1932,
+				"Catedral_base_media"
+			],
+			[
+				1643,
+				"VegetacaoSetor_2_1"
+			],
+			[
+				1628,
+				"VitraisCatedral_oculta"
+			],
+			[
+				1524,
+				"VitraisCatedral_base"
+			],
+			[
+				1418,
+				"ArvoreNova_D_ipe"
+			],
+			[
+				1032,
+				"Casa_camponesa_madeira"
+			],
+			[
+				912,
+				"Catedral_base_parede"
+			],
+			[
+				852,
+				"Catedral_oculta_ouro"
+			],
+			[
+				685,
+				"VegetacaoSetor_1_2"
+			],
+			[
+				672,
+				"Casa_camponesa_madeira"
+			],
+			[
+				444,
+				"Catedral_oculta_desgaste"
+			],
+			[
+				420,
+				"Catedral_base_desgaste"
+			]
+		],
+		"triangulos": 352998,
+		"tris_lod": 51212
+	},
+	"marcos": {
+		"catedral": 20.8,
+		"cruz_mercado": 5.3,
+		"ferreiro": 10.92,
+		"moinho": 5.5,
+		"poco_praca": 5.3,
+		"portao_sul": 4.2,
+		"taberna": 11.25,
+		"torre_pedra": 12.7,
+		"treino": 3.9
+	},
+	"nino_altura": 2.505,
+	"taberna_custo_estados": {
+		"adega": {
+			"colisores": 379,
+			"luzes_omni": 40,
+			"nos_desenho": 1489,
+			"nos_lod": 111,
+			"setor_pior_local": [
+				11.3500003814697,
+				0.25
+			],
+			"setor_visivel_pior": 56925,
+			"setores": {
+				"-10.6,18.0": 50671,
+				"-11.0,4.0": 51902,
+				"-14.0,-10.0": 55027,
+				"-5.6,18.4": 36567,
+				"0.0,0.0": 54695,
+				"0.0,16.0": 33252,
+				"0.0,28.0": 25833,
+				"11.4,0.2": 56925,
+				"12.0,-12.0": 49274,
+				"14.0,8.0": 53628,
+				"20.0,-3.0": 34259
+			},
+			"top_pior": [
+				[
+					3262,
+					"PracaCentral_madeira"
+				],
+				[
+					2644,
+					"PracaCentral_pedra"
+				],
+				[
+					1906,
+					"PracaCentralCil_metal"
+				],
+				[
+					1860,
+					"VegetacaoSetor_4_3"
+				],
+				[
+					1525,
+					"PracaCentralCil_madeira"
+				],
+				[
+					1468,
+					"PracaCentral_tecido"
+				],
+				[
+					1418,
+					"ArvoreNova_D_ipe"
+				],
+				[
+					1302,
+					"VegetacaoSetor_3_3"
+				],
+				[
+					1164,
+					"TreinoMadeira"
+				],
+				[
+					1140,
+					"Casa_mercador_madeira"
+				],
+				[
+					1128,
+					"Ferreiro_ocl_terreo_madeira"
+				],
+				[
+					936,
+					"PracaCentralCil_pedra"
+				],
+				[
+					780,
+					"Ferreiro_base_madeira"
+				],
+				[
+					696,
+					"PracaCentral_organico"
+				],
+				[
+					666,
+					"VegetacaoSetor_3_2"
+				],
+				[
+					636,
+					"Ferreiro_fundo_superior_madeira"
+				],
+				[
+					628,
+					"PracaCentral_metal"
+				],
+				[
+					612,
+					"Ferreiro_base_pedra"
+				]
+			],
+			"triangulos": 352435,
+			"tris_lod": 51212
+		},
+		"fora": {
+			"colisores": 379,
+			"luzes_omni": 40,
+			"nos_desenho": 1507,
+			"nos_lod": 111,
+			"setor_pior_local": [
+				11.3500003814697,
+				0.25
+			],
+			"setor_visivel_pior": 56925,
+			"setores": {
+				"-10.6,18.0": 53610,
+				"-11.0,4.0": 51721,
+				"-14.0,-10.0": 55027,
+				"-5.6,18.4": 39506,
+				"0.0,0.0": 54695,
+				"0.0,16.0": 36747,
+				"0.0,28.0": 26501,
+				"11.4,0.2": 56925,
+				"12.0,-12.0": 49274,
+				"14.0,8.0": 53628,
+				"20.0,-3.0": 34259
+			},
+			"top_pior": [
+				[
+					3262,
+					"PracaCentral_madeira"
+				],
+				[
+					2644,
+					"PracaCentral_pedra"
+				],
+				[
+					1906,
+					"PracaCentralCil_metal"
+				],
+				[
+					1860,
+					"VegetacaoSetor_4_3"
+				],
+				[
+					1525,
+					"PracaCentralCil_madeira"
+				],
+				[
+					1468,
+					"PracaCentral_tecido"
+				],
+				[
+					1418,
+					"ArvoreNova_D_ipe"
+				],
+				[
+					1302,
+					"VegetacaoSetor_3_3"
+				],
+				[
+					1164,
+					"TreinoMadeira"
+				],
+				[
+					1140,
+					"Casa_mercador_madeira"
+				],
+				[
+					1128,
+					"Ferreiro_ocl_terreo_madeira"
+				],
+				[
+					936,
+					"PracaCentralCil_pedra"
+				],
+				[
+					780,
+					"Ferreiro_base_madeira"
+				],
+				[
+					696,
+					"PracaCentral_organico"
+				],
+				[
+					666,
+					"VegetacaoSetor_3_2"
+				],
+				[
+					636,
+					"Ferreiro_fundo_superior_madeira"
+				],
+				[
+					628,
+					"PracaCentral_metal"
+				],
+				[
+					612,
+					"Ferreiro_base_pedra"
+				]
+			],
+			"triangulos": 355374,
+			"tris_lod": 51212
+		},
+		"superior": {
+			"colisores": 379,
+			"luzes_omni": 40,
+			"nos_desenho": 1509,
+			"nos_lod": 111,
+			"setor_pior_local": [
+				11.3500003814697,
+				0.25
+			],
+			"setor_visivel_pior": 56925,
+			"setores": {
+				"-10.6,18.0": 53254,
+				"-11.0,4.0": 52307,
+				"-14.0,-10.0": 55027,
+				"-5.6,18.4": 39150,
+				"0.0,0.0": 54695,
+				"0.0,16.0": 36315,
+				"0.0,28.0": 25821,
+				"11.4,0.2": 56925,
+				"12.0,-12.0": 49274,
+				"14.0,8.0": 53628,
+				"20.0,-3.0": 34259
+			},
+			"top_pior": [
+				[
+					3262,
+					"PracaCentral_madeira"
+				],
+				[
+					2644,
+					"PracaCentral_pedra"
+				],
+				[
+					1906,
+					"PracaCentralCil_metal"
+				],
+				[
+					1860,
+					"VegetacaoSetor_4_3"
+				],
+				[
+					1525,
+					"PracaCentralCil_madeira"
+				],
+				[
+					1468,
+					"PracaCentral_tecido"
+				],
+				[
+					1418,
+					"ArvoreNova_D_ipe"
+				],
+				[
+					1302,
+					"VegetacaoSetor_3_3"
+				],
+				[
+					1164,
+					"TreinoMadeira"
+				],
+				[
+					1140,
+					"Casa_mercador_madeira"
+				],
+				[
+					1128,
+					"Ferreiro_ocl_terreo_madeira"
+				],
+				[
+					936,
+					"PracaCentralCil_pedra"
+				],
+				[
+					780,
+					"Ferreiro_base_madeira"
+				],
+				[
+					696,
+					"PracaCentral_organico"
+				],
+				[
+					666,
+					"VegetacaoSetor_3_2"
+				],
+				[
+					636,
+					"Ferreiro_fundo_superior_madeira"
+				],
+				[
+					628,
+					"PracaCentral_metal"
+				],
+				[
+					612,
+					"Ferreiro_base_pedra"
+				]
+			],
+			"triangulos": 355018,
+			"tris_lod": 51212
+		},
+		"terreo": {
+			"colisores": 379,
+			"luzes_omni": 40,
+			"nos_desenho": 1505,
+			"nos_lod": 111,
+			"setor_pior_local": [
+				11.3500003814697,
+				0.25
+			],
+			"setor_visivel_pior": 56925,
+			"setores": {
+				"-10.6,18.0": 54705,
+				"-11.0,4.0": 52649,
+				"-14.0,-10.0": 55027,
+				"-5.6,18.4": 40601,
+				"0.0,0.0": 54695,
+				"0.0,16.0": 37550,
+				"0.0,28.0": 25821,
+				"11.4,0.2": 56925,
+				"12.0,-12.0": 49274,
+				"14.0,8.0": 53628,
+				"20.0,-3.0": 34259
+			},
+			"top_pior": [
+				[
+					3262,
+					"PracaCentral_madeira"
+				],
+				[
+					2644,
+					"PracaCentral_pedra"
+				],
+				[
+					1906,
+					"PracaCentralCil_metal"
+				],
+				[
+					1860,
+					"VegetacaoSetor_4_3"
+				],
+				[
+					1525,
+					"PracaCentralCil_madeira"
+				],
+				[
+					1468,
+					"PracaCentral_tecido"
+				],
+				[
+					1418,
+					"ArvoreNova_D_ipe"
+				],
+				[
+					1302,
+					"VegetacaoSetor_3_3"
+				],
+				[
+					1164,
+					"TreinoMadeira"
+				],
+				[
+					1140,
+					"Casa_mercador_madeira"
+				],
+				[
+					1128,
+					"Ferreiro_ocl_terreo_madeira"
+				],
+				[
+					936,
+					"PracaCentralCil_pedra"
+				],
+				[
+					780,
+					"Ferreiro_base_madeira"
+				],
+				[
+					696,
+					"PracaCentral_organico"
+				],
+				[
+					666,
+					"VegetacaoSetor_3_2"
+				],
+				[
+					636,
+					"Ferreiro_fundo_superior_madeira"
+				],
+				[
+					628,
+					"PracaCentral_metal"
+				],
+				[
+					612,
+					"Ferreiro_base_pedra"
+				]
+			],
+			"triangulos": 356469,
+			"tris_lod": 51212
+		}
+	},
+	"zona_inicial": {
+		"alvos_arco": 4,
+		"arco_nivel": 1,
+		"arco_xp": 0,
+		"bonecos_treino": 5,
+		"dono_mercado": {
+			"altura": 2.7,
+			"compras": 0,
+			"conhecido": false,
+			"estado": "vender",
+			"modo": "dia",
+			"nome": "Dono do Mercado",
+			"vendas": 0
+		},
+		"dono_taberna": {
+			"altura": 2.7,
+			"conhecido": false,
+			"descansos": 0,
+			"estado": "caneca",
+			"modo": "dia",
+			"nome": "Dono da Taberna",
+			"refeicoes": 0
+		},
+		"equipamento_treino": 0,
+		"ferreiro": {
+			"altura": 2.8,
+			"conhecido": false,
+			"desgaste_equipamento": 0.0,
+			"estado": "martelar",
+			"forja_conhecida": false,
+			"nome": "Rui"
+		},
+		"interacoes": 3,
+		"marcos_visitados": 0,
+		"mercadores": 0,
+		"npcs_aguardando_modelagem": 17,
+		"npcs_ativos": 3,
+		"objetivo": 0,
+		"pesca": {
+			"capturas": 0,
+			"maior_peso": 0.0,
+			"nivel": 1,
+			"peixes_lago": 16,
+			"peixes_mochila": 0,
+			"xp": 0
+		},
+		"pontos_arco": 0,
+		"taberna": 1
+	}
+}

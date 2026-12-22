@@ -67,6 +67,10 @@ var _bateria_carregando := -1
 var _temp_bateria_c := -1.0
 var _temp_inicio := -1.0
 var _temp_max := -1.0
+var _temp_fim := -1.0
+var _escala_min := 1.0
+var _escala_mudancas := 0
+var _escala_ultima := -1.0
 var _termico := -1
 var _termico_max := -1
 var _bateria_t := 99.0
@@ -132,6 +136,10 @@ func _iniciar_sessao() -> void:
 	_bateria_fim = -1.0
 	_temp_inicio = -1.0
 	_temp_max = -1.0
+	_temp_fim = -1.0
+	_escala_min = 1.0
+	_escala_mudancas = 0
+	_escala_ultima = -1.0
 	_termico_max = -1
 	_bateria_t = 99.0
 	_reiniciar_janela()
@@ -290,6 +298,21 @@ func _process(delta: float) -> void:
 		_gravar_linhas(false)
 
 
+func _estado_termico() -> Dictionary:
+	# Quem sabe escala/MSAA/sombra/perfil é o sistema de
+	# produção (vilarejo_sistemas); sem ele, lê o viewport.
+	if _clima != null and _clima.has_method("get_estado_termico"):
+		var estado: Dictionary = _clima.call("get_estado_termico")
+		if not estado.is_empty():
+			return estado
+	var vp := get_viewport()
+	return {"perfil_termico": "padrao",
+		"escala_3d": vp.scaling_3d_scale if vp != null else 1.0,
+		"msaa_3d": int(vp.msaa_3d) if vp != null else 2,
+		"sombra_tamanho": 2048, "sombra_distancia_m": 58.0,
+		"economia_30_fps": false, "limite_fps": Engine.max_fps}
+
+
 func _cabecalho_csv() -> String:
 	return ",".join(["tempo_s", "fps", "quadro_medio_ms",
 		"quadro_p95_ms", "quadro_p99_ms", "quadro_pior_ms",
@@ -298,7 +321,9 @@ func _cabecalho_csv() -> String:
 		"hora_jogo", "fator_noite", "estacao", "clima",
 		"draw_calls", "primitivas", "objetos", "nos",
 		"memoria_mb", "vram_mb", "bateria_pct", "carregando",
-		"temp_bateria_c", "estado_termico"])
+		"temp_bateria_c", "estado_termico", "perfil_termico",
+		"escala_3d", "msaa_3d", "sombra_tamanho",
+		"sombra_distancia_m", "economia_30_fps", "limite_fps"])
 
 
 func _fechar_janela() -> void:
@@ -336,6 +361,13 @@ func _fechar_janela() -> void:
 			estacao = String(_clima.call("get_estacao_nome"))
 		if _clima.has_method("get_estado_nome"):
 			clima = String(_clima.call("get_estado_nome"))
+	var termico := _estado_termico()
+	var escala_atual := float(termico.get("escala_3d", 1.0))
+	_escala_min = minf(_escala_min, escala_atual)
+	if _escala_ultima >= 0.0 and not is_equal_approx(
+			_escala_ultima, escala_atual):
+		_escala_mudancas += 1
+	_escala_ultima = escala_atual
 	_linhas.append(",".join([
 		"%.1f" % _tempo_sessao, "%.1f" % fps,
 		"%.2f" % medio,
@@ -354,7 +386,14 @@ func _fechar_janela() -> void:
 		str(int(Performance.get_monitor(Performance.OBJECT_NODE_COUNT))),
 		"%.1f" % memoria_mb, "%.1f" % vram_mb,
 		"%.1f" % _bateria_pct, str(_bateria_carregando),
-		"%.1f" % _temp_bateria_c, str(_termico)]))
+		"%.1f" % _temp_bateria_c, str(_termico),
+		String(termico.get("perfil_termico", "padrao")),
+		"%.2f" % escala_atual,
+		str(int(termico.get("msaa_3d", 2))),
+		str(int(termico.get("sombra_tamanho", 2048))),
+		"%.0f" % float(termico.get("sombra_distancia_m", 58.0)),
+		str(1 if bool(termico.get("economia_30_fps", false)) else 0),
+		str(int(termico.get("limite_fps", Engine.max_fps)))]))
 	_linhas_por_gravar += 1
 	_reiniciar_janela()
 
@@ -433,6 +472,7 @@ func _amostrar_bateria() -> void:
 		if _temp_inicio < 0.0:
 			_temp_inicio = _temp_bateria_c
 		_temp_max = maxf(_temp_max, _temp_bateria_c)
+		_temp_fim = _temp_bateria_c
 	var energia: Object = _java_energia
 	if energia != null and wrapper.call("get_exception") == null:
 		var t := int(energia.call("getCurrentThermalStatus"))
@@ -510,6 +550,20 @@ func resumo() -> Dictionary:
 		"carregando": _bateria_carregando,
 		"temp_bateria_inicio_c": _temp_inicio,
 		"temp_bateria_max_c": _temp_max,
+		"temp_bateria_fim_c": _temp_fim,
+		"perfil_termico": String(_estado_termico().get(
+			"perfil_termico", "padrao")),
+		"escala_3d_min": snappedf(_escala_min, 0.01),
+		"escala_3d_final": snappedf(float(_estado_termico().get(
+			"escala_3d", 1.0)), 0.01),
+		"escala_3d_mudancas": _escala_mudancas,
+		"msaa_3d": int(_estado_termico().get("msaa_3d", 2)),
+		"sombra_tamanho": int(_estado_termico().get(
+			"sombra_tamanho", 2048)),
+		"sombra_distancia_m": float(_estado_termico().get(
+			"sombra_distancia_m", 58.0)),
+		"economia_30_fps": bool(_estado_termico().get(
+			"economia_30_fps", false)),
 		"estado_termico_max": nome_termico(_termico_max),
 		"meta_fps": 60,
 		"meta_ok": _total_quadros > 0 and p99 <= 16.7,
@@ -540,15 +594,26 @@ func resumo_texto(r: Dictionary) -> String:
 		int(r["primitivas_max"]), float(r["memoria_max_mb"]),
 		float(r["vram_max_mb"])])
 	if float(r["bateria_inicio_pct"]) >= 0.0:
-		linhas.append("Bateria %.0f%% -> %.0f%% (delta %.1f · %.1f%%/h) · temp max %.1f C · termico max %s" % [
+		linhas.append("Bateria %.0f%% -> %.0f%% (delta %.1f · %.1f%%/h) · temp %.1f -> %.1f C (max %.1f) · termico max %s" % [
 			float(r["bateria_inicio_pct"]),
 			float(r["bateria_fim_pct"]),
 			float(r["bateria_delta_pct"]),
 			float(r.get("bateria_pct_por_hora", -1.0)),
+			float(r["temp_bateria_inicio_c"]),
+			float(r.get("temp_bateria_fim_c", -1.0)),
 			float(r["temp_bateria_max_c"]),
 			String(r["estado_termico_max"])])
 	else:
 		linhas.append("Bateria/temperatura: indisponivel nesta plataforma")
+	linhas.append("Termico: perfil %s · escala 3D min %.0f%% final %.0f%% (%d mudancas) · MSAA %s · sombra %d/%.0f m · economia 30 FPS %s" % [
+		String(r.get("perfil_termico", "padrao")),
+		float(r.get("escala_3d_min", 1.0)) * 100.0,
+		float(r.get("escala_3d_final", 1.0)) * 100.0,
+		int(r.get("escala_3d_mudancas", 0)),
+		"4X" if int(r.get("msaa_3d", 2)) == 2 else "2X",
+		int(r.get("sombra_tamanho", 2048)),
+		float(r.get("sombra_distancia_m", 58.0)),
+		"ligada" if bool(r.get("economia_30_fps", false)) else "desligada"])
 	var lista: Array = r.get("travadas_lista", [])
 	if not lista.is_empty():
 		var partes: Array[String] = []

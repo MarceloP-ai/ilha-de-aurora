@@ -152,3 +152,10 @@ Resultado: ____ / ____ itens OK. Build testada: commit ________
 - [ ] Praça/mercado com respiro: barracas recuadas, menos festões/lampiões/bancos/floreiras, rotas livres
 - [ ] Dono do Mercado vende/pesa/arruma/cobre/dorme sem prender na barraca recuada
 - [ ] Noite legível com luz secundária mais baixa; marcos/NPCs leem primeiro
+
+## Pacote térmico parcial (build pós-térmico)
+- [ ] Padrão S24: 60 FPS, escala 3D 100%, MSAA 4X, sombra 2048/58 m; 120 FPS continua opcional
+- [ ] Sob carga sustentada a escala 3D desce 100→90→85% sem HUD perder nitidez e volta devagar
+- [ ] Economia 30 FPS nas Configurações persiste ao fechar/reabrir; perfil economia MSAA 2X, sombra 1024/45 m, escala até 90%
+- [ ] Prova aparelho 15–20 min mesma rota (frio, bateria 40–80%, sem carregar, brilho fixo): exportar log com FPS médio/p95/p99, bateria %/h, temperatura inicial/final/máxima, escala/MSAA/sombra/perfil
+- [ ] Sem corte de sombra visível nem serrilhado inaceitável em economia; comparar temperatura máxima e bateria %/h antes/depois
