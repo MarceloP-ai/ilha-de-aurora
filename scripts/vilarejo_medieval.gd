@@ -11742,8 +11742,13 @@ func _rui_criar() -> void:
 		var palpebra_listas: Dictionary = {}
 		_rui_cx(palpebra_listas, "pele", Vector3.ZERO,
 			Vector3(0.20, 0.26, 0.045), pele)
-		_rui_cx(palpebra_listas, "pele", Vector3(0, -0.115, 0.012),
-			Vector3(0.20, 0.035, 0.04), pele_escura)
+		# Faixa inferior recuada 4 mm: a frente ficava a
+		# 0,5 mm da sobrancelha (coplanar a piscar, auditoria
+		# 22/23); agora separa 4,5 mm dela e 3 mm da pupila.
+		# Largura 0,196 separa também as laterais da pálpebra,
+		# sem mudar rosto/cabeça/cabelo aprovados.
+		_rui_cx(palpebra_listas, "pele", Vector3(0, -0.115, 0.008),
+			Vector3(0.196, 0.035, 0.04), pele_escura)
 		_rui_fundir(palpebra_listas, palpebra, "RuiPalpebraMalha")
 		palpebra.scale = Vector3(1.0, 0.12, 1.0)
 		rui_olhos.append(olho)
