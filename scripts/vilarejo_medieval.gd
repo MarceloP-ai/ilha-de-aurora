@@ -11136,7 +11136,7 @@ func _fer_livre_nivel(nivel: String) -> Callable:
 ## clara/escura, materiais foscos dosados e olho brilhante.
 ## Sem cilindros/esferas facetados, sem pirâmides-mecha e sem
 ## atlas procedural no personagem. Caixas fundidas por pivô +
-## destino + cor em MultiMeshInstance3D; olhos, pupilas,
+## destino + cor em ArrayMesh; olhos, pupilas,
 ## pálpebras, sobrancelhas e boca em nós próprios.
 ## Identidade do modelo do ZIP do Marcelo traduzida para essa
 ## linguagem; base/bigorna/balde do isométrico são cenário/props.
@@ -11182,19 +11182,28 @@ func _rui_cx(listas: Dictionary, destino: String, pos: Vector3,
 func _rui_fundir(listas: Dictionary, pai: Node, prefixo: String) -> Array:
 	# Fusão por pivô+destino+cor em ArrayMesh com remoção de
 	# faces internas (amostras dentro de outra caixa do mesmo
-	# pivô) e da face inferior (câmara isométrica nunca vê de
-	# baixo): mesmo modelo aprovado, menos triângulos reais.
+	# pivô): mesmo modelo aprovado, menos triângulos reais.
+	# Auditoria de texturas 2026-12-22: a face inferior entra
+	# (braços/ferramentas rodam e expõem o lado de baixo) e o
+	# winding é o frontal do Godot (horário visto de fora);
+	# antes todos os triângulos estavam invertidos e só as
+	# faces internas distantes eram desenhadas.
 	var criadas: Array = []
 	var pecas := 0
 	var tris := 0
 	var todas: Array = []
 	for chave_t in listas:
 		for item_t in listas[chave_t]["itens"]:
-			todas.append(item_t)
+			var t_pos: Vector3 = item_t[0]
+			var t_tam: Vector3 = item_t[1]
+			todas.append([item_t, t_pos, t_tam,
+				Basis.from_euler(item_t[2]).inverse(),
+				t_tam.length() * 0.5])
 	var faces := [
 		[Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1)],
 		[Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, -1)],
 		[Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(1, 0, 0)],
+		[Vector3(0, -1, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0)],
 		[Vector3(0, 0, 1), Vector3(0, 1, 0), Vector3(-1, 0, 0)],
 		[Vector3(0, 0, -1), Vector3(0, 1, 0), Vector3(1, 0, 0)],
 	]
@@ -11215,26 +11224,34 @@ func _rui_fundir(listas: Dictionary, pai: Node, prefixo: String) -> Array:
 			var base := Basis.from_euler(rot)
 			for face in faces:
 				var n_local: Vector3 = face[0]
+				# Fundo de cabelo/olho nunca é exposto pelas
+				# poses (cabeça não vira ao contrário): poupa
+				# triângulos sem abrir o modelo.
+				if n_local.y < -0.9 and (destino in ["cabelo", "olho", "calca"] or prefixo in ["RuiTroncoMalha", "RuiQuadril"]):
+					continue
 				var u_local: Vector3 = face[1]
 				var v_local: Vector3 = face[2]
 				var meio := tam * 0.5
 				var centro_face := pos + base * (n_local * meio)
 				var eixo_u := base * (u_local * meio)
 				var eixo_v := base * (v_local * meio)
-				# Face interna? 9 amostras dentro de outra caixa.
+				# Face interna? 9 amostras, bordas incluídas,
+				# dentro de outra caixa do mesmo pivô.
 				var interna := true
-				for fu in [-0.6, 0.0, 0.6]:
-					for fv in [-0.6, 0.0, 0.6]:
+				for fu in [-0.9, 0.0, 0.9]:
+					for fv in [-0.9, 0.0, 0.9]:
 						var amostra: Vector3 = centro_face + eixo_u * fu \
 							+ eixo_v * fv + base * n_local * 0.004
 						var dentro := false
 						for outra in todas:
-							if outra == item:
+							if outra[0] == item:
 								continue
-							var o_pos: Vector3 = outra[0]
-							var o_tam: Vector3 = outra[1]
-							var o_base := Basis.from_euler(outra[2])
-							var local: Vector3 = o_base.inverse() \
+							var o_pos: Vector3 = outra[1]
+							if amostra.distance_squared_to(o_pos) \
+									> pow(float(outra[4]) + 0.01, 2.0):
+								continue
+							var o_tam: Vector3 = outra[2]
+							var local: Vector3 = outra[3] \
 								* (amostra - o_pos)
 							if absf(local.x) <= o_tam.x * 0.5 \
 									and absf(local.y) <= o_tam.y * 0.5 \
@@ -11260,8 +11277,8 @@ func _rui_fundir(listas: Dictionary, pai: Node, prefixo: String) -> Array:
 					normais.append(normal)
 					uvs.append(Vector2.ZERO)
 				indices.append_array(PackedInt32Array([
-					base_idx, base_idx + 1, base_idx + 2,
-					base_idx, base_idx + 2, base_idx + 3]))
+					base_idx, base_idx + 2, base_idx + 1,
+					base_idx, base_idx + 3, base_idx + 2]))
 		if indices.is_empty():
 			continue
 		tris += indices.size() / 3
@@ -11532,7 +11549,7 @@ func _rui_criar() -> void:
 	_rui_cx(cabeca, "cabelo", Vector3(0, 0.16, -0.38),
 		Vector3(0.74, 0.16, 0.12), cabelo_claro)
 	for sx in [-1.0, 1.0]:
-		_rui_cx(cabeca, "cabelo", Vector3(sx * 0.465, 0.50, -0.14),
+		_rui_cx(cabeca, "cabelo", Vector3(sx * 0.455, 0.50, -0.14),
 			Vector3(0.11, 0.52, 0.50), cabelo)
 		_rui_cx(cabeca, "cabelo", Vector3(sx * 0.45, 0.34, 0.16),
 			Vector3(0.08, 0.20, 0.14), cabelo_escuro)
@@ -11604,7 +11621,7 @@ func _rui_criar() -> void:
 			Vector3(0.062, 0.115, 0.03), pupila_cor)
 		_rui_fundir(pupila_listas, pupila, "RuiPupilaMalha")
 		var brilho_listas: Dictionary = {}
-		_rui_cx(brilho_listas, "olho", Vector3(-0.018, 0.035, 0.062),
+		_rui_cx(brilho_listas, "olho", Vector3(-0.016, 0.035, 0.062),
 			Vector3(0.028, 0.04, 0.018), branco)
 		_rui_fundir(brilho_listas, pupila, "RuiBrilhoMalha")
 		var palpebra := _rui_pivo(olho, "RuiPalpebra",
@@ -11613,7 +11630,7 @@ func _rui_criar() -> void:
 		_rui_cx(palpebra_listas, "pele", Vector3.ZERO,
 			Vector3(0.145, 0.185, 0.045), pele)
 		_rui_cx(palpebra_listas, "pele", Vector3(0, -0.085, 0.012),
-			Vector3(0.145, 0.035, 0.04), pele_escura)
+			Vector3(0.15, 0.035, 0.04), pele_escura)
 		_rui_fundir(palpebra_listas, palpebra, "RuiPalpebraMalha")
 		palpebra.scale = Vector3(1.0, 0.12, 1.0)
 		rui_olhos.append(olho)
@@ -19954,8 +19971,9 @@ func _tab_auditar() -> void:
 	for no_malha in tab_no.find_children("*", "MeshInstance3D", true, false):
 		var mi := no_malha as MeshInstance3D
 		if mi.mesh == null or String(mi.name).begins_with("Fogo") \
+				or String(mi.name).begins_with("DonoTaberna") \
 				or String(mi.name).contains("_agua"):
-			continue
+			continue  # dono: cor chapada do método Nino
 		malhas_taberna += 1
 		var mat := mi.material_override as StandardMaterial3D
 		if mat == null or mat.albedo_texture == null:
@@ -20119,10 +20137,12 @@ func _rui_auditar() -> void:
 	for i in 113:
 		_rui_definir_tempo(float(i) * 0.25, true, 0.0)
 		var cabeca_mundo := rui_cabeca.global_position + Vector3(0, 0.35, 0)
-		for no_malha2 in rui_no.find_children("*", "MultiMeshInstance3D",
+		for no_malha2 in rui_no.find_children("*", "MeshInstance3D",
 				true, false):
-			var mi2 := no_malha2 as MultiMeshInstance3D
-			var caixa2 := mi2.custom_aabb
+			var mi2 := no_malha2 as MeshInstance3D
+			if not mi2.is_visible_in_tree() or mi2.mesh == null:
+				continue
+			var caixa2 := mi2.mesh.get_aabb()
 			var min_y := 999.0
 			for ix2 in [0.0, 1.0]:
 				for iy2 in [0.0, 1.0]:
@@ -22386,7 +22406,7 @@ func _auditar() -> Dictionary:
 		"SobrancelhaDireita", "SombraContato", "SombraPeixe",
 		"OndulacaoLago", "BoiaVermelha", "BoiaBranca",
 		"LinhaPesca", "CorpoPeixeFundido", "CaudaPeixeFundida",
-		"Rui", "DonoMercado"]
+		"Rui", "DonoMercado", "DonoTaberna", "NovoVisual"]
 	var sem_textura := {}
 	var com_textura := 0
 	for no_t in find_children("*", "MeshInstance3D", true, false):

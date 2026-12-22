@@ -22,6 +22,11 @@ Sessão longa instrumentada: ver `docs/PROVA_APARELHO.md`
 - [ ] NPCs auditados 2026-12-22: mercado listras do avental,
       olhos/nariz/orelha no perfil; taberna e Rui leitura
       dia/noite à distância de jogo
+- [ ] Texturas personagens 2026-12-22: Rui/mercado sólidos de
+      frente/lado/costas/3/4 sem interior oco ao martelar,
+      pesar, cobrir, sentar e dormir; taberna/mercado de
+      olhos fechados a dormir; Nino/taberna sem cintilação
+      em lenço/mochila/colete/avental; FPS praça/loja
 - [ ] Começa no portão sul, objetivo da taberna, sem praia/naufrágio
 - [ ] Save antigo migra e continua no vilarejo
 - [ ] Praça/mercado/fonte, catedral por dentro, Taberna do Lume

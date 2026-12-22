@@ -100,47 +100,123 @@ func _cx(listas: Dictionary, destino: String, pos: Vector3,
 	(listas[chave]["itens"] as Array).append([pos, tam, rot])
 
 func _fundir(listas: Dictionary, pai: Node, prefixo: String) -> Array:
+	# Fusão por pivô+destino+cor em ArrayMesh com remoção de
+	# faces internas (amostras dentro de outra caixa do mesmo
+	# pivô): mesmo modelo aprovado, menos triângulos reais.
+	# Auditoria de texturas 2026-12-22: mesma fusão ArrayMesh
+	# do mercado (face inferior incluída, winding frontal do
+	# Godot) em vez de BoxMesh completo por caixa: mesmo
+	# modelo aprovado, menos triângulos no setor.
 	var criadas: Array = []
+	var todas: Array = []
+	for chave_t in listas:
+		for item_t in listas[chave_t]["itens"]:
+			var t_pos: Vector3 = item_t[0]
+			var t_tam: Vector3 = item_t[1]
+			todas.append([item_t, t_pos, t_tam,
+				Basis.from_euler(item_t[2]).inverse(),
+				t_tam.length() * 0.5])
+	var faces := [
+		[Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1)],
+		[Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, -1)],
+		[Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(1, 0, 0)],
+		[Vector3(0, -1, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0)],
+		[Vector3(0, 0, 1), Vector3(0, 1, 0), Vector3(-1, 0, 0)],
+		[Vector3(0, 0, -1), Vector3(0, 1, 0), Vector3(1, 0, 0)],
+	]
 	for chave in listas:
 		var grupo: Dictionary = listas[chave]
 		var destino: String = grupo["destino"]
 		var cor: Color = grupo["cor"]
 		var itens: Array = grupo["itens"]
 		info["caixas"] = int(info["caixas"]) + itens.size()
-		info["triangulos"] = int(info["triangulos"]) + itens.size() * 12
 		(info["destinos"] as Dictionary)[destino] = true
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		var mesh := BoxMesh.new()
-		mesh.size = Vector3.ONE
-		mesh.material = _mat(destino, cor)
-		mm.mesh = mesh
-		mm.instance_count = itens.size()
-		var limites := AABB()
-		var primeiro := true
-		for i in itens.size():
-			var pos: Vector3 = itens[i][0]
-			var tam: Vector3 = itens[i][1]
-			var rot: Vector3 = itens[i][2]
-			var base := Basis.from_euler(rot) * Basis.from_scale(tam)
-			mm.set_instance_transform(i, Transform3D(base, pos))
-			for ix in [-0.5, 0.5]:
-				for iy in [-0.5, 0.5]:
-					for iz in [-0.5, 0.5]:
-						var canto := pos + base * Vector3(ix, iy, iz)
-						if primeiro:
-							limites = AABB(canto, Vector3.ZERO)
-							primeiro = false
-						else:
-							limites = limites.expand(canto)
-		var mmi := MultiMeshInstance3D.new()
-		mmi.name = prefixo + "_" + destino + "_" + str(criadas.size())
-		mmi.set_meta("dono_destino", destino)
-		mmi.multimesh = mm
-		mmi.custom_aabb = limites
-		mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		pai.add_child(mmi)
-		criadas.append(mmi)
+		var verts := PackedVector3Array()
+		var normais := PackedVector3Array()
+		var uvs := PackedVector2Array()
+		var indices := PackedInt32Array()
+		for item in itens:
+			var pos: Vector3 = item[0]
+			var tam: Vector3 = item[1]
+			var rot: Vector3 = item[2]
+			var base := Basis.from_euler(rot)
+			for face in faces:
+				var n_local: Vector3 = face[0]
+				# Fundo de cabelo/olho nunca é exposto pelas
+				# poses (cabeça não vira ao contrário): poupa
+				# triângulos sem abrir o modelo.
+				if n_local.y < -0.9 and (destino in ["cabelo", "olho", "barba", "metal", "tecido"] or prefixo in ["TroncoMalha", "Quadril"]):
+					continue
+				var u_local: Vector3 = face[1]
+				var v_local: Vector3 = face[2]
+				var meio := tam * 0.5
+				var centro_face := pos + base * (n_local * meio)
+				var eixo_u := base * (u_local * meio)
+				var eixo_v := base * (v_local * meio)
+				# Face interna? 9 amostras, bordas incluídas,
+				# dentro de outra caixa do mesmo pivô.
+				var interna := true
+				for fu in [-0.9, 0.0, 0.9]:
+					for fv in [-0.9, 0.0, 0.9]:
+						var amostra: Vector3 = centro_face + eixo_u * fu \
+							+ eixo_v * fv + base * n_local * 0.004
+						var dentro := false
+						for outra in todas:
+							if outra[0] == item:
+								continue
+							var o_pos: Vector3 = outra[1]
+							if amostra.distance_squared_to(o_pos) \
+									> pow(float(outra[4]) + 0.01, 2.0):
+								continue
+							var o_tam: Vector3 = outra[2]
+							var local: Vector3 = outra[3] \
+								* (amostra - o_pos)
+							if absf(local.x) <= o_tam.x * 0.5 \
+									and absf(local.y) <= o_tam.y * 0.5 \
+									and absf(local.z) <= o_tam.z * 0.5:
+								dentro = true
+								break
+						if not dentro:
+							interna = false
+							break
+					if not interna:
+						break
+				if interna:
+					continue
+				var normal := (base * n_local).normalized()
+				var cantos := [
+					centro_face - eixo_u - eixo_v,
+					centro_face + eixo_u - eixo_v,
+					centro_face + eixo_u + eixo_v,
+					centro_face - eixo_u + eixo_v]
+				var base_idx := verts.size()
+				for canto in cantos:
+					verts.append(canto)
+					normais.append(normal)
+					uvs.append(Vector2.ZERO)
+				indices.append_array(PackedInt32Array([
+					base_idx, base_idx + 2, base_idx + 1,
+					base_idx, base_idx + 3, base_idx + 2]))
+		if indices.is_empty():
+			continue
+		info["triangulos"] = int(info["triangulos"]) \
+			+ indices.size() / 3
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		arrays[Mesh.ARRAY_NORMAL] = normais
+		arrays[Mesh.ARRAY_TEX_UV] = uvs
+		arrays[Mesh.ARRAY_INDEX] = indices
+		var malha := ArrayMesh.new()
+		malha.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		malha.surface_set_material(0, _mat(destino, cor))
+		var mi := MeshInstance3D.new()
+		mi.name = "DonoTaberna_" + prefixo + "_" + destino + "_" + str(criadas.size())
+		mi.set_meta("dono_destino", destino)
+		mi.mesh = malha
+		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		pai.add_child(mi)
+		criadas.append(mi)
 		info["nos_malha"] = int(info["nos_malha"]) + 1
 	return criadas
 
@@ -173,8 +249,8 @@ func construir() -> void:
 		_cx(bota, "calca", Vector3(0, -0.16, 0), Vector3(0.33, 0.34, 0.38), CALCA_ESCURA)
 		_cx(bota, "couro", Vector3(0, -0.40, 0), Vector3(0.40, 0.20, 0.44), BOTA)
 		_cx(bota, "couro", Vector3(0, -0.32, 0.20), Vector3(0.28, 0.07, 0.08), BOTA_ESCURA)
-		_cx(bota, "couro", Vector3(0, -0.58, 0.07), Vector3(0.39, 0.18, 0.58), BOTA)
-		_cx(bota, "couro", Vector3(0, -0.58, 0.33), Vector3(0.35, 0.16, 0.10), BOTA_ESCURA)
+		_cx(bota, "couro", Vector3(0, -0.576, 0.07), Vector3(0.39, 0.18, 0.58), BOTA)
+		_cx(bota, "couro", Vector3(0, -0.576, 0.33), Vector3(0.35, 0.16, 0.10), BOTA_ESCURA)
 		_cx(bota, "couro", Vector3(0, -0.645, 0.07), Vector3(0.41, 0.05, 0.62), BOTA_ESCURA)
 		_fundir(bota, canela, "Bota")
 		pernas.append(perna)
@@ -200,7 +276,7 @@ func construir() -> void:
 	# Colete marrom: costas inteiras, laterais e bordas frontais
 	# ao lado do avental (leitura da folha de costas/lado).
 	_cx(t, "colete", Vector3(0, 0.24, -0.34), Vector3(1.10, 0.76, 0.10), COLETE)
-	_cx(t, "colete", Vector3(0, -0.10, -0.35), Vector3(1.04, 0.12, 0.10), COLETE_ESCURO)
+	_cx(t, "colete", Vector3(0, -0.10, -0.355), Vector3(1.04, 0.12, 0.10), COLETE_ESCURO)
 	_cx(t, "colete", Vector3(0, 0.24, -0.40), Vector3(0.07, 0.68, 0.04), COLETE_ESCURO)
 	_cx(t, "colete", Vector3(0, 0.54, -0.40), Vector3(0.96, 0.10, 0.04), COLETE_ESCURO)
 	_cx(t, "colete", Vector3(0.22, 0.04, -0.405), Vector3(0.30, 0.22, 0.03), COLETE_ESCURO, Vector3(0, 0, 0.08))
@@ -214,7 +290,7 @@ func construir() -> void:
 			Vector3(0.16, 0.74, 0.62), COLETE)
 		_cx(t, "colete", Vector3(sx * 0.53, 0.24, 0.32),
 			Vector3(0.17, 0.72, 0.09), COLETE_ESCURO)
-		_cx(t, "colete", Vector3(sx * 0.45, 0.60, 0),
+		_cx(t, "colete", Vector3(sx * 0.45, 0.605, 0),
 			Vector3(0.30, 0.10, 0.64), COLETE)
 	# Cinto largo em volta + fivela de latao com miolo e pino.
 	_cx(t, "couro", Vector3(0, -0.04, 0.43), Vector3(1.04, 0.17, 0.09), CINTO)
@@ -260,7 +336,7 @@ func construir() -> void:
 	_cx(pano_l, "tecido", Vector3(0.06, -0.24, 0.02), Vector3(0.14, 0.52, 0.05), PANO, Vector3(0, 0, -0.05))
 	_cx(pano_l, "tecido", Vector3(0.02, -0.14, 0.055), Vector3(0.11, 0.30, 0.04), PANO)
 	_cx(pano_l, "tecido", Vector3(0, -0.42, 0.01), Vector3(0.26, 0.06, 0.055), PANO_LISTRA)
-	_cx(pano_l, "tecido", Vector3(0.01, -0.30, 0.06), Vector3(0.24, 0.035, 0.03), PANO_LISTRA)
+	_cx(pano_l, "tecido", Vector3(0.01, -0.30, 0.065), Vector3(0.24, 0.035, 0.03), PANO_LISTRA)  # 5 mm à frente: sem z-fighting
 	_cx(pano_l, "tecido", Vector3(0.05, -0.30, 0.055), Vector3(0.15, 0.04, 0.045), PANO_LISTRA)
 	_fundir(pano_l, pano, "PanoMalha")
 	# Chave grande dourada no cinto (acessorio de funcao):
@@ -478,8 +554,8 @@ func construir() -> void:
 	caneca.scale = Vector3.ONE * 1.12
 	var can: Dictionary = {}
 	_cx(can, "madeira", Vector3.ZERO, Vector3(0.26, 0.34, 0.26), MADEIRA_CANECA)
-	_cx(can, "madeira", Vector3(0, 0.13, 0), Vector3(0.29, 0.07, 0.29), BOTA_ESCURA)
-	_cx(can, "madeira", Vector3(0, -0.13, 0), Vector3(0.29, 0.07, 0.29), BOTA_ESCURA)
+	_cx(can, "couro", Vector3(0, 0.13, 0), Vector3(0.29, 0.07, 0.29), BOTA_ESCURA)  # cinta escura da caneca
+	_cx(can, "couro", Vector3(0, -0.13, 0), Vector3(0.29, 0.07, 0.29), BOTA_ESCURA)
 	_cx(can, "tecido", Vector3(0, 0.20, 0), Vector3(0.24, 0.08, 0.24), ESPUMA)
 	_cx(can, "tecido", Vector3(0.05, 0.25, 0.03), Vector3(0.13, 0.06, 0.13), ESPUMA)
 	for sy in [-0.09, 0.09]:
@@ -696,7 +772,11 @@ func aplicar_pose(estado: String, fase: float,
 	elif estado == "reacao_sono":
 		fechar = maxf(fechar, 0.62)
 	for i in palpebras.size():
+		# Desce ao fechar (como o Rui): só escalar deixava
+		# metade do branco exposta a piscar/dormir.
 		(palpebras[i] as Node3D).scale.y = fechar
+		(palpebras[i] as Node3D).position.y = 0.095 \
+			* clampf((1.06 - fechar) / 0.94, 0.0, 1.0)
 		(pupilas[i] as Node3D).visible = fechar < 0.85
 		(pupilas[i] as Node3D).position.x = \
 			clampf(olhar_y, -0.6, 0.6) * 0.030 \
@@ -715,8 +795,7 @@ func aplicar_pose(estado: String, fase: float,
 
 
 func aabb_cabeca() -> AABB:
-	# AABB mundial do conjunto da cabeça (cabelo/barba incluídos),
-	# mesmo critério da prévia aprovada.
+	# AABB mundial do conjunto da cabeça (cabelo/barba incluídos), mesmo critério da prévia.
 	var resultado := AABB()
 	var primeiro := true
 	if cabeca == null:
@@ -726,15 +805,12 @@ func aabb_cabeca() -> AABB:
 		var n: Node = pilha.pop_back()
 		for filho in n.get_children():
 			pilha.append(filho)
-		if n is MultiMeshInstance3D:
-			var mmi := n as MultiMeshInstance3D
-			if mmi.multimesh == null:
+		if n is MeshInstance3D:
+			var mi := n as MeshInstance3D
+			if mi.mesh == null:
 				continue
-			for i in mmi.multimesh.instance_count:
-				var caixa := AABB(Vector3(-0.5, -0.5, -0.5), Vector3.ONE)
-				var global_caixa: AABB = mmi.global_transform \
-					* mmi.multimesh.get_instance_transform(i) * caixa
-				resultado = global_caixa if primeiro \
-					else resultado.merge(global_caixa)
-				primeiro = false
+			var global_caixa: AABB = mi.global_transform * mi.get_aabb()
+			resultado = global_caixa if primeiro \
+				else resultado.merge(global_caixa)
+			primeiro = false
 	return resultado

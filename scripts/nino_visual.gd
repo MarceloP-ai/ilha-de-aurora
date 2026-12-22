@@ -29,9 +29,9 @@ extends RefCounted
 ## Os olhos continuam nos nós OlhoEsquerdo/Direito (o piscar em
 ## código escala esses nós), agora branco + pupila.
 ##
-## Fusão: as caixas são agrupadas por pivô + cor num
-## MultiMeshInstance3D (caixa unitária escalada por instância),
-## para o personagem não custar uma draw call por caixa. Olhos e
+## Fusão: as caixas são agrupadas por pivô + cor num ArrayMesh
+## com faces internas removidas, para o personagem não custar
+## uma draw call por caixa. Olhos e
 ## sobrancelhas ficam nós próprios (piscar/expressão).
 ##
 ## Paleta amostrada das amostras da folha de referência.
@@ -94,34 +94,103 @@ static func _caixa(pai: Node3D, _nome: String, pos: Vector3, tam: Vector3, cor: 
 	(_grupos[chave]["itens"] as Array).append([pos, tam])
 	_total_caixas += 1
 
-## Cria um MultiMeshInstance3D por pivô + cor com as caixas
-## acumuladas. Devolve o número de grupos criados.
+## Cria um ArrayMesh por pivô + cor com as caixas acumuladas,
+## removendo faces internas (9 amostras, bordas incluídas,
+## dentro de outra caixa do mesmo pivô). Auditoria de texturas
+## 2026-12-22: mesmo modelo aprovado, menos triângulos no
+## setor; face inferior incluída e winding frontal do Godot.
 static func _fundir() -> int:
 	var criados := 0
+	var por_pai := {}
+	for chave in _grupos:
+		var pai_id: int = (_grupos[chave]["pai"] as Node3D).get_instance_id()
+		if not por_pai.has(pai_id):
+			por_pai[pai_id] = []
+		for item_t in _grupos[chave]["itens"]:
+			(por_pai[pai_id] as Array).append(item_t)
+	var faces := [
+		[Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1)],
+		[Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, -1)],
+		[Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(1, 0, 0)],
+		[Vector3(0, -1, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0)],
+		[Vector3(0, 0, 1), Vector3(0, 1, 0), Vector3(-1, 0, 0)],
+		[Vector3(0, 0, -1), Vector3(0, 1, 0), Vector3(1, 0, 0)],
+	]
 	for chave in _grupos:
 		var grupo: Dictionary = _grupos[chave]
 		var pai: Node3D = grupo["pai"]
 		var itens: Array = grupo["itens"]
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		var mesh := BoxMesh.new()
-		mesh.size = Vector3.ONE
-		mesh.material = _mat(grupo["cor"])
-		mm.mesh = mesh
-		mm.instance_count = itens.size()
-		var limites := AABB()
-		for i in range(itens.size()):
-			var pos: Vector3 = itens[i][0]
-			var tam: Vector3 = itens[i][1]
-			mm.set_instance_transform(i, Transform3D(Basis.from_scale(tam), pos))
-			var caixa := AABB(pos - tam * 0.5, tam)
-			limites = caixa if i == 0 else limites.merge(caixa)
-		var mmi := MultiMeshInstance3D.new()
-		mmi.name = "NovoVisual" + str(criados)
-		mmi.multimesh = mm
-		mmi.custom_aabb = limites
-		mmi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-		pai.add_child(mmi)
+		var todas: Array = por_pai[pai.get_instance_id()]
+		var verts := PackedVector3Array()
+		var normais := PackedVector3Array()
+		var uvs := PackedVector2Array()
+		var indices := PackedInt32Array()
+		for item in itens:
+			var pos: Vector3 = item[0]
+			var tam: Vector3 = item[1]
+			var meio := tam * 0.5
+			for face in faces:
+				var n_local: Vector3 = face[0]
+				if n_local.y < -0.9 and grupo["cor"] in [CABELO, CABELO_CLARO, CAMISA, CAMISA_ESCURA, LENCO, LENCO_ESCURO, CINTO, METAL, CALCA, MOCHILA_ESCURA, ROLO, BOTA, BOCA, PELE_ESCURA]:
+					continue  # fundo do cabelo nunca é exposto
+				var u_local: Vector3 = face[1]
+				var v_local: Vector3 = face[2]
+				var centro_face := pos + n_local * meio
+				var eixo_u := u_local * meio
+				var eixo_v := v_local * meio
+				var interna := true
+				for fu in [-0.9, 0.0, 0.9]:
+					for fv in [-0.9, 0.0, 0.9]:
+						var amostra: Vector3 = centro_face + eixo_u * fu \
+							+ eixo_v * fv + n_local * 0.004
+						var dentro := false
+						for outra in todas:
+							if outra == item:
+								continue
+							var o_pos: Vector3 = outra[0]
+							var o_tam: Vector3 = outra[1]
+							var local: Vector3 = amostra - o_pos
+							if absf(local.x) <= o_tam.x * 0.5 \
+									and absf(local.y) <= o_tam.y * 0.5 \
+									and absf(local.z) <= o_tam.z * 0.5:
+								dentro = true
+								break
+						if not dentro:
+							interna = false
+							break
+					if not interna:
+						break
+				if interna:
+					continue
+				var cantos := [
+					centro_face - eixo_u - eixo_v,
+					centro_face + eixo_u - eixo_v,
+					centro_face + eixo_u + eixo_v,
+					centro_face - eixo_u + eixo_v]
+				var base_idx := verts.size()
+				for canto in cantos:
+					verts.append(canto)
+					normais.append(n_local)
+					uvs.append(Vector2.ZERO)
+				indices.append_array(PackedInt32Array([
+					base_idx, base_idx + 2, base_idx + 1,
+					base_idx, base_idx + 3, base_idx + 2]))
+		if indices.is_empty():
+			continue
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts
+		arrays[Mesh.ARRAY_NORMAL] = normais
+		arrays[Mesh.ARRAY_TEX_UV] = uvs
+		arrays[Mesh.ARRAY_INDEX] = indices
+		var malha := ArrayMesh.new()
+		malha.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		malha.surface_set_material(0, _mat(grupo["cor"]))
+		var mi := MeshInstance3D.new()
+		mi.name = "NovoVisual" + str(criados)
+		mi.mesh = malha
+		mi.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		pai.add_child(mi)
 		criados += 1
 	_grupos.clear()
 	return criados
@@ -168,7 +237,7 @@ static func aplicar(nino: Node3D) -> int:
 	# pequeno e ponta curta em V com dobra (antes lia
 	# massa laranja cobrindo o peito). ---
 	_caixa(corpo, "NovoLencoVolta", Vector3(0, 0.63, 0.01), Vector3(0.48, 0.09, 0.38), LENCO)
-	_caixa(corpo, "NovoLencoVoltaDobra", Vector3(0, 0.585, 0.03), Vector3(0.42, 0.04, 0.36), LENCO_ESCURO)
+	_caixa(corpo, "NovoLencoVoltaDobra", Vector3(0, 0.585, 0.035), Vector3(0.42, 0.04, 0.36), LENCO_ESCURO)
 	_caixa(corpo, "NovoLencoNo", Vector3(0, 0.575, 0.225), Vector3(0.13, 0.08, 0.05), LENCO_ESCURO)
 	_caixa(corpo, "NovoLencoPonta1", Vector3(0, 0.505, 0.22), Vector3(0.22, 0.07, 0.03), LENCO)
 	_caixa(corpo, "NovoLencoPonta2", Vector3(0, 0.445, 0.22), Vector3(0.14, 0.06, 0.03), LENCO_ESCURO)
@@ -181,7 +250,7 @@ static func aplicar(nino: Node3D) -> int:
 	_caixa(corpo, "NovaMochilaBotao", Vector3(0, 0.335, -0.555), Vector3(0.06, 0.06, 0.02), METAL)
 	# Rolo de tecido preso no topo da mochila.
 	_caixa(corpo, "NovoRoloTecido", Vector3(0, 0.72, -0.38), Vector3(0.50, 0.11, 0.22), ROLO)
-	_caixa(corpo, "NovoRoloTecidoMeio", Vector3(0, 0.73, -0.38), Vector3(0.34, 0.13, 0.24), ROLO)
+	_caixa(corpo, "NovoRoloTecidoMeio", Vector3(0, 0.735, -0.38), Vector3(0.34, 0.13, 0.24), ROLO)
 	for rx in [-0.15, 0.15]:
 		_caixa(corpo, "NovaTiraRolo", Vector3(rx, 0.725, -0.38), Vector3(0.06, 0.14, 0.25), MOCHILA_ESCURA)
 	for lado in [-1.0, 1.0]:
@@ -327,7 +396,7 @@ static func aplicar(nino: Node3D) -> int:
 		canela.add_child(tornozelo)
 		# Bota com cano, tira, biqueira e sola escura grossa.
 		_caixa(tornozelo, "NovaBota" + s, Vector3(0, 0.0, 0.02), Vector3(0.27, 0.09, 0.38), BOTA)
-		_caixa(tornozelo, "NovaBotaBiqueira" + s, Vector3(0, 0.0, 0.19), Vector3(0.25, 0.09, 0.05), BOTA_ESCURA)
+		_caixa(tornozelo, "NovaBotaBiqueira" + s, Vector3(0, 0.004, 0.19), Vector3(0.25, 0.09, 0.05), BOTA_ESCURA)
 		_caixa(tornozelo, "NovaBotaSola" + s, Vector3(0, -0.04, 0.02), Vector3(0.29, 0.04, 0.40), BOTA_ESCURA)
 		_caixa(tornozelo, "NovaBotaCano" + s, Vector3(0, 0.015, -0.02), Vector3(0.28, 0.09, 0.34), BOTA)
 		_caixa(tornozelo, "NovaBotaTira" + s, Vector3(0, 0.0, -0.02), Vector3(0.29, 0.035, 0.355), BOTA_ESCURA)

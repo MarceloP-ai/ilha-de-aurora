@@ -110,17 +110,26 @@ func _cx(listas: Dictionary, destino: String, pos: Vector3,
 func _fundir(listas: Dictionary, pai: Node, prefixo: String) -> Array:
 	# Fusão por pivô+destino+cor em ArrayMesh com remoção de
 	# faces internas (amostras dentro de outra caixa do mesmo
-	# pivô) e da face inferior (câmara isométrica nunca vê de
-	# baixo): mesmo modelo aprovado, menos triângulos reais.
+	# pivô): mesmo modelo aprovado, menos triângulos reais.
+	# Auditoria de texturas 2026-12-22: a face inferior entra
+	# (braços/ferramentas rodam e expõem o lado de baixo) e o
+	# winding é o frontal do Godot (horário visto de fora);
+	# antes todos os triângulos estavam invertidos e só as
+	# faces internas distantes eram desenhadas.
 	var criadas: Array = []
 	var todas: Array = []
 	for chave_t in listas:
 		for item_t in listas[chave_t]["itens"]:
-			todas.append(item_t)
+			var t_pos: Vector3 = item_t[0]
+			var t_tam: Vector3 = item_t[1]
+			todas.append([item_t, t_pos, t_tam,
+				Basis.from_euler(item_t[2]).inverse(),
+				t_tam.length() * 0.5])
 	var faces := [
 		[Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1)],
 		[Vector3(-1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, -1)],
 		[Vector3(0, 1, 0), Vector3(0, 0, 1), Vector3(1, 0, 0)],
+		[Vector3(0, -1, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0)],
 		[Vector3(0, 0, 1), Vector3(0, 1, 0), Vector3(-1, 0, 0)],
 		[Vector3(0, 0, -1), Vector3(0, 1, 0), Vector3(1, 0, 0)],
 	]
@@ -142,26 +151,34 @@ func _fundir(listas: Dictionary, pai: Node, prefixo: String) -> Array:
 			var base := Basis.from_euler(rot)
 			for face in faces:
 				var n_local: Vector3 = face[0]
+				# Fundo de cabelo/olho nunca é exposto pelas
+				# poses (cabeça não vira ao contrário): poupa
+				# triângulos sem abrir o modelo.
+				if n_local.y < -0.9 and (destino in ["cabelo", "olho", "barba", "metal", "tecido", "calca"] or prefixo in ["TroncoMalha", "Quadril"]):
+					continue
 				var u_local: Vector3 = face[1]
 				var v_local: Vector3 = face[2]
 				var meio := tam * 0.5
 				var centro_face := pos + base * (n_local * meio)
 				var eixo_u := base * (u_local * meio)
 				var eixo_v := base * (v_local * meio)
-				# Face interna? 9 amostras dentro de outra caixa.
+				# Face interna? 9 amostras, bordas incluídas,
+				# dentro de outra caixa do mesmo pivô.
 				var interna := true
-				for fu in [-0.6, 0.0, 0.6]:
-					for fv in [-0.6, 0.0, 0.6]:
+				for fu in [-0.9, 0.0, 0.9]:
+					for fv in [-0.9, 0.0, 0.9]:
 						var amostra: Vector3 = centro_face + eixo_u * fu \
 							+ eixo_v * fv + base * n_local * 0.004
 						var dentro := false
 						for outra in todas:
-							if outra == item:
+							if outra[0] == item:
 								continue
-							var o_pos: Vector3 = outra[0]
-							var o_tam: Vector3 = outra[1]
-							var o_base := Basis.from_euler(outra[2])
-							var local: Vector3 = o_base.inverse() \
+							var o_pos: Vector3 = outra[1]
+							if amostra.distance_squared_to(o_pos) \
+									> pow(float(outra[4]) + 0.01, 2.0):
+								continue
+							var o_tam: Vector3 = outra[2]
+							var local: Vector3 = outra[3] \
 								* (amostra - o_pos)
 							if absf(local.x) <= o_tam.x * 0.5 \
 									and absf(local.y) <= o_tam.y * 0.5 \
@@ -187,8 +204,8 @@ func _fundir(listas: Dictionary, pai: Node, prefixo: String) -> Array:
 					normais.append(normal)
 					uvs.append(Vector2.ZERO)
 				indices.append_array(PackedInt32Array([
-					base_idx, base_idx + 1, base_idx + 2,
-					base_idx, base_idx + 2, base_idx + 3]))
+					base_idx, base_idx + 2, base_idx + 1,
+					base_idx, base_idx + 3, base_idx + 2]))
 		if indices.is_empty():
 			continue
 		info["triangulos"] = int(info["triangulos"]) \
@@ -245,8 +262,8 @@ func construir() -> void:
 		_cx(bota, "calca", Vector3(0, -0.295, 0), Vector3(0.37, 0.07, 0.42), CALCA)
 		_cx(bota, "couro", Vector3(0, -0.40, 0), Vector3(0.40, 0.20, 0.44), BOTA)
 		_cx(bota, "couro", Vector3(0, -0.32, 0.20), Vector3(0.28, 0.07, 0.08), BOTA_ESCURA)
-		_cx(bota, "couro", Vector3(0, -0.58, 0.07), Vector3(0.39, 0.18, 0.58), BOTA)
-		_cx(bota, "couro", Vector3(0, -0.58, 0.33), Vector3(0.35, 0.16, 0.10), BOTA_ESCURA)
+		_cx(bota, "couro", Vector3(0, -0.576, 0.07), Vector3(0.39, 0.18, 0.58), BOTA)
+		_cx(bota, "couro", Vector3(0, -0.576, 0.33), Vector3(0.35, 0.16, 0.10), BOTA_ESCURA)
 		_cx(bota, "couro", Vector3(0, -0.645, 0.07), Vector3(0.41, 0.05, 0.62), BOTA_ESCURA)
 		_fundir(bota, canela, "Bota")
 	# Tronco largo com barriga leve sob o avental.
@@ -333,14 +350,14 @@ func construir() -> void:
 	_cx(av, "avental", Vector3(0, -0.44, 0.455), Vector3(0.98, 0.32, 0.11), AVENTAL, Vector3(0.02, 0, 0))
 	_cx(av, "avental", Vector3(0, -0.61, 0.44), Vector3(0.96, 0.07, 0.10), AVENTAL_ESCURO)
 	for lx in [-0.36, -0.18, 0.0, 0.18, 0.36]:
-		_cx(av, "avental", Vector3(lx, 0.17, 0.472), Vector3(0.11, 0.56, 0.02), LISTRA)
-		_cx(av, "avental", Vector3(lx, -0.16, 0.528), Vector3(0.10, 0.30, 0.02), LISTRA, Vector3(0.08, 0, 0))
-		_cx(av, "avental", Vector3(lx, -0.44, 0.535), Vector3(0.10, 0.32, 0.02), LISTRA_ESCURA, Vector3(0.02, 0, 0))
+		_cx(av, "avental", Vector3(lx, 0.17, 0.467), Vector3(0.11, 0.56, 0.02), LISTRA)
+		_cx(av, "avental", Vector3(lx, -0.16, 0.520), Vector3(0.10, 0.30, 0.02), LISTRA, Vector3(0.08, 0, 0))
+		_cx(av, "avental", Vector3(lx, -0.44, 0.527), Vector3(0.10, 0.32, 0.02), LISTRA_ESCURA, Vector3(0.02, 0, 0))
 	# Barriga e dobras laterais: o avental deixa de ser placa
 	# unica e acompanha o corpo largo de comerciante.
 	_cx(av, "avental", Vector3(0, -0.28, 0.50), Vector3(0.54, 0.42, 0.07), AVENTAL_CLARO, Vector3(0.05, 0, 0))
 	for lx in [-0.18, 0.0, 0.18]:
-		_cx(av, "avental", Vector3(lx, -0.28, 0.562), Vector3(0.11, 0.42, 0.018), LISTRA, Vector3(0.05, 0, 0))
+		_cx(av, "avental", Vector3(lx, -0.28, 0.554), Vector3(0.11, 0.42, 0.018), LISTRA, Vector3(0.05, 0, 0))
 	for sx in [-1.0, 1.0]:
 		_cx(av, "avental", Vector3(sx * 0.43, -0.30, 0.50),
 			Vector3(0.055, 0.48, 0.035), AVENTAL_ESCURO, Vector3(0.04, 0, sx * 0.05))
@@ -380,7 +397,7 @@ func construir() -> void:
 				Vector3(0.025, 0.24, 0.018), PANO_LISTRA)
 		# Pontos de costura na borda da aba da bolsa.
 		for px in [-0.12, 0.0, 0.12]:
-			_cx(bl, "tecido", Vector3(px, -0.075, 0.165),
+			_cx(bl, "tecido", Vector3(px, -0.075, 0.17),
 				Vector3(0.055, 0.025, 0.02), PANO)
 		_fundir(bl, bolsa, "BolsaMalha")
 	# Cabeca do mesmo tamanho da do Nino (ordem do Marcelo
@@ -434,7 +451,7 @@ func construir() -> void:
 	_cx(c, "pele", Vector3(0, 0.285, 0.402), Vector3(0.12, 0.095, 0.125), NARIZ, Vector3(0.08, 0, 0))
 	_cx(c, "pele", Vector3(0, 0.235, 0.41), Vector3(0.135, 0.04, 0.07), NARIZ)
 	for sx in [-1.0, 1.0]:
-		_cx(c, "pele", Vector3(sx * 0.042, 0.218, 0.428),
+		_cx(c, "pele", Vector3(sx * 0.042, 0.218, 0.433),
 			Vector3(0.035, 0.025, 0.035), PELE_ESCURA)
 	# Bigode grosso + cavanhaque ligado ao maxilar (folha):
 	# bochechas limpas, costeleta curta, bigode em duas asas
@@ -722,7 +739,7 @@ func construir() -> void:
 	var pm: Dictionary = {}
 	_cx(pm, "metal", Vector3(0, -0.09, 0), Vector3(0.27, 0.28, 0.27), LATAO)
 	_cx(pm, "metal", Vector3(0, -0.26, 0), Vector3(0.34, 0.07, 0.34), LATAO)
-	_cx(pm, "metal", Vector3(0, -0.09, 0.145), Vector3(0.16, 0.16, 0.03), CINTO)
+	_cx(pm, "couro", Vector3(0, -0.09, 0.145), Vector3(0.16, 0.16, 0.03), CINTO)  # marca escura fosca, não metal
 	_cx(pm, "metal", Vector3(0, 0.10, 0), Vector3(0.09, 0.12, 0.09), LATAO)
 	_cx(pm, "metal", Vector3(0, 0.19, 0), Vector3(0.21, 0.055, 0.07), LATAO)
 	_fundir(pm, peso_mao, "PesoMalha")
@@ -933,7 +950,11 @@ func aplicar_pose(estado: String, fase: float,
 	elif estado == "reacao_sono":
 		fechar = maxf(fechar, 0.62)
 	for i in palpebras.size():
+		# Desce ao fechar (como o Rui): só escalar deixava
+		# metade do branco exposta a piscar/dormir.
 		(palpebras[i] as Node3D).scale.y = fechar
+		(palpebras[i] as Node3D).position.y = 0.086 \
+			* clampf((1.06 - fechar) / 0.94, 0.0, 1.0)
 		(pupilas[i] as Node3D).visible = fechar < 0.85
 		(pupilas[i] as Node3D).position.x = \
 			clampf(olhar_y, -0.6, 0.6) * 0.030 \

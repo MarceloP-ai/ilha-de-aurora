@@ -31,16 +31,19 @@ func _pe_min_y(perna: Node3D) -> float:
 		var no: Node = pilha.pop_back()
 		for filho in no.get_children():
 			pilha.append(filho)
-		if no is MultiMeshInstance3D and no.is_visible_in_tree():
-			var mmi := no as MultiMeshInstance3D
-			for i in mmi.multimesh.instance_count:
-				var tr := mmi.global_transform \
-					* mmi.multimesh.get_instance_transform(i)
-				for cx in [-0.5, 0.5]:
-					for cy in [-0.5, 0.5]:
-						for cz in [-0.5, 0.5]:
-							minimo = minf(minimo,
-								(tr * Vector3(cx, cy, cz)).y)
+		if no is MeshInstance3D and no.is_visible_in_tree():
+			var mi := no as MeshInstance3D
+			if mi.mesh == null:
+				continue
+			var caixa := mi.get_aabb()
+			for ix in [0.0, 1.0]:
+				for iy in [0.0, 1.0]:
+					for iz in [0.0, 1.0]:
+						var canto := caixa.position + Vector3(
+							caixa.size.x * ix, caixa.size.y * iy,
+							caixa.size.z * iz)
+						minimo = minf(minimo,
+							(mi.global_transform * canto).y)
 	return minimo
 
 
