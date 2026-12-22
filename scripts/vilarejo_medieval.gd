@@ -99,6 +99,14 @@ const LAGO := Vector2(19.5, 17.5)
 const LAGO_ESCALA_X := 1.22  # lago elíptico: lê maior na vista geral
 const LAGO_RAIO := 6.6
 const LAGO_SUPERFICIE_Y := -0.10  # superfície abaixo da margem
+# Barquinho amarrado: fonte única da pose para o modelo e
+# para a colisão dos peixes (caixa orientada, não círculo:
+# a proa chega a 2,45 m do centro e escapava do círculo).
+const BARCO_LAGO_POS := Vector2(17.6, 19.6)
+const BARCO_LAGO_GIRO := 0.7
+const BARCO_LAGO_MEIA_LARG := 0.72  # casco/bordas no eixo local x
+const BARCO_LAGO_POPA := -1.62  # eixo local z, atrás do centro
+const BARCO_LAGO_PROA := 2.52  # ponta da proa no eixo local z
 const PRACA := Vector2(0.0, 0.0)
 # Ruas: polilinhas [x, z]
 const RUAS := [
@@ -7473,7 +7481,8 @@ func _lago() -> void:
 	_colisor_caixa(pier, Vector3(2.8, 0.1, 0), Vector3(6.2, 0.3, 1.9))
 	_contar("piers")
 	# Barco de pesca amarrado.
-	var barco := _no("BarcoLago", Vector3(17.6, -0.08, 19.6), 0.7, Vector3.ONE, true)
+	var barco := _no("BarcoLago", Vector3(BARCO_LAGO_POS.x, -0.08,
+		BARCO_LAGO_POS.y), BARCO_LAGO_GIRO, Vector3.ONE, true)
 	_caixa(barco, "CascoBarco", Vector3(0, 0.28, 0), Vector3(1.35, 0.55, 3.1),
 		_mat_textura("madeira", 1.4, Color(0.80, 0.60, 0.42)))
 	var proa := _prisma(barco, "ProaBarco", Vector3(0, 0.02, 1.95), 1.3, 0.62, 1.0,
@@ -7504,7 +7513,7 @@ func _lago() -> void:
 	retranca.rotation.z = PI / 2.0
 	pivo_vela.rotation.z = 0.10
 	_anim_registrar_vento(pivo_vela, "z", 0.035, 0.8)
-	_obstaculo(Vector2(17.6, 19.6), 1.4)
+	_obstaculo(BARCO_LAGO_POS, 1.4)
 	_contar("barcos")
 	# Moinho de água na margem norte do lago.
 	var moinho := _no("MoinhoAgua", Vector3(21.5, _solo(Vector2(21.5, 9.0)), 9.0),
@@ -15245,15 +15254,43 @@ var pesca_barra_zona: ColorRect
 var pesca_barra_marcador: ColorRect
 
 
-func _peixe_pos_valida(p: Vector2) -> bool:
+func _barco_local(p: Vector2) -> Vector2:
+	# Ponto do lago no referencial do barquinho (x = través,
+	# y = eixo popa->proa), para colidir com a caixa orientada
+	# do casco inteiro. O círculo antigo de 2,0 m no centro
+	# deixava a proa (2,45 m) livre e o peixe atravessava.
+	var rel := p - BARCO_LAGO_POS
+	var c := cos(BARCO_LAGO_GIRO)
+	var s := sin(BARCO_LAGO_GIRO)
+	return Vector2(rel.x * c - rel.y * s, rel.x * s + rel.y * c)
+
+
+func _dist_barco(p: Vector2) -> float:
+	# Folga até à caixa do casco: 0 dentro, >0 fora (metros).
+	var l := _barco_local(p)
+	var dx := absf(l.x) - BARCO_LAGO_MEIA_LARG
+	var dz := maxf(BARCO_LAGO_POPA - l.y, l.y - BARCO_LAGO_PROA)
+	if dx <= 0.0 and dz <= 0.0:
+		return 0.0
+	return Vector2(maxf(dx, 0.0), maxf(dz, 0.0)).length()
+
+
+func _peixe_pos_valida(p: Vector2, raio := 0.0,
+		so_obstaculos := false) -> bool:
+	# raio = meio comprimento do peixe (+ cauda a balançar):
+	# o corpo inteiro fica fora, não só o centro.
+	# so_obstaculos: para focinho/cauda, o anel de rota não
+	# é obstáculo físico; vale a linha d'água (6,6) com folga.
 	var d := _dist_lago(p)
-	if d < 1.1 or d > 5.85:
+	var limite_margem := 6.35 if so_obstaculos else 5.85
+	if d > limite_margem - raio or (d < 1.1 and not so_obstaculos):
 		return false
-	if p.x < 18.9 and absf(p.y - 15.2) < 1.35:
-		return false  # píer oeste
-	if p.distance_to(Vector2(17.6, 19.6)) < 2.0:
-		return false  # barco amarrado
-	if p.distance_to(Vector2(21.5, 11.05)) < 2.1:
+	if p.x > 11.4 - raio and p.x < 18.15 + raio \
+			and absf(p.y - 15.2) < 0.95 + raio:
+		return false  # píer oeste (deque e estacas)
+	if _dist_barco(p) < raio:
+		return false  # barquinho amarrado, proa incluída
+	if p.distance_to(Vector2(21.5, 11.05)) < 2.1 + raio:
 		return false  # roda do moinho
 	return true
 
@@ -15651,8 +15688,11 @@ func _peixes_criar() -> void:
 	for entrada in plano:
 		var especie := String(entrada[0])
 		for k in int(entrada[1]):
-			var modelo := _peixe_modelo(especie,
-				0.92 + 0.16 * _hash2(indice * 3.1, 7.0))
+			var escala_peixe := 0.92 + 0.16 * _hash2(indice * 3.1, 7.0)
+			var modelo := _peixe_modelo(especie, escala_peixe)
+			# Meio corpo + folga da cauda: margem de colisão
+			# (tam já vem multiplicado pela escala do modelo).
+			var raio_peixe := float(modelo["tam"]) * 0.62
 			var no: Node3D = modelo["no"]
 			add_child(no)
 			var sombra := _caixa(self, "SombraPeixe", Vector3.ZERO,
@@ -15666,7 +15706,8 @@ func _peixes_criar() -> void:
 			var pos := _ponto_margem_lago(ang,
 				2.2 + _hash2(indice, 4.0) * 3.0)
 			var tentativas := 0
-			while not _peixe_pos_valida(pos) and tentativas < 40:
+			while not _peixe_pos_valida(pos, raio_peixe) \
+					and tentativas < 40:
 				ang += 0.7
 				pos = _ponto_margem_lago(ang, 3.4)
 				tentativas += 1
@@ -15675,6 +15716,7 @@ func _peixes_criar() -> void:
 			peixes_lago.append({"no": no, "cauda": modelo["cauda"],
 				"peitorais": modelo["peitorais"],
 				"sombra": sombra, "especie": especie, "pos": pos,
+				"raio": raio_peixe,
 				"dir": dir, "vel": 0.55 + _hash2(indice, 9.0) * 0.55,
 				"fase": float(indice) * 1.37,
 				"prof": float(entrada[2]),
@@ -15747,17 +15789,44 @@ func _peixes_process(delta: float) -> void:
 						clampf(delta * 1.6, 0.0, 1.0)).normalized()
 			else:
 				dir = dir.rotated(giro * delta * 0.55).normalized()
+			# Separação suave: peixes não se atravessam uns aos
+			# outros (o cardume mantém os desvios do líder).
+			for j in peixes_lago.size():
+				if j == i:
+					continue
+				var outro: Vector2 = peixes_lago[j]["pos"]
+				var afastar := pos - outro
+				var dist_outro := afastar.length()
+				if dist_outro > 0.01 and dist_outro < 0.55:
+					dir = (dir + afastar.normalized()
+						* (0.55 - dist_outro) * 2.4).normalized()
 			var vel := float(peixe["vel"]) \
 				* (1.0 + 0.25 * sin(tempo_anim * 0.8 + fase))
-			var candidato := pos + dir * vel * delta
-			if not _peixe_pos_valida(candidato):
-				var para_centro := (LAGO - pos).normalized()
-				dir = dir.lerp(para_centro,
-					clampf(delta * 3.2, 0.0, 1.0)).normalized()
-				candidato = pos + dir * vel * delta
-				if not _peixe_pos_valida(candidato):
-					candidato = pos
-					dir = para_centro
+			# +6 cm de folga: desvia sem raspar o casco.
+			var raio := float(peixe.get("raio", 0.45)) + 0.06
+			# Desvio por tentativas: frente, depois curvas cada
+			# vez maiores para os dois lados, validando também o
+			# meio do passo. Contorna barco/píer/roda/margem em
+			# vez de encostar e ficar preso a apontar ao centro.
+			var candidato := pos
+			var dir_livre := Vector2.ZERO
+			for giro_tent in [0.0, 0.45, -0.45, 0.9, -0.9,
+					1.5, -1.5, 2.2, -2.2, PI]:
+				var dir_tent := dir.rotated(giro_tent)
+				var cand_tent := pos + dir_tent * vel * delta
+				if _peixe_pos_valida(cand_tent, raio) \
+						and _peixe_pos_valida(
+							(pos + cand_tent) * 0.5, raio):
+					dir_livre = dir_tent
+					candidato = cand_tent
+					break
+			if dir_livre == Vector2.ZERO:
+				# Encurralado (não deve acontecer): fica e vira
+				# para o centro até libertar uma direção.
+				dir = (LAGO - pos).normalized()
+				candidato = pos
+			else:
+				dir = dir_livre
 			pos = candidato
 			peixe["pos"] = pos
 			peixe["dir"] = dir
@@ -15774,7 +15843,9 @@ func _peixes_process(delta: float) -> void:
 			else:
 				peixe["salto_prox"] = float(peixe["salto_prox"]) - delta
 				if float(peixe["salto_prox"]) <= 0.0 \
-						and float(peixe["prof"]) < 0.75:
+						and float(peixe["prof"]) < 0.75 \
+						and _peixe_pos_valida(pos,
+							float(peixe.get("raio", 0.45)) + 0.45):
 					peixe["salto_t"] = 0.0
 					_ondulacao(pos, 1.1)
 			peixe["onda_t"] = float(peixe["onda_t"]) - delta
@@ -15806,6 +15877,47 @@ func _peixes_process(delta: float) -> void:
 			pos.y)
 		sombra.rotation.y = atan2(dir.x, dir.y)
 		sombra.visible = salto < 0.0
+	if delta > 0.0:
+		# Separação posicional final: nenhum par fica a menos
+		# de 0,42 m (corpos não se atravessam), empurrando só
+		# para posições válidas com a mesma margem do nado.
+		# Se um lado está bloqueado (barco/margem), o outro
+		# anda o dobro ou desvia na perpendicular.
+		for passagem in 3:
+			for i_s in peixes_lago.size():
+				for j_s in range(i_s + 1, peixes_lago.size()):
+					var a_s: Dictionary = peixes_lago[i_s]
+					var b_s: Dictionary = peixes_lago[j_s]
+					var eixo: Vector2 = b_s["pos"] - a_s["pos"]
+					var dist_s := eixo.length()
+					if dist_s >= 0.42:
+						continue
+					if dist_s < 0.01:
+						eixo = Vector2(cos(float(i_s) * 2.4),
+							sin(float(i_s) * 2.4))
+						dist_s = 0.01
+					var falta := 0.42 - dist_s
+					for peixe_s in [a_s, b_s]:
+						var sinal := -1.0 if peixe_s == a_s else 1.0
+						var raio_s := float(peixe_s.get("raio", 0.45)) + 0.06
+						var moveu_s := false
+						for giro_s in [0.0, 0.8, -0.8, 1.6, -1.6]:
+							if moveu_s:
+								break
+							for fracao_s in [0.5, 1.0]:
+								var nova_s: Vector2 = peixe_s["pos"] \
+									+ eixo.normalized().rotated(giro_s) \
+									* sinal * falta * fracao_s
+								if _peixe_pos_valida(nova_s, raio_s):
+									peixe_s["pos"] = nova_s
+									(peixe_s["no"] as Node3D).position.x = nova_s.x
+									(peixe_s["no"] as Node3D).position.z = nova_s.y
+									(peixe_s["sombra"] as MeshInstance3D).position.x = nova_s.x
+									(peixe_s["sombra"] as MeshInstance3D).position.z = nova_s.y
+									moveu_s = true
+									break
+							if (b_s["pos"] as Vector2).distance_to(a_s["pos"]) >= 0.42:
+								break
 	for onda in ondulacoes_lago:
 		var t := float(onda["t"])
 		if t < 0.0:
@@ -15957,14 +16069,18 @@ func _pesca_boia_destino() -> Vector2:
 		zona_jogador_dir = dir
 	for dist in [4.4, 3.8, 3.2, 2.6, 5.0]:
 		var candidato: Vector2 = zona_jogador_pos + dir * dist
-		if _peixe_pos_valida(candidato) \
-				or (_dist_lago(candidato) < 6.3 \
-				and candidato.distance_to(Vector2(17.6, 19.6)) > 1.8 \
-				and not (candidato.x < 18.9 \
-					and absf(candidato.y - 15.2) < 1.2)):
+		if _peixe_pos_valida(candidato, 0.30):
 			return candidato
-	return _ponto_margem_lago(atan2(zona_jogador_pos.y - LAGO.y,
-		(zona_jogador_pos.x - LAGO.x) / LAGO_ESCALA_X), 4.2)
+	# Frente bloqueada (barco/píer/margem): roda o ponto de
+	# queda à volta do lago até achar água livre.
+	var ang_base := atan2(zona_jogador_pos.y - LAGO.y,
+		(zona_jogador_pos.x - LAGO.x) / LAGO_ESCALA_X)
+	for passo_ang in 16:
+		var candidato2 := _ponto_margem_lago(
+			ang_base + float(passo_ang) * TAU / 16.0, 4.2)
+		if _peixe_pos_valida(candidato2, 0.30):
+			return candidato2
+	return _ponto_margem_lago(ang_base, 4.2)
 
 
 func _pesca_lancar() -> bool:
@@ -19892,12 +20008,42 @@ func _pesca_auditar() -> void:
 	var cauda_antes := (peixes_lago[2]["cauda"] as Node3D).rotation.y
 	var rotas_ok := peixes_lago.size() == 16 \
 		and especies_vistas.size() == 5
-	for passo_a in 600:
+	# 180 s amostrados: centro, focinho e cauda de cada peixe
+	# fora de margem/píer/barco/roda, com folga medida ao
+	# casco do barquinho (o defeito reportado era a proa).
+	var folga_barco_min := 99.0
+	var dist_entre_min := 99.0
+	for passo_a in 1800:
 		tempo_anim += 0.1
 		_peixes_process(0.1)
 		for peixe_b in peixes_lago:
-			if not _peixe_pos_valida(peixe_b["pos"]):
+			var pos_b: Vector2 = peixe_b["pos"]
+			var raio_b := float(peixe_b.get("raio", 0.45))
+			if not _peixe_pos_valida(pos_b, raio_b):
+				if rotas_ok:
+					print("PEIXE INVALIDO centro ", peixe_b["especie"],
+						" pos=", pos_b, " raio=", raio_b,
+						" d_lago=", _dist_lago(pos_b),
+						" dist_barco=", _dist_barco(pos_b))
 				rotas_ok = false
+			var dir_b: Vector2 = peixe_b["dir"]
+			if not _peixe_pos_valida(pos_b + dir_b * raio_b, 0.0, true) \
+					or not _peixe_pos_valida(pos_b - dir_b * raio_b,
+						0.0, true):
+				if rotas_ok:
+					print("PEIXE INVALIDO ponta ", peixe_b["especie"],
+						" pos=", pos_b, " dir=", dir_b,
+						" raio=", raio_b,
+						" d_lago=", _dist_lago(pos_b),
+						" dist_barco=", _dist_barco(pos_b))
+				rotas_ok = false
+			folga_barco_min = minf(folga_barco_min,
+				_dist_barco(pos_b) - raio_b)
+		for i_a in peixes_lago.size():
+			for j_a in range(i_a + 1, peixes_lago.size()):
+				dist_entre_min = minf(dist_entre_min,
+					(peixes_lago[i_a]["pos"] as Vector2).distance_to(
+						peixes_lago[j_a]["pos"]))
 	var cauda_ok := absf((peixes_lago[2]["cauda"] as Node3D) \
 		.rotation.y - cauda_antes) > 0.05
 	peixes_lago[6]["salto_t"] = 0.45
@@ -19914,9 +20060,13 @@ func _pesca_auditar() -> void:
 		rotas_ok and cauda_ok and salto_ok and respingo_ok
 		and int(contagens.get("peixes_lago", 0)) == 16
 		and int(contagens.get("suporte_pesca", 0)) == 1,
-		"16 peixes/5 espécies, 60 s de rotas dentro do lago %s, cauda %s, salto+respingo %s/%s" % [
+		"16 peixes/5 espécies, 180 s de rotas dentro do lago %s, cauda %s, salto+respingo %s/%s" % [
 			str(rotas_ok), str(cauda_ok), str(salto_ok),
 			str(respingo_ok)])
+	_check("peixes_barco_sem_atravessar",
+		folga_barco_min >= 0.0 and dist_entre_min > 0.12,
+		"folga mínima corpo-casco %.4f m em 180 s, distância mínima entre peixes %.3f m" % [
+			folga_barco_min, dist_entre_min])
 	# Fluxo completo: suporte -> vara/iscas -> lançar ->
 	# espera -> fisgada -> luta (zona verde) -> captura/XP.
 	_zona_reiniciar_estado()
@@ -21655,7 +21805,8 @@ func _ready() -> void:
 	var auditoria := false
 	for a in ["--auditar", "--capturar", "--rapido", "--rui-noite",
 			"--animacoes", "--vitrais", "--sinos", "--varredura", "--dono-taberna",
-			"--fonte", "--praca", "--casas", "--exterior", "--pesca", "--peixes"]:
+			"--fonte", "--praca", "--casas", "--exterior", "--pesca", "--peixes",
+		"--barco-peixes"]:
 		if a in args:
 			auditoria = true
 	# --rapido do auditar_loading (CI) não é auditoria da vila:
@@ -22113,6 +22264,48 @@ func _ready() -> void:
 		_pesca_encerrar("capturou", "")
 		print("PEIXES capturas ", sufixo, " prontas checks=",
 			checks.size(), " falhas=", falhas)
+		get_tree().quit(1 if falhas > 0 else 0)
+		return
+	if "--barco-peixes" in OS.get_cmdline_user_args():
+		# Captura do defeito peixe x barquinho: --antes encena
+		# a carpa no ponto da proa que a exclusão circular
+		# antiga aceitava; --depois solta a mesma carpa a
+		# caminho do barco e deixa a rota desviar sozinha.
+		var sufixo_b := "antes" if "--antes" in OS.get_cmdline_user_args() \
+			else "depois"
+		_definir_noite(false)
+		_zona_reiniciar_estado()
+		dono_congelar = true
+		rui_congelar = true
+		ciclo_hora = 9.0
+		_ciclo_aplicar_visual()
+		pesca_rng.seed = 20261221
+		zona_hud.visible = false
+		if zona_painel_aviso != null:
+			zona_painel_aviso.visible = false
+		var carpa_b: Dictionary = peixes_lago[10]
+		var ponta_proa := Vector2(19.18, 21.47)
+		var para_barco := (Vector2(17.6, 19.6) - ponta_proa).normalized()
+		if sufixo_b == "antes":
+			carpa_b["pos"] = ponta_proa
+			carpa_b["dir"] = para_barco
+			carpa_b["salto_t"] = 0.45
+			_peixes_process(0.0)
+		else:
+			carpa_b["pos"] = ponta_proa - para_barco * 1.7
+			carpa_b["dir"] = para_barco
+			carpa_b["salto_t"] = -1.0
+			carpa_b["salto_prox"] = 999.0
+			for i_b in 160:
+				tempo_anim += 0.05
+				_peixes_process(0.05)
+			carpa_b["salto_t"] = 0.45
+			_peixes_process(0.0)
+		print("BARCO-PEIXES ", sufixo_b, " carpa pos=",
+			carpa_b["pos"], " dir=", carpa_b["dir"])
+		var vb := _cam_jogo(Vector2(17.4, 19.2), 8.6)
+		await _capturar("159-barco-peixe-" + sufixo_b + ".png",
+			vb[0], vb[1], vb[2])
 		get_tree().quit(1 if falhas > 0 else 0)
 		return
 	if "--pesca" in OS.get_cmdline_user_args():

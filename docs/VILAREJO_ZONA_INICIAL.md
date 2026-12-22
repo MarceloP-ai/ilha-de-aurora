@@ -88,5 +88,16 @@ inicial jogável.
   XP/save intactos. Auditoria 109/109 VM/Xvfb, pior setor
   55.529 tris (inalterado), estado mais caro 59.741/60
   mil. Capturas 154-158 antes/depois (`--peixes`).
+- Peixe x barquinho corrigido (2026-12-21, reportado pelo
+  Marcelo): a exclusão do barco era um círculo de 2,0 m no
+  centro e a proa chega a 2,45 m, por isso o peixe passava
+  pela proa. Agora a colisão é a caixa orientada do casco
+  inteiro (popa/proa/bordas) expandida pelo meio comprimento
+  de cada peixe + 6 cm, com desvio por tentativas de curva,
+  salto só longe do casco, separação entre peixes e boia
+  fora do barco. Auditoria 110/110 VM/Xvfb: 180 s de rotas
+  amostradas, folga mínima corpo-casco 0,060 m, distância
+  mínima entre peixes 0,387 m, pior setor 55.529 tris.
+  Capturas 159 antes/depois (`--barco-peixes`).
 - Prova no S24 pendente: FPS/toque/legibilidade não estão
   provados por VM/Xvfb.

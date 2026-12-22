@@ -70,6 +70,7 @@ Sessão longa instrumentada: ver `docs/PROVA_APARELHO.md`
 
 ## Peixes e pesca no lago
 - [ ] Peixes visíveis a nadar de dia/noite, salto com respingo
+- [ ] Nenhum peixe atravessa o barquinho (proa incluída), o píer ou a roda do moinho; desvio legível sem prender
 - [ ] Novo modelo/textura dos peixes legível no S24: listras da tilápia, faixa rosa da truta, bigodes do bagre, dourado da carpa, prata do lambari; captura pendurada a bater cauda/peitorais
 - [ ] Pegar vara/iscas no suporte do píer; botão Pescar só píer/margem
 - [ ] Lançar boia, fisgada com ❗/som/vibração, Puxar no tempo
