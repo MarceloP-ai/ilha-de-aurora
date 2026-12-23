@@ -161,3 +161,4 @@ Resultado: ____ / ____ itens OK. Build testada: commit ________
 - [ ] Sem corte de sombra visível nem serrilhado inaceitável em economia; comparar temperatura máxima e bateria %/h antes/depois
 
 - [ ] Sem objetivos: nenhum HUD/marcador/seta; diálogos não direcionam; save antigo mantém moedas/inventário/níveis
+- [ ] Banner de locais: nome no topo ao aproximar (taberna/mercado/catedral/ferreiro/treino/lago/portão), sem duplicar o rótulo 3D, sem bloquear toque e sem repetir ao oscilar na borda

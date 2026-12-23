@@ -430,6 +430,22 @@ var zona_toque_detalhe := ""
 var zona_aviso_t := 0.0
 var zona_rotulo_aviso: Label
 var zona_painel_aviso: PanelContainer
+# Banner de locais nomeados (arte do Marcelo, variante B
+# topo 520 px aprovada em prévia 2026-12-23): nome do lugar
+# ao aproximar, sem objetivo/missão e sem duplicar o rótulo
+# 3D do mesmo local enquanto estiver visível.
+var zona_banner: Control
+var zona_banner_imagem: TextureRect
+var zona_banner_rotulo: Label
+var zona_banner_locais: Array = []
+var zona_banner_armado := {}
+var zona_banner_cooldown_ate := {}
+var zona_banner_mostrando := ""
+var zona_banner_fila := ""
+var zona_banner_fase := ""
+var zona_banner_t := 0.0
+var zona_banner_tempo := 0.0
+var zona_banner_eventos: Array[String] = []
 var zona_velocidade := Vector2.ZERO
 var zona_ataque_fase := 0.0
 var zona_ataque_acertou := false
@@ -5995,6 +6011,7 @@ func _process(delta: float) -> void:
 		_perf_peixes_t = 0.0
 		_peixes_process(delta)
 	_zona_process(delta)
+	_banner_process(delta)
 	_respiro_rotulos_t += delta
 	if _respiro_rotulos_t >= 1.0 / 12.0:
 		_respiro_rotulos_t = 0.0
@@ -8518,13 +8535,248 @@ func _zona_rotulo3d(texto: String, pos: Vector3,
 func _respiro_rotulos() -> void:
 	# Rótulos só por proximidade: sem objetivo ativo sempre
 	# visível. Histerese de 1,5 m evita piscar na borda.
+	# Com o banner do local na tela, o rótulo 3D do mesmo
+	# nome some: o nome aparece uma vez só, no banner.
+	var ocultos := _banner_rotulos_ocultos()
 	for dados in zona_rotulos_respiro:
 		var rotulo := dados["no"] as Label3D
 		if rotulo == null or not is_instance_valid(rotulo):
 			continue
+		if String(dados["texto"]) in ocultos:
+			rotulo.visible = false
+			continue
 		var pos_r: Vector2 = dados["pos"]
 		rotulo.visible = zona_jogador_pos.distance_to(pos_r) <= \
 			(11.5 if rotulo.visible else 10.0)
+	if not ocultos.is_empty():
+		for rotulo_g in rotulos:
+			if String((rotulo_g as Label3D).text) in ocultos:
+				(rotulo_g as Label3D).visible = false
+
+
+# ------------------------------------------------ banner de locais
+# Nome do lugar ao chegar perto (ideia e arte do Marcelo,
+# 2026-12-23). Variante B da prévia: topo, 520 px em
+# 1280x720, entra descendo+fade 0,35 s, fica 2,2 s, sai
+# subindo+fade 0,30 s. Mostra a <=9 m, só rearma ao sair
+# para >=12 m, cooldown de 20 s por local e fila de 1.
+# Não é objetivo/missão, não bloqueia toque/HUD e esconde
+# o rótulo 3D do mesmo local enquanto está visível.
+const BANNER_LARGURA := 520.0
+const BANNER_TOPO := 18.0
+const BANNER_ENTRAR_M := 9.0
+const BANNER_REARMAR_M := 12.0
+const BANNER_FICAR_S := 2.2
+const BANNER_COOLDOWN_S := 20.0
+
+
+func _banner_definir_locais() -> void:
+	zona_banner_locais = [
+		{"id": "taberna", "nome": "Taberna do Lume",
+			"pos": TAB_CENTRO, "rotulos": ["TABERNA"]},
+		{"id": "mercado", "nome": "Mercado",
+			"pos": Vector2(5.6, 3.5),
+			"rotulos": ["MERCADO", "PRAÇA · MERCADO"]},
+		{"id": "catedral", "nome": "Catedral",
+			"pos": Vector2(-14.5, -10.5),
+			"rotulos": ["CATEDRAL"]},
+		{"id": "ferreiro", "nome": "Ferreiro do Rui",
+			"pos": FER_CENTRO, "rotulos": ["FERREIRO"]},
+		{"id": "treino", "nome": "Campo de Treino",
+			"pos": Vector2(14.25, -4.5),
+			"rotulos": ["TREINO"]},
+		{"id": "lago", "nome": "Lago e Píer",
+			"pos": Vector2(12.7, 13.55),
+			"rotulos": ["PESCA", "LAGO · MOINHO"]},
+		{"id": "portao", "nome": "Portão Sul",
+			"pos": Vector2(0, 27.5),
+			"rotulos": ["MUROS · PORTÃO"]},
+	]
+	for local in zona_banner_locais:
+		# Quem já nasce/carrega dentro do raio (ex.: portão
+		# sul no arranque) só vê o banner ao sair e voltar:
+		# nada de placa por cima do aviso de boas-vindas.
+		zona_banner_armado[local["id"]] = \
+			zona_jogador_pos.distance_to(local["pos"]) \
+			>= BANNER_REARMAR_M
+		zona_banner_cooldown_ate[local["id"]] = -999.0
+
+
+func _banner_local(id: String) -> Dictionary:
+	for local in zona_banner_locais:
+		if String(local["id"]) == id:
+			return local
+	return {}
+
+
+func _banner_rotulos_ocultos() -> Array:
+	if zona_banner_mostrando == "":
+		return []
+	var local := _banner_local(zona_banner_mostrando)
+	return local.get("rotulos", [])
+
+
+func _banner_criar() -> void:
+	_banner_definir_locais()
+	zona_banner = Control.new()
+	zona_banner.name = "BannerLocal"
+	zona_banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	zona_banner.visible = false
+	zona_hud.add_child(zona_banner)
+	zona_banner_imagem = TextureRect.new()
+	zona_banner_imagem.texture = preload(
+		"res://ui/banner_local_dados.gd").textura()
+	zona_banner_imagem.set_anchors_preset(Control.PRESET_FULL_RECT)
+	zona_banner_imagem.expand_mode = \
+		TextureRect.EXPAND_IGNORE_SIZE
+	zona_banner_imagem.stretch_mode = TextureRect.STRETCH_SCALE
+	zona_banner_imagem.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	zona_banner.add_child(zona_banner_imagem)
+	zona_banner_rotulo = Label.new()
+	zona_banner_rotulo.horizontal_alignment = \
+		HORIZONTAL_ALIGNMENT_CENTER
+	zona_banner_rotulo.vertical_alignment = \
+		VERTICAL_ALIGNMENT_CENTER
+	zona_banner_rotulo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	zona_banner_rotulo.add_theme_color_override(
+		"font_color", Color(1.0, 0.91, 0.72))
+	zona_banner_rotulo.add_theme_color_override(
+		"font_shadow_color", Color(0.16, 0.07, 0.02, 0.95))
+	zona_banner_rotulo.add_theme_constant_override(
+		"shadow_offset_x", 2)
+	zona_banner_rotulo.add_theme_constant_override(
+		"shadow_offset_y", 3)
+	zona_banner_rotulo.add_theme_color_override(
+		"font_outline_color", Color(0.25, 0.12, 0.04, 0.9))
+	zona_banner_rotulo.add_theme_constant_override(
+		"outline_size", 6)
+	zona_banner.add_child(zona_banner_rotulo)
+	_banner_posicionar()
+
+
+func _banner_escala_texto() -> float:
+	if sistemas != null:
+		return clampf(float(sistemas.get("_texto_escala")),
+			1.0, 1.3)
+	return 1.0
+
+
+func _banner_posicionar() -> void:
+	if zona_banner == null:
+		return
+	var vp := get_viewport().get_visible_rect().size
+	var largura := minf(BANNER_LARGURA * _banner_escala_texto(),
+		vp.x * 0.62)
+	var altura := largura * 225.0 / 760.0
+	zona_banner.size = Vector2(largura, altura)
+	zona_banner.position = Vector2((vp.x - largura) * 0.5,
+		BANNER_TOPO)
+	# Área central plana da fita, medida no recorte.
+	zona_banner_rotulo.position = Vector2(largura * 0.285,
+		altura * 0.245)
+	zona_banner_rotulo.size = Vector2(largura * 0.43,
+		altura * 0.40)
+	_banner_ajustar_fonte()
+
+
+func _banner_ajustar_fonte() -> void:
+	if zona_banner_rotulo == null or zona_banner == null:
+		return
+	var texto := zona_banner_rotulo.text
+	var largura := zona_banner.size.x
+	var base := int(round(34.0 * largura / BANNER_LARGURA))
+	var max_w := zona_banner_rotulo.size.x
+	var estimado := float(texto.length()) * float(base) * 0.52
+	var fonte := base
+	if estimado > max_w and estimado > 0.0:
+		fonte = maxi(20, int(floor(base * max_w / estimado)))
+	zona_banner_rotulo.add_theme_font_size_override(
+		"font_size", fonte)
+
+
+func _banner_mostrar(id: String) -> void:
+	var local := _banner_local(id)
+	if local.is_empty() or zona_banner == null:
+		return
+	zona_banner_mostrando = id
+	zona_banner_fase = "entrar"
+	zona_banner_t = 0.0
+	zona_banner_rotulo.text = String(local["nome"])
+	_banner_posicionar()
+	zona_banner.visible = true
+	zona_banner.modulate.a = 0.0
+	zona_banner_eventos.append("show:" + id)
+	_respiro_rotulos()
+
+
+func _banner_terminar() -> void:
+	zona_banner_eventos.append("hide:" + zona_banner_mostrando)
+	zona_banner_mostrando = ""
+	zona_banner_fase = ""
+	zona_banner.visible = false
+	_respiro_rotulos()
+	if zona_banner_fila != "":
+		var proximo := zona_banner_fila
+		zona_banner_fila = ""
+		_banner_mostrar(proximo)
+
+
+func _banner_proximidade(id: String, distancia: float,
+		agora: float) -> void:
+	if distancia >= BANNER_REARMAR_M:
+		zona_banner_armado[id] = true
+	if distancia <= BANNER_ENTRAR_M \
+			and bool(zona_banner_armado.get(id, false)) \
+			and agora >= float(
+				zona_banner_cooldown_ate.get(id, -999.0)):
+		zona_banner_armado[id] = false
+		zona_banner_cooldown_ate[id] = \
+			agora + BANNER_COOLDOWN_S
+		if zona_banner_mostrando == "":
+			_banner_mostrar(id)
+		elif zona_banner_mostrando != id \
+				and zona_banner_fila == "":
+			zona_banner_fila = id
+			zona_banner_eventos.append("queue:" + id)
+
+
+func _banner_process(delta: float) -> void:
+	if zona_banner == null:
+		return
+	zona_banner_tempo += delta
+	if modo_jogo and zona_hud.visible:
+		for local in zona_banner_locais:
+			_banner_proximidade(String(local["id"]),
+				zona_jogador_pos.distance_to(local["pos"]),
+				zona_banner_tempo)
+	if zona_banner_mostrando == "":
+		return
+	zona_banner_t += delta
+	var reduzir := sistemas != null and bool(
+		sistemas.get("_reduzir_movimento"))
+	var deslize := 0.0 if reduzir else 1.0
+	match zona_banner_fase:
+		"entrar":
+			var p := clampf(zona_banner_t / 0.35, 0.0, 1.0)
+			zona_banner.modulate.a = p
+			zona_banner.position.y = BANNER_TOPO \
+				- 34.0 * deslize * (1.0 - p)
+			if p >= 1.0:
+				zona_banner_fase = "ficar"
+				zona_banner_t = 0.0
+		"ficar":
+			zona_banner.modulate.a = 1.0
+			zona_banner.position.y = BANNER_TOPO
+			if zona_banner_t >= BANNER_FICAR_S:
+				zona_banner_fase = "sair"
+				zona_banner_t = 0.0
+		"sair":
+			var p2 := clampf(zona_banner_t / 0.30, 0.0, 1.0)
+			zona_banner.modulate.a = 1.0 - p2
+			zona_banner.position.y = BANNER_TOPO \
+				- 18.0 * deslize * p2
+			if p2 >= 1.0:
+				_banner_terminar()
 
 
 func _zona_caixa(lista: Array, pos: Vector3, tam: Vector3,
@@ -13764,6 +14016,7 @@ func _zona_hud_criar() -> void:
 	zona_rotulo_aviso.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	zona_rotulo_aviso.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	zona_painel_aviso.visible = false
+	_banner_criar()
 	# Diálogo do Rui e do Dono da Taberna: painel inferior sem
 	# cobrir a oficina/balcão, opções honestas por NPC.
 	zona_painel_dialogo = _zona_painel_hud(0.27, 0.555, 0.73, 0.97)
@@ -23802,6 +24055,73 @@ func _auditar() -> Dictionary:
 			str(atras_alvos_fechado), frente_detalhe,
 			str(entrada_treino_livre), pes_detalhe,
 			str(rampa_entrada_ok)])
+	# Banner de locais (arte do Marcelo, variante B): lógica
+	# de proximidade/fila/cooldown e nome sem duplicar com o
+	# rótulo 3D do mesmo local enquanto o banner está visível.
+	var banner_pos_antes := zona_jogador_pos
+	zona_banner_eventos.clear()
+	zona_banner_mostrando = ""
+	zona_banner_fila = ""
+	zona_banner_fase = ""
+	for local_b in zona_banner_locais:
+		zona_banner_armado[local_b["id"]] = true
+		zona_banner_cooldown_ate[local_b["id"]] = -999.0
+	_banner_proximidade("taberna", 12.5, 0.0)
+	_banner_proximidade("taberna", 8.8, 1.0)
+	zona_jogador_pos = Vector2(TAB_CENTRO.x + 6.05,
+		TAB_CENTRO.y + 0.40)
+	_respiro_rotulos()
+	var banner_sem_duplicar := true
+	for dados_b in zona_rotulos_respiro:
+		if String(dados_b["texto"]) == "TABERNA" \
+				and (dados_b["no"] as Label3D).visible:
+			banner_sem_duplicar = false
+	_banner_proximidade("taberna", 10.8, 2.0)
+	_banner_proximidade("taberna", 8.5, 3.0)
+	_banner_proximidade("mercado", 8.0, 3.5)
+	_banner_terminar()
+	_banner_proximidade("taberna", 12.4, 6.0)
+	_banner_proximidade("taberna", 8.0, 10.0)
+	_banner_terminar()
+	_banner_proximidade("taberna", 12.4, 22.0)
+	_banner_proximidade("taberna", 8.0, 22.5)
+	_banner_terminar()
+	_respiro_rotulos()
+	var banner_rotulo_volta := false
+	for dados_b2 in zona_rotulos_respiro:
+		if String(dados_b2["texto"]) == "TABERNA" \
+				and (dados_b2["no"] as Label3D).visible:
+			banner_rotulo_volta = true
+	var banner_eventos_esperados: Array[String] = [
+		"show:taberna", "queue:mercado", "hide:taberna",
+		"show:mercado", "hide:mercado", "show:taberna",
+		"hide:taberna"]
+	var banner_tex := zona_banner_imagem.texture \
+		if zona_banner_imagem != null else null
+	_check("banner_locais",
+		zona_banner != null
+		and zona_banner.mouse_filter \
+			== Control.MOUSE_FILTER_IGNORE
+		and zona_banner_imagem.mouse_filter \
+			== Control.MOUSE_FILTER_IGNORE
+		and zona_banner_rotulo.mouse_filter \
+			== Control.MOUSE_FILTER_IGNORE
+		and banner_tex != null
+		and banner_tex.get_width() == 760
+		and banner_tex.get_height() == 225
+		and zona_banner.size.x > 400.0
+		and zona_banner.size.x <= 620.0
+		and zona_banner_locais.size() == 7
+		and zona_banner_eventos == banner_eventos_esperados
+		and banner_sem_duplicar and banner_rotulo_volta
+		and not zona_banner.visible,
+		"B topo %.0f px, arte 760x225, 7 locais, eventos %s, sem duplicar %s, rótulo volta %s, toque livre" % [
+			zona_banner.size.x, str(zona_banner_eventos),
+			str(banner_sem_duplicar), str(banner_rotulo_volta)])
+	zona_jogador_pos = banner_pos_antes
+	zona_banner_eventos.clear()
+	_banner_definir_locais()
+	_respiro_rotulos()
 	_check("marcos_visuais", marcos.size() >= 5, str(marcos))
 	# --- auditoria ampliada: textura/modelo/rotas/custo/noite/vida
 	var tex_destinos := 0
@@ -24441,7 +24761,7 @@ func _ready() -> void:
 	for a in ["--auditar", "--capturar", "--rapido", "--rui-noite",
 			"--animacoes", "--vitrais", "--sinos", "--varredura", "--dono-taberna",
 			"--fonte", "--praca", "--casas", "--exterior", "--pesca", "--peixes", "--dono-mercado",
-		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico", "--dialogo-treino"]:
+		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico", "--dialogo-treino", "--banner"]:
 		if a in args:
 			auditoria = true
 	# --rapido do auditar_loading (CI) não é auditoria da vila:
@@ -25037,6 +25357,55 @@ func _ready() -> void:
 			ve[0], ve[1], ve[2])
 		print("DIALOGO TREINO capturas prontas checks=",
 			checks.size(), " falhas=", falhas)
+		get_tree().quit(1 if falhas > 0 else 0)
+		return
+	if "--banner" in OS.get_cmdline_user_args():
+		# Banner de locais B (VM/Xvfb, não S24): nome no topo
+		# sem duplicar o rótulo 3D, dia/entardecer/noite.
+		zona_hud.visible = true
+		_zona_reiniciar_estado()
+		merc_congelar = true
+		dono_congelar = true
+		rui_congelar = true
+		if zona_painel_aviso != null:
+			zona_painel_aviso.visible = false
+		var vistas_banner := [
+			["245-banner-taberna-dia.png", "taberna", 9.0,
+				Vector2(-4.6, 18.4), Vector2(-7.5, 18.0), 15.0],
+			["246-banner-mercado-dia.png", "mercado", 9.0,
+				Vector2(3.9, 5.6), Vector2(5.6, 3.5), 14.0],
+			["247-banner-catedral-entardecer.png", "catedral",
+				18.05, Vector2(-12.5, -8.5),
+				Vector2(-15.5, -12.5), 18.0],
+			["248-banner-treino-dia.png", "treino", 9.0,
+				Vector2(15.2, -4.5), Vector2(17.5, -4.5), 13.0],
+			["249-banner-lago-entardecer.png", "lago", 18.05,
+				Vector2(12.7, 13.55), Vector2(15.5, 15.5), 15.0],
+			["250-banner-portao-noite.png", "portao", 22.0,
+				Vector2(0, 24.5), Vector2(0, 27.5), 15.0],
+			["251-banner-ferreiro-noite.png", "ferreiro", 22.0,
+				Vector2(11.35, 6.5), FER_CENTRO, 13.0],
+		]
+		for vista_b in vistas_banner:
+			ciclo_hora = float(vista_b[2])
+			_ciclo_aplicar_visual()
+			_zona_teleportar(vista_b[3], Vector2(0, -1))
+			zona_banner_mostrando = ""
+			zona_banner_fila = ""
+			_banner_mostrar(String(vista_b[1]))
+			zona_banner_fase = "ficar"
+			zona_banner_t = 0.0
+			zona_banner.modulate.a = 1.0
+			zona_banner.position.y = BANNER_TOPO
+			_zona_atualizar_hud()
+			if zona_painel_aviso != null:
+				zona_painel_aviso.visible = false
+			var vb := _cam_jogo(vista_b[4], float(vista_b[5]))
+			await _capturar(String(vista_b[0]),
+				vb[0], vb[1], vb[2])
+			_banner_terminar()
+		print("BANNER capturas prontas checks=", checks.size(),
+			" falhas=", falhas)
 		get_tree().quit(1 if falhas > 0 else 0)
 		return
 	if "--dono-mercado" in OS.get_cmdline_user_args():

@@ -64,6 +64,8 @@ O único add-on é o **Gohud 1.3.0** (MIT), em `addons/gohud/`, usado para o tem
 
 Preset `Android` em `export_presets.cfg`: pacote `com.marceloperes.lume`, nome visível **LUME**, arm64-v8a, landscape, immersive, única permissão VIBRATE, ícone gerado do splash por `tools/gerar_icone.py` (PNGs gerados, não versionados). `config/name` continua "Ilha de Aurora" de propósito para não esconder o save em `user://`. Exportar debug: JDK 17 + Android SDK (build-tools 36.1.0, platform 36) + templates oficiais 4.7.2, depois `godot --headless --path . --export-debug "Android" build/lume-debug.apk`. O workflow `.github/workflows/android-debug.yml` faz o mesmo a cada push na main (import, auditoria rápida do loading, export) e publica o APK como artefato. Checklist de teste no S24 em `docs/CHECKLIST_S24.md`; keystore de release ainda não existe — etapa segura em `docs/ANDROID_RELEASE_KEYSTORE.md` (nunca commitar keystore nem senhas).
 
+**Banner de locais nomeados (2026-12-23, arte do Marcelo):** placa de madeira no topo (variante B, 520 px) com Taberna do Lume, Mercado, Catedral, Ferreiro do Rui, Campo de Treino, Lago e Píer e Portão Sul ao chegar a <=9 m; fica 2,2 s, rearma a >=12 m, cooldown de 20 s, fila de 1, sem bloquear toque e escondendo o rótulo 3D do mesmo local para não duplicar o nome. Sem objetivos/missões. Arte recortada com alfa em `materiais/texturas/banner_local.b64.txt` (entra no APK pelo `include_filter="*.b64.txt"`, auditoria de atlas 21/21), auditoria da vila 128/128 VM/Xvfb, capturas locais 245–251.
+
 ## Licença
 
 Projeto pessoal, em desenvolvimento. Os assets são procedurais/desenhados em código, sem copiar assets de jogos existentes.

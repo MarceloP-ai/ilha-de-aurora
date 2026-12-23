@@ -20,6 +20,7 @@ const Arvores := preload("res://scripts/arvores_novas_atlas_dados.gd")
 const Muros := preload("res://scripts/muros_atlas_dados.gd")
 const IconesConfig := preload("res://ui/icones_configuracoes_dados.gd")
 const Casas := preload("res://scripts/casas_telhado_atlas_dados.gd")
+const BannerLocal := preload("res://ui/banner_local_dados.gd")
 
 var _checks := 0
 var _erros := 0
@@ -49,10 +50,13 @@ func _init() -> void:
 		["muros", Muros, 2304, 2304],
 		["icones_configuracoes", IconesConfig, 768, 384],
 		["casas_telhado", Casas, 2048, 2048],
+		["banner_local", BannerLocal, 760, 225,
+			"res://materiais/texturas/banner_local.b64.txt"],
 	]
 	for caso in casos:
 		var nome := String(caso[0])
-		var caminho := "res://materiais/texturas/%s_atlas.b64.txt" % nome
+		var caminho := String(caso[4]) if caso.size() > 4 \
+			else "res://materiais/texturas/%s_atlas.b64.txt" % nome
 		_ok(FileAccess.file_exists(caminho),
 			"%s: ficheiro b64 existe" % nome)
 		var tex: Texture2D = caso[1].textura()
