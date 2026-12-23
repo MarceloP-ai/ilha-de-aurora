@@ -574,9 +574,8 @@ func _correr() -> void:
 		and nino.position.z > 18.0,
 		"Nino comeca junto ao portao sul do vilarejo")
 	_ok(jogo != null and jogo.has_method("_zona_objetivo_texto")
-		and String(jogo.call("_zona_objetivo_texto"))
-			.contains("taberna"),
-		"objetivo inicial medieval (taberna), sem naufrágio")
+		and String(jogo.call("_zona_objetivo_texto")) == "",
+		"sem objetivo inicial: liberdade medieval, sem naufrágio")
 	print("TEMPOS VM: tabela %d ms, loading->terminado %d ms, "
 		% [ms_tabela, ms_terminado]
 		+ "primeiro frame jogavel %d ms" % ms_jogavel)

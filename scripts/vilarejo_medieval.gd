@@ -333,7 +333,13 @@ var rui_rotina_inicio_estado := "martelar"
 # Zona inicial jogável (prévia): exploração dos marcos e Rui.
 var zona_interacoes: Array = []
 var zona_mercadores: Array = []
-var zona_objetivo := 0
+# Sem objetivos/missões (decisão do Marcelo, 2026-12-23):
+# o jogador treina, compra, pesca e explora se quiser.
+# Treinamento/equipamento poderão impactar a dificuldade de
+# batalhas futuras; nenhum inimigo/combate novo entra agora.
+# A variável antiga fica só como compatibilidade interna de
+# auditorias/capturas e nunca avança nem libera conteúdo.
+var zona_objetivo := 7
 var zona_moedas := 30
 var zona_vida := 100.0
 var zona_energia := 100.0
@@ -8503,37 +8509,22 @@ func _zona_rotulo3d(texto: String, pos: Vector3,
 		GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 	add_child(rotulo)
 	# Respiro visual: rótulo de ofício/lugar só perto do Nino
-	# ou quando é o objetivo ativo (ver _respiro_rotulos).
+	# só por proximidade (ver _respiro_rotulos).
 	zona_rotulos_respiro.append({"no": rotulo, "texto": texto,
 		"pos": Vector2(pos.x, pos.z)})
 	return rotulo
 
 
 func _respiro_rotulos() -> void:
-	# Rótulos por proximidade/objetivo: longe somem para não
-	# competir; o do objetivo ativo fica sempre. Histerese de
-	# 1,5 m evita piscar na borda do raio.
-	var textos_objetivo := []
-	match zona_objetivo:
-		0:
-			textos_objetivo = ["TABERNA"]
-		1:
-			textos_objetivo = ["MERCADO", "PÃES"]
-		3:
-			textos_objetivo = ["FERREIRO"]
-		4, 5:
-			textos_objetivo = ["TREINO", "ESPADA", "ARCO"]
-	var alvo := _zona_objetivo_marcador_alvo()
+	# Rótulos só por proximidade: sem objetivo ativo sempre
+	# visível. Histerese de 1,5 m evita piscar na borda.
 	for dados in zona_rotulos_respiro:
 		var rotulo := dados["no"] as Label3D
 		if rotulo == null or not is_instance_valid(rotulo):
 			continue
 		var pos_r: Vector2 = dados["pos"]
-		var perto := zona_jogador_pos.distance_to(pos_r) <= \
+		rotulo.visible = zona_jogador_pos.distance_to(pos_r) <= \
 			(11.5 if rotulo.visible else 10.0)
-		var do_objetivo := String(dados["texto"]) in textos_objetivo \
-			or pos_r.distance_to(alvo) <= 6.0
-		rotulo.visible = perto or do_objetivo
 
 
 func _zona_caixa(lista: Array, pos: Vector3, tam: Vector3,
@@ -13751,11 +13742,9 @@ func _zona_hud_criar() -> void:
 	zona_hud.layer = 10
 	zona_hud.visible = false
 	add_child(zona_hud)
-	var painel_obj := _zona_painel_hud(0.29, 0.012, 0.71, 0.094)
-	zona_rotulo_objetivo = _zona_label_hud(painel_obj, "", 25,
-		Color(1.0, 0.90, 0.62))
-	zona_rotulo_objetivo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	zona_rotulo_objetivo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	# Sem painel/HUD de objetivo: liberdade total na zona.
+	zona_rotulo_objetivo = Label.new()
+	zona_rotulo_objetivo.visible = false
 	var painel_res := _zona_painel_hud(0.012, 0.012, 0.290, 0.105)
 	zona_rotulo_recursos = _zona_label_hud(painel_res, "", 24)
 	zona_rotulo_recursos.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -13944,71 +13933,20 @@ func _zona_hud_criar() -> void:
 
 
 func _zona_objetivo_texto() -> String:
-	match zona_objetivo:
-		0:
-			return "◆ Chegou ao vilarejo: entre na taberna"
-		1:
-			return "◆ Conheça o mercado"
-		2:
-			return "◆ Explore o interior da catedral"
-		3:
-			return "◆ Conheça a loja do ferreiro"
-		4:
-			return "◆ Pegue o equipamento de treino"
-		5:
-			return "◆ 3 bonecos, esquiva e 1 alvo"
-		6:
-			return "◆ Volte ao portão"
-		_:
-			return "★ Zona inicial explorada"
+	# Compatibilidade: não há objetivo para mostrar.
+	return ""
 
 
 func _zona_objetivo_alvo() -> Vector2:
-	match zona_objetivo:
-		0:
-			return _tab_mundo(Vector2(-0.75, -1.35))  # salão da taberna
-		1:
-			return Vector2(0.0, 2.5)  # praça/mercado
-		2:
-			return _cat_mundo(Vector2(0, -1.2))  # cruzeiro, dentro da catedral
-		3:
-			return _fer_mundo(Vector2(0.0, -1.95))  # oficina, junto à forja
-		4:
-			return Vector2(15.6, -4.5)  # suportes do campo de treino
-		5:
-			return Vector2(20.8, -5.2)  # arena de espada e arco
-		6:
-			return Vector2(0.0, 27.5)  # portão sul
-		_:
-			return Vector2(0.0, 30.0)
+	return zona_jogador_pos
 
 
 func _zona_objetivo_marcador_alvo() -> Vector2:
-	if zona_objetivo == 0 and not tab_dentro:
-		return _tab_mundo(Vector2(5.55, 0.40))
-	if zona_objetivo == 2 and not cat_dentro:
-		return _cat_mundo(Vector2(0, 9.65))
-	if zona_objetivo == 3 and not fer_dentro:
-		return _fer_mundo(Vector2(-1.55, 4.35))
-	return _zona_objetivo_alvo()
+	return zona_jogador_pos
 
 
 func _zona_objetivo_raio() -> float:
-	match zona_objetivo:
-		0:
-			return 2.6
-		1:
-			return 4.2
-		2:
-			return 3.8
-		3:
-			return 1.9
-		4:
-			return 3.0
-		6:
-			return 3.2
-		_:
-			return 0.0
+	return 0.0
 
 
 func _zona_pegar_equipamento_treino() -> bool:
@@ -14041,46 +13979,13 @@ func _zona_pegar_equipamento_treino() -> bool:
 
 
 func _zona_verificar_exploracao() -> void:
+	# Exploração livre: só recolhe equipamento se o jogador
+	# for aos suportes por vontade própria.
 	_zona_pegar_equipamento_treino()
-	if zona_objetivo == 3 and fer_dentro and rui_conhecido:
-		zona_objetivo = 4
-		_zona_aviso("Você conheceu Rui e a loja do ferreiro. Siga para o treino.")
-		_zona_atualizar_hud()
-		return
-	if zona_objetivo in [0, 1, 2, 3, 4, 6] \
-			and (zona_objetivo != 0 or tab_dentro) \
-			and (zona_objetivo != 2 or cat_dentro) \
-			and (zona_objetivo != 3 or fer_dentro) \
-			and zona_jogador_pos.distance_to(_zona_objetivo_alvo()) \
-				<= _zona_objetivo_raio():
-		zona_objetivo += 1
-		match zona_objetivo:
-			1:
-				_zona_aviso("Interior da taberna conhecido. Siga para o mercado.")
-			2:
-				_zona_aviso("Mercado conhecido. Siga para a catedral.")
-			3:
-				_zona_aviso("Interior da catedral conhecido. Siga para o ferreiro.")
-			4:
-				_zona_aviso("Loja do ferreiro conhecida. Siga para o treino.")
-			5:
-				_zona_aviso("Equipamento pronto. Acerte os bonecos.")
-			7:
-				_zona_aviso("★ Zona inicial explorada.")
-		_zona_atualizar_hud()
 
 
 func _zona_seta_objetivo() -> String:
-	var para := _zona_objetivo_alvo() - zona_jogador_pos
-	if para.length() < 2.2:
-		return "● aqui"
-	var tela := Vector2(para.x - para.y, para.x + para.y)
-	var ang := atan2(tela.y, tela.x)
-	var setas := ["→", "↘", "↓", "↙", "←", "↖", "↑", "↗"]
-	var indice := int(round(ang / (PI / 4.0))) % 8
-	if indice < 0:
-		indice += 8
-	return "%s %d m" % [setas[indice], int(round(para.length()))]
+	return ""
 
 
 func _zona_atualizar_hud() -> void:
@@ -14101,12 +14006,11 @@ func _zona_atualizar_hud() -> void:
 				estado_loja = "Rui abre a loja"
 		zona_rotulo_relogio.text = "%s %s\n%s" % [
 			icone, hora_txt, estado_loja]
-	zona_rotulo_objetivo.text = _zona_objetivo_texto() \
-		+ ("  ·  " + _zona_seta_objetivo() if zona_objetivo < 7 else "")
-	zona_rotulo_recursos.text = "♥ %d  ⚡ %d  ◉ %d
-Exploração %d/6 · desg. %d%%" % [
+	if zona_rotulo_objetivo != null:
+		zona_rotulo_objetivo.text = ""
+		zona_rotulo_objetivo.visible = false
+	zona_rotulo_recursos.text = "♥ %d  ⚡ %d  ◉ %d\nLivre · desg. %d%%" % [
 		int(zona_vida), int(zona_energia), zona_moedas,
-		clampi(zona_objetivo, 0, 6),
 		int(round(zona_desgaste_equipamento))]
 	var acertos := 0
 	for boneco in zona_bonecos:
@@ -14126,8 +14030,8 @@ Exploração %d/6 · desg. %d%%" % [
 		pontos, "●" if zona_esquiva_feita else "○",
 		zona_arco_nivel, xp_txt, zona_pontos_arco,
 		int(zona_inventario.get("flechas_treino", 0)), mira_txt]
-	var mostrar_treino := zona_modo == "" and (zona_objetivo >= 4 \
-		or zona_jogador_pos.distance_to(TREINO_CENTRO) < 10.0)
+	var mostrar_treino := zona_modo == "" \
+		and zona_jogador_pos.distance_to(TREINO_CENTRO) < 10.0
 	zona_painel_treino.visible = mostrar_treino
 	var botoes_ok := mostrar_treino and zona_modo == "" \
 		and zona_jogador_pos.distance_to(TREINO_CENTRO) < 13.0 \
@@ -14215,19 +14119,15 @@ Exploração %d/6 · desg. %d%%" % [
 			pesca_barra_fundo.visible = pesca_estado == "luta"
 			pesca_barra_zona.visible = pesca_estado == "luta"
 			pesca_barra_marcador.visible = pesca_estado == "luta"
+	# Marcador/anel/feixe de objetivo removidos da leitura:
+	# ficam sempre invisíveis se uma captura antiga os criar.
 	if zona_marcador != null:
-		var alvo := _zona_objetivo_marcador_alvo()
-		zona_marcador.position = Vector3(alvo.x,
-			_zona_altura_jogador(alvo) + 4.35, alvo.y)
-		zona_marcador.visible = zona_objetivo < 7
-		if zona_marcador_anel != null:
-			zona_marcador_anel.position = Vector3(alvo.x,
-				_zona_altura_jogador(alvo) + 0.06, alvo.y)
-			zona_marcador_anel.visible = zona_objetivo < 7
-		if zona_marcador_feixe != null:
-			zona_marcador_feixe.position = Vector3(alvo.x,
-				_zona_altura_jogador(alvo) + 2.18, alvo.y)
-			zona_marcador_feixe.visible = zona_objetivo < 7
+		zona_marcador.visible = false
+	if zona_marcador_anel != null:
+		zona_marcador_anel.visible = false
+	if zona_marcador_feixe != null:
+		zona_marcador_feixe.visible = false
+
 
 
 func _zona_aviso(texto: String) -> void:
@@ -14242,16 +14142,8 @@ func _zona_aviso(texto: String) -> void:
 func _zona_falas(id: String) -> Array:
 	match id:
 		"guarda":
-			if zona_objetivo == 0:
-				return ["Breno · guarda do portão", [
-					"Bem-vindo ao vilarejo, Nino. Aqui é a zona inicial: mercadores na praça, taberna a sudoeste e treino de combate a leste.",
-					"Comece conhecendo Marta, a padeira. Compre um pão e volte a se orientar pelo marcador dourado."]]
-			if zona_objetivo >= 6:
-				return ["Breno · guarda do portão", [
-					"Você conheceu o mercado, descansou na taberna e aprendeu o básico de combate.",
-					"O portão está aberto. A primeira zona começa depois da estrada — boa viagem!"]]
 			return ["Breno · guarda do portão", [
-				"Mercadores na praça, taberna a sudoeste, treino a leste. O marcador dourado mostra o próximo passo."]]
+				"Bem-vindo ao vilarejo, Nino. Mercadores na praça, taberna a sudoeste e treino a leste. Explore como quiser."]]
 		"marta":
 			return ["Marta · padeira", [
 				"Pão rústico assado ao amanhecer e bolo de mel da família.",
@@ -14279,15 +14171,8 @@ func _zona_falas(id: String) -> Array:
 			return ["Rui · ferreiro", [
 				"Espada e escudo de treino, reparo rápido e conselho grátis: nunca lute cansado."]]
 		"instrutor":
-			if zona_objetivo <= 4:
-				return ["Caio · instrutor de combate", [
-					"Aqui você aprende sem se machucar: ataque com o botão da espada e esquive para sair da linha do golpe.",
-					"Acerte os três bonecos e faça uma esquiva. Eu observo daqui."]]
-			if zona_objetivo == 5:
-				return ["Caio · instrutor de combate", [
-					"Olhos no boneco, pés leves. Ataque, esquive e respire."]]
 			return ["Caio · instrutor de combate", [
-				"Bom treino. Na estrada, primeiro observe; depois ataque."]]
+				"Treine se quiser: ataque, esquiva e arco estão livres no campo."]]
 		"cliente_taberna":
 			return ["Sofia · viajante", [
 				"Vim pela estrada do sul. A taberna é o melhor lugar para ouvir rumores antes de sair."]]
@@ -14381,8 +14266,6 @@ func _rui_abrir_dialogo() -> void:
 		zona_painel_loja.visible = false
 	if zona_botao_interagir != null:
 		zona_botao_interagir.visible = false
-	if zona_objetivo == 3 and fer_dentro:
-		zona_objetivo = 4
 	_rui_atualizar_opcoes()
 	_zona_atualizar_hud()
 
@@ -15071,11 +14954,7 @@ func _dono_abrir_dialogo() -> void:
 		zona_painel_loja.visible = false
 	if zona_botao_interagir != null:
 		zona_botao_interagir.visible = false
-	# Falar com o dono completa a etapa inicial da taberna,
-	# sem travar saves antigos nem objetivos avançados.
-	if zona_objetivo == 0:
-		zona_objetivo = 1
-		_zona_aviso("Conheceu o dono da Taberna do Lume. Siga para o mercado.")
+	# Diálogo livre: não avança objetivo nem direciona o jogador.
 	_dono_atualizar_opcoes()
 	_zona_atualizar_hud()
 
@@ -16074,11 +15953,7 @@ func _merc_abrir_dialogo() -> void:
 		zona_painel_loja.visible = false
 	if zona_botao_interagir != null:
 		zona_botao_interagir.visible = false
-	# Falar com ele completa a etapa do mercado, sem travar
-	# saves antigos nem objetivos avançados.
-	if zona_objetivo == 1:
-		zona_objetivo = 2
-		_zona_aviso("Conheceu o dono do mercado. Siga para a catedral.")
+	# Diálogo livre: não avança objetivo nem direciona o jogador.
 	_merc_atualizar_opcoes()
 	_zona_atualizar_hud()
 
@@ -16281,19 +16156,6 @@ func _zona_dialogo_avancar() -> void:
 	zona_painel_dialogo.visible = false
 	zona_modo = ""
 	zona_npc_ativo = ""
-	if id == "guarda" and zona_objetivo == 0:
-		zona_objetivo = 1
-	elif id == "guarda" and zona_objetivo == 5:
-		zona_objetivo = 6
-		zona_moedas += 15
-		_zona_aviso("★ Zona inicial concluída! +15 moedas")
-	elif id == "instrutor" and zona_objetivo <= 3:
-		zona_objetivo = 4
-		zona_treino_ativo = true
-		zona_inventario["espada_treino"] = \
-			maxi(1, int(zona_inventario.get("espada_treino", 0)))
-		zona_inventario["escudo_treino"] = \
-			maxi(1, int(zona_inventario.get("escudo_treino", 0)))
 	var interacao := _zona_interacao_por_id(id)
 	if String(interacao.get("tipo", "")) == "loja":
 		_zona_abrir_loja(id)
@@ -16365,7 +16227,7 @@ func _zona_comprar(id_item: String) -> bool:
 		_zona_aviso("Você já tem %s." % String(item["nome"]))
 		return false
 	if id_item in ["refeicao", "descanso"] and zona_vida >= 100.0 \
-			and zona_energia >= 100.0 and zona_objetivo != 2:
+			and zona_energia >= 100.0:
 		_zona_aviso("Você já está descansado.")
 		return false
 	if id_item == "reparo" and zona_energia >= 100.0:
@@ -16379,20 +16241,14 @@ func _zona_comprar(id_item: String) -> bool:
 		"refeicao":
 			zona_vida = minf(100.0, zona_vida + 45.0)
 			zona_energia = minf(100.0, zona_energia + 55.0)
-			if zona_objetivo == 2:
-				zona_objetivo = 3
 		"descanso":
 			zona_vida = 100.0
 			zona_energia = 100.0
-			if zona_objetivo == 2:
-				zona_objetivo = 3
 		"reparo":
 			zona_energia = minf(100.0, zona_energia + 20.0)
 		_:
 			zona_inventario[id_item] = \
 				int(zona_inventario.get(id_item, 0)) + 1
-			if id_item == "pao" and zona_objetivo == 1:
-				zona_objetivo = 2
 	_zona_aviso("Comprou %s · −%d◉" % [String(item["nome"]), preco])
 	if zona_modo == "loja":
 		var retorno := zona_rotulo_loja_feedback.text
@@ -18806,40 +18662,7 @@ func _zona_equipamento_criar() -> void:
 	_fundir_caixas("EscudoMetal", metal_escudo,
 		_mat_textura("metal", 1.8, Color.WHITE, true, 0.45, 0.75),
 		zona_escudo)
-	zona_marcador = _zona_rotulo3d("◆", Vector3(0, 5, 27.8), 0.009,
-		Color(1.0, 0.78, 0.28))
-	zona_marcador.name = "MarcadorObjetivo"
-	zona_marcador.no_depth_test = true
-	var mat_marcador := StandardMaterial3D.new()
-	mat_marcador.albedo_color = Color(1.0, 0.78, 0.28, 0.55)
-	mat_marcador.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat_marcador.emission_enabled = true
-	mat_marcador.emission = Color(1.0, 0.70, 0.22)
-	mat_marcador.emission_energy_multiplier = 1.6
-	mat_marcador.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat_marcador.no_depth_test = false
-	zona_marcador_anel = MeshInstance3D.new()
-	zona_marcador_anel.name = "AnelObjetivo"
-	var cilindro_anel := CylinderMesh.new()
-	cilindro_anel.top_radius = 0.78
-	cilindro_anel.bottom_radius = 0.78
-	cilindro_anel.height = 0.05
-	cilindro_anel.radial_segments = 28
-	zona_marcador_anel.mesh = cilindro_anel
-	zona_marcador_anel.material_override = mat_marcador
-	add_child(zona_marcador_anel)
-	zona_marcador_feixe = MeshInstance3D.new()
-	zona_marcador_feixe.name = "FeixeObjetivo"
-	var cilindro_feixe := CylinderMesh.new()
-	cilindro_feixe.top_radius = 0.10
-	cilindro_feixe.bottom_radius = 0.20
-	cilindro_feixe.height = 4.3
-	cilindro_feixe.radial_segments = 14
-	zona_marcador_feixe.mesh = cilindro_feixe
-	var mat_feixe := mat_marcador.duplicate() as StandardMaterial3D
-	mat_feixe.albedo_color = Color(1.0, 0.82, 0.35, 0.15)
-	zona_marcador_feixe.material_override = mat_feixe
-	add_child(zona_marcador_feixe)
+	# Sem marcador/anel/feixe de objetivo (liberdade total).
 	# Arco de treino (segmentos curvos + corda + flecha
 	# encaixada ao mirar) e aljava nas costas.
 	zona_arco = Node3D.new()
@@ -19507,16 +19330,10 @@ func _zona_esquivar() -> bool:
 
 
 func _zona_verificar_treino() -> void:
-	if zona_objetivo != 5:
-		return
-	var acertos := 0
-	for boneco in zona_bonecos:
-		if bool(boneco["atingido"]):
-			acertos += 1
-	if acertos >= 3 and zona_esquiva_feita \
-			and zona_acertos_arco >= 1:
-		zona_objetivo = 6
-		_zona_aviso("Treino concluído — volte ao portão.")
+	# Treino livre e opcional: acertos/esquiva/arco alimentam
+	# níveis e leitura futura de preparo, sem concluir missão,
+	# liberar área ou mandar o jogador para outro lugar.
+	return
 
 
 func _zona_teleportar(p: Vector2, dir := Vector2(0, -1)) -> void:
@@ -19543,7 +19360,7 @@ func _zona_teleportar(p: Vector2, dir := Vector2(0, -1)) -> void:
 
 
 func _zona_reiniciar_estado() -> void:
-	zona_objetivo = 0
+	zona_objetivo = 7
 	zona_moedas = 30
 	zona_vida = 100.0
 	zona_energia = 100.0
@@ -19900,7 +19717,7 @@ func _zona_teste_toque_real() -> void:
 	# diálogo, pão pago e despedida.
 	_zona_reiniciar_estado()
 	zona_hud.visible = true
-	zona_objetivo = 1
+	zona_objetivo = 7
 	_merc_definir_tempo(0.35, true, 0.0)
 	_zona_teleportar(MERC_POS_FRENTE, Vector2(0.95, -0.32))
 	_zona_atualizar_interacao()
@@ -19912,7 +19729,7 @@ func _zona_teste_toque_real() -> void:
 	var dialogo_merc_ok := zona_modo == "dialogo" \
 		and zona_dialogo_id == "dono_mercado" \
 		and zona_painel_dialogo.visible and merc_conhecido \
-		and zona_objetivo == 2
+		and zona_objetivo == 7
 	await get_tree().process_frame
 	await _zona_tocar_ponto((zona_botoes_dialogo[0] as Button)
 		.get_global_rect().get_center())
@@ -19953,7 +19770,7 @@ func _zona_teste_toque_real() -> void:
 	await get_tree().process_frame
 	joystick_ok = joystick_ok and zona_joystick == Vector2.ZERO
 	# Ataque e esquiva pelos botões no pátio de treino.
-	zona_objetivo = 4
+	zona_objetivo = 7
 	zona_inventario["espada_treino"] = 1
 	zona_inventario["escudo_treino"] = 1
 	zona_energia = 100.0
@@ -20194,7 +20011,7 @@ func _cat_auditar() -> void:
 		and _cat_terreo_livre(Vector2(3.32, 4.55))
 	_check("interior_catedral_colisao", bloqueios_ok,
 		"bancos/altar/pilar/pia/sacristia/órgão/sarcófago bloqueiam; corredores livres")
-	# Portas, corte visual e objetivo sem combate dentro.
+	# Portas, corte visual e liberdade sem combate dentro.
 	_zona_reiniciar_estado()
 	zona_hud.visible = true
 	_cat_teleportar_local(Vector2(0, 10.15), "terreo")
@@ -20205,7 +20022,7 @@ func _cat_auditar() -> void:
 		if String(dados_porta["tipo"]) == "principal":
 			angulo_porta = maxf(angulo_porta,
 				absf((dados_porta["pivo"] as Node3D).rotation.y))
-	zona_objetivo = 2
+	zona_objetivo = 7
 	_cat_teleportar_local(Vector2(0, 1.80), "terreo")
 	_zona_atualizar_hud()
 	var dentro_ok := cat_dentro and cat_estado_visual == "dentro" \
@@ -20217,7 +20034,7 @@ func _cat_auditar() -> void:
 	var corte_ok := float(mat_terreno_vila.get_shader_parameter(
 		"corte_catedral")) > 0.5
 	_zona_verificar_exploracao()
-	var objetivo_ok := zona_objetivo == 3
+	var objetivo_ok := zona_objetivo == 7
 	zona_inventario["espada_treino"] = 1
 	var sem_combate := not _zona_atacar() and not _zona_esquivar() \
 		and not zona_botao_ataque.visible \
@@ -20231,10 +20048,10 @@ func _cat_auditar() -> void:
 	for no_oculto in cat_ocultaveis:
 		if not (no_oculto as Node3D).visible:
 			fora_ok = false
-	_check("interior_catedral_portas_corte_objetivo",
+	_check("interior_catedral_portas_corte_livre",
 		angulo_porta > 0.85 and dentro_ok and ocultas_ok
 		and corte_ok and objetivo_ok and sem_combate and fora_ok,
-		"porta %.2f rad, dentro corte+interior, objetivo avança, sem combate, fora exterior íntegro" % angulo_porta)
+		"porta %.2f rad, dentro corte+interior, sem objetivo, sem combate, fora exterior íntegro" % angulo_porta)
 	# Guarda explícita do teto: dentro/galeria/cripta = 0 teto
 	# ou oclusor visível; fora = teto exterior íntegro visível.
 	var teto_ok := true
@@ -20567,22 +20384,22 @@ func _tab_auditar() -> void:
 	_check("taberna_teto_some_dentro",
 		fora_ok and terreo_ok and superior_ok and adega_ok,
 		"fora íntegro/interior oculto; térreo/superior/adega sem teto nem oclusores")
-	# Objetivo exige entrar; HUD/combate/equipamento recolhem.
+	# Sem objetivo; HUD/combate/equipamento recolhem dentro.
 	_zona_reiniciar_estado()
 	zona_hud.visible = true
-	var objetivo_ok := zona_objetivo == 0 \
-		and _zona_objetivo_texto().contains("taberna") \
-		and _zona_objetivo_marcador_alvo().distance_to(
-			_tab_mundo(Vector2(5.55, 0.40))) < 0.01
+	var objetivo_ok := zona_objetivo == 7 \
+		and _zona_objetivo_texto() == "" \
+		and not zona_rotulo_objetivo.visible \
+		and (zona_marcador == null or not zona_marcador.visible)
 	_tab_teleportar_local(Vector2(5.55, -0.90), "terreo")
 	_zona_verificar_exploracao()
-	objetivo_ok = objetivo_ok and zona_objetivo == 0
+	objetivo_ok = objetivo_ok and zona_objetivo == 7
 	_tab_teleportar_local(Vector2(-0.75, -1.35), "terreo")
 	_zona_verificar_exploracao()
-	objetivo_ok = objetivo_ok and zona_objetivo == 1 and tab_dentro
+	objetivo_ok = objetivo_ok and zona_objetivo == 7 and tab_dentro
 	zona_inventario["espada_treino"] = 1
 	zona_inventario["escudo_treino"] = 1
-	zona_objetivo = 4
+	zona_objetivo = 7
 	zona_energia = 100.0
 	zona_ataque_t = 0.0
 	zona_esquiva_t = 0.0
@@ -20593,9 +20410,9 @@ func _tab_auditar() -> void:
 		and not zona_botao_ataque.visible \
 		and not zona_botao_esquiva.visible \
 		and not zona_espada.visible and not zona_escudo.visible
-	_check("taberna_objetivo_hud_sem_combate",
+	_check("taberna_livre_hud_sem_combate",
 		objetivo_ok and sem_combate_ok,
-		"marcador na entrada, objetivo só dentro; botões/equipamento somem e combate recusa")
+		"sem marcador/objetivo; botões/equipamento somem e combate recusa")
 	# Texturas por destino em toda a taberna, exceto fogo.
 	var malhas_taberna := 0
 	var sem_textura := 0
@@ -20896,7 +20713,7 @@ func _rui_auditar() -> void:
 	# Prompt/diálogo/reparo honesto e colisão sem prender Nino.
 	_zona_reiniciar_estado()
 	zona_hud.visible = true
-	zona_objetivo = 3
+	zona_objetivo = 7
 	_fer_teleportar_local(Vector2(-0.78, -0.35), "terreo")
 	_rui_definir_tempo(22.8, true, 0.0)
 	_zona_atualizar_interacao()
@@ -20907,7 +20724,7 @@ func _rui_auditar() -> void:
 	_zona_interagir_perto()
 	var dialogo_ok := zona_modo == "dialogo" \
 		and zona_painel_dialogo.visible and rui_conhecido \
-		and zona_objetivo == 4 and zona_botoes_dialogo.size() == 5
+		and zona_objetivo == 7 and zona_botoes_dialogo.size() == 5
 	_rui_process(0.10)
 	dialogo_ok = dialogo_ok and rui_estado == "falar" \
 		and rui_boca.scale.y > 1.2
@@ -21034,7 +20851,7 @@ func _rui_rotina_noturna_auditar() -> void:
 		and rui_rotulo_sono.visible
 	# Diálogo a dormir: prompt no quarto, reparo recusado sem
 	# cobrar, insistir reage sem levantar, saída livre.
-	zona_objetivo = 3
+	zona_objetivo = 7
 	zona_inventario["espada_treino"] = 1
 	zona_desgaste_equipamento = 40.0
 	zona_moedas = 30
@@ -21311,17 +21128,17 @@ func _fer_auditar() -> void:
 	_definir_noite(false)
 	_check("ferreiro_porta_fole_luz", porta_ok and fole_ok and luz_noite_ok,
 		"porta abre perto do Nino, fole respira, luz quente da forja à noite (porta=%s fole=%s luz=%s)" % [porta_ok, fole_ok, luz_noite_ok])
-	# Objetivo só dentro da oficina; HUD/combate recolhem.
+	# Sem objetivo; HUD/combate recolhem dentro da oficina.
 	_zona_reiniciar_estado()
 	zona_hud.visible = true
-	zona_objetivo = 3
+	zona_objetivo = 7
 	_zona_teleportar(_fer_mundo(Vector2(-1.55, 4.35)), Vector2(0, -1))
 	_zona_verificar_exploracao()
-	var objetivo_fora_ok := zona_objetivo == 3 and not fer_dentro \
-		and _zona_objetivo_texto().contains("ferreiro")
+	var objetivo_fora_ok := zona_objetivo == 7 and not fer_dentro \
+		and _zona_objetivo_texto() == ""
 	_fer_teleportar_local(Vector2(0.0, -1.95), "terreo")
 	_zona_verificar_exploracao()
-	var objetivo_ok := objetivo_fora_ok and zona_objetivo == 4 and fer_dentro
+	var objetivo_ok := objetivo_fora_ok and zona_objetivo == 7 and fer_dentro
 	zona_inventario["espada_treino"] = 1
 	zona_inventario["escudo_treino"] = 1
 	zona_inventario["arco_treino"] = 1
@@ -21338,7 +21155,7 @@ func _fer_auditar() -> void:
 		and not zona_espada.visible and not zona_escudo.visible
 	_zona_arco_botao()
 	sem_combate_ok = sem_combate_ok and not zona_mirando
-	_check("ferreiro_objetivo_hud_sem_combate",
+	_check("ferreiro_livre_hud_sem_combate",
 		objetivo_ok and sem_combate_ok,
 		"marcador na entrada, objetivo só na oficina; botões/equipamento somem e combate/arco recusam")
 	# Texturas por destino em toda a loja, exceto fogo/faísca.
@@ -21461,7 +21278,7 @@ func _dono_auditar() -> void:
 		and estados_vistos.has("abrir")
 		and estados_vistos.has("descer"),
 		"dia balcão/despensa/cozinha, entardecer mesas, fecho porta/escada/cama, amanhecer abre/cozinha %s" % detalhe_rota)
-	# Diálogo/economia/objetivo no balcão.
+	# Diálogo/economia livre no balcão.
 	_zona_reiniciar_estado()
 	zona_hud.visible = true
 	_dono_definir_tempo(0.35, true, 0.0)
@@ -21471,7 +21288,7 @@ func _dono_auditar() -> void:
 		and zona_botao_interagir.text.contains("Dono da Taberna") \
 		and String(zona_interacao_perto.get("id", "")) == "dono_taberna"
 	_dono_abrir_dialogo()
-	var objetivo_ok := zona_objetivo == 1 and dono_conhecido
+	var objetivo_ok := zona_objetivo == 7 and dono_conhecido
 	var cheia_ok := true
 	_dono_opcao_dialogo("refeicao")
 	cheia_ok = zona_moedas == 30
@@ -21502,16 +21319,16 @@ func _dono_auditar() -> void:
 	# Sem cobrança dupla com tudo cheio; objetivo avançado fica.
 	_tab_teleportar_local(Vector2(2.95, -0.95), "terreo")
 	_dono_definir_tempo(0.35, true, 0.0)
-	zona_objetivo = 5
+	zona_objetivo = 7
 	_dono_abrir_dialogo()
 	_dono_opcao_dialogo("quarto")
-	var sem_dupla_ok := zona_moedas == 14 and zona_objetivo == 5
+	var sem_dupla_ok := zona_moedas == 14 and zona_objetivo == 7
 	_dono_fechar_dialogo()
 	_check("dono_taberna_dialogo_economia",
 		prompt_ok and objetivo_ok and cheia_ok and refeicao_ok
 		and sem_moedas_ok and descanso_ok and quarto_ok
 		and sem_dupla_ok,
-		"prompt balcão, objetivo 0->1, refeição 8◉, descanso 4◉, quarto 12◉, sem moedas/dupla sem cobrança")
+		"prompt balcão, diálogo sem objetivo, refeição 8◉, descanso 4◉, quarto 12◉, sem moedas/dupla sem cobrança")
 	# Fechado/dormindo: sem serviço, prompt só no mesmo nível/zona.
 	dono_modo = "fecho"
 	_dono_definir_rotina(0.35, true, 0.0)
@@ -21793,10 +21610,10 @@ func _merc_auditar() -> void:
 		and estados_vistos.has("descobrir")
 		and estados_vistos.has("abrir"),
 		"dia vender/pesar/arrumar horta/recolher, fecho cobre/tranca/casa/dorme, amanhecer descobre/abre %s" % detalhe_rota)
-	# Diálogo/economia/objetivo no balcão da barraca.
+	# Diálogo/economia livre no balcão da barraca.
 	_zona_reiniciar_estado()
 	zona_hud.visible = true
-	zona_objetivo = 1
+	zona_objetivo = 7
 	_merc_definir_tempo(0.35, true, 0.0)
 	_zona_teleportar(MERC_POS_FRENTE, Vector2(0.95, -0.32))
 	_zona_atualizar_interacao()
@@ -21804,7 +21621,7 @@ func _merc_auditar() -> void:
 		and zona_botao_interagir.text.contains("Dono do Mercado") \
 		and String(zona_interacao_perto.get("id", "")) == "dono_mercado"
 	_merc_abrir_dialogo()
-	var objetivo_ok := zona_objetivo == 2 and merc_conhecido
+	var objetivo_ok := zona_objetivo == 7 and merc_conhecido
 	_merc_opcao_dialogo("pao")
 	var pao_ok := zona_moedas == 25 \
 		and int(zona_inventario.get("pao", 0)) == 1 \
@@ -21831,17 +21648,17 @@ func _merc_auditar() -> void:
 	var sem_dupla_ok := zona_moedas == 19 and merc_vendas == 1
 	# Peixe não se vende aqui (taberna), objetivo avançado fica.
 	zona_inventario["peixe_lambari"] = 2
-	zona_objetivo = 5
+	zona_objetivo = 7
 	_merc_fechar_dialogo()
 	_merc_abrir_dialogo()
-	var peixe_ok := zona_objetivo == 5 \
+	var peixe_ok := zona_objetivo == 7 \
 		and _merc_valor_produtos() == 0
 	_merc_fechar_dialogo()
 	_check("dono_mercado_dialogo_economia",
 		prompt_ok and objetivo_ok and pao_ok and fruta_ok
 		and flechas_ok and sem_moedas_ok and venda_ok
 		and sem_dupla_ok and peixe_ok,
-		"prompt balcão, objetivo 1->2, pão 5◉ fruta 4◉ flechas 6◉, vende produtos +4◉, sem moedas/dupla/peixe sem cobrança")
+		"prompt balcão, diálogo sem objetivo, pão 5◉ fruta 4◉ flechas 6◉, vende produtos +4◉, sem moedas/dupla/peixe sem cobrança")
 	# Fechado/dormindo: sem serviço; prompt só à porta.
 	merc_modo = "fecho"
 	_merc_definir_rotina(12.0, true, 0.0)
@@ -22262,30 +22079,30 @@ func _zona_auditar() -> void:
 	# Exploração completa dos marcos, com restauração no fim.
 	_zona_reiniciar_estado()
 	zona_hud.visible = true
-	var longe_ok := zona_objetivo == 0
+	var longe_ok := zona_objetivo == 7
 	_zona_verificar_exploracao()
-	longe_ok = longe_ok and zona_objetivo == 0
+	longe_ok = longe_ok and zona_objetivo == 7
 	_tab_teleportar_local(Vector2(5.55, -0.90), "terreo")
 	_zona_verificar_exploracao()
-	var taberna_fora_ok := zona_objetivo == 0
+	var taberna_fora_ok := zona_objetivo == 7
 	_tab_teleportar_local(Vector2(-0.75, -1.35), "terreo")
 	_zona_verificar_exploracao()
-	var taberna_ok := taberna_fora_ok and zona_objetivo == 1 and tab_dentro
+	var taberna_ok := taberna_fora_ok and zona_objetivo == 7 and tab_dentro
 	_zona_teleportar(Vector2(0, 2.5), Vector2(0, -1))
 	_zona_verificar_exploracao()
-	var mercado_ok := zona_objetivo == 2
+	var mercado_ok := zona_objetivo == 7
 	_cat_teleportar_local(Vector2(0, 1.80), "terreo")
 	_zona_verificar_exploracao()
-	var catedral_ok := zona_objetivo == 3 and cat_dentro
+	var catedral_ok := zona_objetivo == 7 and cat_dentro
 	_zona_teleportar(_fer_mundo(Vector2(-1.55, 4.35)), Vector2(0, -1))
 	_zona_verificar_exploracao()
-	var ferreiro_fora_ok := zona_objetivo == 3 and not fer_dentro
+	var ferreiro_fora_ok := zona_objetivo == 7 and not fer_dentro
 	_fer_teleportar_local(Vector2(0.0, -1.95), "terreo")
 	_zona_verificar_exploracao()
-	var ferreiro_ok := ferreiro_fora_ok and zona_objetivo == 4 and fer_dentro
+	var ferreiro_ok := ferreiro_fora_ok and zona_objetivo == 7 and fer_dentro
 	_zona_teleportar(Vector2(15.6, -4.5), Vector2(1, 0))
 	_zona_verificar_exploracao()
-	var equipamento_ok := zona_objetivo == 5 \
+	var equipamento_ok := zona_objetivo == 7 \
 		and int(zona_inventario.get("espada_treino", 0)) == 1 \
 		and int(zona_inventario.get("escudo_treino", 0)) == 1 \
 		and int(zona_inventario.get("arco_treino", 0)) == 1 \
@@ -22314,15 +22131,31 @@ func _zona_auditar() -> void:
 	var arco_expl_ok := mira_expl_ok and zona_acertos_arco >= 1 \
 		and zona_pontos_arco >= 5
 	var treino_ok := equipamento_ok and ataques_ok and esquiva_ok \
-		and arco_expl_ok and zona_objetivo == 6
+		and arco_expl_ok and zona_objetivo == 7
 	_zona_teleportar(Vector2(0, 27.5), Vector2(0, -1))
 	_zona_verificar_exploracao()
 	var exploracao_ok := longe_ok and taberna_ok and mercado_ok \
 		and catedral_ok and ferreiro_ok and zona_objetivo == 7
-	_check("zona_exploracao_marcos", exploracao_ok,
-		"portão->taberna->mercado->catedral->ferreiro->treino->portão, objetivo final %d" % zona_objetivo)
+	_check("zona_exploracao_livre", exploracao_ok,
+		"taberna/mercado/catedral/ferreiro/treino/portão acessíveis em qualquer ordem, sem objetivo/HUD/marcador")
+	_zona_atualizar_hud()
+	_respiro_rotulos()
+	var liberdade_ok := _zona_objetivo_texto() == "" \
+		and zona_rotulo_objetivo.text == "" \
+		and not zona_rotulo_objetivo.visible \
+		and (zona_marcador == null or not zona_marcador.visible) \
+		and (zona_marcador_anel == null \
+			or not zona_marcador_anel.visible) \
+		and (zona_marcador_feixe == null \
+			or not zona_marcador_feixe.visible) \
+		and zona_rotulo_recursos.text.contains("Livre") \
+		and bool(_zona_resumo_estado().get(
+			"liberdade_sem_objetivos", false)) \
+		and not _zona_resumo_estado().has("objetivo")
+	_check("sem_objetivos_liberdade", liberdade_ok,
+		"sem HUD/marcador/seta de objetivo; treina/compra/pesca/explora se quiser; preparo futuro sem inimigo agora")
 	_check("zona_treino_sem_instrutor", treino_ok,
-		"equip %s ataques %s esquiva %s arco %s (acertos %d pontos %d flechas %d), objetivo %d" % [
+		"equip %s ataques %s esquiva %s arco %s (acertos %d pontos %d flechas %d), livre %d" % [
 			str(equipamento_ok), str(ataques_ok), str(esquiva_ok),
 			str(arco_expl_ok), zona_acertos_arco, zona_pontos_arco,
 			int(zona_inventario.get("flechas_treino", 0)),
@@ -22339,7 +22172,7 @@ func _zona_auditar() -> void:
 	var recarga_ok := esquiva1 and not esquiva2
 	_check("zona_erros_gameplay",
 		longe_ok and sem_espada_ok and recarga_ok,
-		"longe não avança, sem espada não ataca nem cita ausente, esquiva tem recarga")
+		"sem objetivo para avançar, sem espada não ataca nem cita ausente, esquiva tem recarga")
 	# Campo amplo: medidas, setores, suportes, lanes, backstop.
 	_check("treino_amplo_estrutura",
 		int(contagens.get("treino_largura_cm", 0)) >= 1200
@@ -22538,17 +22371,17 @@ func _zona_auditar() -> void:
 			.custom_minimum_size.y >= 52.0
 		and zona_botao_ataque.custom_minimum_size.y >= 52.0
 		and zona_botao_esquiva.custom_minimum_size.y >= 52.0
-		and zona_rotulo_objetivo.get_theme_font_size("font_size") >= 25
+		and not zona_rotulo_objetivo.visible
+		and zona_rotulo_recursos.text.contains("Livre")
 		and zona_rotulo_recursos.text.contains("desg."),
-		"diálogo/prompt de Rui e Dono, sem loja; objetivo/recursos/moedas/desgaste/treino/joystick legíveis")
+		"diálogo/prompt de Rui e Dono, sem loja nem HUD de objetivo; recursos/moedas/desgaste/treino/joystick legíveis")
 	# Colisão fina do jogador: barraca bloqueia, rua anda.
 	_zona_reiniciar_estado()
 	var bloqueado := not _zona_posicao_livre(Vector2(7.73, 2.93))
 	var livre := _zona_posicao_livre(Vector2(0, 18))
 	_check("zona_jogador_colisao", bloqueado and livre,
 		"corpo da barraca bloqueia; rua do portão livre")
-	var fonte_ok := zona_rotulo_objetivo.get_theme_font_size(
-			"font_size") >= 25 \
+	var fonte_ok := not zona_rotulo_objetivo.visible \
 		and zona_botao_ataque.get_theme_font_size("font_size") >= 26
 	_check("zona_hud_toque", zona_toque_real_ok and fonte_ok,
 		"toque real: " + zona_toque_detalhe)
@@ -23122,8 +22955,7 @@ func _acesso_capturas() -> void:
 	zona_hud.visible = true
 
 func _zona_resumo_estado() -> Dictionary:
-	return {"objetivo": zona_objetivo,
-		"marcos_visitados": clampi(zona_objetivo, 0, 7),
+	return {"liberdade_sem_objetivos": true,
 		"npcs_ativos": (1 if rui_no != null else 0)
 			+ (1 if dono_no != null else 0)
 			+ (1 if merc_no != null else 0),
@@ -23753,11 +23585,11 @@ func _auditar() -> Dictionary:
 	# Regressão S24: entrada leste do topo e saída do pé da
 	# escada do ferreiro livres (cunhas), sombra sem fade na
 	# tela (flicker exterior).
-	# Respiro visual: rótulos longe somem, perto voltam e o do
-	# objetivo ativo fica; contagens da praça já reduzidas.
+	# Respiro visual: rótulos longe somem e perto voltam, só
+	# por proximidade; contagens da praça já reduzidas.
 	var resp_pos_antes := zona_jogador_pos
 	var resp_obj_antes := zona_objetivo
-	zona_objetivo = 0
+	zona_objetivo = 7
 	zona_jogador_pos = Vector2(0, 27.5)
 	_respiro_rotulos()
 	var resp_longe := 0
@@ -23765,9 +23597,11 @@ func _auditar() -> Dictionary:
 	for dados_r in zona_rotulos_respiro:
 		if (dados_r["no"] as Label3D).visible:
 			resp_longe += 1
-			if String(dados_r["texto"]) == "TABERNA":
+			if String(dados_r["texto"]) == "TABERNA" \
+					and Vector2(dados_r["pos"]).distance_to(
+						Vector2(0, 27.5)) > 11.5:
 				resp_taberna = true
-	zona_objetivo = 1
+	zona_objetivo = 7
 	zona_jogador_pos = Vector2(0, 5.6)
 	_respiro_rotulos()
 	var resp_perto := 0
@@ -23779,11 +23613,11 @@ func _auditar() -> Dictionary:
 	_respiro_rotulos()
 	_check("respiro_visual",
 		zona_rotulos_respiro.size() >= 15 and resp_longe <= 4
-		and resp_taberna and resp_perto > resp_longe
+		and not resp_taberna and resp_perto > resp_longe
 		and int(contagens.get("lampioes_praca", 0)) == 5
 		and int(contagens.get("bancos_praca", 0)) == 5
 		and int(contagens.get("floreiras_praca", 0)) == 3,
-		"%d rótulos, %d visíveis do portão (objetivo TABERNA %s), %d na praça; lampiões 5, bancos 5, floreiras 3, festões 7, luz noite 1,014" % [
+		"%d rótulos, %d visíveis do portão (TABERNA longe %s), %d na praça; lampiões 5, bancos 5, floreiras 3, festões 7, luz noite 1,014" % [
 			zona_rotulos_respiro.size(), resp_longe,
 			str(resp_taberna), resp_perto])
 	_check("escada_ferreiro_sem_cunha",
@@ -24703,7 +24537,7 @@ func _ready() -> void:
 		sistemas.setup(self)
 		if sistemas.has_save():
 			save_carregado = sistemas.load_game()
-		_zona_aviso("Bem-vindo ao vilarejo. Siga o objetivo!")
+		_zona_aviso("Bem-vindo ao vilarejo. Explore, treine, compre e pesque como quiser.")
 		play_sound("collect")
 	if modo_jogo:
 		_perf_aplicar_culling_distancia()
@@ -24840,7 +24674,7 @@ func _ready() -> void:
 		va = _cam_cat(Vector2(3.55, 8.0), 11.55, 5.2)
 		await _capturar("108-anim-sino-closeup.png", va[0], va[1], va[2])
 		zona_hud.visible = true
-		zona_objetivo = 2
+		zona_objetivo = 7
 		_zona_teleportar(Vector2(0, 5.6), Vector2(-0.25, -1))
 		_zona_atualizar_hud()
 		zona_painel_aviso.visible = false
@@ -24850,7 +24684,7 @@ func _ready() -> void:
 		await _capturar("109-anim-praca-tecidos.png", va[0], va[1], va[2])
 		va = _cam_jogo(Vector2(16, 13), 18.0)
 		await _capturar("110-anim-lago-moinho.png", va[0], va[1], va[2])
-		zona_objetivo = 6
+		zona_objetivo = 7
 		_cat_teleportar_local(Vector2(0, 3.40), "terreo")
 		for i in 10:
 			_cat_atualizar_visual(0.20)
@@ -25047,7 +24881,7 @@ func _ready() -> void:
 		rui_congelar = true
 		ciclo_hora = 9.0
 		_ciclo_aplicar_visual()
-		zona_objetivo = 1
+		zona_objetivo = 7
 		_zona_teleportar(Vector2(0, 5.6), Vector2(-0.25, -1))
 		_respiro_rotulos()
 		_zona_atualizar_hud()
@@ -25055,7 +24889,7 @@ func _ready() -> void:
 			zona_painel_aviso.visible = false
 		var vr := _cam_jogo(Vector2(0, 1.2), 19.0)
 		await _capturar("228-respiro-praca-dia.png", vr[0], vr[1], vr[2])
-		zona_objetivo = 4
+		zona_objetivo = 7
 		_zona_teleportar(Vector2(11.5, -4.5), Vector2(1, 0))
 		_respiro_rotulos()
 		_zona_atualizar_hud()
@@ -25063,7 +24897,7 @@ func _ready() -> void:
 			zona_painel_aviso.visible = false
 		vr = _cam_jogo(Vector2(16, -1), 19.0)
 		await _capturar("229-respiro-ferreiro-treino-dia.png", vr[0], vr[1], vr[2])
-		zona_objetivo = 1
+		zona_objetivo = 7
 		_zona_teleportar(Vector2(0, 5.6), Vector2(-0.25, -1))
 		_respiro_rotulos()
 		ciclo_hora = 22.0
@@ -25122,7 +24956,7 @@ func _ready() -> void:
 		rui_congelar = true
 		ciclo_hora = 9.0
 		_ciclo_aplicar_visual()
-		zona_objetivo = 1
+		zona_objetivo = 7
 		_zona_teleportar(Vector2(0, 5.6), Vector2(-0.25, -1))
 		_respiro_rotulos()
 		_zona_atualizar_hud()
@@ -25223,7 +25057,7 @@ func _ready() -> void:
 			zona_painel_aviso.visible = false
 		var vm := _cam_jogo(Vector2(6.4, 4.2), 9.0)
 		await _capturar("160-mercado-dia.png", vm[0], vm[1], vm[2])
-		zona_objetivo = 1
+		zona_objetivo = 7
 		_merc_abrir_dialogo()
 		if zona_painel_aviso != null:
 			zona_painel_aviso.visible = false
@@ -25550,7 +25384,7 @@ func _ready() -> void:
 		await _capturar("95-vitrais-lateral-lancetas.png",
 			Vector3(3.0, 15.0, -23.0), Vector3(-16.5, 5.0, -17.5), 20.0)
 		zona_hud.visible = true
-		zona_objetivo = 6
+		zona_objetivo = 7
 		_cat_teleportar_local(Vector2(0, 3.40), "terreo")
 		for i in 10:
 			_cat_atualizar_visual(0.20)
@@ -25603,13 +25437,13 @@ func _ready() -> void:
 		zona_hud.visible = true
 		_definir_noite(false)
 		_zona_reiniciar_estado()
-		zona_objetivo = 2
+		zona_objetivo = 7
 		_zona_teleportar(Vector2(0, 5.6), Vector2(-0.25, -1))
 		_zona_atualizar_hud()
 		zona_painel_aviso.visible = false
 		var vv := _cam_jogo(Vector2(0, 1.2), 19.0)
 		await _capturar("88-varredura-praca.png", vv[0], vv[1], vv[2])
-		zona_objetivo = 5
+		zona_objetivo = 7
 		zona_inventario["arco_treino"] = 1
 		zona_inventario["flechas_treino"] = 12
 		_zona_teleportar(Vector2(21.4, 0.4), Vector2(-1, 0))
@@ -25647,7 +25481,7 @@ func _ready() -> void:
 		zona_hud.visible = true
 		_definir_noite(false)
 		_zona_reiniciar_estado()
-		zona_objetivo = 2
+		zona_objetivo = 7
 		_zona_teleportar(Vector2(0, 5.6), Vector2(-0.25, -1))
 		_zona_atualizar_hud()
 		zona_painel_aviso.visible = false
@@ -25676,7 +25510,7 @@ func _ready() -> void:
 		zona_hud.visible = true
 		_definir_noite(false)
 		_zona_reiniciar_estado()
-		zona_objetivo = 2
+		zona_objetivo = 7
 		_zona_teleportar(Vector2(0, 5.6), Vector2(-0.25, -1))
 		_zona_atualizar_hud()
 		zona_painel_aviso.visible = false
@@ -25795,14 +25629,14 @@ func _ready() -> void:
 		zona_hud.visible = true
 		_definir_noite(false)
 		_zona_reiniciar_estado()
-		zona_objetivo = 2
+		zona_objetivo = 7
 		_cat_teleportar_local(Vector2(0, 10.15), "terreo")
 		for i in 10:
 			_cat_atualizar_visual(0.20)
 		_zona_atualizar_hud()
 		var vi := _cam_cat(Vector2(0, 5.2), 4.6, 23.0)
 		await _capturar("25-catedral-entrada.png", vi[0], vi[1], vi[2])
-		zona_objetivo = 6
+		zona_objetivo = 7
 		if zona_painel_aviso != null:
 			zona_painel_aviso.visible = false
 		_cat_teleportar_local(Vector2(0, 3.40), "terreo")
@@ -25866,7 +25700,7 @@ func _ready() -> void:
 			_tab_atualizar_visual(0.20)
 		vt = _cam_tab(Vector2(2.20, 0.40), 1.60, 11.0)
 		await _capturar("39-taberna-entrada.png", vt[0], vt[1], vt[2])
-		zona_objetivo = 6
+		zona_objetivo = 7
 		if zona_painel_aviso != null:
 			zona_painel_aviso.visible = false
 		_zona_atualizar_hud()
@@ -26240,7 +26074,7 @@ func _ready() -> void:
 			vc[0], vc[1], vc[2])
 		# Conversa com HUD real e painel sem cobrir a oficina.
 		zona_hud.visible = true
-		zona_objetivo = 3
+		zona_objetivo = 7
 		_fer_teleportar_local(Vector2(-0.55, 0.75), "terreo")
 		zona_jogador_dir = Vector2(0.55, -0.85).normalized()
 		zona_jogador.rotation.y = atan2(zona_jogador_dir.x,
@@ -26259,7 +26093,7 @@ func _ready() -> void:
 		await _capturar("123-rui-falando-nino-dialogo.png",
 			vc[0], vc[1], vc[2])
 		_rui_fechar_dialogo()
-		zona_objetivo = 3
+		zona_objetivo = 7
 		_zona_teleportar(_fer_mundo(Vector2(-0.35, 5.35)),
 			Vector2(-0.25, -1))
 		for i in 10:
@@ -26316,7 +26150,7 @@ func _ready() -> void:
 		zona_hud.visible = true
 		_definir_noite(false)
 		_zona_reiniciar_estado()
-		zona_objetivo = 3
+		zona_objetivo = 7
 		_zona_teleportar(_fer_mundo(Vector2(-0.35, 5.35)), Vector2(-0.25, -1))
 		for i in 10:
 			_fer_atualizar_visual(0.20)
@@ -26334,7 +26168,7 @@ func _ready() -> void:
 		zona_jogador.rotation.y = atan2(zona_jogador_dir.x, zona_jogador_dir.y)
 		for i in 10:
 			_fer_atualizar_visual(0.20)
-		zona_objetivo = 3
+		zona_objetivo = 7
 		_zona_atualizar_hud()
 		zona_painel_aviso.visible = false
 		zona_painel_treino.visible = false
@@ -26359,7 +26193,7 @@ func _ready() -> void:
 		vf = _cam_fer(Vector2(0.35, 0.35), 5.05, 12.5)
 		await _capturar("72-ferreiro-deposito-quarto.png", vf[0], vf[1], vf[2])
 		_definir_noite(true)
-		zona_objetivo = 3
+		zona_objetivo = 7
 		_zona_teleportar(_fer_mundo(Vector2(-0.35, 5.35)), Vector2(-0.25, -1))
 		for i in 10:
 			_fer_atualizar_visual(0.20)
@@ -26392,7 +26226,7 @@ func _ready() -> void:
 		zona_hud.visible = true
 		_definir_noite(false)
 		_zona_reiniciar_estado()
-		zona_objetivo = 5
+		zona_objetivo = 7
 		zona_inventario["espada_treino"] = 1
 		zona_inventario["escudo_treino"] = 1
 		zona_inventario["arco_treino"] = 1
@@ -26478,19 +26312,19 @@ func _ready() -> void:
 		_zona_teleportar(Vector2(1.2, 25.2), Vector2(-0.35, -1))
 		var vz := _cam_jogo(Vector2(0.2, 21.8), 15.5)
 		await _capturar("16-zona-inicial-geral.png", vz[0], vz[1], vz[2])
-		zona_objetivo = 2
+		zona_objetivo = 7
 		_zona_teleportar(Vector2(0, 5.2), Vector2(-0.4, -1))
 		_zona_atualizar_hud()
 		vz = _cam_jogo(Vector2(-1.7, 2.4), 14.5)
 		await _capturar("17-mercado-sem-npcs.png", vz[0], vz[1], vz[2])
-		zona_objetivo = 0
+		zona_objetivo = 7
 		_tab_teleportar_local(Vector2(5.55, -0.90), "terreo")
 		for i in 10:
 			_tab_atualizar_visual(0.20)
 		_zona_atualizar_hud()
 		vz = _cam_tab(Vector2(0.80, 0.40), 4.60, 16.0)
 		await _capturar("18-taberna.png", vz[0], vz[1], vz[2])
-		zona_objetivo = 4
+		zona_objetivo = 7
 		zona_inventario["espada_treino"] = 1
 		zona_inventario["escudo_treino"] = 1
 		_zona_teleportar(Vector2(19.3, -4.5), Vector2(1, 0))
@@ -26503,7 +26337,7 @@ func _ready() -> void:
 		await _capturar("19-treino-combate.png", vz[0], vz[1], vz[2])
 		zona_ataque_t = 0.0
 		_definir_noite(true)
-		zona_objetivo = 0
+		zona_objetivo = 7
 		_tab_teleportar_local(Vector2(5.55, -0.90), "terreo")
 		for i in 10:
 			_tab_atualizar_visual(0.20)
@@ -26592,19 +26426,19 @@ func _ready() -> void:
 	_zona_teleportar(Vector2(1.2, 25.2), Vector2(-0.35, -1))
 	vista = _cam_jogo(Vector2(0.2, 21.8), 15.5)
 	await _capturar("16-zona-inicial-geral.png", vista[0], vista[1], vista[2])
-	zona_objetivo = 2
+	zona_objetivo = 7
 	_zona_teleportar(Vector2(0, 5.2), Vector2(-0.4, -1))
 	_zona_atualizar_hud()
 	vista = _cam_jogo(Vector2(-1.7, 2.4), 14.5)
 	await _capturar("17-mercado-sem-npcs.png", vista[0], vista[1], vista[2])
-	zona_objetivo = 0
+	zona_objetivo = 7
 	_tab_teleportar_local(Vector2(5.55, -0.90), "terreo")
 	for i in 10:
 		_tab_atualizar_visual(0.20)
 	_zona_atualizar_hud()
 	vista = _cam_tab(Vector2(0.80, 0.40), 4.60, 16.0)
 	await _capturar("18-taberna.png", vista[0], vista[1], vista[2])
-	zona_objetivo = 5
+	zona_objetivo = 7
 	zona_inventario["espada_treino"] = 1
 	zona_inventario["escudo_treino"] = 1
 	_zona_teleportar(Vector2(19.3, -4.5), Vector2(1, 0))
@@ -26626,7 +26460,7 @@ func _ready() -> void:
 	vista = _cam_jogo(Vector2(-11, 2), 15.0)
 	await _capturar("58-casas-rua-noite.png", vista[0], vista[1], vista[2])
 	zona_hud.visible = true
-	zona_objetivo = 0
+	zona_objetivo = 7
 	_tab_teleportar_local(Vector2(5.55, -0.90), "terreo")
 	for i in 10:
 		_tab_atualizar_visual(0.20)
@@ -26676,8 +26510,8 @@ func _auditoria_integracao() -> void:
 	var falhas: Array[String] = []
 	if sistemas == null:
 		falhas.append("sistemas")
-	if not _zona_objetivo_texto().contains("taberna") \
-			and zona_objetivo == 0:
+	if _zona_objetivo_texto() != "":
+
 		falhas.append("objetivo")
 	if zona_jogador == null or zona_jogador.name != "Nino":
 		falhas.append("nino_oficial")
@@ -26707,6 +26541,21 @@ func _auditoria_integracao() -> void:
 		if zona_arco_nivel != 1 or zona_arco_xp != 0 \
 				or dono_conhecido or dono_refeicoes != 0:
 			falhas.append("migracao_arco_dono")
+		# Save antigo com objetivo: campo ignorado/limpo, sem
+		# perder moedas, inventário ou níveis; save novo não
+		# volta a gravar objetivo.
+		sistemas._aplicar_estado({"objetivo": 2,
+			"moedas": 91, "arco_nivel": 6, "arco_xp": 44,
+			"pesca_nivel": 5, "pesca_xp": 31,
+			"inventario": {"pao": 3, "flechas_treino": 9}})
+		if zona_objetivo != 7 or zona_moedas != 91 \
+				or zona_arco_nivel != 6 or zona_arco_xp != 44 \
+				or zona_pesca_nivel != 5 or zona_pesca_xp != 31 \
+				or int(zona_inventario.get("pao", 0)) != 3 \
+				or int(zona_inventario.get(
+					"flechas_treino", 0)) != 9 \
+				or sistemas._estado_vila().has("objetivo"):
+			falhas.append("migracao_sem_objetivos")
 		zona_arco_nivel = 4
 		zona_arco_xp = 37
 		sistemas.save_game()

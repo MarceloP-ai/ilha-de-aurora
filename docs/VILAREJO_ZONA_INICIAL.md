@@ -7,8 +7,8 @@ inicial jogável.
 
 - Boot: loading LUME → `scenes/vilarejo_medieval.tscn`.
   Nino (oficial de produção, escala 1.3) começa junto ao
-  portão sul, de manhã, com objetivo medieval (taberna →
-  mercado → catedral → loja do Rui → treino → portão).
+  portão sul, de manhã, sem objetivos/missões: o jogador
+  treina, compra, pesca e explora se quiser, em qualquer ordem.
 - Conteúdo: praça/mercado/fonte, catedral acessível,
   Taberna do Lume acessível, loja/forja do Rui, treino com
   arco, 12 casas, lago escavado, muros/portão, vegetação,
@@ -26,8 +26,7 @@ inicial jogável.
   energia), quarto 12◉ (tudo cheio, quarto 1), descanso
   curto na lareira 4◉ (+20/+45); sem cobrança dupla, sem
   moedas insuficientes, sem serviço com a taberna
-  fechada/dormindo. Falar com o dono completa a etapa
-  inicial da taberna sem travar saves/objetivos.
+  fechada/dormindo. Diálogo não avança objetivo.
 - Sistemas de produção reaproveitados
   (`scripts/vilarejo_sistemas.gd`): som, modo foto, prova
   de aparelho, Mochila organizável, Configurações/
@@ -130,8 +129,7 @@ inicial jogável.
   cerâmica 5◉, tecido 6◉); peixe e iscas continuam só
   na taberna, reparo só no Rui. Sem cobrança dupla, sem
   compra sem moedas, sem serviço fechado/dormindo.
-  Falar com ele completa a etapa do mercado (objetivo
-  1→2) sem regredir saves avançados. Save v4 guarda
+  Diálogo não avança objetivo. sem regredir saves avançados. Save v4 guarda
   `merc_conhecido`/`merc_compras`/`merc_vendas`; save v4
   antigo sem os campos abre com padrão seguro
   (false/0/0). Orçamento: vegetação aparada (lâminas/
@@ -200,10 +198,28 @@ inicial jogável.
 
 ## Respiro visual (2026-12-22, ordem do Marcelo)
 Aplicado o respiro parcial aprovado em prévia: rótulos de ofício/lugar por
-proximidade (10 m, histerese 1,5 m) ou objetivo ativo; festões 13→7
+proximidade (10 m, histerese 1,5 m), sem objetivo ativo; festões 13→7
 bandeirinhas; lampiões da praça 7→5; bancos 6→5; floreiras 5→3; flores da
 praça pela metade; lírios do lago 5→3; luz noturna secundária −22%
 (1,3→1,014); copas −12% só nos acentos junto a rotas/câmara; 6 barracas
 recuadas 0,35 m da fonte (posto/balança/caixa/placas do Dono do Mercado
-acompanham). Edifícios, treino, lago, catedral, NPCs e objetivos intactos.
+acompanham). Edifícios, treino, lago, catedral e NPCs intactos.
 Auditoria da vila 122/122 VM/Xvfb, acesso 70/70, capturas 228–230.
+
+
+## Sem objetivos — liberdade e preparo futuro (2026-12-23)
+
+Decisão do Marcelo: não há objetivos/missões no jogo. HUD,
+marcador, seta, cadeia taberna → mercado → catedral → Rui →
+treino → portão, gating e recompensa por objetivo foram
+removidos. O jogador treina, compra, pesca e explora se
+quiser. NPCs, economia, treino, arco, pesca e níveis
+persistentes continuam. Save antigo com campo `objetivo`
+carrega ignorando/limpando esse campo, sem perder moedas,
+inventário ou níveis; saves novos não gravam objetivo.
+
+Design futuro registrado, sem implementar agora: mais à
+frente o jogador enfrentará inimigo e ter treinado ou não
+— junto de equipamento/preparo — impactará a dificuldade
+da batalha. Nenhum inimigo/combate novo foi adicionado
+nesta mudança.

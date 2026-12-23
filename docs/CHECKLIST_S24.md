@@ -37,7 +37,7 @@ Sessão longa instrumentada: ver `docs/PROVA_APARELHO.md`
       legíveis, cabeça do tamanho da do Nino, barba ligada
       ao maxilar, martelar/enxugar/falar/dormir sem oco nem
       cintilação, leitura dia/noite à distância de jogo
-- [ ] Começa no portão sul, objetivo da taberna, sem praia/naufrágio
+- [ ] Começa no portão sul, sem objetivo/HUD/marcador, sem praia/naufrágio; treina/compra/pesca/explora se quiser
 - [ ] Save antigo migra e continua no vilarejo
 - [ ] Praça/mercado/fonte, catedral por dentro, Taberna do Lume
 - [ ] Rui: rotina de dia, diálogo/reparo, loja FECHADO à noite, sono
@@ -65,7 +65,7 @@ Sessão longa instrumentada: ver `docs/PROVA_APARELHO.md`
 - [ ] Nino nota maxima (2026-12-20): cabelo em mechas sem placas de cima, cabeca maior sem raspar nas portas das casas, lenco leve sem massa no peito
 - [ ] Idle longo do Nino (2026-12-20): parado 8 s olha ao redor, 12 s alonga, 15 s boceja e 21 s senta; mexer/coletar levanta sem atraso, com ferramenta/tocha ou Reduzir movimento nao senta
 - [ ] Noite: leitura, rim no Nino/lobo/interagível, HUD curto
-- [ ] Chuva: gotas na tela subtis, sem cobrir objetivo/botões;
+- [ ] Chuva: gotas na tela subtis, sem cobrir HUD/botões;
       interruptor nas Configurações funciona e guarda
 - [ ] Lobo noturno: uivo ao entardecer, olhos âmbar, recua da
       fogueira, captura suave sem perder itens
@@ -105,7 +105,7 @@ Sessão longa instrumentada: ver `docs/PROVA_APARELHO.md`
 - [ ] Cabeça/escala legíveis à distância de jogo, dia e noite; cabelo com volume, sem franja
 - [ ] Gesto de pesar na balança C sem cruzar o rosto; pratos/correntes/pesos, lona/caixa do dinheiro legíveis dia/noite
 - [ ] Diálogo por toque: pão 5◉, fruta 4◉, flechas 6◉, vender produtos; sem moedas não cobra
-- [ ] Objetivo do mercado avança ao falar com ele
+- [ ] Diálogo do mercado não avança objetivo; compra/venda livres
 - [ ] Fecho 17:30: cobre a barraca, tranca a caixa, vai para casa; noite dorme com Zzz à porta
 - [ ] Prompt só em frente à porta quando dorme; insistir reage sem cobrar
 - [ ] Amanhecer: descobre a barraca e volta ao posto; FPS na praça com os 3 NPCs
@@ -148,7 +148,7 @@ Resultado: ____ / ____ itens OK. Build testada: commit ________
 - [ ] Loading até ao portão sem travada longa; exportar log da prova
 
 ## Respiro visual (build pós-respiro)
-- [ ] Rótulos de ofício/lugar só perto do Nino; o do objetivo ativo sempre visível, sem piscar ao andar
+- [ ] Rótulos de ofício/lugar só perto do Nino, sem objetivo sempre visível e sem piscar ao andar
 - [ ] Praça/mercado com respiro: barracas recuadas, menos festões/lampiões/bancos/floreiras, rotas livres
 - [ ] Dono do Mercado vende/pesa/arruma/cobre/dorme sem prender na barraca recuada
 - [ ] Noite legível com luz secundária mais baixa; marcos/NPCs leem primeiro
@@ -159,3 +159,5 @@ Resultado: ____ / ____ itens OK. Build testada: commit ________
 - [ ] Economia 30 FPS nas Configurações persiste ao fechar/reabrir; perfil economia MSAA 2X, sombra 1024/45 m, escala até 90%
 - [ ] Prova aparelho 15–20 min mesma rota (frio, bateria 40–80%, sem carregar, brilho fixo): exportar log com FPS médio/p95/p99, bateria %/h, temperatura inicial/final/máxima, escala/MSAA/sombra/perfil
 - [ ] Sem corte de sombra visível nem serrilhado inaceitável em economia; comparar temperatura máxima e bateria %/h antes/depois
+
+- [ ] Sem objetivos: nenhum HUD/marcador/seta; diálogos não direcionam; save antigo mantém moedas/inventário/níveis

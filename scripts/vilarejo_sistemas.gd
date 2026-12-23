@@ -481,7 +481,6 @@ func _estado_vila() -> Dictionary:
 		"dir_x": vila.zona_jogador_dir.x,
 		"dir_z": vila.zona_jogador_dir.y,
 		"hora": vila.ciclo_hora,
-		"objetivo": vila.zona_objetivo,
 		"moedas": vila.zona_moedas,
 		"vida": vila.zona_vida,
 		"energia": vila.zona_energia,
@@ -516,7 +515,9 @@ func _aplicar_estado(d: Dictionary) -> void:
 	if vila.zona_jogador_dir.length() < 0.1:
 		vila.zona_jogador_dir = Vector2(0, -1)
 	vila.ciclo_hora = fmod(float(d.get("hora", 9.0)), 24.0)
-	vila.zona_objetivo = clampi(int(d.get("objetivo", 0)), 0, 7)
+	# Migração segura: objetivo antigo é ignorado/limpo;
+	# moedas, inventário e níveis abaixo são preservados.
+	vila.zona_objetivo = 7
 	vila.zona_moedas = maxi(0, int(d.get("moedas", 30)))
 	vila.zona_vida = clampf(float(d.get("vida", 100.0)), 1.0, 100.0)
 	vila.zona_energia = clampf(
@@ -606,7 +607,7 @@ func _migrar_save_antigo(antigo: ConfigFile) -> void:
 	cfg.set_value("meta", "migrado_de",
 		int(antigo.get_value("meta", "version", 0)))
 	var estado := _estado_vila()
-	# Começa no portão sul, de manhã, objetivo medieval novo;
+	# Começa no portão sul, de manhã, liberdade medieval, sem objetivos;
 	# moedas/inventário da ilha ficam no legado, sem apagar.
 	estado["x"] = 0.0
 	estado["z"] = 27.5
