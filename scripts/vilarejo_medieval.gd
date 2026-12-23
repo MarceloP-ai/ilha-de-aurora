@@ -64,6 +64,7 @@ extends Node3D
 ## (refeição/quarto/descanso). Total exatamente 2 NPCs;
 ## nenhum outro volta junto.
 
+const FontesLume := preload("res://ui/fontes_lume.gd")
 const Arvores := preload("res://scripts/arvores_novas.gd")
 const Muros := preload("res://scripts/muros.gd")
 const Casas := preload("res://scripts/casas_telhado.gd")
@@ -2722,6 +2723,7 @@ func _cat_i_rotulo_area(texto: String, pos: Vector3) -> void:
 	var rotulo := Label3D.new()
 	rotulo.name = "AreaCatedral_" + texto
 	rotulo.text = texto
+	rotulo.font = FontesLume.titulo()
 	rotulo.position = pos
 	rotulo.font_size = 96
 	rotulo.pixel_size = 0.0082
@@ -5440,6 +5442,7 @@ func _rotulo(texto: String, p: Vector2, altura_r := 7.0) -> void:
 	var rotulo := Label3D.new()
 	rotulo.name = "Rotulo_" + texto
 	rotulo.text = texto
+	rotulo.font = FontesLume.titulo()
 	rotulo.position = Vector3(p.x, _solo(p) + altura_r, p.y)
 	rotulo.font_size = 128
 	rotulo.pixel_size = 0.018
@@ -8512,6 +8515,7 @@ func _zona_rotulo3d(texto: String, pos: Vector3,
 	_contador_nomes += 1
 	rotulo.name = "RotuloZona_" + texto + "_" + str(_contador_nomes)
 	rotulo.text = texto
+	rotulo.font = FontesLume.titulo()
 	rotulo.position = pos
 	rotulo.font_size = 96
 	rotulo.pixel_size = tamanho
@@ -8728,9 +8732,14 @@ func _placas_criar() -> void:
 		rot.position = pos + normal * 0.06 \
 			+ Vector3(0, PLACA_LARGURA_M * 0.02, 0)
 		rot.rotation.y = giro
-		# Texto largo: 72% da placa sobre a madeira toda.
-		var fonte_m := PLACA_LARGURA_M * 0.72 \
-			/ maxf(4.0, float(nome.length()) * 0.52)
+		# Texto largo: 72% da placa sobre a madeira toda,
+		# largura medida na MedievalSharp (nome longo não
+		# transborda; nome curto não estica além da altura).
+		rot.font = FontesLume.titulo()
+		var largura_px := FontesLume.titulo().get_string_size(
+			nome, HORIZONTAL_ALIGNMENT_LEFT, -1, 128).x
+		var fonte_m := minf(0.80, PLACA_LARGURA_M * 0.72
+			* 128.0 / maxf(1.0, largura_px))
 		rot.font_size = 128
 		rot.pixel_size = fonte_m / 128.0
 		rot.outline_size = 18
@@ -8795,6 +8804,8 @@ func _banner_criar() -> void:
 	zona_banner_imagem.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	zona_banner.add_child(zona_banner_imagem)
 	zona_banner_rotulo = Label.new()
+	zona_banner_rotulo.add_theme_font_override(
+		"font", FontesLume.titulo())
 	zona_banner_rotulo.horizontal_alignment = \
 		HORIZONTAL_ALIGNMENT_CENTER
 	zona_banner_rotulo.vertical_alignment = \
@@ -8848,12 +8859,13 @@ func _banner_ajustar_fonte() -> void:
 		return
 	var texto := zona_banner_rotulo.text
 	var largura := zona_banner.size.x
-	var base := int(round(34.0 * largura / 520.0))
+	var fonte := int(round(40.0 * largura / 380.0))
 	var max_w := zona_banner_rotulo.size.x
-	var estimado := float(texto.length()) * float(base) * 0.52
-	var fonte := base
-	if estimado > max_w and estimado > 0.0:
-		fonte = maxi(20, int(floor(base * max_w / estimado)))
+	# Largura medida na MedievalSharp: encolhe até caber.
+	while fonte > 20 and FontesLume.titulo().get_string_size(
+			texto, HORIZONTAL_ALIGNMENT_LEFT, -1,
+			fonte).x > max_w:
+		fonte -= 1
 	zona_banner_rotulo.add_theme_font_size_override(
 		"font_size", fonte)
 
@@ -9458,6 +9470,7 @@ func _tab_rotulo_area(texto: String, pos: Vector3,
 	var rotulo := Label3D.new()
 	rotulo.name = "RotuloAreaTaberna_" + texto
 	rotulo.text = texto
+	rotulo.font = FontesLume.titulo()
 	rotulo.position = pos
 	rotulo.font_size = 96
 	rotulo.pixel_size = 0.0038
@@ -10588,6 +10601,7 @@ func _fer_rotulo_area(texto: String, pos: Vector3,
 	var rotulo := Label3D.new()
 	rotulo.name = "RotuloAreaFerreiro_" + texto
 	rotulo.text = texto
+	rotulo.font = FontesLume.titulo()
 	rotulo.position = pos
 	rotulo.font_size = 96
 	rotulo.pixel_size = 0.0038
@@ -11348,6 +11362,7 @@ func _fer_criar_rotina_noturna() -> void:
 	fer_placa_fechado = Label3D.new()
 	fer_placa_fechado.name = "PlacaFechadoFerreiro"
 	fer_placa_fechado.text = "FECHADO"
+	fer_placa_fechado.font = FontesLume.titulo()
 	fer_placa_fechado.position = Vector3(-0.55, 2.16, 3.84)
 	fer_placa_fechado.font_size = 96
 	fer_placa_fechado.pixel_size = 0.0044
@@ -14114,6 +14129,7 @@ func _zona_label_hud(pai: Control, texto: String, fonte := 28,
 		cor := Color(1.0, 0.96, 0.86)) -> Label:
 	var rotulo := Label.new()
 	rotulo.text = texto
+	rotulo.add_theme_font_override("font", FontesLume.texto())
 	rotulo.add_theme_font_size_override("font_size", fonte)
 	rotulo.add_theme_color_override("font_color", cor)
 	rotulo.add_theme_color_override("font_shadow_color",
@@ -14130,6 +14146,8 @@ func _zona_botao_hud(pai: Control, texto: String,
 	var botao := Button.new()
 	botao.text = texto
 	botao.custom_minimum_size = Vector2(0, 56)
+	botao.add_theme_font_override(
+		"font", FontesLume.texto_negrito())
 	botao.add_theme_font_size_override("font_size", 26)
 	botao.add_theme_color_override("font_color", Color(1.0, 0.96, 0.86))
 	botao.add_theme_color_override("font_disabled_color",
@@ -14201,7 +14219,9 @@ func _zona_hud_criar() -> void:
 	cabecalho_dialogo.add_theme_constant_override("separation", 10)
 	caixa_dialogo.add_child(cabecalho_dialogo)
 	zona_rotulo_dialogo_nome = _zona_label_hud(cabecalho_dialogo,
-		"Rui · ferreiro", 30, Color(1.0, 0.90, 0.62))
+		"Rui · ferreiro", 34, Color(1.0, 0.90, 0.62))
+	zona_rotulo_dialogo_nome.add_theme_font_override(
+		"font", FontesLume.titulo())
 	zona_rotulo_dialogo_nome.size_flags_horizontal = \
 		Control.SIZE_EXPAND_FILL
 	zona_rotulo_dialogo_nome.vertical_alignment = \
@@ -24348,6 +24368,52 @@ func _auditar() -> Dictionary:
 	_banner_definir_locais()
 	_placas_atualizar(1.0)
 	_respiro_rotulos()
+	# Fontes de época: MedievalSharp placas/banner/títulos,
+	# Alegreya diálogo/botões/HUD, acentos pt-BR e fallback
+	# de símbolos (✕/emoji) sem caixa vazia.
+	var fonte_titulo := FontesLume.titulo()
+	var fonte_texto := FontesLume.texto()
+	var fonte_negrito := FontesLume.texto_negrito()
+	var acentos_ok := true
+	for ch in "áàâãéêíóôõúçÁÀÂÃÉÊÍÓÔÕÚÇ":
+		if not fonte_titulo.has_char(ch.unicode_at(0)) \
+				or not fonte_texto.has_char(ch.unicode_at(0)):
+			acentos_ok = false
+	var placas_fonte_ok := zona_placas.size() == 5
+	var placas_detalhe := ""
+	for id_f in zona_placas:
+		var texto_f := zona_placas[id_f]["texto"] as Label3D
+		var nome_f := String(_banner_local(String(id_f))["nome"])
+		var largura_f := fonte_titulo.get_string_size(nome_f,
+			HORIZONTAL_ALIGNMENT_LEFT, -1, 128).x \
+			* texto_f.pixel_size
+		if texto_f.font != fonte_titulo \
+				or largura_f > PLACA_LARGURA_M * 0.73:
+			placas_fonte_ok = false
+		placas_detalhe += "%s %.2fm " % [id_f, largura_f]
+	_banner_mostrar("treino")
+	var banner_fonte_ok := zona_banner_rotulo.get_theme_font(
+		"font") == fonte_titulo and fonte_titulo.get_string_size(
+		zona_banner_rotulo.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
+		zona_banner_rotulo.get_theme_font_size(
+			"font_size")).x <= zona_banner_rotulo.size.x + 1.0
+	_banner_terminar()
+	_check("fontes_epoca",
+		fonte_titulo != null and fonte_texto != null
+		and fonte_negrito != null and acentos_ok
+		and not fonte_texto.fallbacks.is_empty()
+		and placas_fonte_ok and banner_fonte_ok
+		and zona_rotulo_dialogo_texto.get_theme_font("font") \
+			== fonte_texto
+		and zona_rotulo_dialogo_nome.get_theme_font("font") \
+			== fonte_titulo
+		and zona_botao_fechar_dialogo.get_theme_font("font") \
+			== fonte_negrito
+		and zona_rotulo_recursos.get_theme_font("font") \
+			== fonte_texto,
+		"MedievalSharp placas %s banner ok %s; Alegreya diálogo/HUD; acentos %s fallback %d" % [
+			placas_detalhe, str(banner_fonte_ok),
+			str(acentos_ok), fonte_texto.fallbacks.size()])
 	_check("marcos_visuais", marcos.size() >= 5, str(marcos))
 	# --- auditoria ampliada: textura/modelo/rotas/custo/noite/vida
 	var tex_destinos := 0

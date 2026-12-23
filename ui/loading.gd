@@ -25,6 +25,8 @@ extends Node
 ## fica filho desta cena: "Reiniciar" nas Configurações
 ## (reload_current_scene) volta a passar pelo loading.
 
+const FontesLume := preload("res://ui/fontes_lume.gd")
+
 const IlhaGohud := preload("res://ui/ilha_gohud.gd")
 const NinoCorrendo := preload("res://ui/nino_correndo_dados.gd")
 const LoadingLume := preload("res://ui/loading_lume_dados.gd")
@@ -192,6 +194,7 @@ func _etiqueta(texto: String, tamanho: int) -> Label:
 	var etiqueta := Label.new()
 	etiqueta.text = texto
 	etiqueta.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	etiqueta.add_theme_font_override("font", FontesLume.texto())
 	etiqueta.add_theme_font_size_override("font_size", tamanho)
 	etiqueta.add_theme_color_override("font_color",
 		Color(0.922, 0.980, 1.0))

@@ -22,8 +22,15 @@ inicial jogável.
   campo), fica 2,2 s, rearma ao sair, cooldown de 20 s e
   fila de 1. Não é objetivo/missão, não bloqueia toque e o
   rótulo 3D do mesmo local some enquanto placa/banner está
-  ativo, para o nome não duplicar. Auditoria da vila
-  128/128 VM/Xvfb, acesso 70/70, capturas locais 252–265.
+  ativo, para o nome não duplicar.
+- Fontes de época (2026-12-23, escolha do Marcelo):
+  MedievalSharp nas placas, banner menor, rótulos 3D,
+  títulos e logo; Alegreya Medium/Bold em diálogo,
+  botões e HUD. Subsets pt-BR em base64
+  (materiais/texturas/fonte_*.b64.txt), OFL 1.1 em
+  ui/fontes/OFL.txt, fallback para ✕/emoji. Auditoria
+  da vila 129/129 VM/Xvfb, acesso 70/70, atlas/export
+  25/25, capturas locais 252–265.
 - Conteúdo: praça/mercado/fonte, catedral acessível,
   Taberna do Lume acessível, loja/forja do Rui, treino com
   arco, 12 casas, lago escavado, muros/portão, vegetação,

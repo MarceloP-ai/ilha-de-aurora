@@ -21,6 +21,8 @@ extends Node
 ## sistema com o URI de conteudo e FLAG_GRANT_READ_URI_PERMISSION.
 ## Fora do Android, Compartilhar copia o caminho do PNG.
 
+const FontesLume := preload("res://ui/fontes_lume.gd")
+
 const Acessibilidade := preload("res://ui/acessibilidade.gd")
 const BotaoCircularScene := preload("res://scenes/botao_circular.tscn")
 
@@ -350,6 +352,7 @@ func _rotulo(texto: String, tamanho: int,
 	var lab := Label.new()
 	lab.text = texto
 	lab.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lab.add_theme_font_override("font", FontesLume.texto())
 	lab.add_theme_font_size_override("font_size", tamanho)
 	lab.add_theme_color_override("font_color", cor)
 	lab.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.72))
@@ -446,7 +449,8 @@ func _construir_preview() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	painel.add_child(v)
-	var titulo := _rotulo("Cartão do LUME", 30)
+	var titulo := _rotulo("Cartão do LUME", 34)
+	titulo.add_theme_font_override("font", FontesLume.titulo())
 	titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(titulo)
 	_preview_imagem = TextureRect.new()
@@ -884,6 +888,7 @@ func _compor_cartao(foto: Image, meta: Dictionary) -> Image:
 	raiz.add_child(linha)
 	var marca := Label.new()
 	marca.text = "LUME"
+	marca.add_theme_font_override("font", FontesLume.titulo())
 	marca.position = Vector2(margem, foto_rect.end.y + 30.0 * escala)
 	marca.size = Vector2(430.0 * escala, 92.0 * escala)
 	marca.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -911,6 +916,7 @@ func _compor_cartao(foto: Image, meta: Dictionary) -> Image:
 		104.0 * escala)
 	detalhe.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	detalhe.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	detalhe.add_theme_font_override("font", FontesLume.texto())
 	detalhe.add_theme_font_size_override("font_size", int(34.0 * escala))
 	detalhe.add_theme_color_override("font_color", Color(0.25, 0.24, 0.20))
 	raiz.add_child(detalhe)
@@ -924,6 +930,7 @@ func _compor_cartao(foto: Image, meta: Dictionary) -> Image:
 			Color(0.10, 0.48, 0.55), int(8.0 * escala)))
 	var selo_lab := Label.new()
 	selo_lab.text = "LUME\n◆"
+	selo_lab.add_theme_font_override("font", FontesLume.titulo())
 	selo_lab.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	selo_lab.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	selo_lab.add_theme_font_size_override("font_size", int(25.0 * escala))

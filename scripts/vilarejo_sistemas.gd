@@ -7,6 +7,7 @@ extends Node
 ## ficheiros user://ilha_save.cfg / ilha_settings.cfg, para
 ## nenhum dado antigo ficar escondido com a virada medieval.
 
+const FontesLume := preload("res://ui/fontes_lume.gd")
 const SAVE_PATH := "user://ilha_save.cfg"
 const SAVE_BACKUP := "user://ilha_save.cfg.bak"
 const SETTINGS_PATH := "user://ilha_settings.cfg"
@@ -146,6 +147,7 @@ func _process(delta: float) -> void:
 
 func _criar_botoes() -> void:
 	var mochila := Button.new()
+	mochila.add_theme_font_override("font", FontesLume.texto_negrito())
 	mochila.text = "Mochila"
 	mochila.custom_minimum_size = Vector2(150, 54)
 	mochila.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -156,6 +158,7 @@ func _criar_botoes() -> void:
 	mochila.pressed.connect(func() -> void: _abrir("mochila"))
 	_camada.add_child(mochila)
 	var config := Button.new()
+	config.add_theme_font_override("font", FontesLume.texto_negrito())
 	config.text = "Configurações"
 	config.custom_minimum_size = Vector2(170, 54)
 	config.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -191,7 +194,8 @@ func _criar_painel() -> void:
 	caixa.add_theme_constant_override("separation", 12)
 	margem.add_child(caixa)
 	_titulo = Label.new()
-	_titulo.add_theme_font_size_override("font_size", 34)
+	_titulo.add_theme_font_override("font", FontesLume.titulo())
+	_titulo.add_theme_font_size_override("font_size", 40)
 	_titulo.add_theme_color_override("font_color",
 		Color(1.0, 0.90, 0.62))
 	caixa.add_child(_titulo)
@@ -203,6 +207,7 @@ func _criar_painel() -> void:
 	_corpo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	scroll.add_child(_corpo)
 	var fechar := Button.new()
+	fechar.add_theme_font_override("font", FontesLume.texto_negrito())
 	fechar.text = "Fechar"
 	fechar.custom_minimum_size = Vector2(0, 56)
 	fechar.pressed.connect(_fechar)
@@ -218,6 +223,7 @@ func _linha(texto: String) -> Label:
 	var l := Label.new()
 	l.text = texto
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.add_theme_font_override("font", FontesLume.texto())
 	l.add_theme_color_override("font_color", Color(1.0, 0.96, 0.86))
 	l.add_theme_font_size_override("font_size",
 		int(24.0 * _texto_escala))
@@ -229,6 +235,7 @@ func _botao(texto: String, acao: Callable) -> Button:
 	var b := Button.new()
 	b.text = texto
 	b.custom_minimum_size = Vector2(0, 54)
+	b.add_theme_font_override("font", FontesLume.texto_negrito())
 	b.add_theme_font_size_override("font_size",
 		int(24.0 * _texto_escala))
 	b.pressed.connect(acao)

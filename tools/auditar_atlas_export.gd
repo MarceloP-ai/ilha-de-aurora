@@ -66,6 +66,16 @@ func _init() -> void:
 			"%s: atlas decodifica %dx%d" % [nome,
 				tex.get_width() if tex != null else -1,
 				tex.get_height() if tex != null else -1])
+	# Fontes de época: recursos importados entram no export
+	# (all_resources); licença OFL acompanha no repositório.
+	const FontesLume := preload("res://ui/fontes_lume.gd")
+	for fonte in [FontesLume.titulo(), FontesLume.texto(),
+			FontesLume.texto_negrito()]:
+		_ok(fonte != null and fonte.has_char(0xE7)
+			and fonte.has_char(0xE3),
+			"fonte embutida b64 decodifica com ç/ã")
+	_ok(FileAccess.file_exists("res://ui/fontes/OFL.txt"),
+		"licença OFL das fontes presente")
 	print("AUDITORIA ATLAS EXPORT: %d verificacoes, %d erros"
 		% [_checks, _erros])
 	quit(1 if _erros > 0 else 0)

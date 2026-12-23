@@ -162,3 +162,4 @@ Resultado: ____ / ____ itens OK. Build testada: commit ________
 
 - [ ] Sem objetivos: nenhum HUD/marcador/seta; diálogos não direcionam; save antigo mantém moedas/inventário/níveis
 - [ ] Banner híbrido de locais: placas 5,2 m na parede/poste acendem a <=9 m e apagam a >=12 m (taberna/mercado/ferreiro/lago/portão, poste do mercado/lago com colisão sem fechar rota), banner de topo menor só ao entrar na catedral/campo de treino, sem duplicar o rótulo 3D, sem bloquear toque e sem repetir ao oscilar na borda; leitura dia/noite no tamanho do celular
+- [ ] Fontes de época: MedievalSharp legível nas placas/banner/títulos e Alegreya no diálogo/HUD, dia/noite, sem transbordar placa, ✕/emoji sem caixa vazia, escala de texto 115/130%
