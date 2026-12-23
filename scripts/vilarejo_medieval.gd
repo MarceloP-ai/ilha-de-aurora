@@ -430,10 +430,11 @@ var zona_toque_detalhe := ""
 var zona_aviso_t := 0.0
 var zona_rotulo_aviso: Label
 var zona_painel_aviso: PanelContainer
-# Banner de locais nomeados (arte do Marcelo, variante B
-# topo 520 px aprovada em prévia 2026-12-23): nome do lugar
-# ao aproximar, sem objetivo/missão e sem duplicar o rótulo
-# 3D do mesmo local enquanto estiver visível.
+# Banner de locais nomeados (arte do Marcelo, híbrido
+# aprovado 2026-12-23 após prévia na parede): placa 5,2 m
+# na parede/poste em 5 locais + banner de topo menor só ao
+# entrar na Catedral/campo de treino. Sem objetivo/missão e
+# sem duplicar o rótulo 3D do mesmo local enquanto ativo.
 var zona_banner: Control
 var zona_banner_imagem: TextureRect
 var zona_banner_rotulo: Label
@@ -446,6 +447,7 @@ var zona_banner_fase := ""
 var zona_banner_t := 0.0
 var zona_banner_tempo := 0.0
 var zona_banner_eventos: Array[String] = []
+var zona_placas := {}
 var zona_velocidade := Vector2.ZERO
 var zona_ataque_fase := 0.0
 var zona_ataque_acertou := false
@@ -8555,50 +8557,68 @@ func _respiro_rotulos() -> void:
 
 
 # ------------------------------------------------ banner de locais
-# Nome do lugar ao chegar perto (ideia e arte do Marcelo,
-# 2026-12-23). Variante B da prévia: topo, 520 px em
-# 1280x720, entra descendo+fade 0,35 s, fica 2,2 s, sai
-# subindo+fade 0,30 s. Mostra a <=9 m, só rearma ao sair
-# para >=12 m, cooldown de 20 s por local e fila de 1.
-# Não é objetivo/missão, não bloqueia toque/HUD e esconde
-# o rótulo 3D do mesmo local enquanto está visível.
-const BANNER_LARGURA := 520.0
+# Nome do lugar sem objetivo/missão (ideia e arte do
+# Marcelo, 2026-12-23). Híbrido aprovado após prévia na
+# parede: Taberna/Ferreiro/Mercado/Portão/Lago ganham placa
+# de madeira de 5,2 m na parede/poste, texto largo sobre a
+# madeira toda (a fita de 43% era ilegível em placa), fade
+# por proximidade (<=9 m acende, >=12 m apaga, histerese,
+# sem cooldown porque é objeto do mundo). Catedral e Campo
+# de Treino, onde a placa ocluía/sumia na prévia, mantêm
+# banner de topo menor (380 px) só ao entrar (interior da
+# catedral / dentro do campo), fica 2,2 s, rearma ao sair,
+# cooldown de 20 s e fila de 1. Nada bloqueia toque/HUD e o
+# rótulo 3D do mesmo local some enquanto placa/banner está
+# ativo, para o nome aparecer uma vez só.
+const BANNER_LARGURA := 380.0
 const BANNER_TOPO := 18.0
 const BANNER_ENTRAR_M := 9.0
 const BANNER_REARMAR_M := 12.0
 const BANNER_FICAR_S := 2.2
 const BANNER_COOLDOWN_S := 20.0
+const PLACA_LARGURA_M := 5.2
+const PLACA_FADE_S := 0.6
 
 
 func _banner_definir_locais() -> void:
 	zona_banner_locais = [
 		{"id": "taberna", "nome": "Taberna do Lume",
-			"pos": TAB_CENTRO, "rotulos": ["TABERNA"]},
+			"tipo": "placa", "pos": TAB_CENTRO,
+			"placa_pos": Vector3(-5.0, 4.4, 18.0),
+			"giro": PI / 2.0, "poste": false,
+			"rotulos": ["TABERNA"]},
 		{"id": "mercado", "nome": "Mercado",
-			"pos": Vector2(5.6, 3.5),
+			"tipo": "placa", "pos": Vector2(5.6, 3.5),
+			"placa_pos": Vector3(4.6, 3.8, 7.0),
+			"giro": PI / 4.0, "poste": true,
 			"rotulos": ["MERCADO", "PRAÇA · MERCADO"]},
 		{"id": "catedral", "nome": "Catedral",
-			"pos": Vector2(-14.5, -10.5),
+			"tipo": "topo", "pos": Vector2(-14.5, -10.5),
 			"rotulos": ["CATEDRAL"]},
 		{"id": "ferreiro", "nome": "Ferreiro do Rui",
-			"pos": FER_CENTRO, "rotulos": ["FERREIRO"]},
+			"tipo": "placa", "pos": FER_CENTRO,
+			"placa_pos": Vector3(11.35, 4.4, 4.95),
+			"giro": 0.0, "poste": false,
+			"rotulos": ["FERREIRO"]},
 		{"id": "treino", "nome": "Campo de Treino",
-			"pos": Vector2(14.25, -4.5),
+			"tipo": "topo", "pos": Vector2(14.25, -4.5),
 			"rotulos": ["TREINO"]},
 		{"id": "lago", "nome": "Lago e Píer",
-			"pos": Vector2(12.7, 13.55),
+			"tipo": "placa", "pos": Vector2(12.7, 13.55),
+			"placa_pos": Vector3(12.7, 3.9, 16.2),
+			"giro": 0.0, "poste": true,
 			"rotulos": ["PESCA", "LAGO · MOINHO"]},
 		{"id": "portao", "nome": "Portão Sul",
-			"pos": Vector2(0, 27.5),
+			"tipo": "placa", "pos": Vector2(0, 27.5),
+			"placa_pos": Vector3(2.2, 3.6, 26.9),
+			"giro": 0.0, "poste": false,
 			"rotulos": ["MUROS · PORTÃO"]},
 	]
 	for local in zona_banner_locais:
-		# Quem já nasce/carrega dentro do raio (ex.: portão
-		# sul no arranque) só vê o banner ao sair e voltar:
-		# nada de placa por cima do aviso de boas-vindas.
+		# Banner de topo só dispara ao entrar: quem já nasce/
+		# carrega dentro só o vê ao sair e voltar a entrar.
 		zona_banner_armado[local["id"]] = \
-			zona_jogador_pos.distance_to(local["pos"]) \
-			>= BANNER_REARMAR_M
+			not _banner_dentro(String(local["id"]))
 		zona_banner_cooldown_ate[local["id"]] = -999.0
 
 
@@ -8609,11 +8629,153 @@ func _banner_local(id: String) -> Dictionary:
 	return {}
 
 
+func _banner_dentro(id: String) -> bool:
+	# "Entrar" para o banner de topo menor: interior da
+	# catedral (estado real do jogo) ou dentro da cerca do
+	# campo de treino (não só encostado à entrada).
+	if id == "catedral":
+		return cat_dentro
+	if id == "treino":
+		var p := zona_jogador_pos
+		return p.x >= TREINO_X0 + 0.2 \
+			and p.x <= TREINO_X1 - 0.2 \
+			and p.y >= TREINO_Z0 + 0.2 \
+			and p.y <= TREINO_Z1 - 0.2
+	return false
+
+
 func _banner_rotulos_ocultos() -> Array:
-	if zona_banner_mostrando == "":
-		return []
-	var local := _banner_local(zona_banner_mostrando)
-	return local.get("rotulos", [])
+	var ocultos: Array = []
+	if zona_banner_mostrando != "":
+		var local := _banner_local(zona_banner_mostrando)
+		ocultos.append_array(local.get("rotulos", []))
+	for id_placa in zona_placas:
+		var dados_p: Dictionary = zona_placas[id_placa]
+		if float(dados_p.get("alfa", 0.0)) > 0.35:
+			var local_p := _banner_local(String(id_placa))
+			ocultos.append_array(local_p.get("rotulos", []))
+	return ocultos
+
+
+func _placa_aplicar_alfa(dados_p: Dictionary) -> void:
+	var alfa := float(dados_p["alfa"])
+	var sprite := dados_p["sprite"] as Sprite3D
+	var texto := dados_p["texto"] as Label3D
+	sprite.modulate = Color(1, 1, 1, alfa)
+	sprite.visible = alfa > 0.01
+	texto.modulate = Color(1.0, 0.91, 0.72, alfa)
+	texto.outline_modulate = Color(0.16, 0.07, 0.02, alfa)
+	texto.visible = alfa > 0.01
+
+
+func _placas_criar() -> void:
+	# Placas do híbrido: arte do Marcelo como Sprite3D +
+	# Label3D largo sobre a madeira, com teste de
+	# profundidade (não atravessa parede/toldo). Poste de
+	# madeira desenhado onde não há parede (Mercado/Lago),
+	# com colisão do poste por ser objeto no caminho.
+	var textura_placa: Texture2D = preload(
+		"res://ui/banner_local_dados.gd").textura()
+	for local in zona_banner_locais:
+		if String(local.get("tipo", "")) != "placa":
+			continue
+		var id := String(local["id"])
+		var pos: Vector3 = local["placa_pos"]
+		var giro := float(local["giro"])
+		var normal := Vector3(sin(giro), 0, cos(giro))
+		var pai := Node3D.new()
+		pai.name = "PlacaLocal_" + id
+		add_child(pai)
+		if bool(local.get("poste", false)):
+			# Poste atrás da placa: centrado no plano dela
+			# cruzava à frente das letras do meio ("Mer ado").
+			var pos_poste := pos - normal * 0.34
+			var solo_y := _solo(
+				Vector2(pos_poste.x, pos_poste.z))
+			var altura_poste := pos.y + 0.35 - solo_y
+			var mat_poste := _mat_textura("madeira", 1.7,
+				Color(0.66, 0.50, 0.35))
+			_caixa(pai, "PostePlaca_" + id,
+				Vector3(pos_poste.x,
+					solo_y + altura_poste * 0.5,
+					pos_poste.z),
+				Vector3(0.32, altura_poste, 0.32),
+				mat_poste, giro)
+			_caixa(pai, "TravessaPlaca_" + id,
+				pos - normal * 0.16,
+				Vector3(PLACA_LARGURA_M * 0.88, 0.22, 0.16),
+				mat_poste, giro)
+			_caixa(pai, "BasePostePlaca_" + id,
+				Vector3(pos_poste.x, solo_y + 0.17,
+					pos_poste.z),
+				Vector3(0.95, 0.34, 0.95),
+				_mat_textura("pedra", 1.5,
+					Color(0.72, 0.70, 0.66)), giro)
+			_obstaculo(Vector2(pos_poste.x, pos_poste.z), 0.42)
+		var placa := Sprite3D.new()
+		placa.name = "PlacaParede_" + id
+		placa.texture = textura_placa
+		placa.pixel_size = PLACA_LARGURA_M / 760.0
+		placa.position = pos
+		placa.rotation.y = giro
+		placa.no_depth_test = false
+		placa.render_priority = 2
+		pai.add_child(placa)
+		var nome := String(local["nome"])
+		var rot := Label3D.new()
+		rot.name = "PlacaParedeTexto_" + id
+		rot.text = nome
+		rot.position = pos + normal * 0.06 \
+			+ Vector3(0, PLACA_LARGURA_M * 0.02, 0)
+		rot.rotation.y = giro
+		# Texto largo: 72% da placa sobre a madeira toda.
+		var fonte_m := PLACA_LARGURA_M * 0.72 \
+			/ maxf(4.0, float(nome.length()) * 0.52)
+		rot.font_size = 128
+		rot.pixel_size = fonte_m / 128.0
+		rot.outline_size = 18
+		rot.no_depth_test = false
+		rot.render_priority = 3
+		pai.add_child(rot)
+		var dist := zona_jogador_pos.distance_to(
+			Vector2(pos.x, pos.z))
+		var acesa := dist <= BANNER_ENTRAR_M
+		var dados_p := {"sprite": placa, "texto": rot,
+			"acesa": acesa, "alfa": 1.0 if acesa else 0.0,
+			"fonte_m": fonte_m}
+		zona_placas[id] = dados_p
+		_placa_aplicar_alfa(dados_p)
+
+
+func _placas_atualizar(delta: float) -> void:
+	# Fade por proximidade com histerese: <=9 m acende,
+	# >=12 m apaga, entre os dois mantém o estado.
+	var cruzou := false
+	for local in zona_banner_locais:
+		if String(local.get("tipo", "")) != "placa":
+			continue
+		var id := String(local["id"])
+		if not zona_placas.has(id):
+			continue
+		var dados_p: Dictionary = zona_placas[id]
+		var pos: Vector3 = local["placa_pos"]
+		var dist := zona_jogador_pos.distance_to(
+			Vector2(pos.x, pos.z))
+		if dist <= BANNER_ENTRAR_M:
+			dados_p["acesa"] = true
+		elif dist >= BANNER_REARMAR_M:
+			dados_p["acesa"] = false
+		var alvo := 1.0 if bool(dados_p["acesa"]) else 0.0
+		var antes := float(dados_p["alfa"])
+		var novo := move_toward(antes, alvo,
+			delta / PLACA_FADE_S)
+		if novo != antes:
+			dados_p["alfa"] = novo
+			_placa_aplicar_alfa(dados_p)
+			if (antes > 0.35) != (novo > 0.35):
+				cruzou = true
+	if cruzou:
+		_respiro_rotulos()
 
 
 func _banner_criar() -> void:
@@ -8652,6 +8814,7 @@ func _banner_criar() -> void:
 		"outline_size", 6)
 	zona_banner.add_child(zona_banner_rotulo)
 	_banner_posicionar()
+	_placas_criar()
 
 
 func _banner_escala_texto() -> float:
@@ -8671,11 +8834,12 @@ func _banner_posicionar() -> void:
 	zona_banner.size = Vector2(largura, altura)
 	zona_banner.position = Vector2((vp.x - largura) * 0.5,
 		BANNER_TOPO)
-	# Área central plana da fita, medida no recorte.
-	zona_banner_rotulo.position = Vector2(largura * 0.285,
-		altura * 0.245)
-	zona_banner_rotulo.size = Vector2(largura * 0.43,
-		altura * 0.40)
+	# Texto largo sobre a madeira toda (72%), como na placa:
+	# na fita de 43% o banner menor ficaria ilegível.
+	zona_banner_rotulo.position = Vector2(largura * 0.14,
+		altura * 0.20)
+	zona_banner_rotulo.size = Vector2(largura * 0.72,
+		altura * 0.46)
 	_banner_ajustar_fonte()
 
 
@@ -8684,7 +8848,7 @@ func _banner_ajustar_fonte() -> void:
 		return
 	var texto := zona_banner_rotulo.text
 	var largura := zona_banner.size.x
-	var base := int(round(34.0 * largura / BANNER_LARGURA))
+	var base := int(round(34.0 * largura / 520.0))
 	var max_w := zona_banner_rotulo.size.x
 	var estimado := float(texto.length()) * float(base) * 0.52
 	var fonte := base
@@ -8705,6 +8869,11 @@ func _banner_mostrar(id: String) -> void:
 	_banner_posicionar()
 	zona_banner.visible = true
 	zona_banner.modulate.a = 0.0
+	# Nome do lugar tem prioridade sobre o aviso transitório
+	# (os dois painéis ocupam o topo central).
+	zona_aviso_t = 0.0
+	if zona_painel_aviso != null:
+		zona_painel_aviso.visible = false
 	zona_banner_eventos.append("show:" + id)
 	_respiro_rotulos()
 
@@ -8721,34 +8890,39 @@ func _banner_terminar() -> void:
 		_banner_mostrar(proximo)
 
 
-func _banner_proximidade(id: String, distancia: float,
-		agora: float) -> void:
-	if distancia >= BANNER_REARMAR_M:
-		zona_banner_armado[id] = true
-	if distancia <= BANNER_ENTRAR_M \
-			and bool(zona_banner_armado.get(id, false)) \
-			and agora >= float(
-				zona_banner_cooldown_ate.get(id, -999.0)):
-		zona_banner_armado[id] = false
-		zona_banner_cooldown_ate[id] = \
-			agora + BANNER_COOLDOWN_S
-		if zona_banner_mostrando == "":
-			_banner_mostrar(id)
-		elif zona_banner_mostrando != id \
-				and zona_banner_fila == "":
-			zona_banner_fila = id
-			zona_banner_eventos.append("queue:" + id)
+func _banner_disparar(id: String, agora: float) -> void:
+	zona_banner_armado[id] = false
+	zona_banner_cooldown_ate[id] = agora + BANNER_COOLDOWN_S
+	if zona_banner_mostrando == "":
+		_banner_mostrar(id)
+	elif zona_banner_mostrando != id \
+			and zona_banner_fila == "":
+		zona_banner_fila = id
+		zona_banner_eventos.append("queue:" + id)
+
+
+func _banner_topo_atualizar(agora: float) -> void:
+	# Só Catedral/Treino: banner menor ao entrar, rearma ao
+	# sair. Locais com placa nunca disparam banner de topo.
+	for local in zona_banner_locais:
+		if String(local.get("tipo", "")) != "topo":
+			continue
+		var id := String(local["id"])
+		if not _banner_dentro(id):
+			zona_banner_armado[id] = true
+		elif bool(zona_banner_armado.get(id, false)) \
+				and agora >= float(
+					zona_banner_cooldown_ate.get(id, -999.0)):
+			_banner_disparar(id, agora)
 
 
 func _banner_process(delta: float) -> void:
 	if zona_banner == null:
 		return
 	zona_banner_tempo += delta
+	_placas_atualizar(delta)
 	if modo_jogo and zona_hud.visible:
-		for local in zona_banner_locais:
-			_banner_proximidade(String(local["id"]),
-				zona_jogador_pos.distance_to(local["pos"]),
-				zona_banner_tempo)
+		_banner_topo_atualizar(zona_banner_tempo)
 	if zona_banner_mostrando == "":
 		return
 	zona_banner_t += delta
@@ -14389,7 +14563,10 @@ func _zona_aviso(texto: String) -> void:
 	zona_aviso_t = 2.6
 	if zona_painel_aviso != null:
 		zona_rotulo_aviso.text = texto
-		zona_painel_aviso.visible = true
+		# Com banner de local no topo, o aviso não sobrepõe
+		# o nome do lugar (ex.: equipamento ao entrar no
+		# campo de treino).
+		zona_painel_aviso.visible = zona_banner_mostrando == ""
 
 
 func _zona_falas(id: String) -> Array:
@@ -24055,49 +24232,90 @@ func _auditar() -> Dictionary:
 			str(atras_alvos_fechado), frente_detalhe,
 			str(entrada_treino_livre), pes_detalhe,
 			str(rampa_entrada_ok)])
-	# Banner de locais (arte do Marcelo, variante B): lógica
-	# de proximidade/fila/cooldown e nome sem duplicar com o
-	# rótulo 3D do mesmo local enquanto o banner está visível.
+	# Banner híbrido (arte do Marcelo): placa 5,2 m na
+	# parede/poste em 5 locais com fade <=9/>=12 m, banner
+	# de topo menor só ao entrar na Catedral/campo, nome sem
+	# duplicar com o rótulo 3D enquanto placa/banner ativo.
 	var banner_pos_antes := zona_jogador_pos
+	var banner_cat_antes := cat_dentro
 	zona_banner_eventos.clear()
 	zona_banner_mostrando = ""
 	zona_banner_fila = ""
 	zona_banner_fase = ""
+	zona_banner.visible = false
 	for local_b in zona_banner_locais:
 		zona_banner_armado[local_b["id"]] = true
 		zona_banner_cooldown_ate[local_b["id"]] = -999.0
-	_banner_proximidade("taberna", 12.5, 0.0)
-	_banner_proximidade("taberna", 8.8, 1.0)
-	zona_jogador_pos = Vector2(TAB_CENTRO.x + 6.05,
-		TAB_CENTRO.y + 0.40)
+	# Placa da taberna acende perto e esconde o rótulo 3D,
+	# sem disparar banner de topo.
+	zona_jogador_pos = Vector2(-4.6, 18.4)
+	_placas_atualizar(1.0)
 	_respiro_rotulos()
+	var placa_taberna_alfa := float(
+		zona_placas["taberna"]["alfa"])
 	var banner_sem_duplicar := true
 	for dados_b in zona_rotulos_respiro:
 		if String(dados_b["texto"]) == "TABERNA" \
 				and (dados_b["no"] as Label3D).visible:
 			banner_sem_duplicar = false
-	_banner_proximidade("taberna", 10.8, 2.0)
-	_banner_proximidade("taberna", 8.5, 3.0)
-	_banner_proximidade("mercado", 8.0, 3.5)
-	_banner_terminar()
-	_banner_proximidade("taberna", 12.4, 6.0)
-	_banner_proximidade("taberna", 8.0, 10.0)
-	_banner_terminar()
-	_banner_proximidade("taberna", 12.4, 22.0)
-	_banner_proximidade("taberna", 8.0, 22.5)
-	_banner_terminar()
+	var placa_sem_topo := zona_banner_mostrando == "" \
+		and not zona_banner.visible \
+		and zona_banner_eventos.is_empty()
+	# Histerese: a 10,7 m continua acesa; a >=12 m apaga.
+	zona_jogador_pos = Vector2(0, 27.5)
+	_placas_atualizar(1.0)
+	var placa_histerese := float(
+		zona_placas["taberna"]["alfa"]) > 0.95
+	zona_jogador_pos = Vector2(0, 5.6)
+	_placas_atualizar(1.0)
+	var placa_apagou := float(
+		zona_placas["taberna"]["alfa"]) < 0.05
+	# Rótulo volta quando a placa está apagada perto dele.
+	zona_jogador_pos = Vector2(-4.6, 18.4)
+	zona_placas["taberna"]["acesa"] = false
+	zona_placas["taberna"]["alfa"] = 0.0
+	_placa_aplicar_alfa(zona_placas["taberna"])
 	_respiro_rotulos()
 	var banner_rotulo_volta := false
 	for dados_b2 in zona_rotulos_respiro:
 		if String(dados_b2["texto"]) == "TABERNA" \
 				and (dados_b2["no"] as Label3D).visible:
 			banner_rotulo_volta = true
+	_placas_atualizar(1.0)
+	# Topo menor: só ao entrar (catedral dentro / campo
+	# dentro), rearma ao sair, cooldown respeitado.
+	cat_dentro = false
+	zona_jogador_pos = Vector2(12.0, -4.5)
+	_banner_topo_atualizar(100.0)
+	var topo_fora_nao_dispara := zona_banner_mostrando == ""
+	cat_dentro = true
+	_banner_topo_atualizar(101.0)
+	var topo_catedral := zona_banner_mostrando == "catedral"
+	var topo_menor_px := zona_banner.size.x
+	_banner_terminar()
+	cat_dentro = false
+	zona_jogador_pos = Vector2(15.2, -4.5)
+	_banner_topo_atualizar(130.0)
+	var topo_treino := zona_banner_mostrando == "treino"
+	_banner_terminar()
 	var banner_eventos_esperados: Array[String] = [
-		"show:taberna", "queue:mercado", "hide:taberna",
-		"show:mercado", "hide:mercado", "show:taberna",
-		"hide:taberna"]
+		"show:catedral", "hide:catedral",
+		"show:treino", "hide:treino"]
 	var banner_tex := zona_banner_imagem.texture \
 		if zona_banner_imagem != null else null
+	var placas_ok := zona_placas.size() == 5
+	var fontes_placa := ""
+	for id_p in zona_placas:
+		var dados_p2: Dictionary = zona_placas[id_p]
+		var sprite_p := dados_p2["sprite"] as Sprite3D
+		if sprite_p == null or sprite_p.texture == null \
+				or not is_equal_approx(
+					sprite_p.pixel_size * 760.0,
+					PLACA_LARGURA_M) \
+				or float(dados_p2["fonte_m"]) < 0.45:
+			placas_ok = false
+		fontes_placa += "%s %.2fm " % [id_p,
+			float(dados_p2["fonte_m"])]
 	_check("banner_locais",
 		zona_banner != null
 		and zona_banner.mouse_filter \
@@ -24109,18 +24327,26 @@ func _auditar() -> Dictionary:
 		and banner_tex != null
 		and banner_tex.get_width() == 760
 		and banner_tex.get_height() == 225
-		and zona_banner.size.x > 400.0
-		and zona_banner.size.x <= 620.0
+		and topo_menor_px > 300.0 and topo_menor_px <= 420.0
 		and zona_banner_locais.size() == 7
-		and zona_banner_eventos == banner_eventos_esperados
+		and placas_ok
+		and placa_taberna_alfa > 0.95 and placa_sem_topo
+		and placa_histerese and placa_apagou
 		and banner_sem_duplicar and banner_rotulo_volta
+		and topo_fora_nao_dispara and topo_catedral
+		and topo_treino
+		and zona_banner_eventos == banner_eventos_esperados
 		and not zona_banner.visible,
-		"B topo %.0f px, arte 760x225, 7 locais, eventos %s, sem duplicar %s, rótulo volta %s, toque livre" % [
-			zona_banner.size.x, str(zona_banner_eventos),
-			str(banner_sem_duplicar), str(banner_rotulo_volta)])
+		"híbrido: 5 placas 5,2m fontes %s, fade/histerese ok, topo menor %.0f px só ao entrar, eventos %s, sem duplicar %s, rótulo volta %s, toque livre" % [
+			fontes_placa, topo_menor_px,
+			str(zona_banner_eventos),
+			str(banner_sem_duplicar),
+			str(banner_rotulo_volta)])
 	zona_jogador_pos = banner_pos_antes
+	cat_dentro = banner_cat_antes
 	zona_banner_eventos.clear()
 	_banner_definir_locais()
+	_placas_atualizar(1.0)
 	_respiro_rotulos()
 	_check("marcos_visuais", marcos.size() >= 5, str(marcos))
 	# --- auditoria ampliada: textura/modelo/rotas/custo/noite/vida
@@ -25360,8 +25586,9 @@ func _ready() -> void:
 		get_tree().quit(1 if falhas > 0 else 0)
 		return
 	if "--banner" in OS.get_cmdline_user_args():
-		# Banner de locais B (VM/Xvfb, não S24): nome no topo
-		# sem duplicar o rótulo 3D, dia/entardecer/noite.
+		# Banner híbrido (VM/Xvfb, não S24): placa 5,2 m na
+		# parede/poste em 5 locais + banner de topo menor ao
+		# entrar na Catedral/campo, 7 locais dia e noite.
 		zona_hud.visible = true
 		_zona_reiniciar_estado()
 		merc_congelar = true
@@ -25369,41 +25596,69 @@ func _ready() -> void:
 		rui_congelar = true
 		if zona_painel_aviso != null:
 			zona_painel_aviso.visible = false
+		# [arquivo, id, hora, jogador, centro_cam, tam_cam]
+		# jogador/centro null na catedral = interior (nave).
 		var vistas_banner := [
-			["245-banner-taberna-dia.png", "taberna", 9.0,
+			["252-placa-taberna-dia.png", "taberna", 9.0,
 				Vector2(-4.6, 18.4), Vector2(-7.5, 18.0), 15.0],
-			["246-banner-mercado-dia.png", "mercado", 9.0,
+			["253-placa-mercado-dia.png", "mercado", 9.0,
 				Vector2(3.9, 5.6), Vector2(5.6, 3.5), 14.0],
-			["247-banner-catedral-entardecer.png", "catedral",
-				18.05, Vector2(-12.5, -8.5),
-				Vector2(-15.5, -12.5), 18.0],
-			["248-banner-treino-dia.png", "treino", 9.0,
-				Vector2(15.2, -4.5), Vector2(17.5, -4.5), 13.0],
-			["249-banner-lago-entardecer.png", "lago", 18.05,
-				Vector2(12.7, 13.55), Vector2(15.5, 15.5), 15.0],
-			["250-banner-portao-noite.png", "portao", 22.0,
-				Vector2(0, 24.5), Vector2(0, 27.5), 15.0],
-			["251-banner-ferreiro-noite.png", "ferreiro", 22.0,
+			["254-banner-menor-catedral-dia.png", "catedral",
+				9.0, null, null, 14.5],
+			["255-placa-ferreiro-dia.png", "ferreiro", 9.0,
 				Vector2(11.35, 6.5), FER_CENTRO, 13.0],
+			["256-banner-menor-treino-dia.png", "treino", 9.0,
+				Vector2(15.2, -4.5), Vector2(17.5, -4.5), 13.0],
+			["257-placa-lago-dia.png", "lago", 9.0,
+				Vector2(12.7, 13.55), Vector2(15.5, 15.5), 15.0],
+			["258-placa-portao-dia.png", "portao", 9.0,
+				Vector2(0, 24.5), Vector2(0, 27.5), 15.0],
+			["259-placa-taberna-noite.png", "taberna", 22.0,
+				Vector2(-4.6, 18.4), Vector2(-7.5, 18.0), 15.0],
+			["260-placa-mercado-noite.png", "mercado", 22.0,
+				Vector2(3.9, 5.6), Vector2(5.6, 3.5), 14.0],
+			["261-banner-menor-catedral-noite.png", "catedral",
+				22.0, null, null, 14.5],
+			["262-placa-ferreiro-noite.png", "ferreiro", 22.0,
+				Vector2(11.35, 6.5), FER_CENTRO, 13.0],
+			["263-banner-menor-treino-noite.png", "treino", 22.0,
+				Vector2(15.2, -4.5), Vector2(17.5, -4.5), 13.0],
+			["264-placa-lago-noite.png", "lago", 22.0,
+				Vector2(12.7, 13.55), Vector2(15.5, 15.5), 15.0],
+			["265-placa-portao-noite.png", "portao", 22.0,
+				Vector2(0, 24.5), Vector2(0, 27.5), 15.0],
 		]
 		for vista_b in vistas_banner:
 			ciclo_hora = float(vista_b[2])
 			_ciclo_aplicar_visual()
-			_zona_teleportar(vista_b[3], Vector2(0, -1))
+			var jog_b: Vector2 = vista_b[3] \
+				if vista_b[3] != null \
+				else _cat_mundo(Vector2(0, 3.2))
+			_zona_teleportar(jog_b, Vector2(0, -1))
 			zona_banner_mostrando = ""
 			zona_banner_fila = ""
-			_banner_mostrar(String(vista_b[1]))
-			zona_banner_fase = "ficar"
-			zona_banner_t = 0.0
-			zona_banner.modulate.a = 1.0
-			zona_banner.position.y = BANNER_TOPO
+			zona_banner.visible = false
+			_placas_atualizar(1.0)
+			if String(vista_b[1]) in ["catedral", "treino"]:
+				_banner_mostrar(String(vista_b[1]))
+				zona_banner_fase = "ficar"
+				zona_banner_t = 0.0
+				zona_banner.modulate.a = 1.0
+				zona_banner.position.y = BANNER_TOPO
+			_respiro_rotulos()
 			_zona_atualizar_hud()
 			if zona_painel_aviso != null:
 				zona_painel_aviso.visible = false
-			var vb := _cam_jogo(vista_b[4], float(vista_b[5]))
+			var vb: Array
+			if vista_b[4] == null:
+				vb = _cam_cat(Vector2(0, -0.80), 2.35,
+					float(vista_b[5]))
+			else:
+				vb = _cam_jogo(vista_b[4], float(vista_b[5]))
 			await _capturar(String(vista_b[0]),
 				vb[0], vb[1], vb[2])
-			_banner_terminar()
+			if zona_banner_mostrando != "":
+				_banner_terminar()
 		print("BANNER capturas prontas checks=", checks.size(),
 			" falhas=", falhas)
 		get_tree().quit(1 if falhas > 0 else 0)

@@ -9,14 +9,21 @@ inicial jogável.
   Nino (oficial de produção, escala 1.3) começa junto ao
   portão sul, de manhã, sem objetivos/missões: o jogador
   treina, compra, pesca e explora se quiser, em qualquer ordem.
-- Banner de locais nomeados (arte do Marcelo, variante B
-  topo 520 px, 2026-12-23): Taberna do Lume, Mercado,
-  Catedral, Ferreiro do Rui, Campo de Treino, Lago e Píer
-  e Portão Sul aparecem ao chegar a <=9 m, ficam 2,2 s,
-  rearmam ao sair para >=12 m com cooldown de 20 s e fila
-  de 1. Não é objetivo/missão, não bloqueia toque e o
-  rótulo 3D do mesmo local some enquanto o banner está
-  visível, para o nome não duplicar.
+- Banner híbrido de locais nomeados (arte do Marcelo,
+  2026-12-23, após prévia na parede): Taberna do Lume
+  (parede leste), Ferreiro do Rui (parede sul), Mercado
+  (poste angulado), Lago e Píer (poste de madeira, com
+  colisão) e Portão Sul (parede) têm placa de 5,2 m no
+  mundo, texto largo sobre a madeira toda, fade por
+  proximidade (<=9 m acende, >=12 m apaga, histerese, sem
+  cooldown). Catedral e Campo de Treino, onde a placa
+  ocluía/sumia na prévia, mantêm banner de topo menor
+  (380 px) só ao entrar (interior da catedral / dentro do
+  campo), fica 2,2 s, rearma ao sair, cooldown de 20 s e
+  fila de 1. Não é objetivo/missão, não bloqueia toque e o
+  rótulo 3D do mesmo local some enquanto placa/banner está
+  ativo, para o nome não duplicar. Auditoria da vila
+  128/128 VM/Xvfb, acesso 70/70, capturas locais 252–265.
 - Conteúdo: praça/mercado/fonte, catedral acessível,
   Taberna do Lume acessível, loja/forja do Rui, treino com
   arco, 12 casas, lago escavado, muros/portão, vegetação,

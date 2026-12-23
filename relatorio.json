@@ -3,24 +3,24 @@
 		"cripta": {
 			"colisores": 379,
 			"luzes_omni": 40,
-			"nos_desenho": 1484,
+			"nos_desenho": 1490,
 			"nos_lod": 111,
 			"setor_pior_local": [
 				11.3500003814697,
 				0.25
 			],
-			"setor_visivel_pior": 56433,
+			"setor_visivel_pior": 56469,
 			"setores": {
 				"-10.6,18.0": 52452,
 				"-11.0,4.0": 50597,
 				"-14.0,-10.0": 34971,
 				"-5.6,18.4": 39554,
-				"0.0,0.0": 54695,
-				"0.0,16.0": 36955,
+				"0.0,0.0": 54731,
+				"0.0,16.0": 37027,
 				"0.0,28.0": 27707,
-				"11.4,0.2": 56433,
+				"11.4,0.2": 56469,
 				"12.0,-12.0": 48782,
-				"14.0,8.0": 53472,
+				"14.0,8.0": 51444,
 				"20.0,-3.0": 33847
 			},
 			"top_pior": [
@@ -97,30 +97,30 @@
 					"Ferreiro_base_pedra"
 				]
 			],
-			"triangulos": 334926,
+			"triangulos": 334998,
 			"tris_lod": 51212
 		},
 		"dentro": {
 			"colisores": 379,
 			"luzes_omni": 40,
-			"nos_desenho": 1516,
+			"nos_desenho": 1522,
 			"nos_lod": 111,
 			"setor_pior_local": [
 				11.3500003814697,
 				0.25
 			],
-			"setor_visivel_pior": 56433,
+			"setor_visivel_pior": 56469,
 			"setores": {
 				"-10.6,18.0": 52452,
 				"-11.0,4.0": 50597,
 				"-14.0,-10.0": 43071,
 				"-5.6,18.4": 39554,
-				"0.0,0.0": 54695,
-				"0.0,16.0": 36955,
+				"0.0,0.0": 54731,
+				"0.0,16.0": 37027,
 				"0.0,28.0": 27707,
-				"11.4,0.2": 56433,
+				"11.4,0.2": 56469,
 				"12.0,-12.0": 48782,
-				"14.0,8.0": 53472,
+				"14.0,8.0": 51444,
 				"20.0,-3.0": 33847
 			},
 			"top_pior": [
@@ -197,30 +197,30 @@
 					"Ferreiro_base_pedra"
 				]
 			],
-			"triangulos": 343298,
+			"triangulos": 343370,
 			"tris_lod": 51212
 		},
 		"fora": {
 			"colisores": 379,
 			"luzes_omni": 40,
-			"nos_desenho": 1508,
+			"nos_desenho": 1514,
 			"nos_lod": 111,
 			"setor_pior_local": [
 				11.3500003814697,
 				0.25
 			],
-			"setor_visivel_pior": 56433,
+			"setor_visivel_pior": 56469,
 			"setores": {
 				"-10.6,18.0": 52452,
 				"-11.0,4.0": 50597,
 				"-14.0,-10.0": 55027,
 				"-5.6,18.4": 39554,
-				"0.0,0.0": 54695,
-				"0.0,16.0": 36955,
+				"0.0,0.0": 54731,
+				"0.0,16.0": 37027,
 				"0.0,28.0": 27707,
-				"11.4,0.2": 56433,
+				"11.4,0.2": 56469,
 				"12.0,-12.0": 48782,
-				"14.0,8.0": 53472,
+				"14.0,8.0": 51444,
 				"20.0,-3.0": 33847
 			},
 			"top_pior": [
@@ -297,30 +297,30 @@
 					"Ferreiro_base_pedra"
 				]
 			],
-			"triangulos": 354942,
+			"triangulos": 355014,
 			"tris_lod": 51212
 		},
 		"galeria": {
 			"colisores": 379,
 			"luzes_omni": 40,
-			"nos_desenho": 1499,
+			"nos_desenho": 1505,
 			"nos_lod": 111,
 			"setor_pior_local": [
 				11.3500003814697,
 				0.25
 			],
-			"setor_visivel_pior": 56433,
+			"setor_visivel_pior": 56469,
 			"setores": {
 				"-10.6,18.0": 52452,
 				"-11.0,4.0": 50597,
 				"-14.0,-10.0": 41235,
 				"-5.6,18.4": 39554,
-				"0.0,0.0": 54695,
-				"0.0,16.0": 36955,
+				"0.0,0.0": 54731,
+				"0.0,16.0": 37027,
 				"0.0,28.0": 27707,
-				"11.4,0.2": 56433,
+				"11.4,0.2": 56469,
 				"12.0,-12.0": 48782,
-				"14.0,8.0": 53472,
+				"14.0,8.0": 51444,
 				"20.0,-3.0": 33847
 			},
 			"top_pior": [
@@ -397,7 +397,7 @@
 					"Ferreiro_base_pedra"
 				]
 			],
-			"triangulos": 341382,
+			"triangulos": 341454,
 			"tris_lod": 51212
 		}
 	},
@@ -478,12 +478,12 @@
 			"ok": true
 		},
 		{
-			"detalhe": "pior setor ~55027 tris em [-14.0, -10.0]; total 352086 tris/1468 nós (+LOD 51212/111)",
+			"detalhe": "pior setor ~55027 tris em [-14.0, -10.0]; total 352014 tris/1473 nós (+LOD 51212/111)",
 			"nome": "custo_setor_visivel",
 			"ok": true
 		},
 		{
-			"detalhe": "sombra direcional 58 m, 157 materiais em cache, far 110, ciclo 12 Hz, anim 30 Hz, peixes longe 10 Hz",
+			"detalhe": "sombra direcional 58 m, 159 materiais em cache, far 110, ciclo 12 Hz, anim 30 Hz, peixes longe 10 Hz",
 			"nome": "performance_zona",
 			"ok": true
 		},
@@ -518,7 +518,7 @@
 			"ok": true
 		},
 		{
-			"detalhe": "B topo 520 px, arte 760x225, 7 locais, eventos [\"show:taberna\", \"queue:mercado\", \"hide:taberna\", \"show:mercado\", \"hide:mercado\", \"show:taberna\", \"hide:taberna\"], sem duplicar true, rótulo volta true, toque livre",
+			"detalhe": "híbrido: 5 placas 5,2m fontes taberna 0.48m mercado 0.94m ferreiro 0.48m lago 0.65m portao 0.72m , fade/histerese ok, topo menor 380 px só ao entrar, eventos [\"show:catedral\", \"hide:catedral\", \"show:treino\", \"hide:treino\"], sem duplicar true, rótulo volta true, toque livre",
 			"nome": "banner_locais",
 			"ok": true
 		},
@@ -568,12 +568,12 @@
 			"ok": true
 		},
 		{
-			"detalhe": "886 malhas texturizadas, sem textura fora da lista intencional: {  }; contraste mín destinos novos 0.080",
+			"detalhe": "892 malhas texturizadas, sem textura fora da lista intencional: {  }; contraste mín destinos novos 0.080",
 			"nome": "elementos_com_textura",
 			"ok": true
 		},
 		{
-			"detalhe": "1468 nós (casas fundidas por destino + 3 NPCs método Nino + 16 peixes animados fundidos)",
+			"detalhe": "1473 nós (casas fundidas por destino + 3 NPCs método Nino + 16 peixes animados fundidos)",
 			"nome": "custo_nos_fundidos",
 			"ok": true
 		},
@@ -773,7 +773,7 @@
 			"ok": true
 		},
 		{
-			"detalhe": "folga mínima corpo-casco 0.0600 m em 180 s, distância mínima entre peixes 0.287 m",
+			"detalhe": "folga mínima corpo-casco 0.0601 m em 180 s, distância mínima entre peixes 0.322 m",
 			"nome": "peixes_barco_sem_atravessar",
 			"ok": true
 		},
@@ -893,7 +893,7 @@
 			"ok": true
 		},
 		{
-			"detalhe": "pior setor fora 56433, térreo 56433, superior 56433, adega 56433 (orçamento ~60 mil)",
+			"detalhe": "pior setor fora 56469, térreo 56469, superior 56469, adega 56469 (orçamento ~60 mil)",
 			"nome": "taberna_custo_estados",
 			"ok": true
 		},
@@ -933,7 +933,7 @@
 			"ok": true
 		},
 		{
-			"detalhe": "pior setor fora 56433, dentro 56433, galeria 56433, cripta 56433 (orçamento ~60 mil)",
+			"detalhe": "pior setor fora 56469, dentro 56469, galeria 56469, cripta 56469 (orçamento ~60 mil)",
 			"nome": "interior_catedral_custo_estados",
 			"ok": true
 		},
@@ -1013,17 +1013,17 @@
 			"ok": true
 		},
 		{
-			"detalhe": "troca manual rápida completa sem prender (pos (1.28, -0.28)), relógio/HUD honestos; pior setor fechada 57445, térreo noite 56835, quarto 55139, aberta 56433 (orçamento ~60 mil)",
+			"detalhe": "troca manual rápida completa sem prender (pos (1.28, -0.28)), relógio/HUD honestos; pior setor fechada 57481, térreo noite 56871, quarto 55175, aberta 56469 (orçamento ~60 mil)",
 			"nome": "rui_rotina_ciclo_custo",
 			"ok": true
 		},
 		{
-			"detalhe": "pior setor fora 57591 [[3262, \"PracaCentral_madeira\"], [2644, \"PracaCentral_pedra\"], [1906, \"PracaCentralCil_metal\"], [1860, \"VegetacaoSetor_4_3\"], [1525, \"PracaCentralCil_madeira\"], [1468, \"PracaCentral_tecido\"], [1418, \"ArvoreNova_D_ipe\"], [1302, \"VegetacaoSetor_3_3\"], [1164, \"TreinoMadeira\"], [1140, \"Casa_mercador_madeira\"], [1128, \"Ferreiro_ocl_terreo_madeira\"], [936, \"PracaCentralCil_pedra\"], [780, \"Ferreiro_base_madeira\"], [696, \"PracaCentral_organico\"], [666, \"VegetacaoSetor_3_2\"], [636, \"Ferreiro_fundo_superior_madeira\"], [628, \"PracaCentral_metal\"], [612, \"Ferreiro_base_pedra\"]], térreo 56921, superior 55589 (orçamento ~60 mil)",
+			"detalhe": "pior setor fora 57627 [[3262, \"PracaCentral_madeira\"], [2644, \"PracaCentral_pedra\"], [1906, \"PracaCentralCil_metal\"], [1860, \"VegetacaoSetor_4_3\"], [1525, \"PracaCentralCil_madeira\"], [1468, \"PracaCentral_tecido\"], [1418, \"ArvoreNova_D_ipe\"], [1302, \"VegetacaoSetor_3_3\"], [1164, \"TreinoMadeira\"], [1140, \"Casa_mercador_madeira\"], [1128, \"Ferreiro_ocl_terreo_madeira\"], [936, \"PracaCentralCil_pedra\"], [780, \"Ferreiro_base_madeira\"], [696, \"PracaCentral_organico\"], [666, \"VegetacaoSetor_3_2\"], [636, \"Ferreiro_fundo_superior_madeira\"], [628, \"PracaCentral_metal\"], [612, \"Ferreiro_base_pedra\"]], térreo 56957, superior 55625 (orçamento ~60 mil)",
 			"nome": "ferreiro_custo_estados",
 			"ok": true
 		},
 		{
-			"detalhe": "70/70 áreas alcançadas a pé do portão sul (BFS 0,25 m, 26892 estados)",
+			"detalhe": "70/70 áreas alcançadas a pé do portão sul (BFS 0,25 m, 26867 estados)",
 			"nome": "acesso_mapa_alvos",
 			"ok": true
 		},
@@ -1038,7 +1038,7 @@
 			"ok": true
 		},
 		{
-			"detalhe": "10 rotas andadas com joystick ida e volta (quartos, adega, nave, deambulatório, estábulo, píer, treino, mercado, portão), salto máx 0.83 m",
+			"detalhe": "10 rotas andadas com joystick ida e volta (quartos, adega, nave, deambulatório, estábulo, píer, treino, mercado, portão), salto máx 0.84 m",
 			"nome": "acesso_mapa_caminhada",
 			"ok": true
 		}
@@ -1281,24 +1281,24 @@
 		"fora": {
 			"colisores": 379,
 			"luzes_omni": 40,
-			"nos_desenho": 1506,
+			"nos_desenho": 1512,
 			"nos_lod": 111,
 			"setor_pior_local": [
 				11.3500003814697,
 				0.25
 			],
-			"setor_visivel_pior": 57591,
+			"setor_visivel_pior": 57627,
 			"setores": {
 				"-10.6,18.0": 52452,
 				"-11.0,4.0": 50597,
 				"-14.0,-10.0": 55027,
 				"-5.6,18.4": 38348,
-				"0.0,0.0": 55853,
-				"0.0,16.0": 35749,
+				"0.0,0.0": 55889,
+				"0.0,16.0": 35821,
 				"0.0,28.0": 26501,
-				"11.4,0.2": 57591,
+				"11.4,0.2": 57627,
 				"12.0,-12.0": 49940,
-				"14.0,8.0": 54630,
+				"14.0,8.0": 52602,
 				"20.0,-3.0": 35005
 			},
 			"top_pior": [
@@ -1375,30 +1375,30 @@
 					"Ferreiro_base_pedra"
 				]
 			],
-			"triangulos": 354894,
+			"triangulos": 354966,
 			"tris_lod": 51212
 		},
 		"superior": {
 			"colisores": 379,
 			"luzes_omni": 40,
-			"nos_desenho": 1496,
+			"nos_desenho": 1502,
 			"nos_lod": 111,
 			"setor_pior_local": [
 				11.3500003814697,
 				0.25
 			],
-			"setor_visivel_pior": 55589,
+			"setor_visivel_pior": 55625,
 			"setores": {
 				"-10.6,18.0": 52452,
 				"-11.0,4.0": 50597,
 				"-14.0,-10.0": 55027,
 				"-5.6,18.4": 38348,
-				"0.0,0.0": 54429,
-				"0.0,16.0": 35749,
+				"0.0,0.0": 54465,
+				"0.0,16.0": 35821,
 				"0.0,28.0": 26501,
-				"11.4,0.2": 55589,
+				"11.4,0.2": 55625,
 				"12.0,-12.0": 48810,
-				"14.0,8.0": 52628,
+				"14.0,8.0": 50600,
 				"20.0,-3.0": 33099
 			},
 			"top_pior": [
@@ -1475,30 +1475,30 @@
 					"VegetacaoSetor_4_2"
 				]
 			],
-			"triangulos": 352892,
+			"triangulos": 352964,
 			"tris_lod": 51212
 		},
 		"terreo": {
 			"colisores": 379,
 			"luzes_omni": 40,
-			"nos_desenho": 1504,
+			"nos_desenho": 1510,
 			"nos_lod": 111,
 			"setor_pior_local": [
 				11.3500003814697,
 				0.25
 			],
-			"setor_visivel_pior": 56921,
+			"setor_visivel_pior": 56957,
 			"setores": {
 				"-10.6,18.0": 52452,
 				"-11.0,4.0": 50597,
 				"-14.0,-10.0": 55027,
 				"-5.6,18.4": 38348,
-				"0.0,0.0": 55001,
-				"0.0,16.0": 35749,
+				"0.0,0.0": 55037,
+				"0.0,16.0": 35821,
 				"0.0,28.0": 26501,
-				"11.4,0.2": 56921,
+				"11.4,0.2": 56957,
 				"12.0,-12.0": 49194,
-				"14.0,8.0": 53960,
+				"14.0,8.0": 51932,
 				"20.0,-3.0": 34431
 			},
 			"top_pior": [
@@ -1575,14 +1575,14 @@
 					"Ferreiro_vitrine_aco"
 				]
 			],
-			"triangulos": 354224,
+			"triangulos": 354296,
 			"tris_lod": 51212
 		}
 	},
 	"malhas": {
 		"colisores": 379,
 		"luzes_omni": 40,
-		"nos_desenho": 1468,
+		"nos_desenho": 1473,
 		"nos_lod": 111,
 		"setor_pior_local": [
 			-14.0,
@@ -1594,12 +1594,12 @@
 			"-11.0,4.0": 48653,
 			"-14.0,-10.0": 55027,
 			"-5.6,18.4": 39506,
-			"0.0,0.0": 52751,
-			"0.0,16.0": 36665,
+			"0.0,0.0": 52787,
+			"0.0,16.0": 36737,
 			"0.0,28.0": 27659,
-			"11.4,0.2": 54345,
+			"11.4,0.2": 54381,
 			"12.0,-12.0": 48734,
-			"14.0,8.0": 51636,
+			"14.0,8.0": 51420,
 			"20.0,-3.0": 33623
 		},
 		"top_pior": [
@@ -1676,7 +1676,7 @@
 				"Catedral_base_desgaste"
 			]
 		],
-		"triangulos": 352086,
+		"triangulos": 352014,
 		"tris_lod": 51212
 	},
 	"marcos": {
@@ -1695,24 +1695,24 @@
 		"adega": {
 			"colisores": 379,
 			"luzes_omni": 40,
-			"nos_desenho": 1488,
+			"nos_desenho": 1494,
 			"nos_lod": 111,
 			"setor_pior_local": [
 				11.3500003814697,
 				0.25
 			],
-			"setor_visivel_pior": 56433,
+			"setor_visivel_pior": 56469,
 			"setores": {
 				"-10.6,18.0": 50671,
 				"-11.0,4.0": 51902,
 				"-14.0,-10.0": 55027,
 				"-5.6,18.4": 36567,
-				"0.0,0.0": 54695,
-				"0.0,16.0": 33412,
+				"0.0,0.0": 54731,
+				"0.0,16.0": 33484,
 				"0.0,28.0": 25833,
-				"11.4,0.2": 56433,
+				"11.4,0.2": 56469,
 				"12.0,-12.0": 48782,
-				"14.0,8.0": 53472,
+				"14.0,8.0": 51444,
 				"20.0,-3.0": 33847
 			},
 			"top_pior": [
@@ -1789,30 +1789,30 @@
 					"Ferreiro_base_pedra"
 				]
 			],
-			"triangulos": 351955,
+			"triangulos": 352027,
 			"tris_lod": 51212
 		},
 		"fora": {
 			"colisores": 379,
 			"luzes_omni": 40,
-			"nos_desenho": 1506,
+			"nos_desenho": 1512,
 			"nos_lod": 111,
 			"setor_pior_local": [
 				11.3500003814697,
 				0.25
 			],
-			"setor_visivel_pior": 56433,
+			"setor_visivel_pior": 56469,
 			"setores": {
 				"-10.6,18.0": 53610,
 				"-11.0,4.0": 51721,
 				"-14.0,-10.0": 55027,
 				"-5.6,18.4": 39506,
-				"0.0,0.0": 54695,
-				"0.0,16.0": 36907,
+				"0.0,0.0": 54731,
+				"0.0,16.0": 36979,
 				"0.0,28.0": 26501,
-				"11.4,0.2": 56433,
+				"11.4,0.2": 56469,
 				"12.0,-12.0": 48782,
-				"14.0,8.0": 53472,
+				"14.0,8.0": 51444,
 				"20.0,-3.0": 33847
 			},
 			"top_pior": [
@@ -1889,30 +1889,30 @@
 					"Ferreiro_base_pedra"
 				]
 			],
-			"triangulos": 354894,
+			"triangulos": 354966,
 			"tris_lod": 51212
 		},
 		"superior": {
 			"colisores": 379,
 			"luzes_omni": 40,
-			"nos_desenho": 1508,
+			"nos_desenho": 1514,
 			"nos_lod": 111,
 			"setor_pior_local": [
 				11.3500003814697,
 				0.25
 			],
-			"setor_visivel_pior": 56433,
+			"setor_visivel_pior": 56469,
 			"setores": {
 				"-10.6,18.0": 53254,
 				"-11.0,4.0": 52307,
 				"-14.0,-10.0": 55027,
 				"-5.6,18.4": 39150,
-				"0.0,0.0": 54695,
-				"0.0,16.0": 36475,
+				"0.0,0.0": 54731,
+				"0.0,16.0": 36547,
 				"0.0,28.0": 25821,
-				"11.4,0.2": 56433,
+				"11.4,0.2": 56469,
 				"12.0,-12.0": 48782,
-				"14.0,8.0": 53472,
+				"14.0,8.0": 51444,
 				"20.0,-3.0": 33847
 			},
 			"top_pior": [
@@ -1989,30 +1989,30 @@
 					"Ferreiro_base_pedra"
 				]
 			],
-			"triangulos": 354538,
+			"triangulos": 354610,
 			"tris_lod": 51212
 		},
 		"terreo": {
 			"colisores": 379,
 			"luzes_omni": 40,
-			"nos_desenho": 1504,
+			"nos_desenho": 1510,
 			"nos_lod": 111,
 			"setor_pior_local": [
 				11.3500003814697,
 				0.25
 			],
-			"setor_visivel_pior": 56433,
+			"setor_visivel_pior": 56469,
 			"setores": {
 				"-10.6,18.0": 54705,
 				"-11.0,4.0": 52649,
 				"-14.0,-10.0": 55027,
 				"-5.6,18.4": 40601,
-				"0.0,0.0": 54695,
-				"0.0,16.0": 37710,
+				"0.0,0.0": 54731,
+				"0.0,16.0": 37782,
 				"0.0,28.0": 25821,
-				"11.4,0.2": 56433,
+				"11.4,0.2": 56469,
 				"12.0,-12.0": 48782,
-				"14.0,8.0": 53472,
+				"14.0,8.0": 51444,
 				"20.0,-3.0": 33847
 			},
 			"top_pior": [
@@ -2089,7 +2089,7 @@
 					"Ferreiro_base_pedra"
 				]
 			],
-			"triangulos": 355989,
+			"triangulos": 356061,
 			"tris_lod": 51212
 		}
 	},
