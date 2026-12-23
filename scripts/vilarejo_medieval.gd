@@ -355,6 +355,7 @@ var zona_painel_dialogo: PanelContainer
 var zona_rotulo_dialogo_nome: Label
 var zona_rotulo_dialogo_texto: Label
 var zona_botoes_dialogo: Array = []
+var zona_botao_fechar_dialogo: Button
 var zona_painel_loja: PanelContainer
 var zona_rotulo_loja_titulo: Label
 var zona_rotulo_loja_feedback: Label
@@ -11143,6 +11144,13 @@ func _fer_posicao_livre(pos_mundo: Vector2) -> bool:
 		if fer_dentro or (p.y > 3.20 and p.x >= -2.02 and p.x <= -1.08):
 			return _fer_livre_local(p, fer_nivel)
 		return false
+	# Faixa oeste do treino dentro do precinto: backstop e
+	# costas dos alvos são sólidos (a colisão fina do pátio
+	# ignorava os obstáculos gerais e dava para atravessar
+	# os fardos atrás dos alvos).
+	if pos_mundo.x >= 14.0 and pos_mundo.x <= 15.35 \
+			and pos_mundo.y >= -3.80 and pos_mundo.y <= 2.95:
+		return false
 	for r in [[2.45, 3.55, 3.35, 4.55], [-3.55, -3.25, -2.45, -1.05],
 			[-3.65, 0.35, -2.80, 1.55], [-3.55, 3.45, -2.35, 4.55],
 			[-3.55, -0.95, -2.55, 0.05]]:
@@ -13212,30 +13220,35 @@ func _zona_treino() -> void:
 		var pz := TREINO_Z0 + 0.8 + _hash2(4.0, i * 2.7) * (prof - 1.6)
 		if px > 15.4 and px < 24.4 and pz > -3.5 and pz < 2.5:
 			pz = -6.4 + _hash2(i, 5.0) * 1.6
-		_zona_caixa(chao, Vector3(px, y + 0.228, pz),
+		_zona_caixa(chao, Vector3(px, y + 0.212, pz),
 			Vector3(0.55 + _hash2(i, 1.0) * 0.7, 0.02, 0.4),
 			Color(0.74, 0.58, 0.38), _hash2(i, 9.0) * PI)
 	# Lanes de tiro: faixas, linhas de distância e marcas.
 	var lanes_z := [-2.8, -1.2, 0.4, 1.8]
 	for lz in lanes_z:
-		_zona_caixa(chao, Vector3(19.9, y + 0.24, lz),
+		_zona_caixa(chao, Vector3(19.9, y + 0.205, lz),
 			Vector3(8.6, 0.04, 0.85), Color(0.80, 0.63, 0.41))
-		_zona_caixa(tecido, Vector3(19.9, y + 0.265, lz - 0.48),
+		_zona_caixa(tecido, Vector3(19.9, y + 0.218, lz - 0.48),
 			Vector3(8.6, 0.03, 0.09), Color(0.96, 0.92, 0.82))
-		_zona_caixa(tecido, Vector3(19.9, y + 0.265, lz + 0.48),
+		_zona_caixa(tecido, Vector3(19.9, y + 0.218, lz + 0.48),
 			Vector3(8.6, 0.03, 0.09), Color(0.96, 0.92, 0.82))
 	for dist in [[24.2, "9 m"], [21.4, "6 m"], [18.4, "3 m"]]:
 		var dx: float = dist[0]
-		_zona_caixa(tecido, Vector3(dx, y + 0.27, -0.5),
+		_zona_caixa(tecido, Vector3(dx, y + 0.215, -0.5),
 			Vector3(0.14, 0.035, 5.6), Color(0.78, 0.26, 0.22))
 		_zona_rotulo3d(String(dist[1]),
 			Vector3(dx, y + 1.0, -3.55), 0.0034,
 			Color(1.0, 0.94, 0.76))
 		_contar("linhas_distancia_arco")
 	# Borda de pedra e vigas de contenção do chão.
-	for sx in [TREINO_X0 + 0.15, TREINO_X1 - 0.15]:
-		_zona_caixa(pedra, Vector3(sx, y + 0.22, centro.y),
-			Vector3(0.3, 0.26, prof), Color(0.72, 0.68, 0.60))
+	_zona_caixa(pedra, Vector3(TREINO_X1 - 0.15, y + 0.22, centro.y),
+		Vector3(0.3, 0.26, prof), Color(0.72, 0.68, 0.60))
+	# Borda oeste com abertura na entrada (z -5,5..-3,5):
+	# pedra corrida ali era degrau de 17 cm sobre os pés.
+	_zona_caixa(pedra, Vector3(TREINO_X0 + 0.15, y + 0.22, -6.9),
+		Vector3(0.3, 0.26, 2.8), Color(0.72, 0.68, 0.60))
+	_zona_caixa(pedra, Vector3(TREINO_X0 + 0.15, y + 0.22, -0.45),
+		Vector3(0.3, 0.26, 6.1), Color(0.72, 0.68, 0.60))
 	for sz in [TREINO_Z0 + 0.15, TREINO_Z1 - 0.15]:
 		_zona_caixa(pedra, Vector3(centro.x, y + 0.22, sz),
 			Vector3(larg, 0.26, 0.3), Color(0.72, 0.68, 0.60))
@@ -13768,8 +13781,23 @@ func _zona_hud_criar() -> void:
 	var caixa_dialogo := VBoxContainer.new()
 	caixa_dialogo.add_theme_constant_override("separation", 7)
 	zona_painel_dialogo.add_child(caixa_dialogo)
-	zona_rotulo_dialogo_nome = _zona_label_hud(caixa_dialogo,
+	var cabecalho_dialogo := HBoxContainer.new()
+	cabecalho_dialogo.add_theme_constant_override("separation", 10)
+	caixa_dialogo.add_child(cabecalho_dialogo)
+	zona_rotulo_dialogo_nome = _zona_label_hud(cabecalho_dialogo,
 		"Rui · ferreiro", 30, Color(1.0, 0.90, 0.62))
+	zona_rotulo_dialogo_nome.size_flags_horizontal = \
+		Control.SIZE_EXPAND_FILL
+	zona_rotulo_dialogo_nome.vertical_alignment = \
+		VERTICAL_ALIGNMENT_CENTER
+	# Fechar claro em todo diálogo (pedido do Marcelo,
+	# 2026-12-22): X grande no cabeçalho, sem depender de
+	# achar "Despedir-se" entre as opções de compra/serviço.
+	zona_botao_fechar_dialogo = _zona_botao_hud(
+		cabecalho_dialogo, "✕ Fechar", _zona_fechar_dialogo)
+	zona_botao_fechar_dialogo.custom_minimum_size = Vector2(148, 56)
+	zona_botao_fechar_dialogo.add_theme_font_size_override(
+		"font_size", 25)
 	zona_rotulo_dialogo_texto = _zona_label_hud(caixa_dialogo, "", 25)
 	zona_rotulo_dialogo_texto.custom_minimum_size = Vector2(0, 76)
 	zona_botoes_dialogo.clear()
@@ -16180,6 +16208,27 @@ func _zona_opcao_dialogo(opcao: String) -> void:
 		_merc_opcao_dialogo(String(mapa_m.get(opcao, opcao)))
 
 
+func _zona_fechar_dialogo() -> void:
+	# Fecha qualquer diálogo sem comprar, sem cobrar e sem
+	# avançar objetivo: só liberta o Nino e a rotina do NPC.
+	if zona_modo != "dialogo":
+		return
+	if zona_dialogo_id == "ferreiro":
+		_rui_fechar_dialogo()
+	elif zona_dialogo_id == "dono_taberna":
+		_dono_fechar_dialogo()
+	elif zona_dialogo_id == "dono_mercado":
+		_merc_fechar_dialogo()
+	else:
+		zona_painel_dialogo.visible = false
+		zona_painel_dialogo.anchor_top = 0.555
+		zona_modo = ""
+		zona_dialogo_id = ""
+		zona_npc_ativo = ""
+		_zona_atualizar_interacao()
+		_zona_atualizar_hud()
+
+
 func _zona_abrir_dialogo(id: String) -> void:
 	if id == "ferreiro" and FERREIRO_ATIVO:
 		_rui_abrir_dialogo()
@@ -17946,6 +17995,15 @@ func _zona_altura_jogador(p: Vector2) -> float:
 		return FER_BASE_Y + _fer_altura_local(lf)
 	if absf(p.y - 15.2) < 0.95 and p.x > 11.0 and p.x < 18.05:
 		return 0.42  # deque do píer, não o fundo do lago
+	# Campo de treino: a areia assentada fica 22,5 cm acima
+	# do platô e o Nino andava pelo platô, com os pés
+	# enterrados (relato do Marcelo, 2026-12-22). Sobe com
+	# rampa curta na borda para não dar salto na entrada.
+	var tre_dentro := minf(minf(p.x - TREINO_X0, TREINO_X1 - p.x),
+		minf(p.y - TREINO_Z0, TREINO_Z1 - p.y))
+	if tre_dentro > -0.45:
+		return _solo(p) + 0.225 * smoothstep(-0.45, 0.55,
+			tre_dentro)
 	return _solo(p)
 
 
@@ -19796,9 +19854,20 @@ func _zona_teste_toque_real() -> void:
 		.get_global_rect().get_center())
 	var sair_noite_toque_ok := zona_modo == "" \
 		and not zona_painel_dialogo.visible
+	# Botão ✕ Fechar: reabre e fecha pelo X, sem cobrar.
+	_rui_abrir_dialogo()
+	await get_tree().process_frame
+	var fechar_visivel_ok := zona_botao_fechar_dialogo != null \
+		and zona_botao_fechar_dialogo.visible \
+		and zona_botao_fechar_dialogo.get_global_rect().size.y >= 52.0
+	await _zona_tocar_ponto(zona_botao_fechar_dialogo \
+		.get_global_rect().get_center())
+	var fechar_x_ok := zona_modo == "" \
+		and not zona_painel_dialogo.visible and zona_moedas == 30
 	rui_toque_ok = rui_toque_ok and prompt_noite_toque_ok \
 		and dialogo_noite_toque_ok and insistir_toque_ok \
-		and sair_noite_toque_ok
+		and sair_noite_toque_ok and fechar_visivel_ok \
+		and fechar_x_ok
 	# Toque real no Dono da Taberna: prompt no balcão, diálogo,
 	# refeição paga e despedida.
 	_zona_reiniciar_estado()
@@ -21829,6 +21898,7 @@ func _pesca_auditar() -> void:
 	for peixe_a in peixes_lago:
 		especies_vistas[String(peixe_a["especie"])] = true
 	var cauda_antes := (peixes_lago[2]["cauda"] as Node3D).rotation.y
+	var cauda_desvio_max := 0.0
 	var rotas_ok := peixes_lago.size() == 16 \
 		and especies_vistas.size() == 5
 	# 180 s amostrados: centro, focinho e cauda de cada peixe
@@ -21839,6 +21909,9 @@ func _pesca_auditar() -> void:
 	for passo_a in 1800:
 		tempo_anim += 0.1
 		_peixes_process(0.1)
+		cauda_desvio_max = maxf(cauda_desvio_max, absf(
+			(peixes_lago[2]["cauda"] as Node3D).rotation.y
+			- cauda_antes))
 		for peixe_b in peixes_lago:
 			var pos_b: Vector2 = peixe_b["pos"]
 			var raio_b := float(peixe_b.get("raio", 0.45))
@@ -21867,8 +21940,7 @@ func _pesca_auditar() -> void:
 				dist_entre_min = minf(dist_entre_min,
 					(peixes_lago[i_a]["pos"] as Vector2).distance_to(
 						peixes_lago[j_a]["pos"]))
-	var cauda_ok := absf((peixes_lago[2]["cauda"] as Node3D) \
-		.rotation.y - cauda_antes) > 0.05
+	var cauda_ok := cauda_desvio_max > 0.05
 	peixes_lago[6]["salto_t"] = 0.45
 	_peixes_process(0.05)
 	var salto_ok := (peixes_lago[6]["no"] as Node3D).position.y \
@@ -23840,6 +23912,62 @@ func _auditar() -> Dictionary:
 			float(noite_v2["omni"]), float(noite_v2["lampada"]),
 			float(noite_v2["janela"]), float(noite_v2["alcance"]),
 			float(ent_v2["alcance"])])
+	# Diálogo/alvos/pés (relato do Marcelo, 2026-12-22):
+	# X de fechar grande, backstop atrás dos alvos fechado
+	# sem fechar a frente/entrada, pés sobre a areia.
+	var niveis_antes_dt := [cat_nivel, tab_nivel, fer_nivel,
+		cat_dentro, tab_dentro, fer_dentro]
+	cat_nivel = "terreo"
+	tab_nivel = "terreo"
+	fer_nivel = "terreo"
+	cat_dentro = false
+	tab_dentro = false
+	fer_dentro = false
+	var atras_alvos_fechado := true
+	for az in [-3.3, -2.8, -2.0, -1.2, -0.4, 0.4, 1.1, 1.8, 2.3]:
+		if _zona_posicao_livre(Vector2(14.95, az)):
+			atras_alvos_fechado = false
+	var frente_alvos_livre := true
+	var frente_detalhe := ""
+	for az2 in [-2.8, -1.2, 0.4, 1.8]:
+		frente_detalhe += "%s:%s " % [str(az2),
+			str(_zona_posicao_livre(Vector2(18.0, az2)))]
+		if not _zona_posicao_livre(Vector2(18.0, az2)):
+			frente_alvos_livre = false
+	var entrada_treino_livre := _zona_posicao_livre(
+		Vector2(14.25, -4.5)) and _zona_posicao_livre(
+		Vector2(15.6, -4.5))
+	var pes_treino_ok := true
+	var pes_detalhe := ""
+	for pp3 in [Vector2(20.35, -2.85), Vector2(19.9, -1.2),
+			Vector2(17.2, -5.6), Vector2(24.2, 0.4),
+			Vector2(15.6, -4.5)]:
+		var dif_pe := _zona_altura_jogador(pp3) - _solo(pp3)
+		pes_detalhe += "%.3f " % dif_pe
+		if dif_pe < 0.20 or dif_pe > 0.26:
+			pes_treino_ok = false
+	cat_nivel = niveis_antes_dt[0]
+	tab_nivel = niveis_antes_dt[1]
+	fer_nivel = niveis_antes_dt[2]
+	cat_dentro = niveis_antes_dt[3]
+	tab_dentro = niveis_antes_dt[4]
+	fer_dentro = niveis_antes_dt[5]
+	var rampa_entrada_ok := _zona_altura_jogador(
+		Vector2(13.4, -4.5)) - _solo(Vector2(13.4, -4.5)) < 0.05 \
+		and _zona_altura_jogador(Vector2(14.0, -4.5)) \
+		> _zona_altura_jogador(Vector2(13.4, -4.5))
+	_check("dialogo_alvos_pes",
+		zona_botao_fechar_dialogo != null
+		and zona_botao_fechar_dialogo.text.contains("Fechar")
+		and zona_botao_fechar_dialogo.custom_minimum_size.y >= 52.0
+		and atras_alvos_fechado and frente_alvos_livre
+		and entrada_treino_livre and pes_treino_ok
+		and rampa_entrada_ok,
+		"X fechar %s; atrás alvos fechado %s, frente livre %s, entrada livre %s; pés-areia %s rampa %s" % [
+			str(zona_botao_fechar_dialogo != null),
+			str(atras_alvos_fechado), frente_detalhe,
+			str(entrada_treino_livre), pes_detalhe,
+			str(rampa_entrada_ok)])
 	_check("marcos_visuais", marcos.size() >= 5, str(marcos))
 	# --- auditoria ampliada: textura/modelo/rotas/custo/noite/vida
 	var tex_destinos := 0
@@ -24479,7 +24607,7 @@ func _ready() -> void:
 	for a in ["--auditar", "--capturar", "--rapido", "--rui-noite",
 			"--animacoes", "--vitrais", "--sinos", "--varredura", "--dono-taberna",
 			"--fonte", "--praca", "--casas", "--exterior", "--pesca", "--peixes", "--dono-mercado",
-		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico"]:
+		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico", "--dialogo-treino"]:
 		if a in args:
 			auditoria = true
 	# --rapido do auditar_loading (CI) não é auditoria da vila:
@@ -25039,6 +25167,42 @@ func _ready() -> void:
 				vp[0], vp[1], vp[2])
 		print("PORTAS capturas prontas checks=", checks.size(),
 			" falhas=", falhas)
+		get_tree().quit(1 if falhas > 0 else 0)
+		return
+	if "--dialogo-treino" in OS.get_cmdline_user_args():
+		# Diálogo/alvos/pés (VM/Xvfb, não S24): X de fechar,
+		# Nino na lane junto aos alvos e entrada do treino.
+		var sufixo_dt := "antes" if "--antes" in OS.get_cmdline_user_args() \
+			else "depois"
+		zona_hud.visible = true
+		_definir_noite(false)
+		_zona_reiniciar_estado()
+		merc_congelar = true
+		dono_congelar = true
+		rui_congelar = true
+		ciclo_hora = 9.0
+		_ciclo_aplicar_visual()
+		if zona_painel_aviso != null:
+			zona_painel_aviso.visible = false
+		_fer_teleportar_local(Vector2(-0.78, -0.35), "terreo")
+		_rui_definir_tempo(22.8, true, 0.0)
+		_rui_abrir_dialogo()
+		_zona_atualizar_hud()
+		var vd := _cam_jogo(zona_jogador_pos, 13.0)
+		await _capturar("240-dialogo-fechar-" + sufixo_dt + ".png",
+			vd[0], vd[1], vd[2])
+		_zona_fechar_dialogo()
+		zona_hud.visible = false
+		_zona_teleportar(Vector2(17.6, -1.2), Vector2(-1, 0))
+		var va := _cam_jogo(Vector2(17.2, -0.9), 11.0)
+		await _capturar("241-treino-alvos-pes-" + sufixo_dt + ".png",
+			va[0], va[1], va[2])
+		_zona_teleportar(Vector2(15.2, -4.5), Vector2(1, 0))
+		var ve := _cam_jogo(Vector2(16.4, -4.6), 11.0)
+		await _capturar("242-treino-entrada-pes-" + sufixo_dt + ".png",
+			ve[0], ve[1], ve[2])
+		print("DIALOGO TREINO capturas prontas checks=",
+			checks.size(), " falhas=", falhas)
 		get_tree().quit(1 if falhas > 0 else 0)
 		return
 	if "--dono-mercado" in OS.get_cmdline_user_args():
