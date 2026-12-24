@@ -208,35 +208,34 @@ inicial jogável.
   05:30 acorda e reabre o campo às 06:30. Save v4 guarda
   `inst_conhecido`/`inst_aulas`; save antigo abre com
   padrão seguro (false/0). Capturas 267–269 (`--treino`).
-- Guarda do Portão, NPC nº 5 (2026-12-24, ordem
-  "Adicione o guarda como NPC nº 5"): modelo aprovado
-  da prévia após melhorias (lâmina crescente, alça
-  única, pluma em degraus, barba por fazer contínua) —
-  2,73 m, cabeça 1,121×1,075×0,920 m (= Nino),
-  capacete/pluma 0,276 m acima da pele, sem pescoço,
-  tabardo azul/dourado com coroa, cota, chaves no
-  cinto e alabarda única **sempre diagonal nas costas**
-  (ordem do Marcelo), mãos livres. Dia 06:30–17:30 em
-  ciclo de 64 s: vigia no posto oeste (-5,60,26,40), junto ao muro e visível sem ficar atrás do arco/folha do portão,
-  patrulha curta ao posto leste, inspeção e rua,
-  saudação ao Nino que passa (cooldown longo); spawn
-  (0,27,5) e faixa central livres, prompt só a ≤2,15 m
-  para não nascer aberto no spawn. Diálogo livre sem
-  objetivo/pedágio: orientações para praça/mercado,
-  taberna, catedral, ferreiro/treino e lago/píer,
-  aviso de fora dos muros e de guardar a espada dentro
-  dos muros, cumprimentar/despedir, ✕ Fechar, tudo
-  grátis; espada junto ao portão chama inspeção/aviso
-  sem punição. 17:30–21:00 ronda com tocha acesa (luz
-  real) entre postos/inspeção/rua; 21:00 confere o
-  portão com as chaves, atravessa para a casa
+- Guardas do Portão em turnos (2026-12-24, ordens
+  "Adicione o guarda como NPC nº 5" e "Adicione os 2
+  guardas com troca de turno"): azul manhã 06:30–14:30
+  (alabarda), verde tarde 14:30–22:00 (elmo fechado,
+  lança+escudo), bordô noite 22:00–06:30 (barbudo,
+  besta+aljava); folhas do ZIP de variantes traduzidas
+  pelo método do Nino, prévia auditada modelo/texturas
+  49/49, cabeça tamanho Nino, sem pescoço, armas sempre
+  nas costas e mãos livres. Ciclo de 64 s de serviço
+  (vigia postos oeste/leste, patrulha, inspeção, rua,
+  saudação ao Nino; spawn e faixa central livres,
+  prompt só a ≤2,15 m). Troca às 06:30/14:30/22:00:
+  quem entra acorda 1 h antes, vem de casa, espera no
+  posto leste, saudação/chaves frente a frente com quem
+  sai no posto oeste e só depois quem sai recolhe —
+  posto nunca vazio. Casas sem interior detalhado: azul
   camponesa a leste da rua do portão (porta 4,55,24),
-  come e dorme sem interior detalhado (Zzz à porta,
-  prompt só em frente à porta, insistir reage sem
-  cobrar); 05:30 acorda, volta ao posto oeste, saúda e
-  retoma a vigia às 06:30. Save v4 guarda
-  `guarda_conhecido`; save antigo abre com padrão
-  seguro (false). Capturas 290–293 (`--guarda`).
+  verde artesão a leste dela (porta 10,85,24,4), bordô
+  burguesa a oeste (porta -13,95,27,5); fora de turno
+  come/dorme em casa (malhas ocultas, Zzz/prompt só à
+  porta, insistir reage sem cobrar). Tocha do verde
+  desde as 17:30 e do bordô toda a noite. Diálogo de
+  cada turno livre, sem objetivo/pedágio: orientações,
+  aviso fora dos muros/espada dentro dos muros,
+  cumprimentar/despedir, ✕ Fechar, tudo grátis. Save
+  v4 guarda os três `*_conhecido` com migração segura.
+  Auditoria da vila 146/146 VM/Xvfb, texturas 45/45,
+  capturas 290–295 (`--guarda`).
 - Acesso ao mapa auditado (2026-12-22, ordem do Marcelo
   "Ande pelo mapa com o Nino"): antes 56/70 áreas — galeria
   da catedral, adega da taberna e andar superior do Rui

@@ -14349,8 +14349,8 @@ func _zona_interacoes() -> Array:
 func _zona_registrar_primeiro_npc() -> void:
 	# NPCs modelados um a um: Rui (nº 1), Dono da Taberna
 	# (nº 2), Dono do Mercado (nº 3), Instrutor de
-	# Treino (nº 4) e Guarda do Portão (nº 5),
-	# exatamente 5. Os
+	# Treino (nº 4) e Guardas do Portão em turnos
+	# (azul nº 5 + verde + bordô), exatamente 7. Os
 	# demais seguem aguardando
 	# modelagem, sem nós, prompts, diálogos ou lojas;
 	# NPCS_ATIVOS continua falso para eles.
@@ -14367,7 +14367,7 @@ func _zona_registrar_primeiro_npc() -> void:
 		+ (1 if dono_no != null else 0) \
 		+ (1 if merc_no != null else 0) \
 		+ (1 if inst_no != null else 0) \
-		+ (1 if guarda_no != null else 0)
+		+ guardas.size()
 	contagens["npcs_zona_inicial"] = total_npcs
 	contagens["mercadores"] = 0
 	contagens["dialogos_npcs"] = total_npcs
@@ -17719,25 +17719,65 @@ func _inst_opcao_dialogo(opcao: String) -> void:
 
 
 
-## Guarda do Portão — NPC nº 5 (ordem do Marcelo,
-## 2026-12-24: "Adicione o guarda como NPC nº 5").
-## Modelo aprovado na prévia isolada em
-## guarda_portao_modelo.gd (machado/alabarda sempre
-## diagonal nas costas), sem nome pessoal. Dia no
-## portão sul: vigia, patrulha curta e inspeção;
-## 17:30 acende a tocha e faz a ronda do portão;
-## 21:00 vai para a casa camponesa a leste da rua
-## do portão, come e dorme; 05:30 acorda e volta ao
-## posto (06:30). Orientações grátis, sem objetivo/
-## missão/pedágio: o portão é livre para o Nino.
+
+## Guardas do Portão em turnos (ordens do Marcelo,
+## 2026-12-24: NPC nº 5 azul; depois "Adicione os 2
+## guardas com troca de turno"). Azul manhã
+## 06:30-14:30 (alabarda), verde tarde 14:30-22:00
+## (elmo fechado, lança+escudo), bordô noite
+## 22:00-06:30 (besta+aljava); armas sempre nas
+## costas, mãos livres. Um sai, o outro assume:
+## quem entra acorda 1 h antes, vem de casa, espera
+## no posto leste, troca saudação/chaves com quem sai
+## no posto oeste e só então quem sai recolhe para
+## casa, come e dorme — o posto nunca fica vazio e
+## spawn/passagem central ficam livres. Tocha do
+## verde a partir das 17:30 e do bordô toda a noite.
+## Orientações grátis, sem objetivo/missão/pedágio.
 const GUARDA_ATIVO := true
 const GUARDA_ALTURA := 2.73
 const GUARDA_POS_OESTE := Vector2(-5.60, 26.40)
 const GUARDA_POS_LESTE := Vector2(3.60, 25.40)
+const GUARDA_POS_TROCA := Vector2(0.90, 25.20)
 const GUARDA_POS_INSPECAO := Vector2(-1.55, 26.20)
 const GUARDA_POS_RUA := Vector2(-2.60, 23.80)
 const GUARDA_POS_PORTA := Vector2(4.55, 24.0)
 const GUARDA_POS_CAMA := Vector2(6.15, 24.0)
+# Casas de cada guarda (sem interior detalhado, como
+# mercado/instrutor): azul camponesa a leste da rua do
+# portão, verde artesão a leste dela, bordô burguesa a
+# oeste. porta = ponto em frente à porta; cama = dentro;
+# frente = lado de fora (prompt só desse lado).
+const GUARDAS_DEF := [
+	{"id": "azul", "turno": "manhã", "acordar": 5.5,
+		"inicio": 6.5, "fim": 14.5,
+		"porta": Vector2(4.55, 24.0),
+		"cama": Vector2(6.15, 24.0), "frente": -1.0,
+		"casa": "casa camponesa a leste da rua do portão",
+		"rota": [Vector2(1.8, 26.6), Vector2(3.4, 25.2)]},
+	{"id": "verde", "turno": "tarde", "acordar": 13.5,
+		"inicio": 14.5, "fim": 22.0,
+		"porta": Vector2(10.85, 24.4),
+		"cama": Vector2(12.55, 24.4), "frente": -1.0,
+		"casa": "casa de artesão a leste da rua do portão",
+		"rota": [Vector2(4.5, 20.4), Vector2(10.15, 20.4),
+			Vector2(10.15, 24.4)]},
+	{"id": "bordo", "turno": "noite", "acordar": 21.0,
+		"inicio": 22.0, "fim": 30.5,
+		"porta": Vector2(-13.95, 27.5),
+		"cama": Vector2(-15.75, 27.5), "frente": 1.0,
+		"casa": "casa burguesa a oeste da rua do portão",
+		"rota": [Vector2(-9.5, 25.8)]},
+]
+var guardas: Array = []
+var guarda_prompt_idx := 0
+var guarda_dialogo_idx := 0
+var guarda_troca_t := -1.0
+var guarda_troca_sai := -1
+var guarda_troca_entra := -1
+var guarda_hora_anterior := -1.0
+var guarda_aviso_global_t := 0.0
+# Espelho legado do guarda azul (auditorias/capturas).
 var guarda_no: Node3D
 var guarda_rotulo: Label3D
 var guarda_rotulo_sono: Label3D
@@ -17750,6 +17790,8 @@ var guarda_modo := "dia"
 var guarda_tempo := 0.0
 var guarda_rotina_t := 0.0
 var guarda_conhecido := false
+var guarda_verde_conhecido := false
+var guarda_bordo_conhecido := false
 var guarda_congelar := false
 var guarda_reacao_sono_t := 0.0
 var guarda_reacao_t := 0.0
@@ -17760,88 +17802,152 @@ var guarda_inicio_pos := GUARDA_POS_OESTE
 
 
 func _guarda_criar() -> void:
-	if not GUARDA_ATIVO or guarda_no != null:
+	if not GUARDA_ATIVO or not guardas.is_empty():
 		return
-	guarda_no = preload(
-		"res://scripts/guarda_portao_modelo.gd").new()
-	guarda_no.name = "GuardaPortao"
-	add_child(guarda_no)
-	guarda_no.construir()
-	# Colisão honesta do corpo (como os outros NPCs).
-	var corpo := StaticBody3D.new()
-	corpo.name = "ColisaoGuardaPortao"
-	corpo.collision_layer = 4
-	corpo.collision_mask = 0
-	var forma := CollisionShape3D.new()
-	var capsula := CapsuleShape3D.new()
-	capsula.radius = 0.34
-	capsula.height = 1.90
-	forma.shape = capsula
-	forma.position = Vector3(0, 1.25, 0)
-	corpo.add_child(forma)
-	guarda_no.add_child(corpo)
-	guarda_rotulo = Label3D.new()
-	guarda_rotulo.name = "RotuloGuardaPortao"
-	guarda_rotulo.text = "Guarda do Portão"
-	guarda_rotulo.position = Vector3(0, 3.12, 0)
-	guarda_rotulo.font_size = 64
-	guarda_rotulo.pixel_size = 0.0038
-	guarda_rotulo.modulate = Color(1.0, 0.92, 0.68)
-	guarda_rotulo.outline_size = 22
-	guarda_rotulo.outline_modulate = Color(0.08, 0.06, 0.04)
-	guarda_rotulo.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	# MedievalSharp nos rótulos de pessoa (fontes de época).
-	guarda_rotulo.font = FontesLume.titulo()
-	guarda_rotulo.visible = false
-	guarda_no.add_child(guarda_rotulo)
-	guarda_rotulo_sono = Label3D.new()
-	guarda_rotulo_sono.name = "RotuloSonoGuarda"
-	guarda_rotulo_sono.text = "Zzz"
-	guarda_rotulo_sono.position = Vector3(0.55, 2.15, 0)
-	guarda_rotulo_sono.font_size = 72
-	guarda_rotulo_sono.pixel_size = 0.0042
-	guarda_rotulo_sono.modulate = Color(0.82, 0.90, 1.0)
-	guarda_rotulo_sono.outline_size = 14
-	guarda_rotulo_sono.outline_modulate = Color(0.08, 0.06, 0.04)
-	guarda_rotulo_sono.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	# Dorme dentro de casa (sem interior acessível): o Zzz
-	# lê-se à porta sem atravessar a parede visualmente.
-	guarda_rotulo_sono.no_depth_test = true
-	guarda_rotulo_sono.visible = false
-	guarda_no.add_child(guarda_rotulo_sono)
-	guarda_info = guarda_no.info.duplicate()
-	guarda_info["nome"] = "Guarda do Portão"
-	guarda_info["altura"] = GUARDA_ALTURA
-	_contar("npc_guarda_portao")
-	_contar("npcs_zona_inicial")
-	_contar("dialogos_npcs")
-	_contar("interacoes_npc")
+	for i in GUARDAS_DEF.size():
+		var def: Dictionary = GUARDAS_DEF[i]
+		var no = preload(
+			"res://scripts/guarda_portao_modelo.gd").new()
+		no.name = "GuardaPortao" + String(def["id"]).capitalize()
+		no.variante = String(def["id"])
+		add_child(no)
+		no.construir()
+		var corpo := StaticBody3D.new()
+		corpo.name = "ColisaoGuardaPortao"
+		corpo.collision_layer = 4
+		corpo.collision_mask = 0
+		var forma := CollisionShape3D.new()
+		var capsula := CapsuleShape3D.new()
+		capsula.radius = 0.34
+		capsula.height = 1.90
+		forma.shape = capsula
+		forma.position = Vector3(0, 1.25, 0)
+		corpo.add_child(forma)
+		no.add_child(corpo)
+		var rotulo := Label3D.new()
+		rotulo.name = "RotuloGuardaPortao"
+		rotulo.text = "Guarda do Portão · " + String(def["turno"])
+		rotulo.position = Vector3(0, 3.12, 0)
+		rotulo.font_size = 64
+		rotulo.pixel_size = 0.0038
+		rotulo.modulate = Color(1.0, 0.92, 0.68)
+		rotulo.outline_size = 22
+		rotulo.outline_modulate = Color(0.08, 0.06, 0.04)
+		rotulo.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		rotulo.font = FontesLume.titulo()
+		rotulo.visible = false
+		no.add_child(rotulo)
+		var sono := Label3D.new()
+		sono.name = "RotuloSonoGuarda"
+		sono.text = "Zzz"
+		sono.position = Vector3(0.55, 2.15, 0)
+		sono.font_size = 72
+		sono.pixel_size = 0.0042
+		sono.modulate = Color(0.82, 0.90, 1.0)
+		sono.outline_size = 14
+		sono.outline_modulate = Color(0.08, 0.06, 0.04)
+		sono.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		sono.no_depth_test = true
+		sono.visible = false
+		no.add_child(sono)
+		var info: Dictionary = no.info.duplicate()
+		info["nome"] = "Guarda do Portão · " + String(def["turno"])
+		info["altura"] = GUARDA_ALTURA
+		guardas.append({
+			"def": def, "no": no, "rotulo": rotulo,
+			"sono": sono, "info": info,
+			"pos": GUARDA_POS_OESTE, "giro": 0.0,
+			"estado": "vigia", "fase": 0.0, "modo": "turno",
+			"tempo": 0.35, "rotina_t": 0.0,
+			"conhecido": false, "reacao_sono_t": 0.0,
+			"reacao_t": 0.0, "reacao_estado": "",
+			"aviso_t": 0.0, "saudacao_t": 0.0,
+			"inicio_pos": GUARDA_POS_OESTE})
+		_contar("npc_guarda_portao")
 	_guarda_sincronizar_hora(true)
-	print("GUARDA tris=%d pecas=%d nos_malha=%d altura=%.2f" % [
-		int(guarda_info.get("triangulos", 0)),
-		int(guarda_info.get("caixas", 0)),
-		int(guarda_info.get("nos_malha", 0)), GUARDA_ALTURA])
+	_guarda_espelhar_azul()
+	print("GUARDAS turno tris=%d/%d/%d altura=%.2f" % [
+		int(guardas[0]["info"].get("triangulos", 0)),
+		int(guardas[1]["info"].get("triangulos", 0)),
+		int(guardas[2]["info"].get("triangulos", 0)),
+		GUARDA_ALTURA])
+
+
+func _guarda_espelhar_azul() -> void:
+	if guardas.is_empty():
+		return
+	var g: Dictionary = guardas[0]
+	guarda_no = g["no"]
+	guarda_rotulo = g["rotulo"]
+	guarda_rotulo_sono = g["sono"]
+	guarda_info = g["info"]
+	guarda_pos = g["pos"]
+	guarda_giro = float(g["giro"])
+	guarda_estado = String(g["estado"])
+	guarda_fase = float(g["fase"])
+	guarda_tempo = float(g["tempo"])
+	guarda_rotina_t = float(g["rotina_t"])
+	guarda_conhecido = bool(g["conhecido"])
+	guarda_verde_conhecido = bool(guardas[1]["conhecido"])
+	guarda_bordo_conhecido = bool(guardas[2]["conhecido"])
+	guarda_reacao_sono_t = float(g["reacao_sono_t"])
+	guarda_reacao_t = float(g["reacao_t"])
+	guarda_reacao_estado = String(g["reacao_estado"])
+	guarda_aviso_t = float(g["aviso_t"])
+	guarda_saudacao_t = float(g["saudacao_t"])
+	guarda_inicio_pos = g["inicio_pos"]
+	match String(g["modo"]):
+		"turno":
+			guarda_modo = "ronda" if _guarda_com_tocha(0) else "dia"
+		"recolher":
+			guarda_modo = "fecho"
+		"dormir_casa":
+			guarda_modo = "noite"
+		"vir", "espera":
+			guarda_modo = "amanhecer"
+		"troca":
+			guarda_modo = "dia"
 
 
 func _guarda_reiniciar() -> void:
-	guarda_modo = "dia"
-	guarda_tempo = 0.0
-	guarda_rotina_t = 0.0
-	guarda_conhecido = false
-	guarda_reacao_sono_t = 0.0
-	guarda_reacao_t = 0.0
-	guarda_reacao_estado = ""
-	guarda_aviso_t = 0.0
-	guarda_saudacao_t = 0.0
-	if guarda_no != null:
-		_guarda_definir_tempo(0.35, true, 0.0)
+	guarda_troca_t = -1.0
+	guarda_troca_sai = -1
+	guarda_troca_entra = -1
+	guarda_hora_anterior = -1.0
+	for g in guardas:
+		g["conhecido"] = false
+		g["reacao_sono_t"] = 0.0
+		g["reacao_t"] = 0.0
+		g["reacao_estado"] = ""
+		g["aviso_t"] = 0.0
+		g["saudacao_t"] = 0.0
+	if not guardas.is_empty():
+		_guarda_sincronizar_hora(true)
+	_guarda_espelhar_azul()
+
+
+func _guarda_hora() -> float:
+	# Relógio do ciclo: 5,5 (05:30) a 29,5 (05:30 do dia
+	# seguinte); horas de save < 5,5 contam como noite.
+	var h := ciclo_hora
+	if h < 5.5:
+		h += 24.0
+	return h
+
+
+func _guarda_de_servico(h: float) -> int:
+	if h >= 22.0 or h < 6.5:
+		return 2
+	if h >= 14.5:
+		return 1
+	return 0
+
+
+func _guarda_com_tocha(idx: int) -> bool:
+	return idx == 2 or _guarda_hora() >= 17.5
 
 
 func _guarda_quadros_dia() -> Array:
-	# [tempo, posição, giro, estado] — ciclo de 64 s no
-	# portão sul, fora do spawn (0; 27,5) e da faixa
-	# central de passagem: vigia a oeste, patrulha curta
-	# ao posto leste, inspeção na rua e volta pela oeste.
 	return [
 		[0.0, GUARDA_POS_OESTE, 0.0, "vigia"],
 		[12.0, GUARDA_POS_OESTE, PI / 2.0, "patrulha"],
@@ -17857,8 +17963,6 @@ func _guarda_quadros_dia() -> Array:
 
 
 func _guarda_quadros_ronda() -> Array:
-	# 17:30-21:00: tocha acesa, ronda curta do portão
-	# entre os dois postos e a rua, sem fechar a passagem.
 	return [
 		[0.0, GUARDA_POS_OESTE, 0.0, "noite"],
 		[8.0, GUARDA_POS_OESTE, PI / 2.0, "ronda"],
@@ -17873,40 +17977,91 @@ func _guarda_quadros_ronda() -> Array:
 	]
 
 
-func _guarda_quadros_fecho() -> Array:
-	# 21:00: confere o portão com as chaves, atravessa a
-	# rua para a casa camponesa a leste, come e dorme.
-	return [
-		[0.0, GUARDA_POS_OESTE, 0.0, "fechar"],
-		[5.0, GUARDA_POS_OESTE, 1.15, "patrulha"],
-		[10.0, Vector2(1.8, 26.6), 1.35, "patrulha"],
-		[15.0, Vector2(3.4, 25.2), 1.85, "patrulha"],
-		[19.0, GUARDA_POS_PORTA, PI / 2.0, "fechar"],
-		[23.0, GUARDA_POS_PORTA, PI / 2.0, "patrulha"],
-		[26.0, GUARDA_POS_CAMA, PI / 2.0, "sentar"],
-		[30.0, GUARDA_POS_CAMA, PI / 2.0, "comer"],
-		[36.0, GUARDA_POS_CAMA, PI / 2.0, "deitar"],
-		[40.0, GUARDA_POS_CAMA, PI / 2.0, "dormir"],
-		[52.0, GUARDA_POS_CAMA, PI / 2.0, "dormir"],
+func _guarda_rota_quadros(pontos: Array, estado_marcha: String,
+		velocidade := 1.55) -> Array:
+	# Quadros [tempo,pos,giro,estado] por distância real.
+	var quadros: Array = []
+	var t := 0.0
+	for i in pontos.size():
+		var p: Vector2 = pontos[i]
+		var giro := 0.0
+		if i + 1 < pontos.size():
+			var d: Vector2 = pontos[i + 1] - p
+			giro = atan2(d.x, d.y)
+		elif i > 0:
+			var d2: Vector2 = p - pontos[i - 1]
+			giro = atan2(d2.x, d2.y)
+		quadros.append([t, p, giro, estado_marcha])
+		if i + 1 < pontos.size():
+			t += p.distance_to(pontos[i + 1]) / velocidade
+	quadros.append([t + 0.01, pontos[-1],
+		float(quadros[-1][2]), estado_marcha])
+	return quadros
+
+
+func _guarda_quadros_recolher(idx: int) -> Array:
+	# Posto -> rota da casa -> porta (chaves) -> cama:
+	# senta, come, deita e dorme. Dorme fora do turno.
+	var g: Dictionary = guardas[idx]
+	var def: Dictionary = g["def"]
+	var marcha := "ronda" if _guarda_com_tocha(idx) \
+		and idx != 0 else "patrulha"
+	var pontos: Array = [g["inicio_pos"]]
+	for p in def["rota"]:
+		pontos.append(p)
+	pontos.append(def["porta"])
+	var quadros := _guarda_rota_quadros(pontos, marcha)
+	var t := float(quadros[-1][0])
+	var giro_porta := PI / 2.0 * -float(def["frente"])
+	quadros.append([t + 0.01, def["porta"], giro_porta, "fechar"])
+	quadros.append([t + 4.0, def["porta"], giro_porta, "patrulha"])
+	quadros.append([t + 7.0, def["cama"], giro_porta, "sentar"])
+	quadros.append([t + 11.0, def["cama"], giro_porta, "comer"])
+	quadros.append([t + 17.0, def["cama"], giro_porta, "deitar"])
+	quadros.append([t + 21.0, def["cama"], giro_porta, "dormir"])
+	quadros.append([t + 33.0, def["cama"], giro_porta, "dormir"])
+	return quadros
+
+
+func _guarda_quadros_vir(idx: int) -> Array:
+	# Cama -> porta (chaves) -> rota inversa -> posto
+	# leste, onde espera a troca de turno.
+	var def: Dictionary = guardas[idx]["def"]
+	var marcha := "ronda" if idx == 2 else "patrulha"
+	var giro_sair := PI / 2.0 * float(def["frente"])
+	var quadros: Array = [
+		[0.0, def["cama"], giro_sair, "acordar"],
+		[4.0, def["cama"], giro_sair, "patrulha"],
+		[7.0, def["porta"], giro_sair, "abrir"],
+		[10.0, def["porta"], giro_sair, "patrulha"],
 	]
+	var pontos: Array = [def["porta"]]
+	var rota: Array = def["rota"]
+	for i in range(rota.size() - 1, -1, -1):
+		pontos.append(rota[i])
+	pontos.append(GUARDA_POS_LESTE)
+	var resto := _guarda_rota_quadros(pontos, marcha)
+	for q in resto:
+		if float(q[0]) <= 0.01:
+			continue
+		quadros.append([10.0 + float(q[0]), q[1], q[2], q[3]])
+	var t := float(quadros[-1][0])
+	quadros.append([t + 0.01, GUARDA_POS_LESTE, -PI / 2.0, "vigia"])
+	quadros.append([t + 6.0, GUARDA_POS_LESTE, -PI / 2.0, "vigia"])
+	return quadros
+
+
+func _guarda_quadros_fecho() -> Array:
+	return _guarda_quadros_recolher(0)
 
 
 func _guarda_quadros_amanhecer() -> Array:
-	# 05:30: acorda, sai de casa, volta ao portão e
-	# retoma a vigia (06:30).
-	return [
-		[0.0, GUARDA_POS_CAMA, -PI / 2.0, "acordar"],
-		[4.0, GUARDA_POS_CAMA, -PI / 2.0, "patrulha"],
-		[7.0, GUARDA_POS_PORTA, -PI / 2.0, "abrir"],
-		[11.0, Vector2(3.4, 25.2), -2.25, "patrulha"],
-		[16.0, Vector2(1.8, 26.6), -2.65, "patrulha"],
-		[21.0, GUARDA_POS_OESTE, 0.0, "saudacao"],
-		[26.0, GUARDA_POS_OESTE, 0.0, "vigia"],
-	]
+	return _guarda_quadros_vir(0)
 
 
-func _guarda_aplicar_quadros(quadros: Array, t: float,
-		snap: bool, delta: float) -> void:
+func _guarda_aplicar_quadros_g(idx: int, quadros: Array,
+		t: float, snap: bool, delta: float) -> void:
+	var g: Dictionary = guardas[idx]
 	var duracao := float(quadros[-1][0])
 	var tt := clampf(t, 0.0, duracao)
 	var i := 0
@@ -17917,298 +18072,448 @@ func _guarda_aplicar_quadros(quadros: Array, t: float,
 	var u := clampf((tt - float(a[0]))
 		/ maxf(float(b[0]) - float(a[0]), 0.001), 0.0, 1.0)
 	var u_suave := u * u * (3.0 - 2.0 * u)
-	guarda_pos = (a[1] as Vector2).lerp(b[1], u_suave)
-	# Entrada na ronda/fecho sem teleporte: parte de onde
-	# estava e chega ao posto oeste para acender/fechar.
-	if guarda_modo in ["ronda", "fecho"] and tt < 3.0:
-		var u_ini := smoothstep(0.0, 1.0, tt / 3.0)
-		guarda_pos = guarda_inicio_pos.lerp(GUARDA_POS_OESTE, u_ini)
-	guarda_estado = String(a[3])
-	if guarda_estado in ["deitar", "acordar"]:
-		guarda_fase = u
+	g["pos"] = (a[1] as Vector2).lerp(b[1], u_suave)
+	g["estado"] = String(a[3])
+	if g["estado"] in ["deitar", "acordar"]:
+		g["fase"] = u
 	else:
-		guarda_fase = tt
-	if guarda_estado == "dormir" and guarda_reacao_sono_t > 0.0:
-		guarda_estado = "reacao_sono"
+		g["fase"] = tt
+	if g["estado"] == "dormir" and float(g["reacao_sono_t"]) > 0.0:
+		g["estado"] = "reacao_sono"
 	var giro_alvo := lerpf(float(a[2]), float(a[2])
 		+ angle_difference(float(a[2]), float(b[2])), u_suave)
 	if snap:
-		guarda_giro = giro_alvo
+		g["giro"] = giro_alvo
 	else:
-		guarda_giro = lerp_angle(guarda_giro, giro_alvo,
+		g["giro"] = lerp_angle(float(g["giro"]), giro_alvo,
 			clampf(delta * 5.5, 0.0, 1.0))
-	var andando := guarda_estado in ["patrulha", "ronda"]
+	var andando: bool = g["estado"] in ["patrulha", "ronda"]
 	var bob := absf(sin(tt * 6.4)) * 0.04 if andando \
 		else sin(tempo_anim * 1.65) * 0.008
-	guarda_no.position = Vector3(guarda_pos.x,
-		_solo(guarda_pos) + bob, guarda_pos.y)
-	guarda_no.rotation = Vector3(0, guarda_giro, 0)
-	_guarda_aplicar_ambiente()
-	guarda_no.aplicar_pose(guarda_estado, guarda_fase,
-		0.0 if snap else delta, _guarda_olhar_y())
+	var no: Node3D = g["no"]
+	no.position = Vector3(g["pos"].x,
+		_solo(g["pos"]) + bob, g["pos"].y)
+	no.rotation = Vector3(0, float(g["giro"]), 0)
+	_guarda_aplicar_ambiente_g(idx)
+	no.aplicar_pose(String(g["estado"]), float(g["fase"]),
+		0.0 if snap else delta, _guarda_olhar_y_g(idx))
+	if idx == 0:
+		_guarda_espelhar_azul()
 
 
-func _guarda_olhar_y() -> float:
-	if zona_modo == "dialogo" and zona_dialogo_id == "guarda":
+func _guarda_olhar_y_g(idx: int) -> float:
+	var g: Dictionary = guardas[idx]
+	if zona_modo == "dialogo" and zona_dialogo_id == "guarda" \
+			and guarda_dialogo_idx == idx:
 		return 0.0
-	var para := zona_jogador_pos - guarda_pos
+	var para: Vector2 = zona_jogador_pos - g["pos"]
 	if para.length() < 6.0 and para.length() > 0.05 \
 			and not cat_dentro and not tab_dentro \
 			and not fer_dentro:
-		return clampf(angle_difference(guarda_giro,
+		return clampf(angle_difference(float(g["giro"]),
 			atan2(para.x, para.y)), -0.6, 0.6)
-	return sin(tempo_anim * 0.37) * 0.22
+	return sin(tempo_anim * 0.37 + idx * 2.1) * 0.22
+
+
+func _guarda_definir_turno_g(idx: int, t: float,
+		snap := false, delta := 0.016) -> void:
+	var g: Dictionary = guardas[idx]
+	g["modo"] = "turno"
+	g["tempo"] = fmod(maxf(t, 0.0), 64.0)
+	_guarda_aplicar_quadros_g(idx,
+		_guarda_quadros_ronda() if _guarda_com_tocha(idx)
+		else _guarda_quadros_dia(),
+		float(g["tempo"]), snap, delta)
+
+
+func _guarda_definir_rotina_g(idx: int, t: float,
+		snap := false, delta := 0.016) -> void:
+	var g: Dictionary = guardas[idx]
+	var quadros: Array
+	match String(g["modo"]):
+		"vir", "espera":
+			quadros = _guarda_quadros_vir(idx)
+		"dormir_casa":
+			var def: Dictionary = g["def"]
+			var giro := PI / 2.0 * -float(def["frente"])
+			quadros = [[0.0, def["cama"], giro, "dormir"],
+				[12.0, def["cama"], giro, "dormir"]]
+		_:
+			quadros = _guarda_quadros_recolher(idx)
+	g["rotina_t"] = clampf(t, 0.0, float(quadros[-1][0]))
+	_guarda_aplicar_quadros_g(idx, quadros,
+		float(g["rotina_t"]), snap, delta)
+	if String(g["modo"]) == "recolher" \
+			and float(g["rotina_t"]) >= float(quadros[-1][0]) - 12.0:
+		g["modo"] = "dormir_casa"
+		_guarda_aplicar_ambiente_g(idx)
+	if String(g["modo"]) == "vir" \
+			and float(g["rotina_t"]) >= float(quadros[-1][0]) - 6.0:
+		g["modo"] = "espera"
+		_guarda_aplicar_ambiente_g(idx)
 
 
 func _guarda_definir_tempo(t: float, snap := false,
 		delta := 0.016) -> void:
-	if guarda_no == null:
+	if guardas.is_empty():
 		return
-	guarda_modo = "dia"
-	guarda_tempo = fmod(maxf(t, 0.0), 64.0)
-	_guarda_aplicar_quadros(_guarda_quadros_dia(),
-		guarda_tempo, snap, delta)
+	# Legado: força o azul de serviço (auditoria/captura).
+	ciclo_hora = 9.0
+	_guarda_definir_turno_g(0, t, snap, delta)
 
 
 func _guarda_definir_ronda(t: float, snap := false,
 		delta := 0.016) -> void:
-	if guarda_no == null:
+	if guardas.is_empty():
 		return
-	guarda_modo = "ronda"
-	guarda_tempo = fmod(maxf(t, 0.0), 64.0)
-	_guarda_aplicar_quadros(_guarda_quadros_ronda(),
-		guarda_tempo, snap, delta)
+	ciclo_hora = 18.6
+	guardas[0]["inicio_pos"] = GUARDA_POS_OESTE
+	_guarda_definir_turno_g(0, t, snap, delta)
 
 
 func _guarda_definir_rotina(t: float, snap := false,
 		delta := 0.016) -> void:
-	if guarda_no == null or guarda_modo in ["dia", "ronda"]:
+	if guardas.is_empty():
 		return
-	var quadros := _guarda_quadros_fecho()
-	if guarda_modo == "amanhecer":
-		quadros = _guarda_quadros_amanhecer()
-	guarda_rotina_t = clampf(t, 0.0, float(quadros[-1][0]))
-	_guarda_aplicar_quadros(quadros, guarda_rotina_t, snap, delta)
-	if guarda_modo == "fecho" and guarda_rotina_t >= 40.0:
-		guarda_modo = "noite"
-		_guarda_aplicar_ambiente()
+	var g: Dictionary = guardas[0]
+	if guarda_modo == "fecho":
+		g["modo"] = "recolher"
+	elif guarda_modo == "noite":
+		g["modo"] = "dormir_casa"
+		t = 0.0
+	elif guarda_modo == "amanhecer":
+		g["modo"] = "vir"
+	_guarda_definir_rotina_g(0, t, snap, delta)
 
 
-func _guarda_aplicar_ambiente() -> void:
-	if guarda_rotulo != null:
-		match guarda_modo:
-			"ronda":
-				guarda_rotulo.text = "Guarda do Portão · ronda"
-			"fecho":
-				guarda_rotulo.text = "Guarda do Portão · recolhendo"
-			"noite":
-				guarda_rotulo.text = "Guarda do Portão · dormindo" \
-					if guarda_estado in ["dormir", "reacao_sono"] \
-					else "Guarda do Portão"
-			"amanhecer":
-				guarda_rotulo.text = "Guarda do Portão · abrindo"
-			_:
-				guarda_rotulo.text = "Guarda do Portão"
-	if guarda_rotulo_sono != null:
-		guarda_rotulo_sono.visible = guarda_estado == "dormir" \
-			and zona_jogador_pos.distance_to(GUARDA_POS_PORTA) < 9.0
-
-
-func _guarda_iniciar_ronda() -> void:
-	if guarda_no == null or guarda_modo in ["ronda", "fecho", "noite"]:
-		return
-	guarda_inicio_pos = guarda_pos
-	guarda_modo = "ronda"
-	guarda_tempo = 0.0
-	_guarda_definir_ronda(0.0, true, 0.0)
-	if ciclo_ativo and zona_hud != null and zona_hud.visible:
-		_zona_aviso("17:30 — o guarda acende a tocha e começa a ronda do portão.")
-
-
-func _guarda_iniciar_fecho() -> void:
-	if guarda_no == null or guarda_modo in ["fecho", "noite"]:
-		return
-	guarda_inicio_pos = guarda_pos
-	guarda_modo = "fecho"
-	guarda_rotina_t = 0.0
-	_guarda_definir_rotina(0.0, true, 0.0)
-	if ciclo_ativo and zona_hud != null and zona_hud.visible:
-		_zona_aviso("21:00 — o guarda confere o portão e recolhe para casa.")
-
-
-func _guarda_iniciar_amanhecer() -> void:
-	if guarda_no == null or guarda_modo == "amanhecer":
-		return
-	guarda_modo = "amanhecer"
-	guarda_rotina_t = 0.0
-	_guarda_definir_rotina(0.0, true, 0.0)
-	if ciclo_ativo and zona_hud != null and zona_hud.visible:
-		_zona_aviso("Amanhecer: o guarda volta ao portão.")
+func _guarda_aplicar_ambiente_g(idx: int) -> void:
+	var g: Dictionary = guardas[idx]
+	var rotulo: Label3D = g["rotulo"]
+	var turno := String(g["def"]["turno"])
+	match String(g["modo"]):
+		"turno":
+			rotulo.text = "Guarda do Portão · " + turno \
+				+ (" · ronda" if _guarda_com_tocha(idx) else "")
+		"espera", "troca":
+			rotulo.text = "Guarda do Portão · troca de turno"
+		"vir":
+			rotulo.text = "Guarda do Portão · " + turno \
+				+ " · a caminho"
+		"recolher":
+			rotulo.text = "Guarda do Portão · " + turno \
+				+ " · recolhendo"
+		_:
+			rotulo.text = "Guarda do Portão · " + turno \
+				+ " · dormindo"
+	# Dormindo dentro de casa sem interior: malhas ocultas
+	# (custo zero no setor), Zzz/prompt seguem à porta.
+	var mostrar_malhas := String(g["modo"]) != "dormir_casa"
+	for mi in (g["no"] as Node3D).find_children(
+			"*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).visible = mostrar_malhas
+	var sono: Label3D = g["sono"]
+	sono.visible = g["estado"] == "dormir" \
+		and zona_jogador_pos.distance_to(g["def"]["porta"]) < 9.0
 
 
 func _guarda_sincronizar_hora(snap := false) -> void:
-	if guarda_no == null:
+	if guardas.is_empty():
 		return
-	var h := ciclo_hora
-	if h >= 21.0 and h < 29.7:
-		guarda_modo = "noite"
-		_guarda_definir_rotina(52.0, true, 0.0)
-	elif h >= 17.5 and h < 21.0:
-		_guarda_definir_ronda(0.35, true, 0.0)
-	elif h >= 5.5 and h < 6.5:
-		guarda_modo = "amanhecer"
-		_guarda_definir_rotina(0.35, true, 0.0)
-	else:
-		_guarda_definir_tempo(0.35, true, 0.0)
+	var h := _guarda_hora()
+	var servico := _guarda_de_servico(h)
+	guarda_troca_t = -1.0
+	for idx in guardas.size():
+		var g: Dictionary = guardas[idx]
+		var def: Dictionary = g["def"]
+		if idx == servico:
+			g["inicio_pos"] = GUARDA_POS_OESTE
+			_guarda_definir_turno_g(idx, 0.35, snap, 0.0)
+		elif h >= float(def["acordar"]) \
+				and h < float(def["inicio"]):
+			# A caminho/esperando a troca no posto leste.
+			g["modo"] = "vir"
+			var quadros := _guarda_quadros_vir(idx)
+			var frac := (h - float(def["acordar"])) \
+				/ maxf(float(def["inicio"])
+				- float(def["acordar"]), 0.01)
+			_guarda_definir_rotina_g(idx,
+				frac * float(quadros[-1][0]), snap, 0.0)
+		else:
+			g["modo"] = "dormir_casa"
+			_guarda_definir_rotina_g(idx, 0.0, snap, 0.0)
+	guarda_hora_anterior = h
+	_guarda_espelhar_azul()
+
+
+func _guarda_acordado_g(idx: int) -> bool:
+	return String(guardas[idx]["modo"]) in \
+		["turno", "espera", "troca", "vir"]
 
 
 func _guarda_acordado() -> bool:
-	return guarda_modo in ["dia", "ronda"]
+	return not guardas.is_empty() \
+		and _guarda_acordado_g(_guarda_de_servico(_guarda_hora()))
 
 
-func _guarda_reagir_ataque() -> void:
-	# Espada a balançar junto ao portão: inspeção firme,
-	# sem punição nem objetivo — só o aviso do guarda.
-	if guarda_no == null or not _guarda_acordado():
-		return
-	if zona_modo == "dialogo":
-		return
-	if zona_jogador_pos.distance_to(guarda_pos) > 7.0:
-		return
-	guarda_reacao_estado = "inspecao"
-	guarda_reacao_t = 2.6
-	if guarda_aviso_t > 0.0:
-		return
-	guarda_aviso_t = 9.0
-	_zona_aviso("Guarda: “Espada guardada dentro dos muros, Nino. Treino é no campo, a leste.”")
+func _guarda_iniciar_troca(sai: int, entra: int) -> void:
+	# Quem entra já espera no posto leste; quem sai vem ao
+	# posto oeste, saúdam-se com as chaves e só depois quem
+	# sai recolhe — o posto nunca fica vazio.
+	guarda_troca_sai = sai
+	guarda_troca_entra = entra
+	guarda_troca_t = 0.0
+	guardas[sai]["modo"] = "troca"
+	guardas[entra]["modo"] = "troca"
+	guardas[sai]["inicio_pos"] = guardas[sai]["pos"]
+	if ciclo_ativo and zona_hud != null and zona_hud.visible:
+		var hora_txt := "06:30" if entra == 0 else \
+			("14:30" if entra == 1 else "22:00")
+		_zona_aviso("%s — troca de turno no portão: o guarda da %s assume, o da %s recolhe." % [
+			hora_txt, String(guardas[entra]["def"]["turno"]),
+			String(guardas[sai]["def"]["turno"])])
 
 
 func _guarda_process(delta: float) -> void:
-	if guarda_no == null or guarda_congelar:
+	if guardas.is_empty() or guarda_congelar:
 		return
-	if guarda_reacao_sono_t > 0.0:
-		guarda_reacao_sono_t = maxf(0.0,
-			guarda_reacao_sono_t - delta)
-	if guarda_aviso_t > 0.0:
-		guarda_aviso_t = maxf(0.0, guarda_aviso_t - delta)
-	if guarda_saudacao_t > 0.0:
-		guarda_saudacao_t = maxf(0.0, guarda_saudacao_t - delta)
+	if guarda_aviso_global_t > 0.0:
+		guarda_aviso_global_t = maxf(0.0,
+			guarda_aviso_global_t - delta)
+	var h := _guarda_hora()
 	var em_dialogo := zona_modo == "dialogo" \
 		and zona_dialogo_id == "guarda"
-	if ciclo_ativo and not em_dialogo:
-		if guarda_modo == "dia" and ciclo_hora >= 17.5 \
-				and ciclo_hora < 21.0:
-			_guarda_iniciar_ronda()
-		elif guarda_modo in ["dia", "ronda"] \
-				and ciclo_hora >= 21.0 and ciclo_hora < 29.7:
-			_guarda_iniciar_fecho()
-		elif guarda_modo == "noite" and (ciclo_hora >= 29.7
-				or (ciclo_hora >= 5.5 and ciclo_hora < 6.5
-				and rui_modo == "amanhecer")):
-			_guarda_iniciar_amanhecer()
+	if ciclo_ativo and guarda_hora_anterior >= 0.0 \
+			and not em_dialogo:
+		var antes := guarda_hora_anterior
+		# Acordar/vir 1 h antes do turno.
+		for idx in guardas.size():
+			var def: Dictionary = guardas[idx]["def"]
+			var acordar := float(def["acordar"])
+			if antes < acordar and h >= acordar \
+					and String(guardas[idx]["modo"]) \
+					== "dormir_casa":
+				guardas[idx]["modo"] = "vir"
+				guardas[idx]["rotina_t"] = 0.0
+		# Troca nas fronteiras 06:30/14:30/22:00.
+		for fronteira in [[6.5, 2, 0], [14.5, 0, 1],
+				[22.0, 1, 2]]:
+			if antes < float(fronteira[0]) \
+					and h >= float(fronteira[0]) \
+					and guarda_troca_t < 0.0:
+				_guarda_iniciar_troca(int(fronteira[1]),
+					int(fronteira[2]))
+	if ciclo_ativo:
+		guarda_hora_anterior = h
 	var velocidade := 2.5 if ciclo_pendente != "" \
 		or ciclo_acelerar else 1.0
-	var pausar := em_dialogo and (guarda_modo in ["fecho", "amanhecer"]
-		or guarda_estado in ["patrulha", "ronda", "fechar", "abrir"])
-	if not pausar:
-		match guarda_modo:
-			"dia", "ronda":
-				if em_dialogo:
-					guarda_estado = "falar"
-					guarda_fase += delta
-					var para := zona_jogador_pos - guarda_pos
-					if para.length() > 0.05:
-						guarda_giro = lerp_angle(guarda_giro,
-							atan2(para.x, para.y),
-							clampf(delta * 7.0, 0.0, 1.0))
-					guarda_no.rotation.y = guarda_giro
-					guarda_no.aplicar_pose(
-						"noite" if guarda_modo == "ronda" else "falar",
-						guarda_fase, delta, 0.0)
-				elif guarda_reacao_t > 0.0:
-					guarda_reacao_t = maxf(0.0,
-						guarda_reacao_t - delta)
-					guarda_estado = guarda_reacao_estado
-					guarda_fase += delta
-					var para2 := zona_jogador_pos - guarda_pos
-					if para2.length() > 0.05:
-						guarda_giro = lerp_angle(guarda_giro,
-							atan2(para2.x, para2.y),
-							clampf(delta * 7.0, 0.0, 1.0))
-					guarda_no.rotation.y = guarda_giro
-					guarda_no.aplicar_pose(guarda_estado,
-						guarda_fase, delta, 0.0)
-				elif guarda_modo == "dia":
-					_guarda_definir_tempo(
-						guarda_tempo + delta, false, delta)
-				else:
-					_guarda_definir_ronda(
-						guarda_tempo + delta, false, delta)
-			"fecho":
-				_guarda_definir_rotina(guarda_rotina_t
-					+ delta * velocidade, false, delta)
-			"noite":
-				_guarda_definir_rotina(52.0, false, delta)
-			"amanhecer":
-				_guarda_definir_rotina(guarda_rotina_t
-					+ delta * velocidade, false, delta)
-				if guarda_rotina_t >= 26.0:
-					_guarda_definir_tempo(0.0, true, 0.0)
-	var distancia := zona_jogador_pos.distance_to(guarda_pos)
-	# Saudação ao Nino que passa pelo portão, com respiro
-	# longo para não repetir a cada volta na rua.
-	if _guarda_acordado() and not em_dialogo \
-			and guarda_reacao_t <= 0.0 \
-			and guarda_saudacao_t <= 0.0 \
-			and distancia < 4.2 and distancia > 0.9 \
-			and not cat_dentro and not tab_dentro \
-			and not fer_dentro:
-		guarda_saudacao_t = 75.0
-		guarda_reacao_estado = "saudacao"
-		guarda_reacao_t = 2.4
-		if guarda_conhecido and guarda_aviso_t <= 0.0:
-			guarda_aviso_t = 9.0
-			_zona_aviso("Guarda: “Portão livre, Nino. Boa estrada.”")
-	if guarda_rotulo != null:
-		guarda_rotulo.visible = distancia <= 4.6 \
+	# Troca encenada: 0-3 s quem sai vem ao posto oeste,
+	# 3-7 s saudação/chaves frente a frente, depois quem
+	# sai recolhe e quem entra assume o ciclo do turno.
+	if guarda_troca_t >= 0.0:
+		guarda_troca_t += delta * velocidade
+		var sai: Dictionary = guardas[guarda_troca_sai]
+		var entra: Dictionary = guardas[guarda_troca_entra]
+		if guarda_troca_t < 3.0:
+			var u := smoothstep(0.0, 1.0, guarda_troca_t / 3.0)
+			sai["pos"] = (sai["inicio_pos"] as Vector2).lerp(
+				GUARDA_POS_TROCA, u)
+			sai["estado"] = "ronda" if _guarda_com_tocha(
+				guarda_troca_sai) else "patrulha"
+			sai["fase"] = guarda_troca_t
+			sai["giro"] = lerp_angle(float(sai["giro"]),
+				PI / 2.0, clampf(delta * 5.5, 0.0, 1.0))
+			_guarda_posicionar_g(guarda_troca_sai, delta)
+			entra["estado"] = "vigia"
+			entra["fase"] = guarda_troca_t
+			entra["giro"] = lerp_angle(float(entra["giro"]),
+				-PI / 2.0, clampf(delta * 5.5, 0.0, 1.0))
+			_guarda_posicionar_g(guarda_troca_entra, delta)
+		elif guarda_troca_t < 7.0:
+			sai["estado"] = "saudacao"
+			sai["fase"] = guarda_troca_t
+			sai["giro"] = PI / 2.0
+			_guarda_posicionar_g(guarda_troca_sai, delta)
+			entra["estado"] = "fechar"
+			entra["fase"] = guarda_troca_t
+			entra["giro"] = -PI / 2.0
+			_guarda_posicionar_g(guarda_troca_entra, delta)
+		else:
+			sai["inicio_pos"] = GUARDA_POS_TROCA
+			sai["modo"] = "recolher"
+			sai["rotina_t"] = 0.0
+			entra["inicio_pos"] = GUARDA_POS_LESTE
+			_guarda_definir_turno_g(guarda_troca_entra,
+				18.0, true, 0.0)
+			guarda_troca_t = -1.0
+			guarda_troca_sai = -1
+			guarda_troca_entra = -1
+	for idx in guardas.size():
+		var g: Dictionary = guardas[idx]
+		if float(g["reacao_sono_t"]) > 0.0:
+			g["reacao_sono_t"] = maxf(0.0,
+				float(g["reacao_sono_t"]) - delta)
+		if float(g["aviso_t"]) > 0.0:
+			g["aviso_t"] = maxf(0.0, float(g["aviso_t"]) - delta)
+		if float(g["saudacao_t"]) > 0.0:
+			g["saudacao_t"] = maxf(0.0,
+				float(g["saudacao_t"]) - delta)
+		if guarda_troca_t >= 0.0 and idx in \
+				[guarda_troca_sai, guarda_troca_entra]:
+			continue
+		var dialogo_este := em_dialogo \
+			and guarda_dialogo_idx == idx
+		var pausar := dialogo_este and String(g["modo"]) \
+			in ["recolher", "vir", "troca"]
+		if not pausar:
+			match String(g["modo"]):
+				"turno":
+					if dialogo_este:
+						g["estado"] = "falar"
+						g["fase"] = float(g["fase"]) + delta
+						var para: Vector2 = zona_jogador_pos - g["pos"]
+						if para.length() > 0.05:
+							g["giro"] = lerp_angle(
+								float(g["giro"]),
+								atan2(para.x, para.y),
+								clampf(delta * 7.0, 0.0, 1.0))
+						_guarda_posicionar_g(idx, delta,
+							"noite" if _guarda_com_tocha(idx)
+							else "falar")
+					elif float(g["reacao_t"]) > 0.0:
+						g["reacao_t"] = maxf(0.0,
+							float(g["reacao_t"]) - delta)
+						g["estado"] = String(g["reacao_estado"])
+						g["fase"] = float(g["fase"]) + delta
+						var para2: Vector2 = zona_jogador_pos - g["pos"]
+						if para2.length() > 0.05:
+							g["giro"] = lerp_angle(
+								float(g["giro"]),
+								atan2(para2.x, para2.y),
+								clampf(delta * 7.0, 0.0, 1.0))
+						_guarda_posicionar_g(idx, delta)
+					else:
+						_guarda_definir_turno_g(idx,
+							float(g["tempo"]) + delta,
+							false, delta)
+				"recolher", "vir":
+					_guarda_definir_rotina_g(idx,
+						float(g["rotina_t"])
+						+ delta * velocidade, false, delta)
+				"espera":
+					g["estado"] = "vigia"
+					g["fase"] = float(g["fase"]) + delta
+					g["giro"] = lerp_angle(float(g["giro"]),
+						-PI / 2.0, clampf(delta * 5.5, 0.0, 1.0))
+					_guarda_posicionar_g(idx, delta)
+				"dormir_casa":
+					_guarda_definir_rotina_g(idx, 0.0,
+						false, delta)
+		var distancia := zona_jogador_pos.distance_to(g["pos"])
+		if String(g["modo"]) == "turno" and not em_dialogo \
+				and float(g["reacao_t"]) <= 0.0 \
+				and float(g["saudacao_t"]) <= 0.0 \
+				and distancia < 4.2 and distancia > 0.9 \
+				and not cat_dentro and not tab_dentro \
+				and not fer_dentro:
+			g["saudacao_t"] = 75.0
+			g["reacao_estado"] = "saudacao"
+			g["reacao_t"] = 2.4
+			if bool(g["conhecido"]) \
+					and guarda_aviso_global_t <= 0.0:
+				guarda_aviso_global_t = 9.0
+				_zona_aviso("Guarda da %s: “Portão livre, Nino. Boa estrada.”" % String(g["def"]["turno"]))
+		var rotulo: Label3D = g["rotulo"]
+		rotulo.visible = distancia <= 4.6 \
 			and not cat_dentro and not tab_dentro \
 			and not fer_dentro
-	# Empurrão suave acordado: Nino não atravessa o guarda
-	# nem fica preso contra o muro do portão.
-	if distancia < 0.58 and distancia > 0.001 \
-			and guarda_estado not in ["dormir", "reacao_sono",
-			"deitar", "sentar", "comer"] \
-			and not cat_dentro and not tab_dentro \
-			and not fer_dentro:
-		var para_nino := zona_jogador_pos - guarda_pos
-		var destino := guarda_pos + para_nino.normalized() * 0.64
-		if _zona_posicao_livre(destino):
-			zona_jogador_pos = destino
-			if zona_jogador != null:
-				zona_jogador.position = Vector3(destino.x,
-					_zona_altura_jogador(destino), destino.y)
+		if distancia < 0.58 and distancia > 0.001 \
+				and String(g["estado"]) not in ["dormir",
+				"reacao_sono", "deitar", "sentar", "comer"] \
+				and not cat_dentro and not tab_dentro \
+				and not fer_dentro:
+			var para_nino: Vector2 = zona_jogador_pos - g["pos"]
+			var destino: Vector2 = g["pos"] \
+				+ para_nino.normalized() * 0.64
+			if _zona_posicao_livre(destino):
+				zona_jogador_pos = destino
+				if zona_jogador != null:
+					zona_jogador.position = Vector3(destino.x,
+						_zona_altura_jogador(destino), destino.y)
+	_guarda_espelhar_azul()
+
+
+func _guarda_posicionar_g(idx: int, delta: float,
+		pose := "") -> void:
+	var g: Dictionary = guardas[idx]
+	var no: Node3D = g["no"]
+	no.position = Vector3(g["pos"].x,
+		_solo(g["pos"]), g["pos"].y)
+	no.rotation = Vector3(0, float(g["giro"]), 0)
+	_guarda_aplicar_ambiente_g(idx)
+	no.aplicar_pose(pose if pose != "" else String(g["estado"]),
+		float(g["fase"]), delta, _guarda_olhar_y_g(idx))
+
+
+func _guarda_reagir_ataque() -> void:
+	if guardas.is_empty() or zona_modo == "dialogo":
+		return
+	var idx := _guarda_de_servico(_guarda_hora())
+	var g: Dictionary = guardas[idx]
+	if String(g["modo"]) != "turno":
+		return
+	if zona_jogador_pos.distance_to(g["pos"]) > 7.0:
+		return
+	g["reacao_estado"] = "inspecao"
+	g["reacao_t"] = 2.6
+	if guarda_aviso_global_t > 0.0:
+		_guarda_espelhar_azul()
+		return
+	guarda_aviso_global_t = 9.0
+	_zona_aviso("Guarda da %s: “Espada guardada dentro dos muros, Nino. Treino é no campo, a leste.”" % String(g["def"]["turno"]))
+	_guarda_espelhar_azul()
 
 
 func _guarda_prompt_ok() -> bool:
-	if not GUARDA_ATIVO or guarda_no == null or zona_modo != "":
+	if not GUARDA_ATIVO or guardas.is_empty() or zona_modo != "":
 		return false
 	if cat_dentro or tab_dentro or fer_dentro:
 		return false
-	# Dormindo dentro de casa: só bater à porta (frente
-	# oeste), nunca chamar através da parede dos fundos.
-	if guarda_estado in ["dormir", "reacao_sono", "deitar"]:
-		return zona_jogador_pos.x < 4.75 \
-			and zona_jogador_pos.distance_to(GUARDA_POS_PORTA) <= 2.6
-	# Raio curto: o posto fica a 5,61 m do spawn e o prompt
-	# nao pode nascer aberto sobre o Nino.
-	if zona_jogador_pos.distance_to(guarda_pos) > 2.15:
+	var melhor := -1
+	var melhor_dist := 99.0
+	for idx in guardas.size():
+		var g: Dictionary = guardas[idx]
+		var def: Dictionary = g["def"]
+		if String(g["estado"]) in ["dormir", "reacao_sono",
+				"deitar"]:
+			# Só bater à porta, do lado de fora.
+			var lado := (zona_jogador_pos.x
+				- (def["porta"] as Vector2).x) \
+				* float(def["frente"])
+			var dist_porta := zona_jogador_pos.distance_to(
+				def["porta"])
+			if lado > -0.2 and dist_porta <= 2.6 \
+					and dist_porta < melhor_dist:
+				melhor = idx
+				melhor_dist = dist_porta
+		elif String(g["modo"]) in ["turno", "espera", "troca"]:
+			var dist := zona_jogador_pos.distance_to(g["pos"])
+			if dist <= 2.15 and dist < melhor_dist:
+				melhor = idx
+				melhor_dist = dist
+	if melhor < 0:
 		return false
+	guarda_prompt_idx = melhor
+	guarda_pos = guardas[melhor]["pos"]
+	if String(guardas[melhor]["estado"]) in ["dormir",
+			"reacao_sono", "deitar"]:
+		guarda_pos = guardas[melhor]["def"]["porta"]
 	return true
 
 
 func _guarda_atualizar_opcoes() -> void:
 	if zona_botoes_dialogo.size() < 5:
 		return
+	var g: Dictionary = guardas[guarda_dialogo_idx]
 	var b0 := zona_botoes_dialogo[0] as Button
 	var b1 := zona_botoes_dialogo[1] as Button
 	var b2 := zona_botoes_dialogo[2] as Button
@@ -18217,7 +18522,7 @@ func _guarda_atualizar_opcoes() -> void:
 	for b in [b0, b1, b2, b3, b4]:
 		b.visible = true
 		b.disabled = false
-	if guarda_estado in ["dormir", "reacao_sono", "deitar"]:
+	if String(g["estado"]) in ["dormir", "reacao_sono", "deitar"]:
 		b0.text = "Deixar o guarda dormir"
 		b1.text = "Bater baixinho à porta"
 		b2.text = "Despedir-se"
@@ -18232,42 +18537,42 @@ func _guarda_atualizar_opcoes() -> void:
 
 
 func _guarda_abrir_dialogo() -> void:
-	if not GUARDA_ATIVO or guarda_no == null \
+	if not GUARDA_ATIVO or guardas.is_empty() \
 			or zona_painel_dialogo == null:
 		return
-	var primeira_vez := not guarda_conhecido
-	guarda_conhecido = true
+	guarda_dialogo_idx = guarda_prompt_idx
+	var g: Dictionary = guardas[guarda_dialogo_idx]
+	var def: Dictionary = g["def"]
+	var turno := String(def["turno"])
+	var primeira_vez := not bool(g["conhecido"])
+	g["conhecido"] = true
 	zona_modo = "dialogo"
 	zona_dialogo_id = "guarda"
 	zona_npc_ativo = "guarda"
 	zona_loja_id = ""
-	if guarda_estado in ["dormir", "reacao_sono", "deitar"]:
-		zona_rotulo_dialogo_nome.text = "Guarda do Portão · dormindo"
-		zona_rotulo_dialogo_texto.text = "Zzz… a casa do guarda está fechada e o portão em silêncio. A vigia volta ao amanhecer."
-	elif guarda_modo == "ronda":
-		zona_rotulo_dialogo_nome.text = "Guarda do Portão · ronda"
-		zona_rotulo_dialogo_texto.text = "Ronda da noite, Nino. Tocha acesa, portão conferido e rua quieta. Às 21:00 recolho para casa — dorme bem na taberna se precisares."
-	elif guarda_modo == "fecho":
-		zona_rotulo_dialogo_nome.text = "Guarda do Portão"
-		zona_rotulo_dialogo_texto.text = "Portão conferido e chaves no cinto. Recolho para casa agora; amanhã às 06:30 estou de volta ao posto."
-	elif guarda_modo == "amanhecer":
-		zona_rotulo_dialogo_nome.text = "Guarda do Portão"
-		zona_rotulo_dialogo_texto.text = "Bom dia, Nino. Estou a voltar ao posto; daqui a pouco a vigia do portão está posta outra vez."
+	zona_rotulo_dialogo_nome.text = \
+		"Guarda do Portão · " + turno
+	if String(g["estado"]) in ["dormir", "reacao_sono", "deitar"]:
+		zona_rotulo_dialogo_nome.text += " · dormindo"
+		zona_rotulo_dialogo_texto.text = "Zzz… a %s está fechada e o portão segue vigiado pelo guarda de serviço. Este acorda antes do turno da %s." % [
+			String(def["casa"]), turno]
+	elif String(g["modo"]) in ["espera", "troca"]:
+		zona_rotulo_dialogo_texto.text = "Troca de turno, Nino: saúdo quem sai, recebo as chaves e assumo o posto. Portão livre, sem pedágio — um sai, o outro assume."
+	elif _guarda_com_tocha(guarda_dialogo_idx):
+		zona_rotulo_dialogo_texto.text = "Ronda do turno da %s, Nino. Tocha acesa, portão conferido e rua quieta. Quando o meu turno acabar, o próximo guarda assume antes de eu recolher." % turno
 	elif primeira_vez:
-		zona_rotulo_dialogo_nome.text = "Guarda do Portão"
-		zona_rotulo_dialogo_texto.text = "Bem-vindo ao vilarejo, Nino. Portão livre, sem pedágio: praça e mercado ao norte, taberna a oeste, ferreiro e campo de treino a leste, lago a sudeste. Explora como quiseres."
+		zona_rotulo_dialogo_texto.text = "Bem-vindo ao vilarejo, Nino. Sou o guarda da %s; somos três em turnos e o portão nunca fica vazio. Sem pedágio: praça e mercado ao norte, taberna a oeste, ferreiro e campo de treino a leste, lago a sudeste." % turno
 	else:
-		zona_rotulo_dialogo_nome.text = "Guarda do Portão"
-		zona_rotulo_dialogo_texto.text = "Portão livre, Nino. Vigio de dia, faço a ronda com tocha ao entardecer e recolho às 21:00. Precisas de orientação?"
+		zona_rotulo_dialogo_texto.text = "Portão livre, Nino. Turno da %s posto; na troca, o próximo assume antes de eu recolher para casa. Precisas de orientação?" % turno
 	zona_painel_dialogo.anchor_top = 0.205
 	zona_painel_dialogo.visible = true
 	if zona_painel_loja != null:
 		zona_painel_loja.visible = false
 	if zona_botao_interagir != null:
 		zona_botao_interagir.visible = false
-	# Diálogo livre: não avança objetivo nem direciona.
 	_guarda_atualizar_opcoes()
 	_zona_atualizar_hud()
+	_guarda_espelhar_azul()
 
 
 func _guarda_fechar_dialogo() -> void:
@@ -18284,19 +18589,22 @@ func _guarda_fechar_dialogo() -> void:
 func _guarda_opcao_dialogo(opcao: String) -> void:
 	if zona_modo != "dialogo" or zona_dialogo_id != "guarda":
 		return
-	if guarda_estado in ["dormir", "reacao_sono", "deitar"]:
+	var g: Dictionary = guardas[guarda_dialogo_idx]
+	if String(g["estado"]) in ["dormir", "reacao_sono", "deitar"]:
 		match opcao:
 			"treino":
-				guarda_reacao_sono_t = 3.2
-				guarda_estado = "reacao_sono"
-				guarda_no.aplicar_pose("reacao_sono", 0.4, 0.0)
-				zona_rotulo_dialogo_texto.text = "Mmm… Nino? O portão está quieto… volta ao amanhecer. Zzz…"
+				g["reacao_sono_t"] = 3.2
+				g["estado"] = "reacao_sono"
+				(g["no"] as Node3D).aplicar_pose(
+					"reacao_sono", 0.4, 0.0)
+				zona_rotulo_dialogo_texto.text = "Mmm… Nino? O guarda de serviço está no portão… Zzz…"
 			_:
 				_guarda_fechar_dialogo()
 				_zona_aviso("O guarda continua a dormir.")
 				return
 		_guarda_atualizar_opcoes()
 		_zona_atualizar_hud()
+		_guarda_espelhar_azul()
 		return
 	match opcao:
 		"lugares":
@@ -18306,17 +18614,17 @@ func _guarda_opcao_dialogo(opcao: String) -> void:
 		"fora_muros":
 			zona_rotulo_dialogo_texto.text = "Fora dos muros a estrada segue para sul e o mato fecha dos lados. Hoje é caminho quieto, mas quem sai sem treino, comida e equipamento reparado volta depressa. Prepara-te primeiro; o portão não te prende."
 		"cumprimentar":
-			guarda_reacao_estado = "saudacao"
-			guarda_reacao_t = 2.4
+			g["reacao_estado"] = "saudacao"
+			g["reacao_t"] = 2.4
 			zona_rotulo_dialogo_texto.text = "Saúde, Nino. Que a rua te seja leve e a mochila volte cheia."
 		"sair":
 			_guarda_fechar_dialogo()
-			_zona_aviso("O guarda volta à vigia do portão."
-				if _guarda_acordado()
-				else "O portão está em silêncio.")
+			_zona_aviso("O guarda volta à vigia do portão.")
 			return
 	_guarda_atualizar_opcoes()
 	_zona_atualizar_hud()
+	_guarda_espelhar_azul()
+
 
 func _zona_opcao_dialogo(opcao: String) -> void:
 	if zona_dialogo_id == "ferreiro":
@@ -18627,16 +18935,19 @@ func _zona_atualizar_interacao() -> void:
 		zona_botao_interagir.visible = perto
 		var texto_prompt := zona_botao_interagir.text
 		if String(zona_interacao_perto.get("id", "")) == "guarda":
-			if guarda_estado in ["dormir", "reacao_sono"]:
-				texto_prompt = "Bater à porta do guarda (dormindo)"
-			elif guarda_modo == "ronda":
-				texto_prompt = "Falar com o Guarda do Portão (ronda)"
-			elif guarda_modo == "fecho":
-				texto_prompt = "Guarda está recolhendo"
-			elif guarda_modo == "amanhecer":
-				texto_prompt = "Guarda está voltando ao posto"
+			var gg: Dictionary = guardas[guarda_prompt_idx]
+			var turno_g := String(gg["def"]["turno"])
+			if String(gg["estado"]) in ["dormir", "reacao_sono"]:
+				texto_prompt = "Bater à porta do guarda da " \
+					+ turno_g + " (dormindo)"
+			elif String(gg["modo"]) in ["espera", "troca"]:
+				texto_prompt = "Falar com o Guarda da " + turno_g \
+					+ " (troca de turno)"
+			elif _guarda_com_tocha(guarda_prompt_idx):
+				texto_prompt = "Falar com o Guarda da " + turno_g \
+					+ " (ronda)"
 			else:
-				texto_prompt = "Falar com o Guarda do Portão"
+				texto_prompt = "Falar com o Guarda da " + turno_g
 		elif String(zona_interacao_perto.get("id", "")) == "instrutor":
 			if inst_estado in ["dormir", "reacao_sono"]:
 				texto_prompt = "Bater à porta do instrutor (dormindo)"
@@ -24024,163 +24335,227 @@ func _inst_auditar() -> void:
 
 
 func _guarda_auditar() -> void:
-	# Guarda do Portão, NPC nº 5: modelo aprovado (machado
-	# nas costas), rotina portão/ronda/casa, diálogo de
-	# orientações sem pedágio e prompt honesto.
+	# Guardas do Portão em turnos: azul manhã (NPC nº 5),
+	# verde tarde e bordô noite; modelos auditados em
+	# prévia, troca com saudação/chaves, posto nunca vazio,
+	# diálogo de orientações sem pedágio, prompt honesto.
 	_zona_reiniciar_estado()
 	zona_hud.visible = true
 	var raizes := 0
-	for no_g in find_children("GuardaPortao", "Node3D", true, false):
-		raizes += 1
-	_guarda_definir_tempo(0.35, true, 0.0)
-	guarda_no.rotation = Vector3.ZERO
-	guarda_no.aplicar_pose("vigia", 0.0, 0.0)
-	guarda_no.tronco.rotation = Vector3.ZERO
-	guarda_no.tronco.scale = Vector3.ONE
-	guarda_no.cabeca.rotation = Vector3.ZERO
-	var cabeca_aabb: AABB = guarda_no.aabb_cabeca()
-	var destinos: Dictionary = guarda_info.get("destinos", {})
-	_check("guarda_portao_modelo",
-		raizes == 1 and guarda_no != null
-		and absf(cabeca_aabb.size.x - 1.120) <= 0.02
-		and absf(cabeca_aabb.size.y - 1.072) <= 0.02
-		and absf(cabeca_aabb.size.z - 0.917) <= 0.02
-		and int(guarda_info.get("caixas", 0)) >= 300
-		and int(guarda_info.get("triangulos", 0)) <= 3400
-		and destinos.size() >= 10
-		and guarda_no.olhos.size() == 2
-		and guarda_no.palpebras.size() == 2
-		and guarda_no.boca != null and guarda_no.chaves != null
-		and guarda_no.alabarda != null and guarda_no.tocha != null
-		and guarda_rotulo.text.contains("Guarda do Portão"),
-		"2,73 m, cabeça %.3fx%.3fx%.3f m (= Nino), %d caixas/%d tris/%d nós, %d destinos, capacete/pluma/chaves/alabarda/tocha" % [
-			cabeca_aabb.size.x, cabeca_aabb.size.y,
-			cabeca_aabb.size.z,
-			int(guarda_info.get("caixas", 0)),
-			int(guarda_info.get("triangulos", 0)),
-			int(guarda_info.get("nos_malha", 0)), destinos.size()])
-	# Poses varridas: alabarda sempre nas costas (posição/
-	# rotação constantes), tocha só ronda/noite, pálpebras
-	# fecham a dormir.
+	for nome_raiz in ["GuardaPortaoAzul", "GuardaPortaoVerde",
+			"GuardaPortaoBordo"]:
+		raizes += find_children(nome_raiz, "Node3D",
+			true, false).size()
+	var modelo_ok := raizes == 3 and guardas.size() == 3
+	var detalhe_modelo := ""
+	for idx in guardas.size():
+		var g: Dictionary = guardas[idx]
+		var no_g: Node3D = g["no"]
+		_guarda_definir_turno_g(idx, 0.35, true, 0.0)
+		no_g.rotation = Vector3.ZERO
+		no_g.aplicar_pose("vigia", 0.0, 0.0)
+		no_g.tronco.rotation = Vector3.ZERO
+		no_g.tronco.scale = Vector3.ONE
+		no_g.cabeca.rotation = Vector3.ZERO
+		var aabb: AABB = no_g.aabb_cabeca()
+		var destinos: Dictionary = g["info"].get("destinos", {})
+		modelo_ok = modelo_ok \
+			and absf(aabb.size.x - 1.120) <= 0.02 \
+			and absf(aabb.size.y - 1.072) <= 0.02 \
+			and absf(aabb.size.z - 0.917) <= 0.02 \
+			and int(g["info"].get("caixas", 0)) >= 300 \
+			and int(g["info"].get("triangulos", 0)) <= 3600 \
+			and destinos.size() >= 10 \
+			and no_g.olhos.size() == 2 \
+			and no_g.palpebras.size() == 2 \
+			and no_g.boca != null and no_g.chaves != null \
+			and no_g.alabarda != null and no_g.tocha != null \
+			and String(g["rotulo"].text).contains("Guarda do Portão")
+		detalhe_modelo += "%s cabeça %.3fx%.3fx%.3f %dcaixas/%dtris; " % [
+			String(g["def"]["id"]), aabb.size.x, aabb.size.y,
+			aabb.size.z, int(g["info"].get("caixas", 0)),
+			int(g["info"].get("triangulos", 0))]
+	_check("guarda_portao_modelo", modelo_ok,
+		"3 guardas (azul/verde/bordô), cabeça = Nino, armas/chaves/tocha: " + detalhe_modelo)
+	# Poses varridas nos 3: arma sempre nas costas (posição
+	# constante da variante), tocha só ronda/noite,
+	# pálpebras fecham a dormir.
 	var poses_ok := true
-	for estado_p in ["vigia", "patrulha", "inspecao", "saudacao",
-			"falar", "fechar", "sentar", "comer", "olhar_baixo"]:
-		for passo_p in 13:
-			guarda_no.aplicar_pose(estado_p, passo_p * 0.37, 0.0)
-			poses_ok = poses_ok and guarda_no.alabarda.visible \
-				and guarda_no.alabarda.position.distance_to(
-					guarda_no.ALABARDA_COSTAS_POS) < 0.001 \
-				and not guarda_no.tocha.visible
-	for estado_t in ["noite", "ronda"]:
-		guarda_no.aplicar_pose(estado_t, 0.5, 0.0)
-		poses_ok = poses_ok and guarda_no.tocha.visible \
-			and guarda_no.luz_tocha.visible \
-			and guarda_no.alabarda.position.distance_to(
-				guarda_no.ALABARDA_COSTAS_POS) < 0.001
-	guarda_no.aplicar_pose("dormir", 0.0, 0.0)
-	poses_ok = poses_ok and not guarda_no.tocha.visible
-	for pal in guarda_no.palpebras:
-		poses_ok = poses_ok and pal.scale.y > 1.0
-	for pup in guarda_no.pupilas:
-		poses_ok = poses_ok and not pup.visible
+	for idx in guardas.size():
+		var no_g: Node3D = guardas[idx]["no"]
+		for estado_p in ["vigia", "patrulha", "inspecao",
+				"saudacao", "falar", "fechar", "sentar",
+				"comer", "olhar_baixo"]:
+			for passo_p in 13:
+				no_g.aplicar_pose(estado_p, passo_p * 0.37, 0.0)
+				poses_ok = poses_ok and no_g.alabarda.visible \
+					and no_g.alabarda.position.distance_to(
+						no_g.arma_pos) < 0.001 \
+					and not no_g.tocha.visible
+		for estado_t in ["noite", "ronda"]:
+			no_g.aplicar_pose(estado_t, 0.5, 0.0)
+			poses_ok = poses_ok and no_g.tocha.visible \
+				and no_g.luz_tocha.visible \
+				and no_g.alabarda.position.distance_to(
+					no_g.arma_pos) < 0.001
+		no_g.aplicar_pose("dormir", 0.0, 0.0)
+		poses_ok = poses_ok and not no_g.tocha.visible
+		for pal in no_g.palpebras:
+			poses_ok = poses_ok and pal.scale.y > 1.0
+		for pup in no_g.pupilas:
+			poses_ok = poses_ok and not pup.visible
 	_check("guarda_portao_poses", poses_ok,
-		"vigia/patrulha/inspeção/saudação/falar/fechar/sentar/comer varridos; alabarda única sempre nas costas; tocha+luz só ronda/noite; pálpebras fecham a dormir")
-	# Rotina do dia no portão, sem prender spawn/passagem.
-	var dia_ok := true
-	for t_dia in [0.0, 12.0, 24.0, 42.0, 55.0, 63.0]:
-		_guarda_definir_tempo(t_dia, true, 0.0)
-		dia_ok = dia_ok and guarda_pos.distance_to(
-			Vector2(0, 27.5)) > 1.4 \
-			and absf(guarda_pos.x) > 1.2
-	_check("guarda_portao_rotina_dia", dia_ok,
-		"ciclo 64 s vigia/patrulha/inspeção no portão, spawn e faixa central livres")
-	# Prompt/diálogo/orientações: sem pedágio nem cobrança,
-	# fechar sem custo, saudação reage.
+		"3 variantes varridas; arma única sempre nas costas; tocha+luz só ronda/noite; pálpebras fecham a dormir")
+	# Turnos por hora: serviço certo, quem entra a caminho/
+	# esperando, quem está fora dorme em casa; posto ocupado
+	# e spawn/passagem livres em todas as horas amostradas.
+	var turnos_ok := true
+	var detalhe_turnos := ""
+	for amostra in [[6.0, 2], [9.0, 0], [14.0, 0], [15.0, 1],
+			[18.6, 1], [21.5, 1], [23.0, 2], [28.0, 2]]:
+		ciclo_hora = float(amostra[0])
+		_guarda_sincronizar_hora(true)
+		var servico := int(amostra[1])
+		turnos_ok = turnos_ok \
+			and _guarda_de_servico(_guarda_hora()) == servico \
+			and String(guardas[servico]["modo"]) == "turno" \
+			and (guardas[servico]["pos"] as Vector2).distance_to(
+				Vector2(0, 27.5)) > 1.4
+		for idx in guardas.size():
+			if idx == servico:
+				continue
+			turnos_ok = turnos_ok and String(
+				guardas[idx]["modo"]) in \
+				["vir", "espera", "dormir_casa"]
+		detalhe_turnos += "%.1fh=%s/%s/%s; " % [float(amostra[0]),
+			String(guardas[0]["modo"]),
+			String(guardas[1]["modo"]),
+			String(guardas[2]["modo"])]
+	_check("guarda_portao_turnos", turnos_ok,
+		"azul 06:30-14:30, verde 14:30-22:00, bordô 22:00-06:30; fora de turno dorme/a caminho: " + detalhe_turnos)
+	# Troca encenada 14:30: verde espera no leste, azul
+	# saúda no oeste, verde assume e azul recolhe; posto
+	# nunca vazio durante a troca.
+	ciclo_hora = 14.0
+	_guarda_sincronizar_hora(true)
+	guardas[1]["modo"] = "espera"
+	guardas[1]["pos"] = GUARDA_POS_LESTE
+	_guarda_posicionar_g(1, 0.0)
+	_guarda_definir_turno_g(0, 0.35, true, 0.0)
+	ciclo_hora = 14.5
+	_guarda_iniciar_troca(0, 1)
+	var troca_ok := guarda_troca_t >= 0.0
+	for passo in 40:
+		_guarda_process(0.25)
+		var ocupado := String(guardas[0]["modo"]) in \
+				["troca", "turno"] \
+			or String(guardas[1]["modo"]) in ["troca", "turno"]
+		troca_ok = troca_ok and ocupado
+	troca_ok = troca_ok and guarda_troca_t < 0.0 \
+		and String(guardas[1]["modo"]) == "turno" \
+		and String(guardas[0]["modo"]) in \
+			["recolher", "dormir_casa"] \
+		and String(guardas[2]["modo"]) == "dormir_casa"
+	_check("guarda_portao_troca", troca_ok,
+		"14:30 saudação/chaves oeste-leste, verde assume, azul recolhe, posto nunca vazio")
+	# Diálogo de cada turno sem pedágio/cobrança.
+	var dialogo_ok := true
+	for idx in guardas.size():
+		_zona_reiniciar_estado()
+		zona_hud.visible = true
+		ciclo_hora = [9.0, 15.0, 23.0][idx]
+		_guarda_sincronizar_hora(true)
+		_guarda_definir_turno_g(idx, 0.35, true, 0.0)
+		_zona_teleportar(GUARDA_POS_OESTE + Vector2(0, -1.8),
+			Vector2(0, 1))
+		_zona_atualizar_interacao()
+		dialogo_ok = dialogo_ok \
+			and zona_botao_interagir.visible \
+			and zona_botao_interagir.text.contains(
+				String(guardas[idx]["def"]["turno"]))
+		_zona_interagir_perto()
+		dialogo_ok = dialogo_ok and zona_modo == "dialogo" \
+			and guarda_dialogo_idx == idx \
+			and bool(guardas[idx]["conhecido"])
+		zona_moedas = 30
+		_zona_opcao_dialogo("forja")
+		dialogo_ok = dialogo_ok \
+			and zona_rotulo_dialogo_texto.text.contains("Taberna") \
+			and zona_moedas == 30
+		_zona_opcao_dialogo("sair")
+		dialogo_ok = dialogo_ok \
+			and zona_rotulo_dialogo_texto.text.contains(
+				"Fora dos muros") and zona_moedas == 30
+		_zona_opcao_dialogo("vender_peixes")
+		dialogo_ok = dialogo_ok \
+			and String(guardas[idx]["reacao_estado"]) \
+				== "saudacao" and zona_moedas == 30
+		_zona_fechar_dialogo()
+		dialogo_ok = dialogo_ok and zona_modo == "" \
+			and zona_moedas == 30
+	_check("guarda_portao_dialogo", dialogo_ok,
+		"prompt/diálogo dos 3 turnos, orientações grátis, saudação, fechar sem cobrar nem objetivo")
+	# Reação a espada junto ao portão (guarda de serviço).
 	_zona_reiniciar_estado()
-	zona_hud.visible = true
-	_guarda_definir_tempo(0.35, true, 0.0)
-	_zona_teleportar(GUARDA_POS_OESTE + Vector2(0, -1.8),
-		Vector2(0, 1))
-	_zona_atualizar_interacao()
-	var prompt_ok := zona_botao_interagir.visible \
-		and zona_botao_interagir.text.contains("Guarda")
-	_zona_interagir_perto()
-	var dialogo_ok := zona_modo == "dialogo" \
-		and zona_dialogo_id == "guarda" \
-		and zona_painel_dialogo.visible and guarda_conhecido
-	zona_moedas = 30
-	_zona_opcao_dialogo("forja")
-	var orienta_ok := zona_rotulo_dialogo_texto.text.contains(
-		"Taberna") and zona_moedas == 30
-	_zona_opcao_dialogo("sair")
-	orienta_ok = orienta_ok and zona_rotulo_dialogo_texto.text.contains(
-		"Fora dos muros") and zona_moedas == 30
-	_zona_opcao_dialogo("vender_peixes")
-	orienta_ok = orienta_ok and guarda_reacao_estado == "saudacao" \
-		and zona_moedas == 30
-	_zona_fechar_dialogo()
-	var fechar_ok := zona_modo == "" and zona_moedas == 30
-	_check("guarda_portao_dialogo", prompt_ok and dialogo_ok
-		and orienta_ok and fechar_ok,
-		"prompt no posto, diálogo sem objetivo/pedágio, orientações lugares/fora dos muros grátis, saudação, fechar sem cobrar")
-	# Reação a espada junto ao portão.
-	_zona_reiniciar_estado()
-	_guarda_definir_tempo(0.35, true, 0.0)
+	ciclo_hora = 15.0
+	_guarda_sincronizar_hora(true)
+	_guarda_definir_turno_g(1, 0.35, true, 0.0)
 	_zona_teleportar(GUARDA_POS_OESTE + Vector2(1.5, -1.5),
 		Vector2(0, 1))
 	_guarda_reagir_ataque()
-	var reacao_ok := guarda_reacao_t > 0.0 \
-		and guarda_reacao_estado == "inspecao"
-	_check("guarda_portao_reacao", reacao_ok,
-		"espada junto ao portão chama inspeção/aviso, sem punição")
-	# Ronda com tocha, fecho para casa, dorme, prompt só à
-	# porta, insistir não cobra, amanhecer volta ao posto.
-	guarda_inicio_pos = GUARDA_POS_OESTE
-	_guarda_definir_ronda(2.0, true, 0.0)
-	var ronda_ok: bool = guarda_modo == "ronda" \
-		and guarda_estado == "noite" and guarda_no.tocha.visible
-	guarda_modo = "fecho"
-	guarda_inicio_pos = GUARDA_POS_OESTE
-	_guarda_definir_rotina(12.0, true, 0.0)
-	var rota_ok := guarda_estado == "patrulha"
+	_check("guarda_portao_reacao",
+		float(guardas[1]["reacao_t"]) > 0.0
+		and String(guardas[1]["reacao_estado"]) == "inspecao",
+		"espada junto ao portão chama inspeção do guarda de serviço, sem punição")
+	# Rotas casa<->portão dos 3 livres (amostragem dos
+	# quadros recolher/vir/turno), dormir com prompt só à
+	# porta e insistir sem cobrar.
+	var rota_ok := true
 	var rota_ruins: Array = []
-	for q_rota in _guarda_quadros_fecho() \
-			+ _guarda_quadros_amanhecer() \
-			+ _guarda_quadros_dia() + _guarda_quadros_ronda():
-		var p_rota: Vector2 = q_rota[1]
-		if p_rota == GUARDA_POS_CAMA or p_rota == GUARDA_POS_PORTA:
-			continue
-		if not _zona_posicao_livre(p_rota):
-			rota_ruins.append(str(p_rota))
-		rota_ok = rota_ok and _zona_posicao_livre(p_rota)
-	guarda_modo = "noite"
-	_guarda_definir_rotina(52.0, true, 0.0)
-	_zona_teleportar(GUARDA_POS_PORTA + Vector2(-1.6, 0),
-		Vector2(1, 0))
-	_zona_atualizar_interacao()
-	var porta_ok := zona_botao_interagir.visible \
-		and zona_botao_interagir.text.contains("dormindo")
-	_zona_teleportar(GUARDA_POS_CAMA + Vector2(2.2, 0),
-		Vector2(-1, 0))
-	_zona_atualizar_interacao()
-	porta_ok = porta_ok and zona_interacao_perto.is_empty()
-	_zona_teleportar(GUARDA_POS_PORTA + Vector2(-1.6, 0),
-		Vector2(1, 0))
-	_guarda_abrir_dialogo()
-	zona_moedas = 30
-	_zona_opcao_dialogo("reparo")
-	var sono_ok := guarda_estado == "reacao_sono" \
-		and zona_moedas == 30
-	_guarda_fechar_dialogo()
-	guarda_modo = "amanhecer"
-	_guarda_definir_rotina(24.0, true, 0.0)
-	var reabre_ok := guarda_pos.distance_to(GUARDA_POS_OESTE) < 0.05
+	for idx in guardas.size():
+		guardas[idx]["inicio_pos"] = GUARDA_POS_OESTE
+		for q_rota in _guarda_quadros_recolher(idx) \
+				+ _guarda_quadros_vir(idx):
+			var p_rota: Vector2 = q_rota[1]
+			if p_rota == guardas[idx]["def"]["cama"] \
+					or p_rota == guardas[idx]["def"]["porta"]:
+				continue
+			if not _zona_posicao_livre(p_rota):
+				rota_ruins.append("%s:%s" % [
+					String(guardas[idx]["def"]["id"]),
+					str(p_rota)])
+				rota_ok = false
+	var porta_ok := true
+	for idx in guardas.size():
+		_zona_reiniciar_estado()
+		zona_hud.visible = true
+		ciclo_hora = [15.0, 23.0, 9.0][idx]
+		_guarda_sincronizar_hora(true)
+		var def: Dictionary = guardas[idx]["def"]
+		var frente := Vector2(float(def["frente"]), 0)
+		_zona_teleportar(def["porta"] + frente * 1.6,
+			-frente)
+		_zona_atualizar_interacao()
+		porta_ok = porta_ok and zona_botao_interagir.visible \
+			and zona_botao_interagir.text.contains("dormindo") \
+			and guarda_prompt_idx == idx
+		_zona_teleportar(def["cama"] - frente * 2.2, frente)
+		_zona_atualizar_interacao()
+		porta_ok = porta_ok and zona_interacao_perto.is_empty()
+		_zona_teleportar(def["porta"] + frente * 1.6,
+			-frente)
+		guarda_prompt_idx = idx
+		_guarda_abrir_dialogo()
+		zona_moedas = 30
+		_zona_opcao_dialogo("reparo")
+		porta_ok = porta_ok \
+			and String(guardas[idx]["estado"]) == "reacao_sono" \
+			and zona_moedas == 30
+		_guarda_fechar_dialogo()
 	_check("guarda_portao_noite_amanhecer",
-		ronda_ok and rota_ok and porta_ok and sono_ok and reabre_ok,
-		"17:30 ronda com tocha; 21:00 confere/vai para casa/comer/dorme; prompt só à porta; insistir sem cobrança; amanhecer volta ao posto [ronda=%s rota=%s porta=%s sono=%s reabre=%s ruins=%s estado=%s pos=%s]" % [
-			str(ronda_ok), str(rota_ok), str(porta_ok),
-			str(sono_ok), str(reabre_ok), str(rota_ruins),
-			guarda_estado, str(guarda_pos)])
+		rota_ok and porta_ok,
+		"rotas dos 3 livres, dormem nas suas casas com Zzz/prompt só à porta, insistir sem cobrança [rota=%s porta=%s ruins=%s]" % [
+			str(rota_ok), str(porta_ok), str(rota_ruins)])
 	_zona_reiniciar_estado()
 	zona_hud.visible = false
 
@@ -24853,7 +25228,7 @@ func _zona_auditar() -> void:
 			raizes_merc += 1
 		if nome_npc == "InstrutorTreino":
 			raizes_inst += 1
-		if nome_npc == "GuardaPortao":
+		if nome_npc.begins_with("GuardaPortao"):
 			raizes_guarda += 1
 	_check("primeiro_npc_rui_unico",
 		FERREIRO_ATIVO and DONO_ATIVO and not NPCS_ATIVOS
@@ -24861,17 +25236,17 @@ func _zona_auditar() -> void:
 		and nos_npc == 0 and raizes_rui == 1 and raizes_dono == 1
 		and raizes_merc == 1 and MERC_ATIVO and merc_no != null
 		and raizes_inst == 1 and INST_ATIVO and inst_no != null
-		and raizes_guarda == 1 and GUARDA_ATIVO and guarda_no != null
+		and raizes_guarda == 3 and GUARDA_ATIVO and guardas.size() == 3
 		and rui_no != null and dono_no != null
 		and int(contagens.get("aldeoes", -1)) == 0
-		and int(contagens.get("npcs_zona_inicial", -1)) == 5
+		and int(contagens.get("npcs_zona_inicial", -1)) == 7
 		and int(contagens.get("mercadores", -1)) == 0
-		and int(contagens.get("dialogos_npcs", -1)) == 5
-		and int(contagens.get("interacoes_npc", -1)) == 5
+		and int(contagens.get("dialogos_npcs", -1)) == 7
+		and int(contagens.get("interacoes_npc", -1)) == 7
 		and NPCS_AGUARDANDO_MODELAGEM.size() == 15
 		and not ("Rui (forja)" in NPCS_AGUARDANDO_MODELAGEM)
 		and zona_jogador != null,
-		"exatamente 5 NPCs (Rui ferreiro + Dono da Taberna + Dono do Mercado + Instrutor de Treino + Guarda do Portão), 0 aldeões/mercadores genéricos; Nino presente; %d aguardando modelagem" % \
+		"exatamente 7 NPCs (Rui + Dono da Taberna + Dono do Mercado + Instrutor + 3 Guardas em turnos), 0 aldeões/mercadores genéricos; Nino presente; %d aguardando modelagem" % \
 			NPCS_AGUARDANDO_MODELAGEM.size())
 	# Outros NPCs seguem dormentes, inclusive chamada direta
 	# às funções antigas; só Rui e o Dono têm prompt/diálogo.
@@ -25865,14 +26240,14 @@ func _zona_resumo_estado() -> Dictionary:
 			+ (1 if dono_no != null else 0)
 			+ (1 if merc_no != null else 0)
 			+ (1 if inst_no != null else 0)
-			+ (1 if guarda_no != null else 0),
+			+ guardas.size(),
 		"npcs_aguardando_modelagem": NPCS_AGUARDANDO_MODELAGEM.size(),
 		"mercadores": 0,
 		"interacoes": (1 if rui_no != null else 0)
 			+ (1 if dono_no != null else 0)
 			+ (1 if merc_no != null else 0)
 			+ (1 if inst_no != null else 0)
-			+ (1 if guarda_no != null else 0),
+			+ guardas.size(),
 		"ferreiro": {"nome": "Rui", "altura": RUI_ALTURA,
 			"conhecido": rui_conhecido,
 			"forja_conhecida": rui_forja_conhecida,
@@ -25891,8 +26266,11 @@ func _zona_resumo_estado() -> Dictionary:
 			"altura": INST_ALTURA, "conhecido": inst_conhecido,
 			"modo": inst_modo, "estado": inst_estado,
 			"aulas": inst_aulas, "preco_aula": INST_PRECO_AULA},
-		"guarda_portao": {"nome": "Guarda do Portão",
+		"guarda_portao": {"nome": "Guardas do Portão em turnos",
 			"altura": GUARDA_ALTURA, "conhecido": guarda_conhecido,
+			"verde_conhecido": guarda_verde_conhecido,
+			"bordo_conhecido": guarda_bordo_conhecido,
+			"de_servico": _guarda_de_servico(_guarda_hora()),
 			"modo": guarda_modo, "estado": guarda_estado},
 		"taberna": int(contagens.get("tabernas", 0)),
 		"bonecos_treino": zona_bonecos.size(),
@@ -27165,7 +27543,7 @@ func _auditar() -> Dictionary:
 		"%d malhas texturizadas, sem textura fora da lista intencional: %s; contraste mín destinos novos %.3f" % [
 			com_textura, str(sem_textura), contraste_novos])
 	_check("custo_nos_fundidos", int(malhas["nos_desenho"]) <= 1620,
-		"%d nós (casas fundidas por destino + 5 NPCs método Nino + 16 peixes animados fundidos)" % int(malhas["nos_desenho"]))
+		"%d nós (casas fundidas por destino + 7 NPCs método Nino + 16 peixes animados fundidos)" % int(malhas["nos_desenho"]))
 	_check("arquitetura_medieval",
 		int(contagens.get("vigas_enxaimel", 0)) >= 380
 		and int(contagens.get("pontas_viga", 0)) >= 110
@@ -29593,15 +29971,17 @@ func _ready() -> void:
 		get_tree().quit(1 if falhas > 0 else 0)
 		return
 	if "--guarda" in OS.get_cmdline_user_args():
-		# Guarda do Portão NPC nº 5 (2026-12-24): vigia de
-		# dia, diálogo, ronda com tocha ao entardecer e
-		# noite em casa. VM/Xvfb, não é prova no S24.
+		# Guardas em turnos (2026-12-24): azul manhã, troca
+		# 14:30, verde tarde, bordô noite com tocha e casa.
+		# VM/Xvfb, não é prova no S24.
 		zona_hud.visible = true
 		_definir_noite(false)
 		_zona_reiniciar_estado()
 		guarda_congelar = true
-		_guarda_definir_tempo(2.0, true, 0.0)
+		rui_congelar = true
 		ciclo_hora = 9.0
+		_guarda_sincronizar_hora(true)
+		_guarda_definir_turno_g(0, 2.0, true, 0.0)
 		_zona_teleportar(Vector2(-0.9, 25.3), Vector2(-0.4, 1))
 		_zona_atualizar_interacao()
 		_zona_atualizar_hud()
@@ -29610,23 +29990,53 @@ func _ready() -> void:
 			vg[0], vg[1], vg[2])
 		_zona_teleportar(GUARDA_POS_OESTE + Vector2(0, -1.8),
 			Vector2(0, 1))
+		guarda_prompt_idx = 0
 		_guarda_abrir_dialogo()
 		vg = _cam_jogo(Vector2(-0.6, 27.6), 11.0)
 		await _capturar("291-guarda-dialogo.png",
 			vg[0], vg[1], vg[2])
 		_guarda_fechar_dialogo()
+		# Troca 14:30: azul oeste saúda, verde leste assume.
+		ciclo_hora = 14.5
+		guardas[1]["modo"] = "espera"
+		guardas[1]["pos"] = GUARDA_POS_LESTE
+		_guarda_posicionar_g(1, 0.0)
+		_guarda_definir_turno_g(0, 0.35, true, 0.0)
+		_guarda_iniciar_troca(0, 1)
+		guarda_congelar = false
+		for passo_troca in 20:
+			_guarda_process(0.25)
+		_zona_teleportar(Vector2(-0.9, 24.6), Vector2(0, 1))
+		_zona_atualizar_hud()
+		vg = _cam_jogo(Vector2(-0.9, 26.6), 13.5)
+		await _capturar("294-guardas-troca-turno.png",
+			vg[0], vg[1], vg[2])
+		for passo_troca2 in 20:
+			_guarda_process(0.25)
+		guarda_congelar = true
+		# Verde tarde de serviço.
+		ciclo_hora = 16.0
+		_guarda_sincronizar_hora(true)
+		_guarda_definir_turno_g(1, 2.0, true, 0.0)
+		_zona_teleportar(Vector2(-0.9, 25.3), Vector2(-0.4, 1))
+		_zona_atualizar_hud()
+		vg = _cam_jogo(Vector2(-0.9, 26.6), 11.5)
+		await _capturar("295-guarda-verde-tarde.png",
+			vg[0], vg[1], vg[2])
+		# Bordô noite com tocha.
 		_definir_noite(true)
-		ciclo_hora = 18.6
-		guarda_inicio_pos = GUARDA_POS_OESTE
-		_guarda_definir_ronda(2.0, true, 0.0)
+		ciclo_hora = 23.0
+		_ciclo_aplicar_visual()
+		_guarda_sincronizar_hora(true)
+		_guarda_definir_turno_g(2, 2.0, true, 0.0)
 		_zona_teleportar(Vector2(-0.9, 25.3), Vector2(-0.4, 1))
 		_zona_atualizar_hud()
 		vg = _cam_jogo(Vector2(-0.9, 26.6), 11.5)
 		await _capturar("292-guarda-ronda-tocha.png",
 			vg[0], vg[1], vg[2])
-		ciclo_hora = 22.0
-		guarda_modo = "noite"
-		_guarda_definir_rotina(52.0, true, 0.0)
+		# Azul dormindo em casa (tarde, fora de turno).
+		ciclo_hora = 16.0
+		_guarda_sincronizar_hora(true)
 		_zona_teleportar(GUARDA_POS_PORTA + Vector2(-1.8, 0.3),
 			Vector2(1, 0))
 		_zona_atualizar_interacao()
@@ -29636,6 +30046,7 @@ func _ready() -> void:
 			vg[0], vg[1], vg[2])
 		_definir_noite(false)
 		guarda_congelar = false
+		ciclo_hora = 9.0
 		_zona_reiniciar_estado()
 		print("GUARDA capturas prontas checks=", checks.size(),
 			" falhas=", falhas)

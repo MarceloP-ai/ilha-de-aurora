@@ -1,4 +1,15 @@
 extends Node3D
+## Guardas do Portão em turnos (ordem do Marcelo,
+## 2026-12-24: "Adicione os 2 guardas com troca de
+## turno"): azul manha 06:30-14:30 (NPC nº 5),
+## verde tarde 14:30-22:00 de elmo fechado e
+## lanca+escudo, bordo noite 22:00-06:30 barbudo de
+## besta+aljava, das folhas do ZIP
+## lume_guardas_variantes_png_6_dtc2.zip traduzidas
+## pelo metodo do Nino e auditadas em previa
+## (modelo/texturas 49/49). Armas sempre nas costas,
+## maos livres, cabeca tamanho Nino, sem pescoco.
+## Rotina/troca/dialogo vivem em vilarejo_medieval.gd.
 ## Guarda do Portão — NPC nº 5 (ordem do Marcelo,
 ## 2026-12-24: "Adicione o guarda como NPC nº 5"),
 ## modelo aprovado na prévia isolada
@@ -68,6 +79,19 @@ const VERMELHO_ESCURO := Color(0.44, 0.07, 0.12)
 const FOGO := Color(1.0, 0.48, 0.12)
 const FOGO_CLARO := Color(1.0, 0.78, 0.28)
 
+var variante := "azul"  # azul | verde | bordo
+var tab := AZUL
+var tab_claro := AZUL_CLARO
+var tab_escuro := AZUL_ESCURO
+var pluma_cor := VERMELHO
+var pluma_clara := VERMELHO_CLARO
+var pluma_escura := VERMELHO_ESCURO
+var pele := PELE
+var pele_escura := PELE_ESCURA
+var barba_cor := BARBA
+var barba_escura := BARBA_ESCURA
+var arma_pos := ALABARDA_COSTAS_POS
+var arma_rot := ALABARDA_COSTAS_ROT
 var tronco: Node3D
 var cabeca: Node3D
 var boca: Node3D
@@ -254,6 +278,28 @@ func _pivo(pai: Node, nome: String, pos: Vector3) -> Node3D:
 
 func construir() -> void:
 	var raiz: Node3D = self
+	if variante == "verde":
+		tab = Color(0.06, 0.32, 0.18)
+		tab_claro = Color(0.09, 0.36, 0.20)
+		tab_escuro = Color(0.025, 0.17, 0.095)
+		pluma_cor = Color(0.08, 0.38, 0.22)
+		pluma_clara = Color(0.16, 0.58, 0.32)
+		pluma_escura = Color(0.04, 0.24, 0.14)
+		arma_pos = Vector3(0.16, 0.10, -0.78)
+		arma_rot = Vector3(0.03, 0, 0.46)
+	elif variante == "bordo":
+		tab = Color(0.30, 0.045, 0.095)
+		tab_claro = Color(0.39, 0.07, 0.125)
+		tab_escuro = Color(0.20, 0.03, 0.065)
+		pluma_cor = Color(0.34, 0.045, 0.10)
+		pluma_clara = Color(0.48, 0.08, 0.145)
+		pluma_escura = Color(0.22, 0.03, 0.07)
+		pele = Color(0.70, 0.43, 0.29)
+		pele_escura = Color(0.52, 0.30, 0.20)
+		barba_cor = Color(0.22, 0.14, 0.09)
+		barba_escura = Color(0.13, 0.08, 0.05)
+		arma_pos = Vector3(0.05, 0.04, -0.72)
+		arma_rot = Vector3(0.05, 0, 0.58)
 	# Quadril sob a saia do tabardo, na linha dos NPCs.
 	var quadril: Dictionary = {}
 	_cx(quadril, "calca", Vector3(0, 1.18, 0), Vector3(0.98, 0.40, 0.62), CALCA)
@@ -311,14 +357,14 @@ func construir() -> void:
 	_cx(t, "cota", Vector3(0, 0.31, 0.03), Vector3(0.34, 0.10, 0.10), COTA_ESCURA)
 	# Tabardo frente/costas com barras douradas. Painel
 	# frontal recuado sob o queixo para nao cruzar a barba.
-	_cx(t, "tabardo", Vector3(0, 0.065, 0.385), Vector3(0.92, 0.52, 0.13), AZUL)
-	_cx(t, "tabardo", Vector3(0, 0.065, -0.385), Vector3(0.92, 0.52, 0.13), AZUL_ESCURO)
+	_cx(t, "tabardo", Vector3(0, 0.065, 0.385), Vector3(0.92, 0.52, 0.13), tab)
+	_cx(t, "tabardo", Vector3(0, 0.065, -0.385), Vector3(0.92, 0.52, 0.13), tab_escuro)
 	# Sombra lateral e luz central discretas: volume sem
 	# atlas e dourado menos saturado a noite.
 	for sx in [-1.0, 1.0]:
-		_cx(t, "tabardo", Vector3(sx * 0.385, 0.065, 0.456), Vector3(0.13, 0.50, 0.026), AZUL_ESCURO)
-		_cx(t, "tabardo", Vector3(sx * 0.385, 0.065, -0.456), Vector3(0.13, 0.50, 0.026), AZUL)
-	_cx(t, "tabardo", Vector3(0, 0.065, 0.454), Vector3(0.34, 0.50, 0.022), AZUL_CLARO)
+		_cx(t, "tabardo", Vector3(sx * 0.385, 0.065, 0.456), Vector3(0.13, 0.50, 0.026), tab_escuro)
+		_cx(t, "tabardo", Vector3(sx * 0.385, 0.065, -0.456), Vector3(0.13, 0.50, 0.026), tab)
+	_cx(t, "tabardo", Vector3(0, 0.065, 0.454), Vector3(0.34, 0.50, 0.022), tab_claro)
 	for sz in [-1.0, 1.0]:
 		var z: float = sz * 0.462
 		var ouro: Color = DOURADO if sz > 0.0 else DOURADO_ESCURO
@@ -329,24 +375,44 @@ func construir() -> void:
 	# Correia diagonal UNICA e larga do suporte da
 	# alabarda: cruza o peito atras da coroa, com fivela
 	# clara; nas costas so as alcas do cabo, sem formar X.
-	_cx(t, "couro", Vector3(0.03, 0.09, 0.488), Vector3(1.08, 0.135, 0.028), COURO_ESCURO, Vector3(0, 0, -0.42))
-	_cx(t, "couro", Vector3(-0.002, 0.153, 0.507), Vector3(1.08, 0.028, 0.018), COURO_CLARO, Vector3(0, 0, -0.42))
-	_cx(t, "metal", Vector3(-0.32, 0.215, 0.527), Vector3(0.135, 0.135, 0.035), LATAO, Vector3(0, 0, -0.42))
-	_cx(t, "couro", Vector3(-0.32, 0.215, 0.548), Vector3(0.08, 0.08, 0.025), COURO_ESCURO, Vector3(0, 0, -0.42))
-	# Coroa dourada vazada sobre o azul: base, tres pontas
-	# separadas e gemas azuis; sem placa dourada macica.
-	_cx(t, "tabardo", Vector3(0, 0.035, 0.478), Vector3(0.46, 0.10, 0.035), DOURADO)
-	_cx(t, "tabardo", Vector3(0, -0.025, 0.474), Vector3(0.38, 0.035, 0.035), DOURADO)
-	for px in [-0.17, 0.0, 0.17]:
-		_cx(t, "tabardo", Vector3(px, 0.155, 0.478), Vector3(0.105, 0.17, 0.035), DOURADO)
-		_cx(t, "tabardo", Vector3(px, 0.265, 0.482), Vector3(0.075, 0.075, 0.035), DOURADO, Vector3(0, 0, PI / 4.0))
-		_cx(t, "tabardo", Vector3(px, 0.035, 0.500), Vector3(0.055, 0.055, 0.02), AZUL)
+	var correia_y := 0.09 if variante == "azul" else -0.085
+	var correia_rot := -0.42 if variante == "azul" else -0.28
+	_cx(t, "couro", Vector3(0.03, correia_y, 0.488), Vector3(1.08, 0.135, 0.028), COURO_ESCURO, Vector3(0, 0, correia_rot))
+	_cx(t, "couro", Vector3(-0.002, correia_y + 0.063, 0.507), Vector3(1.08, 0.028, 0.018), COURO_CLARO, Vector3(0, 0, correia_rot))
+	_cx(t, "metal", Vector3(-0.32, correia_y + 0.125, 0.527), Vector3(0.135, 0.135, 0.035), LATAO, Vector3(0, 0, correia_rot))
+	_cx(t, "couro", Vector3(-0.32, correia_y + 0.125, 0.548), Vector3(0.08, 0.08, 0.025), COURO_ESCURO, Vector3(0, 0, correia_rot))
+	if variante == "verde":
+		# Grade/portcullis prateada da folha verde: barras
+		# verticais/horizontais vazadas sobre o verde.
+		for gx in [-0.14, 0.0, 0.14]:
+			_cx(t, "metal", Vector3(gx, 0.16, 0.506), Vector3(0.045, 0.26, 0.03), FERRO)
+			_cx(t, "metal", Vector3(gx, 0.005, 0.510), Vector3(0.055, 0.07, 0.03), FERRO_ESCURO, Vector3(0, 0, PI / 4.0))
+		for gy in [0.24, 0.13]:
+			_cx(t, "metal", Vector3(0, gy, 0.514), Vector3(0.38, 0.04, 0.03), FERRO_ESCURO)
+		_cx(t, "metal", Vector3(0, 0.295, 0.508), Vector3(0.42, 0.05, 0.032), FERRO)
+	elif variante == "bordo":
+		# Torre ameada dourada da folha bordo.
+		_cx(t, "tabardo", Vector3(0, 0.14, 0.506), Vector3(0.27, 0.27, 0.035), DOURADO)
+		_cx(t, "tabardo", Vector3(0, 0.14, 0.526), Vector3(0.16, 0.18, 0.02), tab)
+		for px in [-0.13, 0.0, 0.13]:
+			_cx(t, "tabardo", Vector3(px, 0.305, 0.506), Vector3(0.09, 0.09, 0.035), DOURADO)
+		_cx(t, "tabardo", Vector3(0, 0.065, 0.532), Vector3(0.09, 0.13, 0.02), tab_escuro)
+		_cx(t, "tabardo", Vector3(0, 0.195, 0.532), Vector3(0.055, 0.055, 0.02), DOURADO)
+	else:
+			# Coroa dourada vazada sobre o azul: base, tres pontas
+		# separadas e gemas azuis; sem placa dourada macica.
+		_cx(t, "tabardo", Vector3(0, 0.035, 0.478), Vector3(0.46, 0.10, 0.035), DOURADO)
+		_cx(t, "tabardo", Vector3(0, -0.025, 0.474), Vector3(0.38, 0.035, 0.035), DOURADO)
+		for px in [-0.17, 0.0, 0.17]:
+			_cx(t, "tabardo", Vector3(px, 0.155, 0.478), Vector3(0.105, 0.17, 0.035), DOURADO)
+			_cx(t, "tabardo", Vector3(px, 0.265, 0.482), Vector3(0.075, 0.075, 0.035), DOURADO, Vector3(0, 0, PI / 4.0))
+			_cx(t, "tabardo", Vector3(px, 0.035, 0.500), Vector3(0.055, 0.055, 0.02), tab)
 	# Costas limpas: nenhuma segunda diagonal cruzando o
 	# cabo; o suporte le pelas alcas em volta da alabarda.
 	# Saia do tabardo partida na frente/costas, cota no meio.
 	for sz in [-1.0, 1.0]:
 		for sx in [-1.0, 1.0]:
-			_cx(t, "tabardo", Vector3(sx * 0.29, -0.31, sz * 0.34), Vector3(0.52, 0.38, 0.16), AZUL if sz > 0.0 else AZUL_ESCURO, Vector3(sz * 0.035, 0, sx * 0.025))
+			_cx(t, "tabardo", Vector3(sx * 0.29, -0.31, sz * 0.34), Vector3(0.52, 0.38, 0.16), tab if sz > 0.0 else tab_escuro, Vector3(sz * 0.035, 0, sx * 0.025))
 			_cx(t, "tabardo", Vector3(sx * 0.29, -0.495, sz * 0.355), Vector3(0.54, 0.05, 0.17), DOURADO if sz > 0.0 else DOURADO_ESCURO)
 			_cx(t, "tabardo", Vector3(sx * 0.545, -0.31, sz * 0.34), Vector3(0.045, 0.38, 0.16), DOURADO if sz > 0.0 else DOURADO_ESCURO)
 	# Cinto largo, fivela e bolsa esquerda dele (+x).
@@ -390,38 +456,42 @@ func construir() -> void:
 	cabeca.scale = Vector3(1.112, 1.012, 0.972)
 	var c: Dictionary = {}
 	# Cranio/meio/maxilar escalonados, rosto bem visivel.
-	_cx(c, "pele", Vector3(0, 0.325, -0.04), Vector3(0.78, 0.47, 0.60), PELE)
-	_cx(c, "pele", Vector3(0, 0.175, 0.005), Vector3(0.73, 0.34, 0.58), PELE)
-	_cx(c, "pele", Vector3(0, -0.015, 0.02), Vector3(0.61, 0.27, 0.51), PELE)
-	_cx(c, "pele", Vector3(0, 0.43, 0.235), Vector3(0.65, 0.15, 0.12), PELE, Vector3(0.08, 0, 0))
-	_cx(c, "pele", Vector3(0, 0.40, 0.29), Vector3(0.57, 0.08, 0.08), PELE, Vector3(0.12, 0, 0))
+	_cx(c, "pele", Vector3(0, 0.325, -0.04), Vector3(0.78, 0.47, 0.60), pele)
+	_cx(c, "pele", Vector3(0, 0.175, 0.005), Vector3(0.73, 0.34, 0.58), pele)
+	_cx(c, "pele", Vector3(0, -0.015, 0.02), Vector3(0.61, 0.27, 0.51), pele)
+	_cx(c, "pele", Vector3(0, 0.43, 0.235), Vector3(0.65, 0.15, 0.12), pele, Vector3(0.08, 0, 0))
+	_cx(c, "pele", Vector3(0, 0.40, 0.29), Vector3(0.57, 0.08, 0.08), pele, Vector3(0.12, 0, 0))
 	for sx in [-1.0, 1.0]:
-		_cx(c, "pele", Vector3(sx * 0.33, 0.19, 0.20), Vector3(0.11, 0.18, 0.17), PELE, Vector3(0.05, sx * 0.28, -sx * 0.08))
-		_cx(c, "pele", Vector3(sx * 0.295, -0.01, 0.07), Vector3(0.11, 0.28, 0.37), PELE, Vector3(0.04, 0, 0))
-		_cx(c, "pele", Vector3(sx * 0.31, -0.07, 0.10), Vector3(0.075, 0.16, 0.38), PELE, Vector3(0.12, 0, 0))
-		# Cabelo curto escuro aparecendo sob o capacete.
-		_cx(c, "cabelo", Vector3(sx * 0.385, 0.38, -0.10), Vector3(0.07, 0.28, 0.34), CABELO, Vector3(0.16, 0, -sx * 0.05))
-		_cx(c, "cabelo", Vector3(sx * 0.375, 0.20, -0.20), Vector3(0.065, 0.24, 0.24), CABELO_ESCURO, Vector3(0.24, 0, -sx * 0.04))
-	_cx(c, "cabelo", Vector3(0, 0.24, -0.335), Vector3(0.62, 0.34, 0.09), CABELO, Vector3(-0.08, 0, 0))
+		_cx(c, "pele", Vector3(sx * 0.33, 0.19, 0.20), Vector3(0.11, 0.18, 0.17), pele, Vector3(0.05, sx * 0.28, -sx * 0.08))
+		_cx(c, "pele", Vector3(sx * 0.295, -0.01, 0.07), Vector3(0.11, 0.28, 0.37), pele, Vector3(0.04, 0, 0))
+		_cx(c, "pele", Vector3(sx * 0.31, -0.07, 0.10), Vector3(0.075, 0.16, 0.38), pele, Vector3(0.12, 0, 0))
+		# Cabelo curto sob o capacete; no elmo fechado verde
+		# nada de cabelo exposto atras da placa facial.
+		if variante != "verde":
+			_cx(c, "cabelo", Vector3(sx * 0.385, 0.38, -0.10), Vector3(0.07, 0.28, 0.34), CABELO, Vector3(0.16, 0, -sx * 0.05))
+			_cx(c, "cabelo", Vector3(sx * 0.375, 0.20, -0.20), Vector3(0.065, 0.24, 0.24), CABELO_ESCURO, Vector3(0.24, 0, -sx * 0.04))
+	if variante != "verde":
+		_cx(c, "cabelo", Vector3(0, 0.24, -0.335), Vector3(0.62, 0.34, 0.09), CABELO, Vector3(-0.08, 0, 0))
 	# Nariz avancado; protecao nasal fica entre os olhos
 	# e termina acima da ponta, sem cobrir o rosto.
 	_cx(c, "pele", Vector3(0, 0.365, 0.33), Vector3(0.075, 0.20, 0.10), NARIZ, Vector3(0.18, 0, 0))
 	_cx(c, "pele", Vector3(0, 0.265, 0.395), Vector3(0.10, 0.11, 0.11), NARIZ, Vector3(0.12, 0, 0))
 	_cx(c, "pele", Vector3(0, 0.225, 0.41), Vector3(0.135, 0.045, 0.075), NARIZ)
 	for sx in [-1.0, 1.0]:
-		_cx(c, "pele", Vector3(sx * 0.038, 0.208, 0.428), Vector3(0.022, 0.016, 0.02), PELE_ESCURA)
+		_cx(c, "pele", Vector3(sx * 0.038, 0.208, 0.428), Vector3(0.022, 0.016, 0.02), pele_escura)
 	# Folha sem barba: restolho em faixa fina e continua
 	# seguindo o maxilar, sem tabuas separadas; boca e
 	# queixo de pele continuam visiveis.
-	for sx in [-1.0, 1.0]:
-		_cx(c, "barba", Vector3(sx * 0.315, -0.045, 0.10), Vector3(0.045, 0.085, 0.30), BARBA, Vector3(0.04, sx * 0.06, sx * 0.04))
-		_cx(c, "barba", Vector3(sx * 0.275, -0.088, 0.25), Vector3(0.10, 0.042, 0.16), BARBA, Vector3(0.03, sx * 0.28, sx * 0.10))
-		_cx(c, "barba", Vector3(sx * 0.175, -0.112, 0.335), Vector3(0.17, 0.038, 0.085), BARBA_ESCURA, Vector3(0.02, sx * 0.14, sx * 0.07))
-		_cx(c, "barba", Vector3(sx * 0.065, -0.125, 0.372), Vector3(0.13, 0.034, 0.065), BARBA, Vector3(0.01, sx * 0.05, sx * 0.03))
-	_cx(c, "barba", Vector3(0, -0.132, 0.382), Vector3(0.11, 0.032, 0.055), BARBA_ESCURA)
-	_cx(c, "pele", Vector3(0, 0.045, 0.39), Vector3(0.24, 0.10, 0.09), PELE)
-	_cx(c, "pele", Vector3(0, -0.01, 0.405), Vector3(0.14, 0.045, 0.07), PELE)
-	_cx(c, "pele", Vector3(0, -0.185, 0.02), Vector3(0.36, 0.09, 0.28), PELE_ESCURA)
+	for sx in ([-1.0, 1.0] if variante != "verde" else []):
+		_cx(c, "barba", Vector3(sx * 0.315, -0.045, 0.10), Vector3(0.045, 0.085, 0.30), barba_cor, Vector3(0.04, sx * 0.06, sx * 0.04))
+		_cx(c, "barba", Vector3(sx * 0.275, -0.088, 0.25), Vector3(0.10, 0.042, 0.16), barba_cor, Vector3(0.03, sx * 0.28, sx * 0.10))
+		_cx(c, "barba", Vector3(sx * 0.175, -0.112, 0.335), Vector3(0.17, 0.038, 0.085), barba_escura, Vector3(0.02, sx * 0.14, sx * 0.07))
+		_cx(c, "barba", Vector3(sx * 0.065, -0.125, 0.372), Vector3(0.13, 0.034, 0.065), barba_cor, Vector3(0.01, sx * 0.05, sx * 0.03))
+	if variante != "verde":
+		_cx(c, "barba", Vector3(0, -0.132, 0.382), Vector3(0.11, 0.032, 0.055), barba_escura)
+	_cx(c, "pele", Vector3(0, 0.045, 0.39), Vector3(0.24, 0.10, 0.09), pele)
+	_cx(c, "pele", Vector3(0, -0.01, 0.405), Vector3(0.14, 0.045, 0.07), pele)
+	_cx(c, "pele", Vector3(0, -0.185, 0.02), Vector3(0.36, 0.09, 0.28), pele_escura)
 	# Capacete em degraus: aba, faixa rebitada, cupula,
 	# crista central, nasal, protecoes de bochecha/nuca.
 	_cx(c, "metal", Vector3(0, 0.462, -0.01), Vector3(1.008, 0.055, 0.87), FERRO_ESCURO)
@@ -448,6 +518,11 @@ func construir() -> void:
 	# Pluma vermelha em crista frente-costas, degraus
 	# subindo no centro e caindo na nuca como na folha.
 	var pluma := [
+		[0.12, 0.705, 0.22, 0.16, 0.23, 0.20],
+		[0.0, 0.735, 0.26, 0.18, 0.28, 0.0],
+		[-0.12, 0.720, 0.23, 0.17, 0.25, -0.20],
+		[-0.22, 0.675, 0.17, 0.15, 0.19, -0.38],
+	] if variante == "verde" else [
 		[0.21, 0.690, 0.125, 0.13, 0.16, 0.24],
 		[0.10, 0.725, 0.14, 0.16, 0.18, 0.12],
 		[-0.02, 0.745, 0.15, 0.175, 0.19, 0.0],
@@ -458,13 +533,51 @@ func construir() -> void:
 	]
 	for i in pluma.size():
 		var p: Array = pluma[i]
-		var tom: Color = VERMELHO_CLARO if i in [1, 2, 3] else VERMELHO
+		var tom: Color = pluma_clara if i in [1, 2, 3] else pluma_cor
 		_cx(c, "pluma", Vector3(0, float(p[1]), float(p[0])), Vector3(float(p[2]), float(p[3]), float(p[4])), tom, Vector3(float(p[5]), 0, 0))
 		# Sombra lateral fina e crista clara: volume em
 		# degraus, sem bloco unico de frente/perfil.
-		_cx(c, "pluma", Vector3(float(p[2]) * 0.34, float(p[1]) - 0.022, float(p[0]) - 0.010), Vector3(0.030, float(p[3]) * 0.78, float(p[4]) * 0.78), VERMELHO_ESCURO, Vector3(float(p[5]), 0, 0.07))
+		_cx(c, "pluma", Vector3(float(p[2]) * 0.34, float(p[1]) - 0.022, float(p[0]) - 0.010), Vector3(0.030, float(p[3]) * 0.78, float(p[4]) * 0.78), pluma_escura, Vector3(float(p[5]), 0, 0.07))
 		if i in [1, 2, 3]:
-			_cx(c, "pluma", Vector3(-0.018, float(p[1]) + float(p[3]) * 0.34, float(p[0]) + 0.012), Vector3(0.055, 0.045, float(p[4]) * 0.72), VERMELHO_CLARO, Vector3(float(p[5]), 0, -0.05))
+			_cx(c, "pluma", Vector3(-0.018, float(p[1]) + float(p[3]) * 0.34, float(p[0]) + 0.012), Vector3(0.055, 0.045, float(p[4]) * 0.72), pluma_clara, Vector3(float(p[5]), 0, -0.05))
+	if variante == "verde":
+		# Elmo fechado da folha: placa frontal em segmentos
+		# com fendas de visao escuras e furos de respiro;
+		# olhos/palpebras seguem atras das fendas.
+		_cx(c, "metal", Vector3(0, 0.455, 0.385), Vector3(0.86, 0.17, 0.09), FERRO)
+		_cx(c, "metal", Vector3(0, 0.455, 0.438), Vector3(0.10, 0.20, 0.035), FERRO_CLARO)
+		for sx in [-1.0, 1.0]:
+			_cx(c, "metal", Vector3(sx * 0.335, 0.345, 0.395), Vector3(0.19, 0.075, 0.08), FERRO)
+			_cx(c, "metal", Vector3(sx * 0.165, 0.345, 0.382), Vector3(0.24, 0.095, 0.035), FERRO_ESCURO)
+			_cx(c, "metal", Vector3(sx * 0.20, 0.175, 0.405), Vector3(0.44, 0.27, 0.075), FERRO, Vector3(0.05, sx * 0.10, 0))
+			_cx(c, "metal", Vector3(sx * 0.43, 0.20, 0.08), Vector3(0.07, 0.42, 0.52), FERRO)
+			for hx in [0.10, 0.19, 0.28]:
+				_cx(c, "metal", Vector3(sx * hx, 0.13, 0.452), Vector3(0.028, 0.11, 0.025), FERRO_ESCURO)
+		_cx(c, "metal", Vector3(0, 0.30, 0.42), Vector3(0.09, 0.10, 0.06), FERRO_CLARO)
+		_cx(c, "metal", Vector3(0, 0.015, 0.41), Vector3(0.62, 0.13, 0.08), FERRO, Vector3(0.10, 0, 0))
+		_cx(c, "metal", Vector3(0, -0.01, 0.435), Vector3(0.42, 0.17, 0.05), FERRO)
+		_cx(c, "metal", Vector3(0, -0.085, 0.335), Vector3(0.48, 0.11, 0.08), FERRO_ESCURO, Vector3(0.16, 0, 0))
+		_cx(c, "metal", Vector3(0, -0.140, 0.285), Vector3(0.58, 0.13, 0.10), FERRO, Vector3(0.22, 0, 0))
+		for sx in [-1.0, 1.0]:
+			_cx(c, "metal", Vector3(sx * 0.30, -0.085, 0.22), Vector3(0.16, 0.19, 0.30), FERRO_ESCURO, Vector3(0.10, sx * 0.25, 0))
+		_cx(c, "metal", Vector3(0, 0.20, 0.452), Vector3(0.055, 0.34, 0.03), FERRO_CLARO)
+		_cx(c, "metal", Vector3(0, 0.22, -0.445), Vector3(0.70, 0.38, 0.05), FERRO)
+		_cx(c, "metal", Vector3(0, 0.22, -0.475), Vector3(0.10, 0.30, 0.03), FERRO_ESCURO)
+	elif variante == "bordo":
+		# Kettle da folha: faixa/crista douradas sobre a aba
+		# (largura travada na cabeca do Nino) e barba cheia
+		# no maxilar com boca em abertura de pele.
+		_cx(c, "metal", Vector3(0, 0.492, -0.01), Vector3(0.99, 0.045, 0.85), DOURADO_ESCURO)
+		_cx(c, "metal", Vector3(0, 0.545, 0.395), Vector3(0.88, 0.055, 0.05), DOURADO)
+		_cx(c, "metal", Vector3(0, 0.63, -0.03), Vector3(0.12, 0.30, 0.66), DOURADO)
+		_cx(c, "metal", Vector3(0, 0.65, 0.33), Vector3(0.10, 0.24, 0.06), DOURADO)
+		for sx in [-1.0, 1.0]:
+			_cx(c, "metal", Vector3(sx * 0.448, 0.24, 0.02), Vector3(0.035, 0.34, 0.42), DOURADO_ESCURO)
+			_cx(c, "barba", Vector3(sx * 0.305, -0.01, 0.15), Vector3(0.13, 0.20, 0.30), barba_cor, Vector3(0.05, sx * 0.10, sx * 0.08))
+			_cx(c, "barba", Vector3(sx * 0.20, -0.06, 0.32), Vector3(0.23, 0.14, 0.13), barba_cor, Vector3(0.04, sx * 0.22, sx * 0.14))
+			_cx(c, "barba", Vector3(sx * 0.10, -0.025, 0.42), Vector3(0.13, 0.04, 0.06), barba_escura, Vector3(0, sx * 0.08, -sx * 0.14))
+		_cx(c, "barba", Vector3(0, -0.11, 0.33), Vector3(0.30, 0.09, 0.12), barba_cor, Vector3(0.06, 0, 0))
+		_cx(c, "barba", Vector3(0, -0.14, 0.26), Vector3(0.18, 0.07, 0.14), barba_escura, Vector3(0.16, 0, 0))
 	_fundir(c, cabeca, "CabecaMalha")
 	# Sobrancelhas firmes, nao bravas; dois olhos grandes
 	# com pupila/palpebra proprias para piscar/olhar.
@@ -491,8 +604,8 @@ func construir() -> void:
 		_fundir(brilho_l, pup, "BrilhoMalha")
 		var pal := _pivo(olho, "Palpebra", Vector3(0, 0.088, 0.040))
 		var pal_l: Dictionary = {}
-		_cx(pal_l, "pele", Vector3.ZERO, Vector3(0.16, 0.20, 0.045), PELE)
-		_cx(pal_l, "pele", Vector3(0, -0.106, 0.012), Vector3(0.152, 0.025, 0.04), PELE_ESCURA)
+		_cx(pal_l, "pele", Vector3.ZERO, Vector3(0.16, 0.20, 0.045), pele)
+		_cx(pal_l, "pele", Vector3(0, -0.106, 0.012), Vector3(0.152, 0.025, 0.04), pele_escura)
 		_fundir(pal_l, pal, "PalpebraMalha")
 		pal.scale = Vector3(1.0, 0.12, 1.0)
 		olhos.append(olho)
@@ -504,6 +617,8 @@ func construir() -> void:
 	for sx in [-1.0, 1.0]:
 		_cx(boca_l, "pele", Vector3(sx * 0.088, 0.018, -0.006), Vector3(0.07, 0.024, 0.035), BOCA, Vector3(0, sx * 0.10, -sx * 0.16))
 	_fundir(boca_l, boca, "BocaMalha")
+	if variante == "verde":
+		boca.visible = false
 	# Bracos: manga de cota, antebraco de pele, braca de
 	# couro com placas e luva sem dedos.
 	var bracos: Array = []
@@ -518,11 +633,14 @@ func construir() -> void:
 		for i in 2:
 			_cx(superior, "cota", Vector3(0, -0.16 - float(i) * 0.16, 0.215), Vector3(0.28, 0.028, 0.018), COTA_CLARA, Vector3(0, 0, 0.50))
 			_cx(superior, "cota", Vector3(0, -0.16 - float(i) * 0.16, 0.223), Vector3(0.28, 0.028, 0.018), COTA_ESCURA, Vector3(0, 0, -0.50))
+		if variante != "azul":
+			_cx(superior, "tabardo", Vector3(0, -0.30, 0), Vector3(0.34, 0.16, 0.43), tab)
+			_cx(superior, "tabardo", Vector3(0, -0.215, 0.01), Vector3(0.36, 0.035, 0.45), DOURADO)
 		_fundir(superior, braco, "BracoSuperior")
 		var antebraco := _pivo(braco, "Antebraco", Vector3(0, -0.52, 0))
 		var inferior: Dictionary = {}
-		_cx(inferior, "pele", Vector3(0, -0.11, 0), Vector3(0.33, 0.26, 0.36), PELE)
-		_cx(inferior, "pele", Vector3(lado * 0.142, -0.12, 0.02), Vector3(0.06, 0.22, 0.28), PELE_ESCURA)
+		_cx(inferior, "pele", Vector3(0, -0.11, 0), Vector3(0.33, 0.26, 0.36), pele)
+		_cx(inferior, "pele", Vector3(lado * 0.142, -0.12, 0.02), Vector3(0.06, 0.22, 0.28), pele_escura)
 		_cx(inferior, "couro", Vector3(0, -0.27, 0), Vector3(0.35, 0.22, 0.38), COURO)
 		_cx(inferior, "couro", Vector3(0, -0.17, 0), Vector3(0.41, 0.07, 0.45), COURO_ESCURO)
 		_cx(inferior, "couro", Vector3(0, -0.37, 0), Vector3(0.41, 0.07, 0.45), COURO_ESCURO)
@@ -536,9 +654,9 @@ func construir() -> void:
 		_cx(mao_l, "couro", Vector3(0, -0.07, 0), Vector3(0.32, 0.25, 0.29), COURO_ESCURO)
 		_cx(mao_l, "metal", Vector3(0, -0.04, 0.155), Vector3(0.20, 0.13, 0.035), FERRO)
 		for i in 4:
-			_cx(mao_l, "pele", Vector3(-0.098 + float(i) * 0.065, -0.18, 0.10), Vector3(0.056, 0.16, 0.075), PELE)
-			_cx(mao_l, "pele", Vector3(-0.098 + float(i) * 0.065, -0.275, 0.09), Vector3(0.052, 0.045, 0.07), PELE_ESCURA)
-		_cx(mao_l, "pele", Vector3(-lado * 0.16, -0.12, 0.07), Vector3(0.085, 0.20, 0.09), PELE, Vector3(0.30, 0, lado * 0.40))
+			_cx(mao_l, "pele", Vector3(-0.098 + float(i) * 0.065, -0.18, 0.10), Vector3(0.056, 0.16, 0.075), pele)
+			_cx(mao_l, "pele", Vector3(-0.098 + float(i) * 0.065, -0.275, 0.09), Vector3(0.052, 0.045, 0.07), pele_escura)
+		_cx(mao_l, "pele", Vector3(-lado * 0.16, -0.12, 0.07), Vector3(0.085, 0.20, 0.09), pele, Vector3(0.30, 0, lado * 0.40))
 		_fundir(mao_l, mao, "MaoMalha")
 		bracos.append(braco)
 		antebracos.append(antebraco)
@@ -549,59 +667,134 @@ func construir() -> void:
 	antebraco_esq = antebracos[1]
 	mao_dir = maos[0]
 	mao_esq = maos[1]
-	# Alabarda unica sempre diagonal nas costas (ordem do
+	# Arma unica sempre diagonal nas costas (ordem do
 	# Marcelo), presa por correia/alcas; maos livres.
-	alabarda = _pivo(tronco, "Alabarda", ALABARDA_COSTAS_POS)
-	alabarda.rotation = ALABARDA_COSTAS_ROT
-	var al: Dictionary = {}
-	_cx(al, "madeira", Vector3(0, 0.30, 0), Vector3(0.085, 2.05, 0.085), MADEIRA)
-	_cx(al, "madeira", Vector3(0, -0.72, 0), Vector3(0.10, 0.12, 0.10), MADEIRA_ESCURA)
-	_cx(al, "metal", Vector3(0, -0.80, 0), Vector3(0.11, 0.08, 0.11), FERRO_ESCURO)
-	_cx(al, "couro", Vector3(0, -0.02, 0), Vector3(0.115, 0.34, 0.115), COURO_ESCURO)
-	for yy in [0.58, 0.88, 1.12]:
-		_cx(al, "metal", Vector3(0, yy, 0), Vector3(0.115, 0.07, 0.115), FERRO_ESCURO)
-	# Cabeca da alabarda: soquete escuro, ponta de lanca
-	# separada e lamina em crescente de um so corpo, com
-	# fio claro seguindo o arco externo e gancho oposto.
-	_cx(al, "metal", Vector3(0, 1.30, 0), Vector3(0.13, 0.34, 0.068), FERRO_ESCURO)
-	_cx(al, "metal", Vector3(0, 1.50, 0.016), Vector3(0.085, 0.20, 0.055), FERRO)
-	_cx(al, "metal", Vector3(0, 1.65, 0.024), Vector3(0.055, 0.20, 0.045), FERRO_CLARO)
-	_cx(al, "metal", Vector3(0, 1.79, 0.034), Vector3(0.028, 0.14, 0.030), FERRO_CLARO, Vector3(0, 0, 0.02))
-	# Corpo crescente: segmentos sobrepostos do mesmo tom,
-	# ponta superior, bojo central e ponta inferior.
-	var lamina := [
-		[-0.22, 1.45, 0.38, 0.20, 0.38],
-		[-0.27, 1.34, 0.36, 0.22, 0.16],
-		[-0.29, 1.22, 0.34, 0.24, -0.05],
-		[-0.26, 1.10, 0.36, 0.22, -0.28],
-		[-0.20, 1.02, 0.34, 0.18, -0.45],
-	]
-	for i in lamina.size():
-		var seg: Array = lamina[i]
-		# Planos escalonados em z: crescente unico sem
-		# faces frontais/traseiras coplanares entre segmentos.
-		_cx(al, "metal", Vector3(float(seg[0]), float(seg[1]), -0.0225 + float(i) * 0.0075), Vector3(float(seg[2]), float(seg[3]), 0.046), FERRO, Vector3(0, 0, float(seg[4])))
-	# Fio claro continuo no arco externo, tangente a curva.
-	var fio := [
-		[-0.34, 1.49, 0.17, 0.045, 0.65],
-		[-0.41, 1.35, 0.19, 0.045, 0.25],
-		[-0.42, 1.21, 0.19, 0.045, -0.25],
-		[-0.37, 1.08, 0.17, 0.045, -0.65],
-	]
-	for i in fio.size():
-		var seg: Array = fio[i]
-		_cx(al, "metal", Vector3(float(seg[0]), float(seg[1]), 0.0185 + float(i) * 0.007), Vector3(float(seg[2]), float(seg[3]), 0.030), FERRO_CLARO, Vector3(0, 0, float(seg[4])))
-	_cx(al, "metal", Vector3(0.16, 1.34, 0), Vector3(0.22, 0.09, 0.055), FERRO_ESCURO, Vector3(0, 0, -0.24))
-	_cx(al, "metal", Vector3(0.25, 1.24, 0), Vector3(0.075, 0.20, 0.05), FERRO, Vector3(0, 0, -0.32))
-	_fundir(al, alabarda, "AlabardaMalha")
-	# Alcas de couro em volta do cabo + ligacao as costas,
-	# nos pontos do cabo em coordenadas do tronco.
-	var sup: Dictionary = {}
-	for centro_alca in [Vector3(0.294, -0.284, -0.70), Vector3(-0.153, 0.498, -0.70)]:
-		_cx(sup, "couro", centro_alca, Vector3(0.20, 0.11, 0.17), COURO_ESCURO, Vector3(0, 0, 0.52))
-		_cx(sup, "couro", Vector3(centro_alca.x, centro_alca.y, -0.56), Vector3(0.13, 0.09, 0.22), COURO, Vector3(0, 0, 0.52))
-		_cx(sup, "metal", Vector3(centro_alca.x, centro_alca.y, -0.795), Vector3(0.07, 0.07, 0.03), LATAO, Vector3(0, 0, 0.52))
-	_fundir(sup, tronco, "SuporteAlabarda")
+	# Azul: alabarda. Verde: lanca com flamula + escudo.
+	# Bordo: besta + aljava de virotes.
+	alabarda = _pivo(tronco, "ArmaCostas", arma_pos)
+	alabarda.rotation = arma_rot
+	if variante == "verde":
+		var lv: Dictionary = {}
+		# Escudo de tabuas nas costas, sob a lanca.
+		for i in 4:
+			var px := -0.30 + float(i) * 0.20
+			_cx(lv, "madeira", Vector3(px, 0.12, 0.14), Vector3(0.19, 1.08, 0.07), MADEIRA if i % 2 == 0 else MADEIRA_ESCURA)
+		for by in [0.52, 0.12, -0.28]:
+			_cx(lv, "metal", Vector3(0, by, 0.095), Vector3(0.84, 0.10, 0.05), FERRO_ESCURO)
+			for rx in [-0.34, -0.12, 0.12, 0.34]:
+				_cx(lv, "metal", Vector3(rx, by, 0.065), Vector3(0.05, 0.05, 0.035), LATAO)
+		for sx in [-1.0, 1.0]:
+			_cx(lv, "metal", Vector3(sx * 0.42, 0.12, 0.12), Vector3(0.07, 1.14, 0.09), FERRO)
+		_cx(lv, "metal", Vector3(0, 0.68, 0.12), Vector3(0.88, 0.08, 0.09), FERRO)
+		_cx(lv, "metal", Vector3(0, -0.44, 0.12), Vector3(0.88, 0.08, 0.09), FERRO_ESCURO)
+		_cx(lv, "tabardo", Vector3(0, 0.12, 0.085), Vector3(0.80, 0.20, 0.04), tab)
+		_cx(lv, "metal", Vector3(0, 0.12, 0.05), Vector3(0.20, 0.20, 0.06), FERRO_CLARO, Vector3(0, 0, PI / 4.0))
+		# Lanca diagonal sobre o escudo, ponta com espigoes
+		# laterais e flamula verde/dourada da folha.
+		_cx(lv, "madeira", Vector3(0, 0.12, 0), Vector3(0.085, 2.15, 0.085), MADEIRA)
+		_cx(lv, "metal", Vector3(0, -0.98, 0), Vector3(0.11, 0.10, 0.11), FERRO_ESCURO)
+		for yy in [0.92, 1.16]:
+			_cx(lv, "metal", Vector3(0, yy, 0), Vector3(0.12, 0.07, 0.12), FERRO_ESCURO)
+		_cx(lv, "metal", Vector3(0, 1.32, 0), Vector3(0.13, 0.28, 0.07), FERRO)
+		_cx(lv, "metal", Vector3(0, 1.52, 0.01), Vector3(0.085, 0.22, 0.055), FERRO_CLARO)
+		_cx(lv, "metal", Vector3(0, 1.68, 0.02), Vector3(0.035, 0.18, 0.04), FERRO_CLARO)
+		for sx in [-1.0, 1.0]:
+			_cx(lv, "metal", Vector3(sx * 0.17, 1.24, 0), Vector3(0.24, 0.06, 0.05), FERRO, Vector3(0, 0, sx * 0.18))
+			_cx(lv, "metal", Vector3(sx * 0.30, 1.28, 0.01), Vector3(0.09, 0.09, 0.045), FERRO_CLARO, Vector3(0, 0, PI / 4.0))
+		_cx(lv, "tabardo", Vector3(-0.26, 1.02, -0.02), Vector3(0.42, 0.20, 0.035), tab, Vector3(0, 0, 0.10))
+		_cx(lv, "tabardo", Vector3(-0.26, 0.905, -0.012), Vector3(0.42, 0.045, 0.035), DOURADO, Vector3(0, 0, 0.10))
+		_cx(lv, "tabardo", Vector3(-0.58, 0.94, -0.030), Vector3(0.16, 0.20, 0.035), tab_escuro, Vector3(0, 0, 0.38))
+		_cx(lv, "tabardo", Vector3(-0.56, 0.79, -0.015), Vector3(0.14, 0.16, 0.035), tab, Vector3(0, 0, -0.25))
+		_fundir(lv, alabarda, "ArmaCostasMalha")
+		var supv: Dictionary = {}
+		for centro_alca in [Vector3(0.36, -0.30, -0.66), Vector3(-0.10, 0.52, -0.66)]:
+			_cx(supv, "couro", centro_alca, Vector3(0.20, 0.11, 0.17), COURO_ESCURO, Vector3(0, 0, 0.46))
+			_cx(supv, "couro", Vector3(centro_alca.x, centro_alca.y, -0.52), Vector3(0.13, 0.09, 0.22), COURO, Vector3(0, 0, 0.46))
+			_cx(supv, "metal", Vector3(centro_alca.x, centro_alca.y, -0.765), Vector3(0.07, 0.07, 0.03), LATAO, Vector3(0, 0, 0.46))
+		_fundir(supv, tronco, "SuporteArma")
+	elif variante == "bordo":
+		var lb: Dictionary = {}
+		# Besta diagonal nas costas: coronha, arco curvo em
+		# segmentos, corda, gatilho e estribo.
+		_cx(lb, "madeira", Vector3(0, 0.18, 0), Vector3(0.17, 1.55, 0.14), MADEIRA)
+		_cx(lb, "madeira", Vector3(0, 0.72, 0.01), Vector3(0.13, 0.55, 0.10), MADEIRA)
+		_cx(lb, "madeira", Vector3(0, -0.48, 0), Vector3(0.20, 0.34, 0.15), MADEIRA)
+		_cx(lb, "metal", Vector3(0, 0.30, -0.085), Vector3(0.09, 0.34, 0.045), FERRO)
+		_cx(lb, "metal", Vector3(0, -0.18, -0.09), Vector3(0.07, 0.20, 0.04), FERRO_ESCURO, Vector3(0, 0, 0.25))
+		_cx(lb, "metal", Vector3(0, -0.72, 0), Vector3(0.24, 0.06, 0.10), FERRO_ESCURO)
+		for sx in [-1.0, 1.0]:
+			_cx(lb, "metal", Vector3(sx * 0.21, 0.98, 0), Vector3(0.36, 0.10, 0.075), FERRO_ESCURO, Vector3(0, 0, -sx * 0.16))
+			_cx(lb, "metal", Vector3(sx * 0.48, 0.90, 0.01), Vector3(0.32, 0.09, 0.07), FERRO, Vector3(0, 0, -sx * 0.48))
+			_cx(lb, "metal", Vector3(sx * 0.65, 0.73, 0.02), Vector3(0.22, 0.08, 0.065), FERRO_ESCURO, Vector3(0, 0, -sx * 0.85))
+			# Corda do arco ate a noz/gatilho.
+			_cx(lb, "couro", Vector3(sx * 0.33, 0.62, -0.055), Vector3(0.76, 0.035, 0.035), COURO_CLARO, Vector3(0, 0, sx * 0.62))
+		_cx(lb, "madeira", Vector3(0, 0.62, -0.06), Vector3(0.045, 0.62, 0.045), MADEIRA)
+		_cx(lb, "metal", Vector3(0, 0.95, -0.06), Vector3(0.07, 0.10, 0.05), FERRO_CLARO, Vector3(0, 0, PI / 4.0))
+		# Aljava de virotes no quadril das costas.
+		_cx(lb, "couro", Vector3(0.58, -0.52, 0.10), Vector3(0.24, 0.62, 0.24), COURO, Vector3(0, 0, -0.18))
+		_cx(lb, "couro", Vector3(0.58, -0.24, 0.10), Vector3(0.28, 0.10, 0.28), COURO_ESCURO, Vector3(0, 0, -0.18))
+		_cx(lb, "metal", Vector3(0.58, -0.52, -0.035), Vector3(0.10, 0.12, 0.04), LATAO, Vector3(0, 0, -0.18))
+		for i in 3:
+			var bx := 0.50 + float(i) * 0.08
+			_cx(lb, "madeira", Vector3(bx, -0.02, 0.10), Vector3(0.035, 0.42, 0.035), MADEIRA, Vector3(0, 0, -0.18 + float(i) * 0.07))
+			_cx(lb, "tabardo", Vector3(bx + 0.035, 0.16, 0.10), Vector3(0.09, 0.14, 0.025), tab_claro, Vector3(0, 0, -0.30 + float(i) * 0.07))
+		_fundir(lb, alabarda, "ArmaCostasMalha")
+		var supb: Dictionary = {}
+		for centro_alca in [Vector3(0.30, -0.28, -0.64), Vector3(-0.16, 0.50, -0.64)]:
+			_cx(supb, "couro", centro_alca, Vector3(0.20, 0.11, 0.17), COURO_ESCURO, Vector3(0, 0, 0.58))
+			_cx(supb, "couro", Vector3(centro_alca.x, centro_alca.y, -0.50), Vector3(0.13, 0.09, 0.22), COURO, Vector3(0, 0, 0.58))
+			_cx(supb, "metal", Vector3(centro_alca.x, centro_alca.y, -0.745), Vector3(0.07, 0.07, 0.03), LATAO, Vector3(0, 0, 0.58))
+		_fundir(supb, tronco, "SuporteArma")
+	else:
+		var al: Dictionary = {}
+		_cx(al, "madeira", Vector3(0, 0.30, 0), Vector3(0.085, 2.05, 0.085), MADEIRA)
+		_cx(al, "madeira", Vector3(0, -0.72, 0), Vector3(0.10, 0.12, 0.10), MADEIRA_ESCURA)
+		_cx(al, "metal", Vector3(0, -0.80, 0), Vector3(0.11, 0.08, 0.11), FERRO_ESCURO)
+		_cx(al, "couro", Vector3(0, -0.02, 0), Vector3(0.115, 0.34, 0.115), COURO_ESCURO)
+		for yy in [0.58, 0.88, 1.12]:
+			_cx(al, "metal", Vector3(0, yy, 0), Vector3(0.115, 0.07, 0.115), FERRO_ESCURO)
+		# Cabeca da alabarda: soquete escuro, ponta de lanca
+		# separada e lamina em crescente de um so corpo, com
+		# fio claro seguindo o arco externo e gancho oposto.
+		_cx(al, "metal", Vector3(0, 1.30, 0), Vector3(0.13, 0.34, 0.068), FERRO_ESCURO)
+		_cx(al, "metal", Vector3(0, 1.50, 0.016), Vector3(0.085, 0.20, 0.055), FERRO)
+		_cx(al, "metal", Vector3(0, 1.65, 0.024), Vector3(0.055, 0.20, 0.045), FERRO_CLARO)
+		_cx(al, "metal", Vector3(0, 1.79, 0.034), Vector3(0.028, 0.14, 0.030), FERRO_CLARO, Vector3(0, 0, 0.02))
+		# Corpo crescente: segmentos sobrepostos do mesmo tom,
+		# ponta superior, bojo central e ponta inferior.
+		var lamina := [
+			[-0.22, 1.45, 0.38, 0.20, 0.38],
+			[-0.27, 1.34, 0.36, 0.22, 0.16],
+			[-0.29, 1.22, 0.34, 0.24, -0.05],
+			[-0.26, 1.10, 0.36, 0.22, -0.28],
+			[-0.20, 1.02, 0.34, 0.18, -0.45],
+		]
+		for i in lamina.size():
+			var seg: Array = lamina[i]
+			# Planos escalonados em z: crescente unico sem
+			# faces frontais/traseiras coplanares entre segmentos.
+			_cx(al, "metal", Vector3(float(seg[0]), float(seg[1]), -0.0225 + float(i) * 0.0075), Vector3(float(seg[2]), float(seg[3]), 0.046), FERRO, Vector3(0, 0, float(seg[4])))
+		# Fio claro continuo no arco externo, tangente a curva.
+		var fio := [
+			[-0.34, 1.49, 0.17, 0.045, 0.65],
+			[-0.41, 1.35, 0.19, 0.045, 0.25],
+			[-0.42, 1.21, 0.19, 0.045, -0.25],
+			[-0.37, 1.08, 0.17, 0.045, -0.65],
+		]
+		for i in fio.size():
+			var seg: Array = fio[i]
+			_cx(al, "metal", Vector3(float(seg[0]), float(seg[1]), 0.0185 + float(i) * 0.007), Vector3(float(seg[2]), float(seg[3]), 0.030), FERRO_CLARO, Vector3(0, 0, float(seg[4])))
+		_cx(al, "metal", Vector3(0.16, 1.34, 0), Vector3(0.22, 0.09, 0.055), FERRO_ESCURO, Vector3(0, 0, -0.24))
+		_cx(al, "metal", Vector3(0.25, 1.24, 0), Vector3(0.075, 0.20, 0.05), FERRO, Vector3(0, 0, -0.32))
+		_fundir(al, alabarda, "AlabardaMalha")
+		# Alcas de couro em volta do cabo + ligacao as costas,
+		# nos pontos do cabo em coordenadas do tronco.
+		var sup: Dictionary = {}
+		for centro_alca in [Vector3(0.294, -0.284, -0.70), Vector3(-0.153, 0.498, -0.70)]:
+			_cx(sup, "couro", centro_alca, Vector3(0.20, 0.11, 0.17), COURO_ESCURO, Vector3(0, 0, 0.52))
+			_cx(sup, "couro", Vector3(centro_alca.x, centro_alca.y, -0.56), Vector3(0.13, 0.09, 0.22), COURO, Vector3(0, 0, 0.52))
+			_cx(sup, "metal", Vector3(centro_alca.x, centro_alca.y, -0.795), Vector3(0.07, 0.07, 0.03), LATAO, Vector3(0, 0, 0.52))
+		_fundir(sup, tronco, "SuporteAlabarda")
 	# Tocha da ronda noturna na mao esquerda; so aparece
 	# na pose noite, chama em caixas emissivas.
 	tocha = _pivo(mao_esq, "Tocha", Vector3(0.06, -0.16, 0.12))
@@ -643,8 +836,8 @@ func _pose_base() -> void:
 	for i in pernas.size():
 		pernas[i].rotation = Vector3.ZERO
 		canelas[i].rotation = Vector3.ZERO
-	alabarda.position = ALABARDA_COSTAS_POS
-	alabarda.rotation = ALABARDA_COSTAS_ROT
+	alabarda.position = arma_pos
+	alabarda.rotation = arma_rot
 	chaves.rotation = Vector3.ZERO
 	tocha.visible = false
 	tocha.rotation = Vector3.ZERO
@@ -826,7 +1019,7 @@ func aplicar_pose(estado: String, fase: float,
 				u_deita = 1.0 - smoothstep(0.0, 1.0, clampf(fase, 0.0, 1.0))
 			var mexe := sin(t * 0.42) * 0.025 if estado == "dormir" else 0.0
 			tronco.rotation = Vector3(lerpf(0.10, -1.16, u_deita) + mexe, 0, 0)
-			cabeca.rotation = Vector3(lerpf(0.12, 0.58, u_deita), mexe, 0)
+			cabeca.rotation = Vector3(lerpf(0.12, 0.22, u_deita), mexe, 0)
 			pernas[1].rotation = Vector3(lerpf(-1.34, -1.46, u_deita), 0, 0.05)
 			pernas[0].rotation = Vector3(lerpf(-1.34, -1.42, u_deita), 0, -0.05)
 			canelas[1].rotation = Vector3(lerpf(1.24, 0.58, u_deita), 0, 0)

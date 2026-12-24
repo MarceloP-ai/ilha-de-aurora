@@ -446,6 +446,18 @@ func _run() -> void:
 	_ok(guarda_ok, "GuardaPortao pálpebras fecham a dormir",
 		"2 olhos fechados, tocha apagada")
 	guarda.call("aplicar_pose", "vigia", 0.0, 0.0)
+	# Variantes dos turnos (verde tarde/bordô noite): mesmo
+	# modelo parametrizado, destinos/winding/fundos próprios.
+	for variante_g in [["verde", 14.4, "GuardaVerde"],
+			["bordo", 17.6, "GuardaBordo"]]:
+		var gv := Node3D.new()
+		gv.set_script(load("res://scripts/guarda_portao_modelo.gd"))
+		gv.set("variante", variante_g[0])
+		gv.position = Vector3(float(variante_g[1]), 0, 0)
+		cena.add_child(gv)
+		gv.call("construir")
+		gv.call("aplicar_pose", "vigia", 0.0, 0.0)
+		_personagens[String(variante_g[2])] = gv
 	_personagens["InstrutorTreino"] = inst
 
 

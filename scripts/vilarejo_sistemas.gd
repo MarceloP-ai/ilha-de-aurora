@@ -518,6 +518,8 @@ func _estado_vila() -> Dictionary:
 		"inst_conhecido": vila.inst_conhecido,
 		"inst_aulas": vila.inst_aulas,
 		"guarda_conhecido": vila.guarda_conhecido,
+		"guarda_verde_conhecido": vila.guarda_verde_conhecido,
+		"guarda_bordo_conhecido": vila.guarda_bordo_conhecido,
 		"ordem_mochila": _ordem_mochila.duplicate()}
 
 
@@ -585,8 +587,17 @@ func _aplicar_estado(d: Dictionary) -> void:
 	# conhecer, sem aulas registadas.
 	vila.inst_conhecido = bool(d.get("inst_conhecido", false))
 	vila.inst_aulas = maxi(0, int(d.get("inst_aulas", 0)))
-	# Save v4 antigo sem o Guarda do Portão: por conhecer.
+	# Save v4 antigo sem os Guardas do Portão: por conhecer
+	# (azul legado + verde/bordô dos turnos, migração segura).
 	vila.guarda_conhecido = bool(d.get("guarda_conhecido", false))
+	vila.guarda_verde_conhecido = bool(
+		d.get("guarda_verde_conhecido", false))
+	vila.guarda_bordo_conhecido = bool(
+		d.get("guarda_bordo_conhecido", false))
+	if vila.guardas.size() == 3:
+		vila.guardas[0]["conhecido"] = vila.guarda_conhecido
+		vila.guardas[1]["conhecido"] = vila.guarda_verde_conhecido
+		vila.guardas[2]["conhecido"] = vila.guarda_bordo_conhecido
 	if d.get("peixes_pesos") is Dictionary:
 		vila.zona_peixes_pesos = \
 			(d["peixes_pesos"] as Dictionary).duplicate(true)
