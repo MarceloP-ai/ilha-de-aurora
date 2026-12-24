@@ -517,6 +517,7 @@ func _estado_vila() -> Dictionary:
 		"merc_vendas": vila.merc_vendas,
 		"inst_conhecido": vila.inst_conhecido,
 		"inst_aulas": vila.inst_aulas,
+		"guarda_conhecido": vila.guarda_conhecido,
 		"ordem_mochila": _ordem_mochila.duplicate()}
 
 
@@ -584,6 +585,8 @@ func _aplicar_estado(d: Dictionary) -> void:
 	# conhecer, sem aulas registadas.
 	vila.inst_conhecido = bool(d.get("inst_conhecido", false))
 	vila.inst_aulas = maxi(0, int(d.get("inst_aulas", 0)))
+	# Save v4 antigo sem o Guarda do Portão: por conhecer.
+	vila.guarda_conhecido = bool(d.get("guarda_conhecido", false))
 	if d.get("peixes_pesos") is Dictionary:
 		vila.zona_peixes_pesos = \
 			(d["peixes_pesos"] as Dictionary).duplicate(true)

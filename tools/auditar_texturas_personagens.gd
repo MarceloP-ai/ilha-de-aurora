@@ -1,7 +1,7 @@
 extends SceneTree
 ## Auditoria de texturas/materiais/modelos dos personagens de
 ## produção (ordem do Marcelo, 2026-12-22): Nino, Rui, Dono da
-## Taberna, Dono do Mercado e Instrutor de Treino
+## Taberna, Dono do Mercado, Instrutor de Treino e Guarda do Portão
 ## no mesmo palco, dia e noite.
 ##
 ## Os personagens usam cor chapada por zona (método do Nino),
@@ -428,7 +428,26 @@ func _run() -> void:
 	cena.add_child(inst)
 	inst.call("construir")
 	inst.call("aplicar_pose", "observar", 0.0, 0.0)
+	var guarda := Node3D.new()
+	guarda.set_script(load("res://scripts/guarda_portao_modelo.gd"))
+	guarda.position = Vector3(11.2, 0, 0)
+	cena.add_child(guarda)
+	guarda.call("construir")
+	guarda.call("aplicar_pose", "vigia", 0.0, 0.0)
+	_personagens["GuardaPortao"] = guarda
+	# Guarda: pálpebras dos dois olhos fecham a dormir,
+	# pupilas somem e a tocha apaga fora da ronda.
+	guarda.call("aplicar_pose", "dormir", 0.0, 0.0)
+	var guarda_ok := not (guarda.get("tocha") as Node3D).visible
+	for pal_g in guarda.get("palpebras"):
+		guarda_ok = guarda_ok and (pal_g as Node3D).scale.y > 1.0
+	for pup_g in guarda.get("pupilas"):
+		guarda_ok = guarda_ok and not (pup_g as Node3D).visible
+	_ok(guarda_ok, "GuardaPortao pálpebras fecham a dormir",
+		"2 olhos fechados, tocha apagada")
+	guarda.call("aplicar_pose", "vigia", 0.0, 0.0)
 	_personagens["InstrutorTreino"] = inst
+
 
 	await process_frame
 	nino.call("comecar_de_pe_externo")
@@ -437,7 +456,7 @@ func _run() -> void:
 	nino.set_process(false)
 	rui.rotation = Vector3.ZERO
 	vila.call("_rui_aplicar_pose", "idle", 0.0, 0.0)
-	_raizes = [nino, rui, dono, merc, inst]
+	_raizes = [nino, rui, dono, merc, inst, guarda]
 	# Rótulos/sono/ferramentas de cenário não são textura do corpo.
 	for nome in _personagens:
 		var raiz := _personagens[nome] as Node3D

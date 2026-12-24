@@ -111,7 +111,7 @@ Sessão longa instrumentada: ver `docs/PROVA_APARELHO.md`
 - [ ] Diálogo do mercado não avança objetivo; compra/venda livres
 - [ ] Fecho 17:30: cobre a barraca, tranca a caixa, vai para casa; noite dorme com Zzz à porta
 - [ ] Prompt só em frente à porta quando dorme; insistir reage sem cobrar
-- [ ] Amanhecer: descobre a barraca e volta ao posto; FPS na praça com os 4 NPCs
+- [ ] Amanhecer: descobre a barraca e volta ao posto; FPS na praça com os 5 NPCs
 - [ ] Nino não fica preso nele nem atravessa o NPC
 
 ## Instrutor de Treino (NPC nº 4)
@@ -121,6 +121,15 @@ Sessão longa instrumentada: ver `docs/PROVA_APARELHO.md`
 - [ ] Fecho 17:30: apita, confere suporte, vai para casa; noite dorme com Zzz à porta
 - [ ] Prompt só em frente à porta quando dorme; insistir reage sem cobrar; amanhecer reabre
 - [ ] Nino não fica preso nele nem atravessa o NPC
+
+## Guarda do Portão (NPC nº 5)
+- [ ] Spawn sem prompt aberto; vigia/patrulha/inspeção no portão sem prender spawn/passagem central
+- [ ] Machado/alabarda sempre nas costas (dia, diálogo, ronda, noite); mãos livres, chaves no cinto
+- [ ] Saudação ao passar; diálogo por toque: orientações lugares/treino/fora dos muros grátis, sem pedágio; ✕ Fechar sem cobrar
+- [ ] Espada junto ao portão chama inspeção/aviso, sem punição; Nino não fica preso nele nem atravessa o NPC
+- [ ] Entardecer: ronda com tocha acesa e luz legível; 21:00 confere portão, vai para casa, dorme com Zzz à porta
+- [ ] Prompt só em frente à porta quando dorme; insistir reage sem cobrar; amanhecer volta ao posto e saúda
+- [ ] Cabeça/capacete/pluma sem achatar, sem pescoço; leitura dia/noite a 36 px de HUD
 
 ## Toque e HUD
 - [ ] Joystick, botões do arco e botão de interação respondem
@@ -151,7 +160,7 @@ Sessão longa instrumentada: ver `docs/PROVA_APARELHO.md`
 Resultado: ____ / ____ itens OK. Build testada: commit ________
 
 ## Performance zona inicial (build pós-otimização)
-- [ ] FPS mínimo na praça/mercado dia e noite (4 NPCs, balança)
+- [ ] FPS mínimo na praça/mercado dia e noite (5 NPCs, balança)
 - [ ] FPS no lago/píer com peixes e na catedral dentro/fora
 - [ ] Sem pop-in de casas/props ao andar portão→praça→lago
 - [ ] Sombras presentes e sem corte visível nas bordas do ecrã
