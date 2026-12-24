@@ -510,6 +510,8 @@ func _estado_vila() -> Dictionary:
 		"merc_conhecido": vila.merc_conhecido,
 		"merc_compras": vila.merc_compras,
 		"merc_vendas": vila.merc_vendas,
+		"inst_conhecido": vila.inst_conhecido,
+		"inst_aulas": vila.inst_aulas,
 		"ordem_mochila": _ordem_mochila.duplicate()}
 
 
@@ -571,6 +573,10 @@ func _aplicar_estado(d: Dictionary) -> void:
 	vila.merc_conhecido = bool(d.get("merc_conhecido", false))
 	vila.merc_compras = maxi(0, int(d.get("merc_compras", 0)))
 	vila.merc_vendas = maxi(0, int(d.get("merc_vendas", 0)))
+	# Save v4 antigo sem o Instrutor de Treino: por
+	# conhecer, sem aulas registadas.
+	vila.inst_conhecido = bool(d.get("inst_conhecido", false))
+	vila.inst_aulas = maxi(0, int(d.get("inst_aulas", 0)))
 	if d.get("peixes_pesos") is Dictionary:
 		vila.zona_peixes_pesos = \
 			(d["peixes_pesos"] as Dictionary).duplicate(true)
@@ -599,6 +605,8 @@ func _aplicar_estado(d: Dictionary) -> void:
 		vila._dono_sincronizar_hora(true)
 	if vila.has_method("_merc_sincronizar_hora"):
 		vila._merc_sincronizar_hora(true)
+	if vila.has_method("_inst_sincronizar_hora"):
+		vila._inst_sincronizar_hora(true)
 	vila._zona_atualizar_hud()
 
 

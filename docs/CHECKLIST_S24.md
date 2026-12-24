@@ -108,7 +108,15 @@ Sessão longa instrumentada: ver `docs/PROVA_APARELHO.md`
 - [ ] Diálogo do mercado não avança objetivo; compra/venda livres
 - [ ] Fecho 17:30: cobre a barraca, tranca a caixa, vai para casa; noite dorme com Zzz à porta
 - [ ] Prompt só em frente à porta quando dorme; insistir reage sem cobrar
-- [ ] Amanhecer: descobre a barraca e volta ao posto; FPS na praça com os 3 NPCs
+- [ ] Amanhecer: descobre a barraca e volta ao posto; FPS na praça com os 4 NPCs
+- [ ] Nino não fica preso nele nem atravessa o NPC
+
+## Instrutor de Treino (NPC nº 4)
+- [ ] Cabeça sem achatar/afundar, sem pescoço, barba fora do peito; escala legível dia/noite
+- [ ] Rotina no campo sem prender entrada/lanes; reage a acertos de espada/arco/esquiva
+- [ ] Diálogo por toque: dicas grátis, aula 6◉ uma vez, postura firma a mira; ✕ Fechar sem cobrar
+- [ ] Fecho 17:30: apita, confere suporte, vai para casa; noite dorme com Zzz à porta
+- [ ] Prompt só em frente à porta quando dorme; insistir reage sem cobrar; amanhecer reabre
 - [ ] Nino não fica preso nele nem atravessa o NPC
 
 ## Toque e HUD
@@ -138,7 +146,7 @@ Sessão longa instrumentada: ver `docs/PROVA_APARELHO.md`
 Resultado: ____ / ____ itens OK. Build testada: commit ________
 
 ## Performance zona inicial (build pós-otimização)
-- [ ] FPS mínimo na praça/mercado dia e noite (3 NPCs, balança)
+- [ ] FPS mínimo na praça/mercado dia e noite (4 NPCs, balança)
 - [ ] FPS no lago/píer com peixes e na catedral dentro/fora
 - [ ] Sem pop-in de casas/props ao andar portão→praça→lago
 - [ ] Sombras presentes e sem corte visível nas bordas do ecrã

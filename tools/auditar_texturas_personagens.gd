@@ -1,7 +1,8 @@
 extends SceneTree
 ## Auditoria de texturas/materiais/modelos dos personagens de
 ## produção (ordem do Marcelo, 2026-12-22): Nino, Rui, Dono da
-## Taberna e Dono do Mercado no mesmo palco, dia e noite.
+## Taberna, Dono do Mercado e Instrutor de Treino
+## no mesmo palco, dia e noite.
 ##
 ## Os personagens usam cor chapada por zona (método do Nino),
 ## sem atlas no corpo; por isso a auditoria prova destino e
@@ -150,12 +151,16 @@ func _coplanares(raiz: Node) -> Array:
 				var indices: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
 				var mat := mi.mesh.surface_get_material(s_i) as StandardMaterial3D
 				var cor := mat.albedo_color if mat != null else Color.WHITE
+				var cores_v: PackedColorArray = arr[Mesh.ARRAY_COLOR] \
+					if arr[Mesh.ARRAY_COLOR] != null else PackedColorArray()
 				for t in range(0, indices.size(), 3):
 					var pts: Array = []
 					for k in 3:
 						pts.append(mi.global_transform * verts[indices[t + k]])
 					var n: Vector3 = (mi.global_transform.basis * normais[indices[t]]).normalized()
-					tris.append([pts, n, cor, no.name, tris.size()])
+					var cor_tri := cores_v[indices[t]] \
+						if cores_v.size() == verts.size() else cor
+					tris.append([pts, n, cor_tri, no.name, tris.size()])
 	var grupos: Dictionary = {}
 	for tri in tris:
 		var n: Vector3 = tri[1]
@@ -240,9 +245,18 @@ func _auditar_personagem(nome: String, raiz: Node3D) -> void:
 			var mat := malha.surface_get_material(s) as StandardMaterial3D
 			if mat != null:
 				materiais_vistos[mat.get_instance_id()] = mat
+				var arr_mat := _arrays_malha(malha)
+				var cores_mat: PackedColorArray = \
+					arr_mat[Mesh.ARRAY_COLOR] \
+					if not arr_mat.is_empty() \
+					and arr_mat[Mesh.ARRAY_COLOR] != null \
+					else PackedColorArray()
+				var vertice_ok := not mat.vertex_color_use_as_albedo \
+					or (cores_mat.size() > 0 \
+					and cores_mat[0].a > 0.999)
 				if mat.albedo_texture == null \
 						and not mat.normal_enabled \
-						and not mat.vertex_color_use_as_albedo \
+						and vertice_ok \
 						and mat.albedo_color.a > 0.999 \
 						and mat.transparency \
 							== BaseMaterial3D.TRANSPARENCY_DISABLED \
@@ -408,6 +422,14 @@ func _run() -> void:
 	merc.call("aplicar_pose", "idle", 0.0, 0.0)
 	_personagens["DonoMercado"] = merc
 
+	var inst := Node3D.new()
+	inst.set_script(load("res://scripts/instrutor_treino_modelo.gd"))
+	inst.position = Vector3(8.0, 0, 0)
+	cena.add_child(inst)
+	inst.call("construir")
+	inst.call("aplicar_pose", "observar", 0.0, 0.0)
+	_personagens["InstrutorTreino"] = inst
+
 	await process_frame
 	nino.call("comecar_de_pe_externo")
 	for i in 20:
@@ -415,7 +437,7 @@ func _run() -> void:
 	nino.set_process(false)
 	rui.rotation = Vector3.ZERO
 	vila.call("_rui_aplicar_pose", "idle", 0.0, 0.0)
-	_raizes = [nino, rui, dono, merc]
+	_raizes = [nino, rui, dono, merc, inst]
 	# Rótulos/sono/ferramentas de cenário não são textura do corpo.
 	for nome in _personagens:
 		var raiz := _personagens[nome] as Node3D
@@ -436,6 +458,15 @@ func _run() -> void:
 			str(par[1]) + " pálpebra fecha a dormir",
 			"borda inferior %.3f, fundo do olho %.3f" % [pior, -float(par[2])])
 		modelo.call("aplicar_pose", "idle", 0.0, 0.0)
+	# Instrutor: pálpebra do olho visível fecha a dormir
+	# e a pupila some (o outro olho está no tapa-olho).
+	inst.call("aplicar_pose", "dormir", 0.0, 0.0)
+	var pal_inst := inst.get("palpebra") as Node3D
+	_ok(pal_inst.scale.y > 1.0
+		and not (inst.get("pupila") as Node3D).visible,
+		"InstrutorTreino pálpebra fecha a dormir",
+		"escala %.2f" % pal_inst.scale.y)
+	inst.call("aplicar_pose", "observar", 0.0, 0.0)
 
 	# Export: atlas embutidos dos cenários têm de estar no APK;
 	# personagens não usam atlas, mas o filtro protege o resto.
@@ -453,13 +484,13 @@ func _run() -> void:
 		"%d arquivos .b64.txt cobertos pelo filtro" % atlas)
 
 	# Capturas de conjunto: frente/lado/costas/3/4/noite.
-	var centro := Vector3(0, 1.35, 0)
-	_mirar(centro, Vector3(0, 1.2, 18), 7.4)
+	var centro := Vector3(1.6, 1.35, 0)
+	_mirar(centro, Vector3(0, 1.2, 18), 9.8)
 	await _captura("197-personagens-frente-%s.png" % _sufixo)
 	for raiz_g in _raizes:
 		(raiz_g as Node3D).rotation.y = PI / 2.0
 	await process_frame
-	_mirar(centro, Vector3(0, 1.2, 18), 7.4)
+	_mirar(centro, Vector3(0, 1.2, 18), 9.8)
 	await _captura("198-personagens-lado-%s.png" % _sufixo)
 	for raiz_g in _raizes:
 		(raiz_g as Node3D).rotation.y = PI
@@ -468,9 +499,9 @@ func _run() -> void:
 	for raiz_g in _raizes:
 		(raiz_g as Node3D).rotation.y = 0.0
 	await process_frame
-	_mirar(centro, Vector3(11, 7, 11), 7.4)
+	_mirar(centro, Vector3(11, 7, 11), 9.8)
 	await _captura("200-personagens-tres-quartos-%s.png" % _sufixo)
-	_mirar(centro, Vector3(17, 16, 17), 15.2)
+	_mirar(centro, Vector3(17, 16, 17), 18.5)
 	await _captura("201-personagens-distancia-jogo-%s.png" % _sufixo)
 	# Rostos perto, um a um.
 	var alvos_rosto := {
@@ -478,6 +509,7 @@ func _run() -> void:
 		"Rui": Vector3(-1.6, 2.25, 0),
 		"DonoTaberna": Vector3(1.6, 2.20, 0),
 		"DonoMercado": Vector3(4.8, 2.20, 0),
+		"InstrutorTreino": Vector3(8.0, 2.20, 0),
 	}
 	for nome in alvos_rosto:
 		_mirar(alvos_rosto[nome], Vector3(0.8, 0.45, 7), 1.55)
@@ -487,8 +519,9 @@ func _run() -> void:
 	vila.call("_rui_aplicar_pose", "martelar", 0.45, 0.0)
 	dono.call("aplicar_pose", "caneca", 1.1, 0.0)
 	merc.call("aplicar_pose", "pesar", 0.45, 0.0)
+	inst.call("aplicar_pose", "guarda", 0.45, 0.0)
 	await process_frame
-	_mirar(centro, Vector3(10, 6, 12), 7.4)
+	_mirar(centro, Vector3(10, 6, 12), 9.8)
 	await _captura("203-personagens-poses-%s.png" % _sufixo)
 	merc.call("aplicar_pose", "cobrir", 0.4, 0.0)
 	await process_frame
@@ -503,13 +536,14 @@ func _run() -> void:
 	vila.call("_rui_aplicar_pose", "idle", 0.0, 0.0)
 	dono.call("aplicar_pose", "idle", 0.0, 0.0)
 	merc.call("aplicar_pose", "idle", 0.0, 0.0)
+	inst.call("aplicar_pose", "observar", 0.0, 0.0)
 	_sol.light_energy = 0.22
 	_sol.light_color = Color(0.62, 0.72, 1.0)
 	env.background_color = Color(0.05, 0.09, 0.20)
 	env.ambient_light_color = Color(0.30, 0.38, 0.62)
 	env.ambient_light_energy = 0.55
 	await process_frame
-	_mirar(centro, Vector3(11, 7, 11), 7.4)
+	_mirar(centro, Vector3(11, 7, 11), 9.8)
 	await _captura("205-personagens-noite-%s.png" % _sufixo)
 
 	print("TEXTURAS PERSONAGENS checks=", _checks,

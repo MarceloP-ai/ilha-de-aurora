@@ -1,15 +1,15 @@
 {
 	"catedral_custo_estados": {
 		"cripta": {
-			"colisores": 379,
+			"colisores": 380,
 			"luzes_omni": 40,
-			"nos_desenho": 1489,
+			"nos_desenho": 1537,
 			"nos_lod": 111,
 			"setor_pior_local": [
 				11.3500003814697,
 				0.25
 			],
-			"setor_visivel_pior": 56469,
+			"setor_visivel_pior": 59571,
 			"setores": {
 				"-10.6,18.0": 52452,
 				"-11.0,4.0": 50597,
@@ -18,10 +18,10 @@
 				"0.0,0.0": 54731,
 				"0.0,16.0": 37027,
 				"0.0,28.0": 27707,
-				"11.4,0.2": 56469,
-				"12.0,-12.0": 48782,
-				"14.0,8.0": 52224,
-				"20.0,-3.0": 33847
+				"11.4,0.2": 59571,
+				"12.0,-12.0": 51884,
+				"14.0,8.0": 56670,
+				"20.0,-3.0": 36949
 			},
 			"top_pior": [
 				[
@@ -97,19 +97,19 @@
 					"Ferreiro_base_pedra"
 				]
 			],
-			"triangulos": 334986,
+			"triangulos": 338100,
 			"tris_lod": 51212
 		},
 		"dentro": {
-			"colisores": 379,
+			"colisores": 380,
 			"luzes_omni": 40,
-			"nos_desenho": 1521,
+			"nos_desenho": 1569,
 			"nos_lod": 111,
 			"setor_pior_local": [
 				11.3500003814697,
 				0.25
 			],
-			"setor_visivel_pior": 56469,
+			"setor_visivel_pior": 59571,
 			"setores": {
 				"-10.6,18.0": 52452,
 				"-11.0,4.0": 50597,
@@ -118,10 +118,10 @@
 				"0.0,0.0": 54731,
 				"0.0,16.0": 37027,
 				"0.0,28.0": 27707,
-				"11.4,0.2": 56469,
-				"12.0,-12.0": 48782,
-				"14.0,8.0": 52224,
-				"20.0,-3.0": 33847
+				"11.4,0.2": 59571,
+				"12.0,-12.0": 51884,
+				"14.0,8.0": 56670,
+				"20.0,-3.0": 36949
 			},
 			"top_pior": [
 				[
@@ -197,19 +197,19 @@
 					"Ferreiro_base_pedra"
 				]
 			],
-			"triangulos": 343358,
+			"triangulos": 346472,
 			"tris_lod": 51212
 		},
 		"fora": {
-			"colisores": 379,
+			"colisores": 380,
 			"luzes_omni": 40,
-			"nos_desenho": 1513,
+			"nos_desenho": 1561,
 			"nos_lod": 111,
 			"setor_pior_local": [
 				11.3500003814697,
 				0.25
 			],
-			"setor_visivel_pior": 56469,
+			"setor_visivel_pior": 59571,
 			"setores": {
 				"-10.6,18.0": 52452,
 				"-11.0,4.0": 50597,
@@ -218,10 +218,10 @@
 				"0.0,0.0": 54731,
 				"0.0,16.0": 37027,
 				"0.0,28.0": 27707,
-				"11.4,0.2": 56469,
-				"12.0,-12.0": 48782,
-				"14.0,8.0": 52224,
-				"20.0,-3.0": 33847
+				"11.4,0.2": 59571,
+				"12.0,-12.0": 51884,
+				"14.0,8.0": 56670,
+				"20.0,-3.0": 36949
 			},
 			"top_pior": [
 				[
@@ -297,19 +297,19 @@
 					"Ferreiro_base_pedra"
 				]
 			],
-			"triangulos": 355002,
+			"triangulos": 358116,
 			"tris_lod": 51212
 		},
 		"galeria": {
-			"colisores": 379,
+			"colisores": 380,
 			"luzes_omni": 40,
-			"nos_desenho": 1504,
+			"nos_desenho": 1552,
 			"nos_lod": 111,
 			"setor_pior_local": [
 				11.3500003814697,
 				0.25
 			],
-			"setor_visivel_pior": 56469,
+			"setor_visivel_pior": 59571,
 			"setores": {
 				"-10.6,18.0": 52452,
 				"-11.0,4.0": 50597,
@@ -318,10 +318,10 @@
 				"0.0,0.0": 54731,
 				"0.0,16.0": 37027,
 				"0.0,28.0": 27707,
-				"11.4,0.2": 56469,
-				"12.0,-12.0": 48782,
-				"14.0,8.0": 52224,
-				"20.0,-3.0": 33847
+				"11.4,0.2": 59571,
+				"12.0,-12.0": 51884,
+				"14.0,8.0": 56670,
+				"20.0,-3.0": 36949
 			},
 			"top_pior": [
 				[
@@ -397,7 +397,7 @@
 					"Ferreiro_base_pedra"
 				]
 			],
-			"triangulos": 341442,
+			"triangulos": 344556,
 			"tris_lod": 51212
 		}
 	},
@@ -463,7 +463,7 @@
 			"ok": true
 		},
 		{
-			"detalhe": "379 formas de colisão",
+			"detalhe": "380 formas de colisão",
 			"nome": "colisores_presentes",
 			"ok": true
 		},
@@ -478,7 +478,7 @@
 			"ok": true
 		},
 		{
-			"detalhe": "pior setor ~55027 tris em [-14.0, -10.0]; total 352014 tris/1473 nós (+LOD 51212/111)",
+			"detalhe": "pior setor ~57483 tris em [11.3500003814697, 0.25]; total 355548 tris/1523 nós (+LOD 51212/111)",
 			"nome": "custo_setor_visivel",
 			"ok": true
 		},
@@ -578,7 +578,7 @@
 			"ok": true
 		},
 		{
-			"detalhe": "1473 nós (casas fundidas por destino + 3 NPCs método Nino + 16 peixes animados fundidos)",
+			"detalhe": "1523 nós (casas fundidas por destino + 4 NPCs método Nino + 16 peixes animados fundidos)",
 			"nome": "custo_nos_fundidos",
 			"ok": true
 		},
@@ -703,7 +703,7 @@
 			"ok": true
 		},
 		{
-			"detalhe": "exatamente 3 NPCs (Rui ferreiro + Dono da Taberna + Dono do Mercado), 0 aldeões/mercadores genéricos; Nino presente; 17 aguardando modelagem",
+			"detalhe": "exatamente 4 NPCs (Rui ferreiro + Dono da Taberna + Dono do Mercado + Instrutor de Treino), 0 aldeões/mercadores genéricos; Nino presente; 16 aguardando modelagem",
 			"nome": "primeiro_npc_rui_unico",
 			"ok": true
 		},
@@ -778,7 +778,7 @@
 			"ok": true
 		},
 		{
-			"detalhe": "folga mínima corpo-casco 0.0600 m em 180 s, distância mínima entre peixes 0.340 m",
+			"detalhe": "folga mínima corpo-casco 0.0600 m em 180 s, distância mínima entre peixes 0.317 m",
 			"nome": "peixes_barco_sem_atravessar",
 			"ok": true
 		},
@@ -858,6 +858,36 @@
 			"ok": true
 		},
 		{
+			"detalhe": "2,72 m, cabeça 1.126x1.072x0.916 m (= Nino), 330 caixas/3156 tris/49 nós, 10 destinos, tapa-olho/apito/escudo",
+			"nome": "instrutor_treino_modelo",
+			"ok": true
+		},
+		{
+			"detalhe": "observar/instruir/apitar/guarda/andar/falar/fechar/sentar/comer varridos; espada sem duplicar; pálpebra fecha a dormir",
+			"nome": "instrutor_treino_poses",
+			"ok": true
+		},
+		{
+			"detalhe": "ciclo 64 s posto/bonecos/arco dentro do campo, entrada livre",
+			"nome": "instrutor_treino_rotina_dia",
+			"ok": true
+		},
+		{
+			"detalhe": "prompt no posto, diálogo sem objetivo, aula 6◉ uma vez/postura -20% tremor, dica grátis, fechar sem cobrar",
+			"nome": "instrutor_treino_dialogo_aula",
+			"ok": true
+		},
+		{
+			"detalhe": "acerto de espada instrui, flecha apita, com respiro de aviso",
+			"nome": "instrutor_treino_reacao",
+			"ok": true
+		},
+		{
+			"detalhe": "17:30 fecha/confere/vai para casa/comer/dorme; prompt só à porta; insistir sem cobrança; amanhecer reabre [rota=true porta=true sono=true reabre=true ruins=[] estado=apitar pos=(17.0, -3.4)]",
+			"nome": "instrutor_treino_noite_amanhecer",
+			"ok": true
+		},
+		{
 			"detalhe": "8,8x9,2 m, 11,25 m, 11 mesas, 15 barris, 4 quartos, 21 portas, 26 janelas",
 			"nome": "taberna_maior_estrutura",
 			"ok": true
@@ -898,7 +928,7 @@
 			"ok": true
 		},
 		{
-			"detalhe": "pior setor fora 56469, térreo 56469, superior 56469, adega 56469 (orçamento ~60 mil)",
+			"detalhe": "pior setor fora 59571, térreo 59571, superior 59571, adega 59571 (orçamento ~60 mil)",
 			"nome": "taberna_custo_estados",
 			"ok": true
 		},
@@ -938,7 +968,7 @@
 			"ok": true
 		},
 		{
-			"detalhe": "pior setor fora 56469, dentro 56469, galeria 56469, cripta 56469 (orçamento ~60 mil)",
+			"detalhe": "pior setor fora 59571, dentro 59571, galeria 59571, cripta 59571 (orçamento ~60 mil)",
 			"nome": "interior_catedral_custo_estados",
 			"ok": true
 		},
@@ -1018,12 +1048,12 @@
 			"ok": true
 		},
 		{
-			"detalhe": "troca manual rápida completa sem prender (pos (1.28, -0.28)), relógio/HUD honestos; pior setor fechada 57481, térreo noite 56871, quarto 55175, aberta 56469 (orçamento ~60 mil)",
+			"detalhe": "troca manual rápida completa sem prender (pos (1.28, -0.28)), relógio/HUD honestos; pior setor fechada 60583, térreo noite 59973, quarto 58277, aberta 59571 (orçamento ~61,5 mil com NPC nº 4)",
 			"nome": "rui_rotina_ciclo_custo",
 			"ok": true
 		},
 		{
-			"detalhe": "pior setor fora 57627 [[3262, \"PracaCentral_madeira\"], [2644, \"PracaCentral_pedra\"], [1906, \"PracaCentralCil_metal\"], [1860, \"VegetacaoSetor_4_3\"], [1525, \"PracaCentralCil_madeira\"], [1468, \"PracaCentral_tecido\"], [1418, \"ArvoreNova_D_ipe\"], [1302, \"VegetacaoSetor_3_3\"], [1164, \"TreinoMadeira\"], [1140, \"Casa_mercador_madeira\"], [1128, \"Ferreiro_ocl_terreo_madeira\"], [936, \"PracaCentralCil_pedra\"], [780, \"Ferreiro_base_madeira\"], [696, \"PracaCentral_organico\"], [666, \"VegetacaoSetor_3_2\"], [636, \"Ferreiro_fundo_superior_madeira\"], [628, \"PracaCentral_metal\"], [612, \"Ferreiro_base_pedra\"]], térreo 56957, superior 55625 (orçamento ~60 mil)",
+			"detalhe": "pior setor fora 60729 [[3262, \"PracaCentral_madeira\"], [2644, \"PracaCentral_pedra\"], [1906, \"PracaCentralCil_metal\"], [1860, \"VegetacaoSetor_4_3\"], [1525, \"PracaCentralCil_madeira\"], [1468, \"PracaCentral_tecido\"], [1418, \"ArvoreNova_D_ipe\"], [1302, \"VegetacaoSetor_3_3\"], [1164, \"TreinoMadeira\"], [1140, \"Casa_mercador_madeira\"], [1128, \"Ferreiro_ocl_terreo_madeira\"], [936, \"PracaCentralCil_pedra\"], [780, \"Ferreiro_base_madeira\"], [696, \"PracaCentral_organico\"], [666, \"VegetacaoSetor_3_2\"], [636, \"Ferreiro_fundo_superior_madeira\"], [628, \"PracaCentral_metal\"], [612, \"Ferreiro_base_pedra\"]], térreo 60059, superior 58727 (orçamento ~61,5 mil com NPC nº 4)",
 			"nome": "ferreiro_custo_estados",
 			"ok": true
 		},
@@ -1125,7 +1155,7 @@
 		"desgaste_manchas": 64,
 		"desgaste_rodas_praca": 3,
 		"despensa_taberna": 1,
-		"dialogos_npcs": 3,
+		"dialogos_npcs": 4,
 		"drenagem_anel_praca": 1,
 		"escada_cripta_catedral": 1,
 		"escada_galeria_catedral": 1,
@@ -1170,7 +1200,7 @@
 		"hera_manchas": 15,
 		"hortas_casas": 6,
 		"igrejas": 1,
-		"interacoes_npc": 3,
+		"interacoes_npc": 4,
 		"janelas_casas": 90,
 		"janelas_catedral": 40,
 		"janelas_ferreiro": 18,
@@ -1199,8 +1229,9 @@
 		"npc_dono_mercado": 1,
 		"npc_dono_taberna": 1,
 		"npc_ferreiro_rui": 1,
-		"npcs_aguardando_modelagem": 17,
-		"npcs_zona_inicial": 3,
+		"npc_instrutor_treino": 1,
+		"npcs_aguardando_modelagem": 16,
+		"npcs_zona_inicial": 4,
 		"oficinas_casas": 3,
 		"orgao_catedral": 1,
 		"parede_margem_lago_triangulos": 192,
@@ -1284,15 +1315,15 @@
 	"falhas": 0,
 	"ferreiro_custo_estados": {
 		"fora": {
-			"colisores": 379,
+			"colisores": 380,
 			"luzes_omni": 40,
-			"nos_desenho": 1511,
+			"nos_desenho": 1559,
 			"nos_lod": 111,
 			"setor_pior_local": [
 				11.3500003814697,
 				0.25
 			],
-			"setor_visivel_pior": 57627,
+			"setor_visivel_pior": 60729,
 			"setores": {
 				"-10.6,18.0": 52452,
 				"-11.0,4.0": 50597,
@@ -1301,10 +1332,10 @@
 				"0.0,0.0": 55889,
 				"0.0,16.0": 35821,
 				"0.0,28.0": 26501,
-				"11.4,0.2": 57627,
-				"12.0,-12.0": 49940,
-				"14.0,8.0": 53382,
-				"20.0,-3.0": 35005
+				"11.4,0.2": 60729,
+				"12.0,-12.0": 53042,
+				"14.0,8.0": 57828,
+				"20.0,-3.0": 38107
 			},
 			"top_pior": [
 				[
@@ -1380,19 +1411,19 @@
 					"Ferreiro_base_pedra"
 				]
 			],
-			"triangulos": 354954,
+			"triangulos": 358068,
 			"tris_lod": 51212
 		},
 		"superior": {
-			"colisores": 379,
+			"colisores": 380,
 			"luzes_omni": 40,
-			"nos_desenho": 1501,
+			"nos_desenho": 1549,
 			"nos_lod": 111,
 			"setor_pior_local": [
 				11.3500003814697,
 				0.25
 			],
-			"setor_visivel_pior": 55625,
+			"setor_visivel_pior": 58727,
 			"setores": {
 				"-10.6,18.0": 52452,
 				"-11.0,4.0": 50597,
@@ -1401,10 +1432,10 @@
 				"0.0,0.0": 54465,
 				"0.0,16.0": 35821,
 				"0.0,28.0": 26501,
-				"11.4,0.2": 55625,
-				"12.0,-12.0": 48810,
-				"14.0,8.0": 51380,
-				"20.0,-3.0": 33099
+				"11.4,0.2": 58727,
+				"12.0,-12.0": 51912,
+				"14.0,8.0": 55826,
+				"20.0,-3.0": 36201
 			},
 			"top_pior": [
 				[
@@ -1476,23 +1507,23 @@
 					"Ferreiro_base_pedra"
 				],
 				[
-					484,
-					"VegetacaoSetor_4_2"
+					522,
+					"Instrutor_TroncoMalha_gibao_0"
 				]
 			],
-			"triangulos": 352952,
+			"triangulos": 356066,
 			"tris_lod": 51212
 		},
 		"terreo": {
-			"colisores": 379,
+			"colisores": 380,
 			"luzes_omni": 40,
-			"nos_desenho": 1509,
+			"nos_desenho": 1557,
 			"nos_lod": 111,
 			"setor_pior_local": [
 				11.3500003814697,
 				0.25
 			],
-			"setor_visivel_pior": 56957,
+			"setor_visivel_pior": 60059,
 			"setores": {
 				"-10.6,18.0": 52452,
 				"-11.0,4.0": 50597,
@@ -1501,10 +1532,10 @@
 				"0.0,0.0": 55037,
 				"0.0,16.0": 35821,
 				"0.0,28.0": 26501,
-				"11.4,0.2": 56957,
-				"12.0,-12.0": 49194,
-				"14.0,8.0": 52712,
-				"20.0,-3.0": 34431
+				"11.4,0.2": 60059,
+				"12.0,-12.0": 52296,
+				"14.0,8.0": 57158,
+				"20.0,-3.0": 37533
 			},
 			"top_pior": [
 				[
@@ -1580,20 +1611,20 @@
 					"Ferreiro_vitrine_aco"
 				]
 			],
-			"triangulos": 354284,
+			"triangulos": 357398,
 			"tris_lod": 51212
 		}
 	},
 	"malhas": {
-		"colisores": 379,
+		"colisores": 380,
 		"luzes_omni": 40,
-		"nos_desenho": 1473,
+		"nos_desenho": 1523,
 		"nos_lod": 111,
 		"setor_pior_local": [
-			-14.0,
-			-10.0
+			11.3500003814697,
+			0.25
 		],
-		"setor_visivel_pior": 55027,
+		"setor_visivel_pior": 57483,
 		"setores": {
 			"-10.6,18.0": 52452,
 			"-11.0,4.0": 48653,
@@ -1602,86 +1633,86 @@
 			"0.0,0.0": 52787,
 			"0.0,16.0": 36737,
 			"0.0,28.0": 27659,
-			"11.4,0.2": 54381,
-			"12.0,-12.0": 48734,
-			"14.0,8.0": 51108,
-			"20.0,-3.0": 33623
+			"11.4,0.2": 57483,
+			"12.0,-12.0": 51836,
+			"14.0,8.0": 54810,
+			"20.0,-3.0": 36725
 		},
 		"top_pior": [
 			[
-				9336,
-				"Catedral_oculta_clara"
+				3262,
+				"PracaCentral_madeira"
 			],
 			[
-				4572,
-				"Catedral_base_clara"
+				2644,
+				"PracaCentral_pedra"
 			],
 			[
-				3756,
-				"Catedral_oculta_media"
+				1906,
+				"PracaCentralCil_metal"
 			],
 			[
-				2676,
-				"Catedral_oculta_parede"
+				1860,
+				"VegetacaoSetor_4_3"
 			],
 			[
-				2448,
-				"Casa_burguesa_madeira"
+				1525,
+				"PracaCentralCil_madeira"
 			],
 			[
-				2244,
-				"Catedral_oculta_ardosia"
-			],
-			[
-				1932,
-				"Catedral_base_media"
-			],
-			[
-				1643,
-				"VegetacaoSetor_2_1"
-			],
-			[
-				1628,
-				"VitraisCatedral_oculta"
-			],
-			[
-				1524,
-				"VitraisCatedral_base"
+				1468,
+				"PracaCentral_tecido"
 			],
 			[
 				1418,
 				"ArvoreNova_D_ipe"
 			],
 			[
-				1032,
-				"Casa_camponesa_madeira"
+				1302,
+				"VegetacaoSetor_3_3"
 			],
 			[
-				912,
-				"Catedral_base_parede"
+				1164,
+				"TreinoMadeira"
 			],
 			[
-				852,
-				"Catedral_oculta_ouro"
+				1140,
+				"Casa_mercador_madeira"
 			],
 			[
-				685,
-				"VegetacaoSetor_1_2"
+				1128,
+				"Ferreiro_ocl_terreo_madeira"
 			],
 			[
-				672,
-				"Casa_camponesa_madeira"
+				936,
+				"PracaCentralCil_pedra"
 			],
 			[
-				444,
-				"Catedral_oculta_desgaste"
+				780,
+				"Ferreiro_base_madeira"
 			],
 			[
-				420,
-				"Catedral_base_desgaste"
+				696,
+				"PracaCentral_organico"
+			],
+			[
+				666,
+				"VegetacaoSetor_3_2"
+			],
+			[
+				636,
+				"Ferreiro_fundo_superior_madeira"
+			],
+			[
+				628,
+				"PracaCentral_metal"
+			],
+			[
+				612,
+				"Ferreiro_base_pedra"
 			]
 		],
-		"triangulos": 352014,
+		"triangulos": 355548,
 		"tris_lod": 51212
 	},
 	"marcos": {
@@ -1698,15 +1729,15 @@
 	"nino_altura": 2.505,
 	"taberna_custo_estados": {
 		"adega": {
-			"colisores": 379,
+			"colisores": 380,
 			"luzes_omni": 40,
-			"nos_desenho": 1493,
+			"nos_desenho": 1541,
 			"nos_lod": 111,
 			"setor_pior_local": [
 				11.3500003814697,
 				0.25
 			],
-			"setor_visivel_pior": 56469,
+			"setor_visivel_pior": 59571,
 			"setores": {
 				"-10.6,18.0": 50671,
 				"-11.0,4.0": 51902,
@@ -1715,10 +1746,10 @@
 				"0.0,0.0": 54731,
 				"0.0,16.0": 33484,
 				"0.0,28.0": 25833,
-				"11.4,0.2": 56469,
-				"12.0,-12.0": 48782,
-				"14.0,8.0": 52224,
-				"20.0,-3.0": 33847
+				"11.4,0.2": 59571,
+				"12.0,-12.0": 51884,
+				"14.0,8.0": 56670,
+				"20.0,-3.0": 36949
 			},
 			"top_pior": [
 				[
@@ -1794,19 +1825,19 @@
 					"Ferreiro_base_pedra"
 				]
 			],
-			"triangulos": 352015,
+			"triangulos": 355129,
 			"tris_lod": 51212
 		},
 		"fora": {
-			"colisores": 379,
+			"colisores": 380,
 			"luzes_omni": 40,
-			"nos_desenho": 1511,
+			"nos_desenho": 1559,
 			"nos_lod": 111,
 			"setor_pior_local": [
 				11.3500003814697,
 				0.25
 			],
-			"setor_visivel_pior": 56469,
+			"setor_visivel_pior": 59571,
 			"setores": {
 				"-10.6,18.0": 53610,
 				"-11.0,4.0": 51721,
@@ -1815,10 +1846,10 @@
 				"0.0,0.0": 54731,
 				"0.0,16.0": 36979,
 				"0.0,28.0": 26501,
-				"11.4,0.2": 56469,
-				"12.0,-12.0": 48782,
-				"14.0,8.0": 52224,
-				"20.0,-3.0": 33847
+				"11.4,0.2": 59571,
+				"12.0,-12.0": 51884,
+				"14.0,8.0": 56670,
+				"20.0,-3.0": 36949
 			},
 			"top_pior": [
 				[
@@ -1894,19 +1925,19 @@
 					"Ferreiro_base_pedra"
 				]
 			],
-			"triangulos": 354954,
+			"triangulos": 358068,
 			"tris_lod": 51212
 		},
 		"superior": {
-			"colisores": 379,
+			"colisores": 380,
 			"luzes_omni": 40,
-			"nos_desenho": 1513,
+			"nos_desenho": 1561,
 			"nos_lod": 111,
 			"setor_pior_local": [
 				11.3500003814697,
 				0.25
 			],
-			"setor_visivel_pior": 56469,
+			"setor_visivel_pior": 59571,
 			"setores": {
 				"-10.6,18.0": 53254,
 				"-11.0,4.0": 52307,
@@ -1915,10 +1946,10 @@
 				"0.0,0.0": 54731,
 				"0.0,16.0": 36547,
 				"0.0,28.0": 25821,
-				"11.4,0.2": 56469,
-				"12.0,-12.0": 48782,
-				"14.0,8.0": 52224,
-				"20.0,-3.0": 33847
+				"11.4,0.2": 59571,
+				"12.0,-12.0": 51884,
+				"14.0,8.0": 56670,
+				"20.0,-3.0": 36949
 			},
 			"top_pior": [
 				[
@@ -1994,19 +2025,19 @@
 					"Ferreiro_base_pedra"
 				]
 			],
-			"triangulos": 354598,
+			"triangulos": 357712,
 			"tris_lod": 51212
 		},
 		"terreo": {
-			"colisores": 379,
+			"colisores": 380,
 			"luzes_omni": 40,
-			"nos_desenho": 1509,
+			"nos_desenho": 1557,
 			"nos_lod": 111,
 			"setor_pior_local": [
 				11.3500003814697,
 				0.25
 			],
-			"setor_visivel_pior": 56469,
+			"setor_visivel_pior": 59571,
 			"setores": {
 				"-10.6,18.0": 54705,
 				"-11.0,4.0": 52649,
@@ -2015,10 +2046,10 @@
 				"0.0,0.0": 54731,
 				"0.0,16.0": 37782,
 				"0.0,28.0": 25821,
-				"11.4,0.2": 56469,
-				"12.0,-12.0": 48782,
-				"14.0,8.0": 52224,
-				"20.0,-3.0": 33847
+				"11.4,0.2": 59571,
+				"12.0,-12.0": 51884,
+				"14.0,8.0": 56670,
+				"20.0,-3.0": 36949
 			},
 			"top_pior": [
 				[
@@ -2094,7 +2125,7 @@
 					"Ferreiro_base_pedra"
 				]
 			],
-			"triangulos": 356049,
+			"triangulos": 359163,
 			"tris_lod": 51212
 		}
 	},
@@ -2130,11 +2161,20 @@
 			"forja_conhecida": false,
 			"nome": "Rui"
 		},
-		"interacoes": 3,
+		"instrutor_treino": {
+			"altura": 2.72,
+			"aulas": 0,
+			"conhecido": false,
+			"estado": "observar",
+			"modo": "dia",
+			"nome": "Instrutor de Treino",
+			"preco_aula": 6
+		},
+		"interacoes": 4,
 		"liberdade_sem_objetivos": true,
 		"mercadores": 0,
-		"npcs_aguardando_modelagem": 17,
-		"npcs_ativos": 3,
+		"npcs_aguardando_modelagem": 16,
+		"npcs_ativos": 4,
 		"pesca": {
 			"capturas": 0,
 			"maior_peso": 0.0,

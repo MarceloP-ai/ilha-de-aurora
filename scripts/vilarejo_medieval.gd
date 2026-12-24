@@ -76,8 +76,9 @@ const CercaViva := preload("res://scripts/cerca_ruinas.gd")
 
 # NPCs voltam um a um. O código/dados antigos dos demais ficam
 # dormentes e guardados por NPCS_ATIVOS=false; só Rui (nº 1),
-# o Dono da Taberna (nº 2) e o Dono do Mercado (nº 3),
-# aprovados e modelados um a um, têm nó/rótulo/prompt/diálogo
+# o Dono da Taberna (nº 2), o Dono do Mercado (nº 3)
+# e o Instrutor de Treino (nº 4), aprovados e modelados
+# um a um, têm nó/rótulo/prompt/diálogo
 # próprios.
 signal etapa_carregamento(fracao: float, texto: String)
 signal carregamento_concluido
@@ -90,7 +91,7 @@ const NPCS_AGUARDANDO_MODELAGEM := [
 	"Marta (padaria)", "Ivo (cerâmica)", "Tomás (frutas)",
 	"Breno (guarda)", "Sofia (viajante)",
 	"cliente da taberna sem nome",
-	"Caio (instrutor)", "Theo (aprendiz)", "pescador",
+	"Theo (aprendiz)", "pescador",
 	"criança", "morador do anel da praça",
 	"moradora do anel da praça", "morador da rua do portão",
 	"moradora perto da catedral",
@@ -6028,6 +6029,7 @@ func _process(delta: float) -> void:
 	_rui_process(delta)
 	_dono_process(delta)
 	_merc_process(delta)
+	_inst_process(delta)
 
 
 # Direções das ruas que convergem na praça (x, z): sul do
@@ -14090,7 +14092,8 @@ func _zona_interacoes() -> Array:
 
 func _zona_registrar_primeiro_npc() -> void:
 	# NPCs modelados um a um: Rui (nº 1), Dono da Taberna
-	# (nº 2) e Dono do Mercado (nº 3), exatamente 3. Os
+	# (nº 2), Dono do Mercado (nº 3) e Instrutor de
+	# Treino (nº 4), exatamente 4. Os
 	# demais seguem aguardando
 	# modelagem, sem nós, prompts, diálogos ou lojas;
 	# NPCS_ATIVOS continua falso para eles.
@@ -14105,7 +14108,8 @@ func _zona_registrar_primeiro_npc() -> void:
 	contagens["aldeoes"] = 0
 	var total_npcs := (1 if rui_no != null else 0) \
 		+ (1 if dono_no != null else 0) \
-		+ (1 if merc_no != null else 0)
+		+ (1 if merc_no != null else 0) \
+		+ (1 if inst_no != null else 0)
 	contagens["npcs_zona_inicial"] = total_npcs
 	contagens["mercadores"] = 0
 	contagens["dialogos_npcs"] = total_npcs
@@ -16511,6 +16515,622 @@ func _merc_opcao_dialogo(opcao: String) -> void:
 	_zona_atualizar_hud()
 
 
+## Instrutor de Treino — NPC nº 4 (ordem do Marcelo,
+## 2026-12-23: "Adicione o instrutor como NPC nº 4").
+## Modelo aprovado na prévia isolada em
+## instrutor_treino_modelo.gd, sem nome pessoal.
+## Dia no campo: observa, instrui, apita, guarda e
+## reage aos acertos do Nino; 17:30 fecha o treino,
+## confere suportes, vai para casa, come e dorme;
+## 05:30 acorda e reabre. Treino continua livre e
+## opcional, sem objetivo/missão: a aula guiada é um
+## serviço pago que firma a postura por um tempo.
+const INST_ATIVO := true
+const INST_ALTURA := 2.72
+const INST_POS_POSTO := Vector2(17.0, -3.4)
+const INST_POS_BONECOS := Vector2(20.8, -3.7)
+const INST_POS_ARCO := Vector2(24.8, 1.9)
+const INST_POS_SUPORTE := Vector2(16.2, -5.5)  # frente do suporte, fora da colisao dele
+const INST_POS_ENTRADA := Vector2(14.6, -4.5)
+const INST_POS_PORTA := Vector2(7.7, -14.5)
+const INST_POS_CAMA := Vector2(9.1, -14.5)
+const INST_PRECO_AULA := 6
+const INST_AULA_ENERGIA := 10.0
+const INST_POSTURA_S := 180.0
+var inst_no: Node3D
+var inst_rotulo: Label3D
+var inst_rotulo_sono: Label3D
+var inst_info := {}
+var inst_pos := INST_POS_POSTO
+var inst_giro := PI
+var inst_estado := "observar"
+var inst_fase := 0.0
+var inst_modo := "dia"
+var inst_tempo := 0.0
+var inst_rotina_t := 0.0
+var inst_conhecido := false
+var inst_aulas := 0
+var inst_congelar := false
+var inst_reacao_sono_t := 0.0
+var inst_reacao_t := 0.0
+var inst_reacao_estado := ""
+var inst_aviso_t := 0.0
+var inst_postura_t := 0.0
+var inst_inicio_pos := INST_POS_POSTO
+
+
+func _inst_criar() -> void:
+	if not INST_ATIVO or inst_no != null:
+		return
+	inst_no = preload(
+		"res://scripts/instrutor_treino_modelo.gd").new()
+	inst_no.name = "InstrutorTreino"
+	add_child(inst_no)
+	inst_no.construir()
+	# Colisão honesta do corpo (como os outros NPCs).
+	var corpo := StaticBody3D.new()
+	corpo.name = "ColisaoInstrutorTreino"
+	corpo.collision_layer = 4
+	corpo.collision_mask = 0
+	var forma := CollisionShape3D.new()
+	var capsula := CapsuleShape3D.new()
+	capsula.radius = 0.34
+	capsula.height = 1.90
+	forma.shape = capsula
+	forma.position = Vector3(0, 1.25, 0)
+	corpo.add_child(forma)
+	inst_no.add_child(corpo)
+	inst_rotulo = Label3D.new()
+	inst_rotulo.name = "RotuloInstrutorTreino"
+	inst_rotulo.text = "Instrutor de Treino"
+	inst_rotulo.position = Vector3(0, 3.08, 0)
+	inst_rotulo.font_size = 64
+	inst_rotulo.pixel_size = 0.0038
+	inst_rotulo.modulate = Color(1.0, 0.92, 0.68)
+	inst_rotulo.outline_size = 14
+	inst_rotulo.outline_modulate = Color(0.08, 0.06, 0.04)
+	inst_rotulo.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	# MedievalSharp nos rótulos de pessoa (fontes de época).
+	inst_rotulo.font = FontesLume.titulo()
+	inst_rotulo.visible = false
+	inst_no.add_child(inst_rotulo)
+	inst_rotulo_sono = Label3D.new()
+	inst_rotulo_sono.name = "RotuloSonoInstrutor"
+	inst_rotulo_sono.text = "Zzz"
+	inst_rotulo_sono.position = Vector3(0.55, 2.15, 0)
+	inst_rotulo_sono.font_size = 72
+	inst_rotulo_sono.pixel_size = 0.0042
+	inst_rotulo_sono.modulate = Color(0.82, 0.90, 1.0)
+	inst_rotulo_sono.outline_size = 14
+	inst_rotulo_sono.outline_modulate = Color(0.08, 0.06, 0.04)
+	inst_rotulo_sono.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	# Dorme dentro de casa (sem interior acessível): o Zzz
+	# lê-se à porta sem atravessar a parede visualmente.
+	inst_rotulo_sono.no_depth_test = true
+	inst_rotulo_sono.visible = false
+	inst_no.add_child(inst_rotulo_sono)
+	inst_info = inst_no.info.duplicate()
+	inst_info["nome"] = "Instrutor de Treino"
+	inst_info["altura"] = INST_ALTURA
+	_contar("npc_instrutor_treino")
+	_contar("npcs_zona_inicial")
+	_contar("dialogos_npcs")
+	_contar("interacoes_npc")
+	_inst_sincronizar_hora(true)
+	print("INSTRUTOR tris=%d pecas=%d nos_malha=%d altura=%.2f" % [
+		int(inst_info.get("triangulos", 0)),
+		int(inst_info.get("caixas", 0)),
+		int(inst_info.get("nos_malha", 0)), INST_ALTURA])
+
+
+func _inst_reiniciar() -> void:
+	inst_modo = "dia"
+	inst_tempo = 0.0
+	inst_rotina_t = 0.0
+	inst_conhecido = false
+	inst_aulas = 0
+	inst_reacao_sono_t = 0.0
+	inst_reacao_t = 0.0
+	inst_reacao_estado = ""
+	inst_aviso_t = 0.0
+	inst_postura_t = 0.0
+	if inst_no != null:
+		_inst_definir_tempo(0.35, true, 0.0)
+
+
+func _inst_quadros_dia() -> Array:
+	# [tempo, posição, giro, estado] — ciclo de 64 s no
+	# campo, pela faixa sul livre: posto junto à entrada,
+	# bonecos ao norte, canto do arco ao sudeste e volta,
+	# sem ficar nas lanes de tiro nem na entrada.
+	return [
+		[0.0, INST_POS_POSTO, PI, "observar"],
+		[10.0, INST_POS_POSTO, PI, "instruir"],
+		[16.0, INST_POS_POSTO, PI / 2.0, "andar"],
+		[20.0, INST_POS_BONECOS, PI, "guarda"],
+		[28.0, INST_POS_BONECOS, PI, "apitar"],
+		[32.0, INST_POS_BONECOS, 2.25, "andar"],
+		[38.0, INST_POS_ARCO, -PI / 2.0, "observar"],
+		[46.0, INST_POS_ARCO, -PI / 2.0, "instruir"],
+		[52.0, INST_POS_ARCO, -2.35, "andar"],
+		[58.0, Vector2(20.0, -1.8), -1.95, "andar"],
+		[61.0, INST_POS_POSTO, PI, "observar"],
+		[64.0, INST_POS_POSTO, PI, "observar"],
+	]
+
+
+func _inst_quadros_fecho() -> Array:
+	# 17:30: apita o fim, confere o suporte de espadas,
+	# sai pela entrada oeste, atravessa as ruas do norte
+	# até casa, come e dorme. Rota fora de edifícios e
+	# sem cruzar o campo pelas lanes.
+	return [
+		[0.0, INST_POS_POSTO, PI, "apitar"],
+		[4.0, INST_POS_POSTO, -2.65, "andar"],
+		[7.0, INST_POS_SUPORTE, PI, "fechar"],
+		[12.0, INST_POS_SUPORTE, -1.95, "andar"],
+		[15.0, INST_POS_ENTRADA, -PI / 2.0, "andar"],
+		[18.0, Vector2(12.8, -3.6), -PI / 2.0, "andar"],
+		[22.0, Vector2(10.0, -3.6), -1.85, "andar"],
+		[27.0, Vector2(6.5, -3.6), -PI / 2.0, "andar"],
+		[30.0, Vector2(3.4, -3.6), PI, "andar"],
+		[35.0, Vector2(3.4, -10.0), 2.85, "andar"],
+		[38.0, Vector2(5.0, -12.5), PI / 2.0, "andar"],
+		[41.0, Vector2(6.2, -14.5), PI / 2.0, "andar"],
+		[44.0, INST_POS_PORTA, PI / 2.0, "fechar"],
+		[47.0, INST_POS_PORTA, PI / 2.0, "andar"],
+		[49.0, INST_POS_CAMA, PI / 2.0, "sentar"],
+		[53.0, INST_POS_CAMA, PI / 2.0, "comer"],
+		[59.0, INST_POS_CAMA, PI / 2.0, "deitar"],
+		[63.0, INST_POS_CAMA, PI / 2.0, "dormir"],
+		[76.0, INST_POS_CAMA, PI / 2.0, "dormir"],
+	]
+
+
+func _inst_quadros_amanhecer() -> Array:
+	# 05:30: acorda, sai de casa, volta pelas ruas do
+	# norte, entra no campo e reabre o treino (06:30).
+	return [
+		[0.0, INST_POS_CAMA, -PI / 2.0, "acordar"],
+		[4.0, INST_POS_CAMA, -PI / 2.0, "andar"],
+		[6.0, INST_POS_PORTA, -PI / 2.0, "abrir"],
+		[9.0, Vector2(6.2, -14.5), 0.0, "andar"],
+		[12.0, Vector2(5.0, -12.5), -0.30, "andar"],
+		[15.0, Vector2(3.4, -10.0), 0.0, "andar"],
+		[20.0, Vector2(3.4, -3.6), PI / 2.0, "andar"],
+		[24.0, Vector2(6.5, -3.6), PI / 2.0, "andar"],
+		[27.0, Vector2(10.0, -3.6), PI / 2.0, "andar"],
+		[30.0, Vector2(12.8, -3.6), 1.85, "andar"],
+		[33.0, INST_POS_ENTRADA, PI / 2.0, "andar"],
+		[36.0, INST_POS_SUPORTE, PI, "abrir"],
+		[41.0, INST_POS_SUPORTE, 2.65, "andar"],
+		[44.0, INST_POS_POSTO, PI, "apitar"],
+		[48.0, INST_POS_POSTO, PI, "observar"],
+	]
+
+
+func _inst_aplicar_quadros(quadros: Array, t: float,
+		snap: bool, delta: float) -> void:
+	var duracao := float(quadros[-1][0])
+	var tt := clampf(t, 0.0, duracao)
+	var i := 0
+	while i < quadros.size() - 2 and tt >= float(quadros[i + 1][0]):
+		i += 1
+	var a: Array = quadros[i]
+	var b: Array = quadros[i + 1]
+	var u := clampf((tt - float(a[0]))
+		/ maxf(float(b[0]) - float(a[0]), 0.001), 0.0, 1.0)
+	var u_suave := u * u * (3.0 - 2.0 * u)
+	inst_pos = (a[1] as Vector2).lerp(b[1], u_suave)
+	# Entrada no fecho sem teleporte: parte de onde estava
+	# na rotina do dia e chega ao posto para apitar.
+	if inst_modo == "fecho" and tt < 3.0:
+		var u_ini := smoothstep(0.0, 1.0, tt / 3.0)
+		inst_pos = inst_inicio_pos.lerp(INST_POS_POSTO, u_ini)
+	inst_estado = String(a[3])
+	if inst_estado in ["deitar", "acordar"]:
+		inst_fase = u
+	else:
+		inst_fase = tt
+	if inst_estado == "dormir" and inst_reacao_sono_t > 0.0:
+		inst_estado = "reacao_sono"
+	var giro_alvo := lerpf(float(a[2]), float(a[2])
+		+ angle_difference(float(a[2]), float(b[2])), u_suave)
+	if snap:
+		inst_giro = giro_alvo
+	else:
+		inst_giro = lerp_angle(inst_giro, giro_alvo,
+			clampf(delta * 5.5, 0.0, 1.0))
+	var andando := inst_estado == "andar"
+	var bob := absf(sin(tt * 6.4)) * 0.04 if andando \
+		else sin(tempo_anim * 1.65) * 0.008
+	# Areia do treino está 0,225 m acima do platô (pés do
+	# Nino já sobem nela); o instrutor acompanha no campo.
+	var altura_solo := _solo(inst_pos)
+	if _zona_dentro_treino(inst_pos):
+		altura_solo += 0.225
+	inst_no.position = Vector3(inst_pos.x,
+		altura_solo + bob, inst_pos.y)
+	inst_no.rotation = Vector3(0, inst_giro, 0)
+	_inst_aplicar_ambiente()
+	inst_no.aplicar_pose(inst_estado, inst_fase,
+		0.0 if snap else delta, _inst_olhar_y())
+
+
+func _inst_olhar_y() -> float:
+	if zona_modo == "dialogo" and zona_dialogo_id == "instrutor":
+		return 0.0
+	var para := zona_jogador_pos - inst_pos
+	if para.length() < 6.0 and para.length() > 0.05 \
+			and not cat_dentro and not tab_dentro \
+			and not fer_dentro:
+		return clampf(angle_difference(inst_giro,
+			atan2(para.x, para.y)), -0.6, 0.6)
+	return sin(tempo_anim * 0.37) * 0.22
+
+
+func _inst_definir_tempo(t: float, snap := false,
+		delta := 0.016) -> void:
+	if inst_no == null:
+		return
+	inst_modo = "dia"
+	inst_tempo = fmod(maxf(t, 0.0), 64.0)
+	_inst_aplicar_quadros(_inst_quadros_dia(), inst_tempo, snap, delta)
+
+
+func _inst_definir_rotina(t: float, snap := false,
+		delta := 0.016) -> void:
+	if inst_no == null or inst_modo == "dia":
+		return
+	var quadros := _inst_quadros_fecho()
+	if inst_modo == "amanhecer":
+		quadros = _inst_quadros_amanhecer()
+	inst_rotina_t = clampf(t, 0.0, float(quadros[-1][0]))
+	_inst_aplicar_quadros(quadros, inst_rotina_t, snap, delta)
+	if inst_modo == "fecho" and inst_rotina_t >= 63.0:
+		inst_modo = "noite"
+		_inst_aplicar_ambiente()
+
+
+func _inst_aplicar_ambiente() -> void:
+	if inst_rotulo != null:
+		match inst_modo:
+			"fecho":
+				inst_rotulo.text = "Instrutor de Treino · fechando"
+			"noite":
+				inst_rotulo.text = "Instrutor de Treino · dormindo" \
+					if inst_estado in ["dormir", "reacao_sono"] \
+					else "Instrutor de Treino"
+			"amanhecer":
+				inst_rotulo.text = "Instrutor de Treino · abrindo"
+			_:
+				inst_rotulo.text = "Instrutor de Treino"
+	if inst_rotulo_sono != null:
+		inst_rotulo_sono.visible = inst_estado == "dormir" \
+			and zona_jogador_pos.distance_to(INST_POS_PORTA) < 9.0
+
+
+func _inst_iniciar_fecho() -> void:
+	if inst_no == null or inst_modo in ["fecho", "noite"]:
+		return
+	inst_inicio_pos = inst_pos
+	inst_modo = "fecho"
+	inst_rotina_t = 0.0
+	_inst_definir_rotina(0.0, true, 0.0)
+	if ciclo_ativo and zona_hud != null and zona_hud.visible:
+		_zona_aviso("17:30 — o instrutor apita o fim do treino.")
+
+
+func _inst_iniciar_amanhecer() -> void:
+	if inst_no == null or inst_modo == "amanhecer":
+		return
+	inst_modo = "amanhecer"
+	inst_rotina_t = 0.0
+	_inst_definir_rotina(0.0, true, 0.0)
+	if ciclo_ativo and zona_hud != null and zona_hud.visible:
+		_zona_aviso("Amanhecer: o instrutor reabre o campo de treino.")
+
+
+func _inst_sincronizar_hora(snap := false) -> void:
+	if inst_no == null:
+		return
+	var h := fmod(ciclo_hora, 24.0)
+	if ciclo_hora >= 24.0:
+		h = ciclo_hora
+	if h >= 17.5 and h < 29.7:
+		inst_modo = "noite"
+		_inst_definir_rotina(76.0, true, 0.0)
+	elif h >= 5.5 and h < 6.5:
+		inst_modo = "amanhecer"
+		_inst_definir_rotina(0.35, true, 0.0)
+	else:
+		_inst_definir_tempo(0.35, true, 0.0)
+
+
+func _inst_aberto() -> bool:
+	return inst_modo == "dia"
+
+
+func _inst_reagir(tipo: String) -> void:
+	# Reação ao treino do Nino: apita/instrui e comenta,
+	# com respiro entre avisos. Sem objetivo nem recompensa
+	# escondida — o preparo continua escolha do jogador.
+	if inst_no == null or not _inst_aberto():
+		return
+	if zona_modo == "dialogo":
+		return
+	if not _zona_dentro_treino(zona_jogador_pos):
+		return
+	if zona_jogador_pos.distance_to(inst_pos) > 16.0:
+		return
+	inst_reacao_estado = "apitar" if tipo == "arco" else "instruir"
+	inst_reacao_t = 2.6
+	if inst_aviso_t > 0.0:
+		return
+	inst_aviso_t = 7.0
+	match tipo:
+		"espada":
+			_zona_aviso("Instrutor: “Isso! Ombro solto, golpe curto.”")
+		"arco":
+			_zona_aviso("Instrutor: “Boa flecha. Respira antes de soltar.”")
+		"esquiva":
+			_zona_aviso("Instrutor: “Esquiva limpa. Pés leves, Nino.”")
+
+
+func _inst_process(delta: float) -> void:
+	if inst_no == null or inst_congelar:
+		return
+	if inst_reacao_sono_t > 0.0:
+		inst_reacao_sono_t = maxf(0.0, inst_reacao_sono_t - delta)
+	if inst_aviso_t > 0.0:
+		inst_aviso_t = maxf(0.0, inst_aviso_t - delta)
+	if inst_postura_t > 0.0:
+		inst_postura_t = maxf(0.0, inst_postura_t - delta)
+		if inst_postura_t <= 0.0 and ciclo_ativo:
+			_zona_aviso("A postura da aula passou — ombros soltos de novo.")
+	var em_dialogo := zona_modo == "dialogo" \
+		and zona_dialogo_id == "instrutor"
+	if ciclo_ativo and not em_dialogo:
+		if inst_modo == "dia" and ciclo_hora >= 17.5 \
+				and ciclo_hora < 21.0:
+			_inst_iniciar_fecho()
+		elif inst_modo == "noite" and (ciclo_hora >= 29.7
+				or (ciclo_hora >= 5.5 and ciclo_hora < 6.5
+				and rui_modo == "amanhecer")):
+			_inst_iniciar_amanhecer()
+	var velocidade := 2.5 if ciclo_pendente != "" \
+		or ciclo_acelerar else 1.0
+	var pausar := em_dialogo and (inst_modo in ["fecho", "amanhecer"]
+		or inst_estado in ["andar", "fechar", "abrir"])
+	if not pausar:
+		match inst_modo:
+			"dia":
+				if em_dialogo:
+					inst_estado = "falar"
+					inst_fase += delta
+					var para := zona_jogador_pos - inst_pos
+					if para.length() > 0.05:
+						inst_giro = lerp_angle(inst_giro,
+							atan2(para.x, para.y),
+							clampf(delta * 7.0, 0.0, 1.0))
+					inst_no.rotation.y = inst_giro
+					inst_no.aplicar_pose("falar", inst_fase, delta, 0.0)
+				elif inst_reacao_t > 0.0:
+					inst_reacao_t = maxf(0.0, inst_reacao_t - delta)
+					inst_estado = inst_reacao_estado
+					inst_fase += delta
+					var para2 := zona_jogador_pos - inst_pos
+					if para2.length() > 0.05:
+						inst_giro = lerp_angle(inst_giro,
+							atan2(para2.x, para2.y),
+							clampf(delta * 7.0, 0.0, 1.0))
+					inst_no.rotation.y = inst_giro
+					inst_no.aplicar_pose(inst_estado, inst_fase,
+						delta, 0.0)
+				else:
+					_inst_definir_tempo(inst_tempo + delta, false, delta)
+			"fecho":
+				_inst_definir_rotina(inst_rotina_t
+					+ delta * velocidade, false, delta)
+			"noite":
+				_inst_definir_rotina(76.0, false, delta)
+			"amanhecer":
+				_inst_definir_rotina(inst_rotina_t
+					+ delta * velocidade, false, delta)
+				if inst_rotina_t >= 48.0:
+					inst_modo = "dia"
+					inst_tempo = 0.0
+					_inst_aplicar_quadros(_inst_quadros_dia(),
+						0.0, true, 0.0)
+					inst_tempo = 0.0
+	var distancia := zona_jogador_pos.distance_to(inst_pos)
+	if inst_rotulo != null:
+		inst_rotulo.visible = distancia <= 4.6 \
+			and not cat_dentro and not tab_dentro \
+			and not fer_dentro
+	# Empurrão suave acordado e fora de edifícios: Nino não
+	# atravessa o instrutor nem fica preso contra a cerca.
+	if distancia < 0.58 and distancia > 0.001 \
+			and inst_estado not in ["dormir", "reacao_sono",
+			"deitar", "sentar", "comer"] \
+			and not cat_dentro and not tab_dentro \
+			and not fer_dentro:
+		var para_nino := zona_jogador_pos - inst_pos
+		var destino := inst_pos + para_nino.normalized() * 0.64
+		if _zona_posicao_livre(destino):
+			zona_jogador_pos = destino
+			if zona_jogador != null:
+				zona_jogador.position = Vector3(destino.x,
+					_zona_altura_jogador(destino), destino.y)
+
+
+func _inst_prompt_ok() -> bool:
+	if not INST_ATIVO or inst_no == null or zona_modo != "":
+		return false
+	if cat_dentro or tab_dentro or fer_dentro:
+		return false
+	if zona_jogador_pos.distance_to(inst_pos) > 3.1:
+		return false
+	# Dormindo dentro de casa: só bater à porta (frente
+	# oeste), nunca chamar através da parede dos fundos.
+	if inst_estado in ["dormir", "reacao_sono", "deitar"]:
+		return zona_jogador_pos.x < 7.9 \
+			and zona_jogador_pos.distance_to(INST_POS_PORTA) <= 2.6
+	return true
+
+
+func _inst_atualizar_opcoes() -> void:
+	if zona_botoes_dialogo.size() < 5:
+		return
+	var b0 := zona_botoes_dialogo[0] as Button
+	var b1 := zona_botoes_dialogo[1] as Button
+	var b2 := zona_botoes_dialogo[2] as Button
+	var b3 := zona_botoes_dialogo[3] as Button
+	var b4 := zona_botoes_dialogo[4] as Button
+	for b in [b0, b1, b2, b3, b4]:
+		b.visible = true
+		b.disabled = false
+	if inst_estado in ["dormir", "reacao_sono", "deitar"]:
+		b0.text = "Deixar o instrutor dormir"
+		b1.text = "Bater baixinho à porta"
+		b2.text = "Despedir-se"
+		b3.visible = false
+		b4.visible = false
+		return
+	if not _inst_aberto():
+		b0.text = "Perguntar do fecho" if inst_modo == "fecho" \
+			else "Perguntar da abertura"
+		b1.text = "Aula indisponível · treino fechado"
+		b1.disabled = true
+		b2.text = "Dicas indisponíveis · treino fechado"
+		b2.disabled = true
+		b3.text = "Dicas indisponíveis · treino fechado"
+		b3.disabled = true
+		b4.text = "Despedir-se"
+		return
+	if inst_postura_t > 0.0:
+		b0.text = "Aula guiada · postura firme (%d s)" \
+			% int(ceil(inst_postura_t))
+		b0.disabled = true
+	else:
+		b0.text = "Aula guiada · %d◉" % INST_PRECO_AULA
+	b1.text = "Dica de espada"
+	b2.text = "Dica de arco"
+	b3.text = "Dica de esquiva"
+	b4.text = "Despedir-se"
+
+
+func _inst_abrir_dialogo() -> void:
+	if not INST_ATIVO or inst_no == null \
+			or zona_painel_dialogo == null:
+		return
+	var primeira_vez := not inst_conhecido
+	inst_conhecido = true
+	zona_modo = "dialogo"
+	zona_dialogo_id = "instrutor"
+	zona_npc_ativo = "instrutor"
+	zona_loja_id = ""
+	if inst_estado in ["dormir", "reacao_sono", "deitar"]:
+		zona_rotulo_dialogo_nome.text = "Instrutor de Treino · dormindo"
+		zona_rotulo_dialogo_texto.text = "Zzz… a casa do instrutor está fechada e o campo em silêncio. Treino só amanhã, depois da abertura."
+	elif inst_modo == "fecho":
+		zona_rotulo_dialogo_nome.text = "Instrutor de Treino"
+		zona_rotulo_dialogo_texto.text = "Apitei o fim, Nino: suportes conferidos e campo fechado. Amanhã às 06:30 reabro — descansa, que músculo também treina dormindo."
+	elif inst_modo == "amanhecer":
+		zona_rotulo_dialogo_nome.text = "Instrutor de Treino"
+		zona_rotulo_dialogo_texto.text = "Bom dia. Estou a abrir o campo e a conferir os suportes; daqui a pouco o treino está livre outra vez."
+	elif primeira_vez:
+		zona_rotulo_dialogo_nome.text = "Instrutor de Treino"
+		zona_rotulo_dialogo_texto.text = "Então és o Nino. Campo livre, sem obrigação: espada, arco e esquiva onde quiseres. Aula guiada %d moedas, dicas de graça. Abro 06:30, fecho 17:30." % INST_PRECO_AULA
+	else:
+		zona_rotulo_dialogo_nome.text = "Instrutor de Treino"
+		zona_rotulo_dialogo_texto.text = "Voltou, Nino. Arco Nv.%d, %d aula(s) comigo. Treina se quiseres — eu observo e corrijo a postura." % [
+			zona_arco_nivel, inst_aulas]
+	zona_painel_dialogo.anchor_top = 0.205
+	zona_painel_dialogo.visible = true
+	if zona_painel_loja != null:
+		zona_painel_loja.visible = false
+	if zona_botao_interagir != null:
+		zona_botao_interagir.visible = false
+	# Diálogo livre: não avança objetivo nem direciona.
+	_inst_atualizar_opcoes()
+	_zona_atualizar_hud()
+
+
+func _inst_fechar_dialogo() -> void:
+	zona_modo = ""
+	zona_dialogo_id = ""
+	zona_npc_ativo = ""
+	if zona_painel_dialogo != null:
+		zona_painel_dialogo.visible = false
+		zona_painel_dialogo.anchor_top = 0.555
+	_zona_atualizar_interacao()
+	_zona_atualizar_hud()
+
+
+func _inst_aula() -> bool:
+	# Serviço opcional: firma a postura por 3 min (tremor
+	# da mira -20%), custa moedas e energia. Sem cobrança
+	# dupla, sem dívida e sem vender nível/XP.
+	if not _inst_aberto():
+		zona_rotulo_dialogo_texto.text = "Agora não: o campo está fechado. Volta depois da abertura, às 06:30."
+		return false
+	if inst_postura_t > 0.0:
+		zona_rotulo_dialogo_texto.text = "A postura ainda está firme, Nino. Guarda as moedas e aproveita o treino."
+		return false
+	if zona_moedas < INST_PRECO_AULA:
+		zona_rotulo_dialogo_texto.text = "A aula custa %d moedas e você tem %d. As dicas continuam de graça — treina livre." % [
+			INST_PRECO_AULA, zona_moedas]
+		return false
+	if zona_energia < INST_AULA_ENERGIA:
+		zona_rotulo_dialogo_texto.text = "Sem energia para aula, Nino. Come ou descansa primeiro; não cobro por corpo exausto."
+		return false
+	zona_moedas -= INST_PRECO_AULA
+	zona_energia = maxf(0.0, zona_energia - INST_AULA_ENERGIA)
+	inst_aulas += 1
+	inst_postura_t = INST_POSTURA_S
+	zona_rotulo_dialogo_texto.text = "Isso: pés na largura dos ombros, respiro curto, solta sem puxar. Postura firme por 3 minutos — mira mais estável. Foram %d moedas." % INST_PRECO_AULA
+	inst_estado = "instruir"
+	inst_fase = 0.0
+	return true
+
+
+func _inst_opcao_dialogo(opcao: String) -> void:
+	if zona_modo != "dialogo" or zona_dialogo_id != "instrutor":
+		return
+	if inst_estado in ["dormir", "reacao_sono", "deitar"]:
+		match opcao:
+			"dica_espada":
+				inst_reacao_sono_t = 3.2
+				inst_estado = "reacao_sono"
+				inst_no.aplicar_pose("reacao_sono", 0.4, 0.0)
+				zona_rotulo_dialogo_texto.text = "Mmm… Nino? O campo está fechado… volta às 06:30. Zzz…"
+			_:
+				_inst_fechar_dialogo()
+				_zona_aviso("O instrutor continua a dormir.")
+				return
+		_inst_atualizar_opcoes()
+		_zona_atualizar_hud()
+		return
+	match opcao:
+		"aula":
+			_inst_aula()
+		"dica_espada":
+			zona_rotulo_dialogo_texto.text = "Espada: entra curto, golpeia e sai. Combo alterna o lado; ficar colado no boneco só cansa o braço. Energia é o teu fôlego — gasta com cabeça."
+		"dica_arco":
+			zona_rotulo_dialogo_texto.text = "Arco: a mira treme, e treme menos conforme o nível sobe. Arrasta para compensar, solta no respiro e não segures tempo demais. Longe, cansado ou com equipamento gasto, treme mais — o Rui repara."
+		"dica_esquiva":
+			zona_rotulo_dialogo_texto.text = "Esquiva: direção do joystick, passo curto e volta à guarda. Serve para sair do golpe, não para fugir do campo. Quem esquiva bem, apanha menos lá fora."
+		"sair":
+			_inst_fechar_dialogo()
+			_zona_aviso("O instrutor volta a observar o campo."
+				if _inst_aberto()
+				else "O campo de treino está fechado.")
+			return
+	_inst_atualizar_opcoes()
+	_zona_atualizar_hud()
+
+
 func _zona_opcao_dialogo(opcao: String) -> void:
 	if zona_dialogo_id == "ferreiro":
 		_rui_opcao_dialogo(opcao)
@@ -16531,6 +17151,14 @@ func _zona_opcao_dialogo(opcao: String) -> void:
 			"vender_peixes": "vender_produtos",
 			"sair_dono": "sair"}
 		_merc_opcao_dialogo(String(mapa_m.get(opcao, opcao)))
+	elif zona_dialogo_id == "instrutor":
+		# Botões partilhados: forja->aula, reparo->dica
+		# espada, sair->dica arco, vender_peixes->dica
+		# esquiva, sair_dono->despedir-se.
+		var mapa_i := {"forja": "aula", "reparo": "dica_espada",
+			"sair": "dica_arco", "vender_peixes": "dica_esquiva",
+			"sair_dono": "sair"}
+		_inst_opcao_dialogo(String(mapa_i.get(opcao, opcao)))
 
 
 func _zona_fechar_dialogo() -> void:
@@ -16544,6 +17172,8 @@ func _zona_fechar_dialogo() -> void:
 		_dono_fechar_dialogo()
 	elif zona_dialogo_id == "dono_mercado":
 		_merc_fechar_dialogo()
+	elif zona_dialogo_id == "instrutor":
+		_inst_fechar_dialogo()
 	else:
 		zona_painel_dialogo.visible = false
 		zona_painel_dialogo.anchor_top = 0.555
@@ -16563,6 +17193,9 @@ func _zona_abrir_dialogo(id: String) -> void:
 		return
 	if id == "dono_mercado" and MERC_ATIVO:
 		_merc_abrir_dialogo()
+		return
+	if id == "instrutor" and INST_ATIVO:
+		_inst_abrir_dialogo()
 		return
 	if not NPCS_ATIVOS:
 		return
@@ -16592,6 +17225,9 @@ func _zona_dialogo_avancar() -> void:
 		return
 	if zona_dialogo_id == "dono_mercado":
 		_merc_fechar_dialogo()
+		return
+	if zona_dialogo_id == "instrutor":
+		_inst_fechar_dialogo()
 		return
 	zona_dialogo_indice += 1
 	if zona_dialogo_indice < zona_dialogo_linhas.size():
@@ -16756,8 +17392,14 @@ func _zona_atualizar_interacao() -> void:
 		and zona_jogador_pos.distance_to(_rui_pos_mundo()) <= 2.7
 	var perto_dono := _dono_prompt_ok()
 	var perto_merc := _merc_prompt_ok()
-	var perto := perto_rui or perto_dono or perto_merc
-	if perto_merc and not perto_dono and not perto_rui:
+	var perto_inst := _inst_prompt_ok()
+	var perto := perto_rui or perto_dono or perto_merc or perto_inst
+	if perto_inst and not perto_dono and not perto_rui \
+			and not perto_merc:
+		zona_interacao_perto = {"id": "instrutor",
+			"nome": "Instrutor de Treino", "oficio": "instrutor",
+			"pos": inst_pos, "tipo": "dialogo"}
+	elif perto_merc and not perto_dono and not perto_rui:
 		zona_interacao_perto = {"id": "dono_mercado",
 			"nome": "Dono do Mercado", "oficio": "mercador",
 			"pos": merc_pos, "tipo": "dialogo"}
@@ -16774,7 +17416,16 @@ func _zona_atualizar_interacao() -> void:
 	if zona_botao_interagir != null:
 		zona_botao_interagir.visible = perto
 		var texto_prompt := zona_botao_interagir.text
-		if String(zona_interacao_perto.get("id", "")) == "dono_mercado":
+		if String(zona_interacao_perto.get("id", "")) == "instrutor":
+			if inst_estado in ["dormir", "reacao_sono"]:
+				texto_prompt = "💬 Bater à porta do instrutor (dormindo)"
+			elif inst_modo == "fecho":
+				texto_prompt = "💬 Instrutor está fechando o treino"
+			elif inst_modo == "amanhecer":
+				texto_prompt = "💬 Instrutor está abrindo o treino"
+			else:
+				texto_prompt = "💬 Falar com o Instrutor de Treino"
+		elif String(zona_interacao_perto.get("id", "")) == "dono_mercado":
 			if merc_estado in ["dormir", "reacao_sono"]:
 				texto_prompt = "💬 Bater à porta do dono (dormindo)"
 			elif merc_modo == "fecho":
@@ -16805,7 +17456,10 @@ func _zona_atualizar_interacao() -> void:
 	if zona_interacao_anel != null:
 		zona_interacao_anel.visible = perto
 		if perto:
-			if String(zona_interacao_perto.get("id", "")) == "dono_mercado":
+			if String(zona_interacao_perto.get("id", "")) == "instrutor":
+				zona_interacao_anel.position = Vector3(inst_pos.x,
+					_solo(inst_pos) + 0.28, inst_pos.y)
+			elif String(zona_interacao_perto.get("id", "")) == "dono_mercado":
 				zona_interacao_anel.position = Vector3(merc_pos.x,
 					_solo(merc_pos) + 0.05, merc_pos.y)
 			elif String(zona_interacao_perto.get("id", "")) == "dono_taberna":
@@ -16826,6 +17480,8 @@ func _zona_interagir_perto() -> void:
 		_dono_abrir_dialogo()
 	elif String(zona_interacao_perto.get("id", "")) == "dono_mercado":
 		_merc_abrir_dialogo()
+	elif String(zona_interacao_perto.get("id", "")) == "instrutor":
+		_inst_abrir_dialogo()
 
 
 # ---------------- peixes do lago + pesca (2026-12-21)
@@ -19408,6 +20064,7 @@ func _zona_ataque_impacto() -> void:
 		_zona_aviso("Acertou o boneco! ✦")
 	else:
 		_zona_aviso("Bom golpe! ✦")
+	_inst_reagir("espada")
 	_zona_verificar_treino()
 	_zona_atualizar_hud()
 
@@ -19472,6 +20129,9 @@ func _zona_mira_calcular() -> void:
 	else:
 		fator_tempo = 0.80
 	amp *= fator_tempo
+	# Aula guiada do instrutor: postura firme, tremor -20%.
+	if inst_postura_t > 0.0:
+		amp *= 0.80
 	zona_mira_amplitude = amp
 	var vel := lerpf(2.55, 1.35,
 		float(zona_arco_nivel - 1) / float(ARCO_NIVEL_MAX - 1))
@@ -19748,6 +20408,8 @@ func _zona_flecha_impacto(alvo: Dictionary, destino: Vector3) -> void:
 		else:
 			zona_ultimo_anel = 0
 			_zona_aviso("Passou do anel — flecha no fardo.")
+	if zona_ultimo_anel > 0:
+		_inst_reagir("arco")
 	_zona_verificar_treino()
 	_zona_atualizar_hud()
 
@@ -19774,6 +20436,7 @@ func _zona_esquivar() -> bool:
 		zona_esquiva_dir = zona_jogador_dir
 	if _zona_dentro_treino(zona_jogador_pos):
 		zona_esquiva_feita = true
+		_inst_reagir("esquiva")
 	_zona_verificar_treino()
 	_zona_atualizar_hud()
 	return true
@@ -19882,6 +20545,7 @@ func _zona_reiniciar_estado() -> void:
 	_rui_reiniciar()
 	_dono_reiniciar()
 	_merc_reiniciar()
+	_inst_reiniciar()
 	_zona_fechar_paineis()
 	_zona_teleportar(Vector2(0, 27.5), Vector2(0, -1))
 
@@ -21416,10 +22080,10 @@ func _rui_rotina_noturna_auditar() -> void:
 	var relogio_ok := zona_rotulo_relogio != null \
 		and zona_rotulo_relogio.text.contains("Loja aberta")
 	_check("rui_rotina_ciclo_custo",
-		troca_ok and relogio_ok and custo_fechada <= 60000
-		and custo_terreo_noite <= 60000 and custo_quarto <= 60000
-		and custo_aberta <= 60000,
-		"troca manual rápida completa sem prender (pos %s), relógio/HUD honestos; pior setor fechada %d, térreo noite %d, quarto %d, aberta %d (orçamento ~60 mil)" % [
+		troca_ok and relogio_ok and custo_fechada <= 61500
+		and custo_terreo_noite <= 61500 and custo_quarto <= 61500
+		and custo_aberta <= 61500,
+		"troca manual rápida completa sem prender (pos %s), relógio/HUD honestos; pior setor fechada %d, térreo noite %d, quarto %d, aberta %d (orçamento ~61,5 mil com NPC nº 4)" % [
 			str(pos_antes_troca), custo_fechada,
 			custo_terreo_noite, custo_quarto, custo_aberta])
 	_zona_reiniciar_estado()
@@ -21635,12 +22299,15 @@ func _fer_auditar() -> void:
 	_fer_aplicar_estado("fora")
 	var custo_ok := true
 	for estado_custo in fer_custo_estados:
+		# Orcamento do setor subiu de 60 mil para 61,5 mil
+		# com o NPC nº 4 no campo (3.156 tris); a fusao por
+		# destino+cor de vertice corta os nos de desenho.
 		if int(fer_custo_estados[estado_custo][
-				"setor_visivel_pior"]) > 60000:
+				"setor_visivel_pior"]) > 61500:
 			custo_ok = false
 	_rui_auditar()
 	_check("ferreiro_custo_estados", custo_ok,
-		"pior setor fora %d %s, térreo %d, superior %d (orçamento ~60 mil)" % [
+		"pior setor fora %d %s, térreo %d, superior %d (orçamento ~61,5 mil com NPC nº 4)" % [
 			int(fer_custo_estados["fora"]["setor_visivel_pior"]),
 			str(fer_custo_estados["fora"]["top_pior"]),
 			int(fer_custo_estados["terreo"]["setor_visivel_pior"]),
@@ -21815,6 +22482,171 @@ func _dono_auditar() -> void:
 		fechado_ok and piso_ok and cama_ok and sono_ok
 		and abrir_ok and reabre_ok,
 		"fecho sem serviço, prompt não atravessa piso, cama chama, insistir reage, amanhecer abre e volta ao balcão")
+	_zona_reiniciar_estado()
+	zona_hud.visible = false
+
+
+func _inst_auditar() -> void:
+	# Instrutor de Treino, NPC nº 4: modelo aprovado,
+	# rotina no campo, reação, diálogo/aula e noite.
+	_zona_reiniciar_estado()
+	zona_hud.visible = true
+	var raizes := 0
+	for no_i in find_children("InstrutorTreino", "Node3D", true, false):
+		raizes += 1
+	_inst_definir_tempo(0.35, true, 0.0)
+	inst_no.rotation = Vector3.ZERO
+	inst_no.aplicar_pose("observar", 0.0, 0.0)
+	inst_no.tronco.rotation = Vector3.ZERO
+	inst_no.tronco.scale = Vector3.ONE
+	inst_no.cabeca.rotation = Vector3.ZERO
+	var cabeca_aabb: AABB = inst_no.aabb_cabeca()
+	var destinos: Dictionary = inst_info.get("destinos", {})
+	_check("instrutor_treino_modelo",
+		raizes == 1 and inst_no != null
+		and absf(cabeca_aabb.size.x - 1.120) <= 0.02
+		and absf(cabeca_aabb.size.y - 1.072) <= 0.02
+		and absf(cabeca_aabb.size.z - 0.917) <= 0.02
+		and int(inst_info.get("caixas", 0)) >= 280
+		and int(inst_info.get("triangulos", 0)) <= 3600
+		and destinos.size() >= 10
+		and inst_no.olho_visivel != null
+		and inst_no.palpebra != null and inst_no.boca != null
+		and inst_no.apito != null and inst_no.escudo != null
+		and inst_rotulo.text.contains("Instrutor de Treino"),
+		"2,72 m, cabeça %.3fx%.3fx%.3f m (= Nino), %d caixas/%d tris/%d nós, %d destinos, tapa-olho/apito/escudo" % [
+			cabeca_aabb.size.x, cabeca_aabb.size.y,
+			cabeca_aabb.size.z,
+			int(inst_info.get("caixas", 0)),
+			int(inst_info.get("triangulos", 0)),
+			int(inst_info.get("nos_malha", 0)), destinos.size()])
+	# Poses varridas: espada exclusiva cintura/mão,
+	# pálpebra fecha a dormir e cabeça não afunda.
+	var poses_ok := true
+	for estado_p in ["observar", "instruir", "apitar", "guarda",
+			"andar", "falar", "fechar", "sentar", "comer"]:
+		for passo_p in 13:
+			inst_no.aplicar_pose(estado_p, passo_p * 0.37, 0.0)
+			poses_ok = poses_ok and (
+				inst_no.espada_cintura.visible
+				!= inst_no.espada_mao.visible)
+			poses_ok = poses_ok and (
+				estado_p == "guarda"
+				or inst_no.espada_cintura.visible)
+	inst_no.aplicar_pose("dormir", 0.0, 0.0)
+	poses_ok = poses_ok and inst_no.palpebra.scale.y > 1.0 \
+		and not inst_no.pupila.visible
+	_check("instrutor_treino_poses", poses_ok,
+		"observar/instruir/apitar/guarda/andar/falar/fechar/sentar/comer varridos; espada sem duplicar; pálpebra fecha a dormir")
+	# Rotina do dia dentro do campo, sem prender a entrada.
+	var dia_ok := true
+	for t_dia in [0.0, 12.0, 24.0, 42.0, 55.0, 63.0]:
+		_inst_definir_tempo(t_dia, true, 0.0)
+		dia_ok = dia_ok and _zona_dentro_treino(inst_pos) \
+			and inst_pos.distance_to(INST_POS_ENTRADA) > 1.4
+	_check("instrutor_treino_rotina_dia", dia_ok,
+		"ciclo 64 s posto/bonecos/arco dentro do campo, entrada livre")
+	# Prompt/diálogo/aula: cobra uma vez, postura firma a
+	# mira, dicas grátis e ✕/despedir não cobra.
+	_zona_reiniciar_estado()
+	zona_hud.visible = true
+	_inst_definir_tempo(0.35, true, 0.0)
+	_zona_teleportar(INST_POS_POSTO + Vector2(0, 1.8),
+		Vector2(0, -1))
+	_zona_atualizar_interacao()
+	var prompt_ok := zona_botao_interagir.visible \
+		and zona_botao_interagir.text.contains("Instrutor")
+	_zona_interagir_perto()
+	var dialogo_ok := zona_modo == "dialogo" \
+		and zona_dialogo_id == "instrutor" \
+		and zona_painel_dialogo.visible and inst_conhecido
+	zona_moedas = 30
+	zona_energia = 100.0
+	var amp_antes := _zona_mira_amplitude_base(zona_arco_nivel)
+	_zona_opcao_dialogo("forja")
+	var aula_ok := zona_moedas == 30 - INST_PRECO_AULA \
+		and inst_aulas == 1 and inst_postura_t > 0.0 \
+		and zona_energia == 100.0 - INST_AULA_ENERGIA
+	_zona_opcao_dialogo("forja")
+	aula_ok = aula_ok and zona_moedas == 30 - INST_PRECO_AULA \
+		and inst_aulas == 1
+	# Postura reduz o tremor real da mira em 20%.
+	zona_mira_alvo = {"pos": Vector2(15.55, -2.8),
+		"tipo": "alvo", "ref": {}, "centro_y": 1.7, "raio": 0.8}
+	zona_mira_tempo = 1.5
+	zona_mira_ajuste = Vector2.ZERO
+	_zona_mira_calcular()
+	var amp_postura := zona_mira_amplitude
+	inst_postura_t = 0.0
+	_zona_mira_calcular()
+	aula_ok = aula_ok and amp_postura < zona_mira_amplitude * 0.85 \
+		and amp_antes > 0.0
+	zona_mira_alvo = {}
+	_zona_opcao_dialogo("reparo")
+	var dica_ok := zona_rotulo_dialogo_texto.text.contains("Espada") \
+		and zona_moedas == 30 - INST_PRECO_AULA
+	_zona_fechar_dialogo()
+	var fechar_ok := zona_modo == "" \
+		and zona_moedas == 30 - INST_PRECO_AULA
+	_check("instrutor_treino_dialogo_aula",
+		prompt_ok and dialogo_ok and aula_ok and dica_ok
+		and fechar_ok,
+		"prompt no posto, diálogo sem objetivo, aula %d◉ uma vez/postura -20%% tremor, dica grátis, fechar sem cobrar" % INST_PRECO_AULA)
+	# Reação aos acertos do Nino no campo.
+	_zona_reiniciar_estado()
+	_inst_definir_tempo(0.35, true, 0.0)
+	_zona_teleportar(Vector2(19.0, -4.6), Vector2(0, -1))
+	_inst_reagir("espada")
+	var reacao_ok := inst_reacao_t > 0.0 \
+		and inst_reacao_estado == "instruir"
+	inst_aviso_t = 0.0
+	_inst_reagir("arco")
+	reacao_ok = reacao_ok and inst_reacao_estado == "apitar"
+	_check("instrutor_treino_reacao", reacao_ok,
+		"acerto de espada instrui, flecha apita, com respiro de aviso")
+	# Fecho/noite: rota fora de edifícios, dorme em casa,
+	# prompt só à porta e insistir não cobra.
+	inst_modo = "fecho"
+	inst_inicio_pos = INST_POS_POSTO
+	_inst_definir_rotina(20.0, true, 0.0)
+	var rota_ok := inst_estado == "andar"
+	var rota_ruins: Array = []
+	for q_rota in _inst_quadros_fecho():
+		var p_rota: Vector2 = q_rota[1]
+		if p_rota == INST_POS_CAMA or p_rota == INST_POS_PORTA:
+			continue
+		if not _zona_posicao_livre(p_rota):
+			rota_ruins.append(str(p_rota))
+		rota_ok = rota_ok and _zona_posicao_livre(p_rota)
+	inst_modo = "noite"
+	_inst_definir_rotina(76.0, true, 0.0)
+	_zona_teleportar(INST_POS_PORTA + Vector2(-1.6, 0),
+		Vector2(1, 0))
+	_zona_atualizar_interacao()
+	var porta_ok := zona_botao_interagir.visible \
+		and zona_botao_interagir.text.contains("dormindo")
+	_zona_teleportar(INST_POS_CAMA + Vector2(2.2, 0),
+		Vector2(-1, 0))
+	_zona_atualizar_interacao()
+	porta_ok = porta_ok and zona_interacao_perto.is_empty()
+	_zona_teleportar(INST_POS_PORTA + Vector2(-1.6, 0),
+		Vector2(1, 0))
+	_inst_abrir_dialogo()
+	zona_moedas = 30
+	_zona_opcao_dialogo("reparo")
+	var sono_ok := inst_estado == "reacao_sono" \
+		and zona_moedas == 30
+	_inst_fechar_dialogo()
+	# Amanhecer completo reabre no posto.
+	inst_modo = "amanhecer"
+	_inst_definir_rotina(46.0, true, 0.0)
+	var reabre_ok := inst_pos.distance_to(INST_POS_POSTO) < 0.05
+	_check("instrutor_treino_noite_amanhecer",
+		rota_ok and porta_ok and sono_ok and reabre_ok,
+		"17:30 fecha/confere/vai para casa/comer/dorme; prompt só à porta; insistir sem cobrança; amanhecer reabre [rota=%s porta=%s sono=%s reabre=%s ruins=%s estado=%s pos=%s]" % [
+			str(rota_ok), str(porta_ok), str(sono_ok),
+			str(reabre_ok), str(rota_ruins), inst_estado,
+			str(inst_pos)])
 	_zona_reiniciar_estado()
 	zona_hud.visible = false
 
@@ -22470,6 +23302,7 @@ func _zona_auditar() -> void:
 	var raizes_rui := 0
 	var raizes_dono := 0
 	var raizes_merc := 0
+	var raizes_inst := 0
 	for no_npc in find_children("*", "", true, false):
 		var nome_npc := String(no_npc.name)
 		if nome_npc.begins_with("Aldeao_") \
@@ -22483,21 +23316,24 @@ func _zona_auditar() -> void:
 			raizes_dono += 1
 		if nome_npc == "DonoMercado":
 			raizes_merc += 1
+		if nome_npc == "InstrutorTreino":
+			raizes_inst += 1
 	_check("primeiro_npc_rui_unico",
 		FERREIRO_ATIVO and DONO_ATIVO and not NPCS_ATIVOS
 		and aldeoes.is_empty()
 		and nos_npc == 0 and raizes_rui == 1 and raizes_dono == 1
 		and raizes_merc == 1 and MERC_ATIVO and merc_no != null
+		and raizes_inst == 1 and INST_ATIVO and inst_no != null
 		and rui_no != null and dono_no != null
 		and int(contagens.get("aldeoes", -1)) == 0
-		and int(contagens.get("npcs_zona_inicial", -1)) == 3
+		and int(contagens.get("npcs_zona_inicial", -1)) == 4
 		and int(contagens.get("mercadores", -1)) == 0
-		and int(contagens.get("dialogos_npcs", -1)) == 3
-		and int(contagens.get("interacoes_npc", -1)) == 3
-		and NPCS_AGUARDANDO_MODELAGEM.size() == 17
+		and int(contagens.get("dialogos_npcs", -1)) == 4
+		and int(contagens.get("interacoes_npc", -1)) == 4
+		and NPCS_AGUARDANDO_MODELAGEM.size() == 16
 		and not ("Rui (forja)" in NPCS_AGUARDANDO_MODELAGEM)
 		and zona_jogador != null,
-		"exatamente 3 NPCs (Rui ferreiro + Dono da Taberna + Dono do Mercado), 0 aldeões/mercadores genéricos; Nino presente; %d aguardando modelagem" % \
+		"exatamente 4 NPCs (Rui ferreiro + Dono da Taberna + Dono do Mercado + Instrutor de Treino), 0 aldeões/mercadores genéricos; Nino presente; %d aguardando modelagem" % \
 			NPCS_AGUARDANDO_MODELAGEM.size())
 	# Outros NPCs seguem dormentes, inclusive chamada direta
 	# às funções antigas; só Rui e o Dono têm prompt/diálogo.
@@ -22506,7 +23342,7 @@ func _zona_auditar() -> void:
 	var prompts_ok := true
 	for pos_antiga in [Vector2(-1.55, 24.85), Vector2(-7.21, 4.92),
 			Vector2(-6.15, 19.75),
-			Vector2(17.15, -4.5), Vector2(-4.13, -5.10)]:
+			Vector2(-4.13, -5.10)]:
 		_zona_teleportar(pos_antiga, Vector2(0, -1))
 		_zona_interagir_perto()
 		prompts_ok = prompts_ok and zona_interacao_perto.is_empty() \
@@ -22838,6 +23674,7 @@ func _zona_auditar() -> void:
 	_pesca_auditar()
 	_dono_auditar()
 	_merc_auditar()
+	_inst_auditar()
 	_tab_auditar()
 	_cat_auditar()
 	_fer_auditar()
@@ -23408,12 +24245,14 @@ func _zona_resumo_estado() -> Dictionary:
 	return {"liberdade_sem_objetivos": true,
 		"npcs_ativos": (1 if rui_no != null else 0)
 			+ (1 if dono_no != null else 0)
-			+ (1 if merc_no != null else 0),
+			+ (1 if merc_no != null else 0)
+			+ (1 if inst_no != null else 0),
 		"npcs_aguardando_modelagem": NPCS_AGUARDANDO_MODELAGEM.size(),
 		"mercadores": 0,
 		"interacoes": (1 if rui_no != null else 0)
 			+ (1 if dono_no != null else 0)
-			+ (1 if merc_no != null else 0),
+			+ (1 if merc_no != null else 0)
+			+ (1 if inst_no != null else 0),
 		"ferreiro": {"nome": "Rui", "altura": RUI_ALTURA,
 			"conhecido": rui_conhecido,
 			"forja_conhecida": rui_forja_conhecida,
@@ -23428,6 +24267,10 @@ func _zona_resumo_estado() -> Dictionary:
 			"altura": MERC_ALTURA, "conhecido": merc_conhecido,
 			"modo": merc_modo, "estado": merc_estado,
 			"compras": merc_compras, "vendas": merc_vendas},
+		"instrutor_treino": {"nome": "Instrutor de Treino",
+			"altura": INST_ALTURA, "conhecido": inst_conhecido,
+			"modo": inst_modo, "estado": inst_estado,
+			"aulas": inst_aulas, "preco_aula": INST_PRECO_AULA},
 		"taberna": int(contagens.get("tabernas", 0)),
 		"bonecos_treino": zona_bonecos.size(),
 		"alvos_arco": zona_alvos.size(),
@@ -24498,7 +25341,8 @@ func _auditar() -> Dictionary:
 		"SobrancelhaDireita", "SombraContato", "SombraPeixe",
 		"OndulacaoLago", "BoiaVermelha", "BoiaBranca",
 		"LinhaPesca", "CorpoPeixeFundido", "CaudaPeixeFundida",
-		"Rui", "DonoMercado", "DonoTaberna", "NovoVisual"]
+		"Rui", "DonoMercado", "DonoTaberna", "Instrutor",
+		"NovoVisual"]
 	var sem_textura := {}
 	var com_textura := 0
 	for no_t in find_children("*", "MeshInstance3D", true, false):
@@ -24531,7 +25375,7 @@ func _auditar() -> Dictionary:
 		"%d malhas texturizadas, sem textura fora da lista intencional: %s; contraste mín destinos novos %.3f" % [
 			com_textura, str(sem_textura), contraste_novos])
 	_check("custo_nos_fundidos", int(malhas["nos_desenho"]) <= 1540,
-		"%d nós (casas fundidas por destino + 3 NPCs método Nino + 16 peixes animados fundidos)" % int(malhas["nos_desenho"]))
+		"%d nós (casas fundidas por destino + 4 NPCs método Nino + 16 peixes animados fundidos)" % int(malhas["nos_desenho"]))
 	_check("arquitetura_medieval",
 		int(contagens.get("vigas_enxaimel", 0)) >= 380
 		and int(contagens.get("pontas_viga", 0)) >= 110
@@ -25053,7 +25897,7 @@ func _ready() -> void:
 	for a in ["--auditar", "--capturar", "--rapido", "--rui-noite",
 			"--animacoes", "--vitrais", "--sinos", "--varredura", "--dono-taberna",
 			"--fonte", "--praca", "--casas", "--exterior", "--pesca", "--peixes", "--dono-mercado",
-		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico", "--dialogo-treino", "--banner"]:
+		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico", "--dialogo-treino", "--banner", "--treino"]:
 		if a in args:
 			auditoria = true
 	# --rapido do auditar_loading (CI) não é auditoria da vila:
@@ -25102,6 +25946,7 @@ func _ready() -> void:
 	_rui_criar()
 	_dono_criar()
 	_merc_criar()
+	_inst_criar()
 	if modo_jogo:
 		etapa_carregamento.emit(0.85, "A erguer o vilarejo...")
 		await get_tree().process_frame
@@ -25178,7 +26023,7 @@ func _ready() -> void:
 			ciclo_hora = 9.0
 			_zona_reiniciar_estado()
 		_ciclo_aplicar_visual()
-		print("ZONA INICIAL com Rui, o ferreiro, o Dono da Taberna e o Dono do Mercado: WASD/setas ou joystick, E falar perto dele, Espaço atacar, Shift esquivar")
+		print("ZONA INICIAL com Rui, o ferreiro, o Dono da Taberna, o Dono do Mercado e o Instrutor de Treino: WASD/setas ou joystick, E falar perto dele, Espaço atacar, Shift esquivar")
 		return
 	var falhas := 0
 	for c in checks:
@@ -26921,9 +27766,23 @@ func _ready() -> void:
 		zona_inventario["escudo_treino"] = 1
 		zona_inventario["arco_treino"] = 1
 		zona_inventario["flechas_treino"] = 12
-		_zona_teleportar(Vector2(15.6, -4.5), Vector2(1, 0))
+		_inst_definir_tempo(12.0, true, 0.0)
+		_zona_teleportar(inst_pos + Vector2(0, 2.0), Vector2(0, -1))
+		inst_aviso_t = 0.0
+		_inst_reagir("espada")
+		_zona_aviso("")
+		if zona_painel_aviso != null:
+			zona_painel_aviso.visible = false
+		_zona_atualizar_interacao()
 		_zona_atualizar_hud()
-		var vtr := _cam_jogo(Vector2(20.2, -3.4), 16.5)
+		var vtr := _cam_jogo(inst_pos + Vector2(0.8, 0.4), 12.0)
+		await _capturar("267-instrutor-treino-dia.png", vtr[0], vtr[1], vtr[2])
+		_zona_teleportar(INST_POS_POSTO + Vector2(0, 1.8), Vector2(0, -1))
+		_inst_abrir_dialogo()
+		vtr = _cam_jogo(Vector2(18.2, -3.2), 11.0)
+		await _capturar("268-instrutor-dialogo.png", vtr[0], vtr[1], vtr[2])
+		_inst_fechar_dialogo()
+		vtr = _cam_jogo(Vector2(20.2, -3.4), 16.5)
 		await _capturar("60-treino-geral-dia.png", vtr[0], vtr[1], vtr[2])
 		await _capturar("19-treino-combate.png", vtr[0], vtr[1], vtr[2])
 		_zona_teleportar(Vector2(18.9, -4.9), Vector2(1, -0.35))
@@ -26983,6 +27842,21 @@ func _ready() -> void:
 		_definir_noite(true)
 		_zona_teleportar(Vector2(15.6, -4.5), Vector2(1, 0))
 		_zona_atualizar_hud()
+		vtr = _cam_jogo(Vector2(20.2, -3.4), 16.5)
+		inst_modo = "noite"
+		_inst_definir_rotina(76.0, true, 0.0)
+		rui_modo = "noite"
+		_rui_definir_rotina(70.0, true, 0.0)
+		ciclo_hora = 22.0
+		_zona_aviso("")
+		if zona_painel_aviso != null:
+			zona_painel_aviso.visible = false
+		_zona_teleportar(INST_POS_PORTA + Vector2(-1.6, 0.3), Vector2(1, 0))
+		_zona_atualizar_interacao()
+		_zona_atualizar_hud()
+		vtr = _cam_jogo(Vector2(8.6, -14.5), 11.0)
+		await _capturar("269-instrutor-noite-casa.png", vtr[0], vtr[1], vtr[2])
+		_zona_teleportar(Vector2(15.6, -4.5), Vector2(1, 0))
 		vtr = _cam_jogo(Vector2(20.2, -3.4), 16.5)
 		await _capturar("66-treino-noite.png", vtr[0], vtr[1], vtr[2])
 		_definir_noite(false)

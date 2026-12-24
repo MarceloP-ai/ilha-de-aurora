@@ -35,7 +35,7 @@ inicial jogável.
   Taberna do Lume acessível, loja/forja do Rui, treino com
   arco, 12 casas, lago escavado, muros/portão, vegetação,
   animações ambientais e ciclo dia/noite com relógio.
-- NPCs: exatamente 3, modelados um a um pelo método do
+- NPCs: exatamente 4, modelados um a um pelo método do
   Nino — Rui, o ferreiro (nº 1), rotina diurna de 28 s,
   fecho 17:30, sono 21:00–05:30, diálogo/reparo só em
   horário de trabalho; o Dono da Taberna (nº 2, sem nome
@@ -43,7 +43,8 @@ inicial jogável.
   da do Nino), que abre/prepara de manhã, trabalha balcão/
   cozinha/despensa de dia, atende o movimento do fim da
   tarde, fecha às 21:00, dorme no quarto 4 e reabre ao
-  amanhecer; e o Dono do Mercado (nº 3, abaixo). Diálogo/
+  amanhecer; o Dono do Mercado (nº 3, abaixo); e o
+  Instrutor de Treino (nº 4, abaixo). Diálogo/
   economia da taberna: refeição quente 8◉ (+45 vida/+55
   energia), quarto 12◉ (tudo cheio, quarto 1), descanso
   curto na lareira 4◉ (+20/+45); sem cobrança dupla, sem
@@ -162,6 +163,26 @@ inicial jogável.
   amanhecer/toque real novos), integração e loading
   50/50. Capturas 160-167 em `capturas/`
   (`--dono-mercado`).
+- Instrutor de Treino, NPC nº 4 (2026-12-23, ordem
+  "Adicione o instrutor como NPC nº 4"): modelo aprovado
+  da prévia após correções de cabeça achatada, cabeça no
+  tronco, sem pescoço e proporções — 2,72 m, cabeça
+  1,126×1,072×0,916 m (= Nino), cabelo grisalho 0,267 m
+  acima da pele sem franja, tapa-olho, barba no maxilar,
+  gibão verde acolchoado, couraça, ombreira, apito e
+  espada de treino de madeira sem duplicar. Dia no campo
+  em ciclo de 64 s (observa/instrui/guarda/apita entre
+  posto, bonecos e canto do arco, entrada livre) e reage
+  a acertos de espada/arco/esquiva do Nino. Diálogo livre
+  sem objetivo: dicas de espada/arco/esquiva grátis e
+  aula guiada opcional 6◉ + 10 energia que firma a
+  postura por 3 min (tremor da mira −20%), sem vender
+  nível/XP, sem cobrança dupla/dívida. 17:30 apita o fim,
+  confere o suporte, vai para casa (10,5,-14,5), come e
+  dorme; prompt só à porta, insistir reage sem cobrar;
+  05:30 acorda e reabre o campo às 06:30. Save v4 guarda
+  `inst_conhecido`/`inst_aulas`; save antigo abre com
+  padrão seguro (false/0). Capturas 267–269 (`--treino`).
 - Acesso ao mapa auditado (2026-12-22, ordem do Marcelo
   "Ande pelo mapa com o Nino"): antes 56/70 áreas — galeria
   da catedral, adega da taberna e andar superior do Rui
