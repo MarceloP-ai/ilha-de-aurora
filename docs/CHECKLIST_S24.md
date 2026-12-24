@@ -102,6 +102,7 @@ Sessão longa instrumentada: ver `docs/PROVA_APARELHO.md`
 - [ ] Captura mostra espécie/peso; Mochila come peixe
 - [ ] Vender peixes ao Dono (taberna aberta) e comprar iscas
 - [ ] Cancelar pesca liberta o movimento; nível/XP persistem
+- [ ] Água do moinho: calha → queda nas pás → espuma no lago legível dia/entardecer/noite e à distância, sem cortina opaca nem espuma flutuando; roda gira sem atravessar apoios
 
 ## Dono do Mercado (NPC nº 3)
 - [ ] Cabeça/escala legíveis à distância de jogo, dia e noite; cabelo com volume, sem franja

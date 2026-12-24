@@ -149,6 +149,7 @@ var caixas_rodape: Array = []
 var casas_info: Array = []
 var casas_fumaca: Array = []
 var roda_moinho: Node3D
+var moinho_agua_medidas := {}
 var vagalumes: MeshInstance3D
 var tempo_anim := 1.7
 var fita_caminho: MeshInstance3D
@@ -7496,6 +7497,121 @@ func _malha_polar_lago(nome: String, setores: int, fracoes: Array,
 	return no
 
 
+func _moinho_fita(pai: Node3D, nome: String, pontos: Array,
+		largura: float, eixo_largura: Vector3, cor: Color,
+		papel: float, mat: Material, ordenacao: float) -> MeshInstance3D:
+	# Fita curva de água (calha/queda/saída): UV.y corre no
+	# sentido do fluxo para o shader fonte_jato animar as
+	# faixas; nada de caixa opaca parada.
+	var verts := PackedVector3Array()
+	var normais := PackedVector3Array()
+	var cores := PackedColorArray()
+	var uvs := PackedVector2Array()
+	var uv2s := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var eixo := eixo_largura.normalized()
+	for i in pontos.size():
+		var centro: Vector3 = pontos[i]
+		var ant: Vector3 = pontos[maxi(i - 1, 0)]
+		var prox: Vector3 = pontos[mini(i + 1, pontos.size() - 1)]
+		var tangente := (prox - ant).normalized()
+		var normal := eixo.cross(tangente).normalized()
+		if normal.length_squared() < 0.5:
+			normal = Vector3.UP
+		elif normal.y < -0.2:
+			# Queda: normal para cima/sul (câmera e sol), senão
+			# a fita lê marrom escura atrás dos raios.
+			normal = -normal
+		for lado in [-0.5, 0.5]:
+			verts.append(centro + eixo * largura * lado)
+			normais.append(normal)
+			cores.append(cor.srgb_to_linear())
+			uvs.append(Vector2(lado + 0.5,
+				float(i) / float(pontos.size() - 1)))
+			uv2s.append(Vector2(papel, float(i)))
+	for i in pontos.size() - 1:
+		var a := i * 2
+		indices.append_array([a, a + 1, a + 2, a + 1, a + 3, a + 2])
+	return _fonte_no(pai, nome, verts, normais, cores, uvs, uv2s,
+		indices, mat, false, ordenacao)
+
+
+func _moinho_anel_espuma(pai: Node3D, nome: String, centro: Vector3,
+		raio_x: float, raio_z: float, alfa: float, mat: Material,
+		ordenacao: float, so_sul: bool) -> int:
+	# Anel/crescente quebrado de espuma sobre a superfície:
+	# segmentos com falhas, nunca prancha retangular flutuando.
+	var verts := PackedVector3Array()
+	var normais := PackedVector3Array()
+	var cores := PackedColorArray()
+	var uvs := PackedVector2Array()
+	var uv2s := PackedVector2Array()
+	var indices := PackedInt32Array()
+	var segmentos := 0
+	var total := 56
+	for i in total:
+		var ang0 := TAU * float(i) / float(total)
+		var ang1 := TAU * float(i + 1) / float(total)
+		# Local -Z é o sul/lago (moinho girado PI): crescente
+		# só onde há água, sem espuma sobre a areia do norte.
+		if so_sul and sin((ang0 + ang1) * 0.5) > -0.18:
+			continue
+		if _hash2(i * 1.91, raio_x * 37.0) < 0.30:
+			continue
+		var base := verts.size()
+		for par in [[ang0, 0.84], [ang1, 0.84], [ang1, 1.0], [ang0, 1.0]]:
+			var ang: float = par[0]
+			var escala: float = par[1]
+			verts.append(centro + Vector3(cos(ang) * raio_x * escala,
+				0.0, sin(ang) * raio_z * escala))
+			normais.append(Vector3.UP)
+			cores.append(Color(0.96, 0.99, 0.98,
+				alfa * (0.55 if escala < 0.9 else 1.0)).srgb_to_linear())
+			uvs.append(Vector2(float(i) / float(total), escala))
+			uv2s.append(Vector2(2.0, raio_x))
+		indices.append_array([base, base + 1, base + 2,
+			base, base + 2, base + 3])
+		segmentos += 1
+	if segmentos > 0:
+		_fonte_no(pai, nome, verts, normais, cores, uvs, uv2s,
+			indices, mat, false, ordenacao)
+	return segmentos
+
+
+func _moinho_gotas(pai: Node3D, nome: String, centros: Array,
+		mat: Material) -> int:
+	# Gotas tetraédricas de respingo (papel 1 do shader:
+	# cintilam fora de fase), no impacto e na saída da roda.
+	var verts := PackedVector3Array()
+	var normais := PackedVector3Array()
+	var cores := PackedColorArray()
+	var uvs := PackedVector2Array()
+	var uv2s := PackedVector2Array()
+	var indices := PackedInt32Array()
+	for i in centros.size():
+		var centro: Vector3 = centros[i]
+		var tam := 0.030 + _hash2(i * 3.7, 11.0) * 0.026
+		var base := verts.size()
+		var pontos := [
+			centro + Vector3(0.0, tam * 1.7, 0.0),
+			centro + Vector3(-tam, -tam, tam * 0.6),
+			centro + Vector3(tam, -tam, tam * 0.6),
+			centro + Vector3(0.0, -tam, -tam),
+		]
+		for j in pontos.size():
+			verts.append(pontos[j])
+			normais.append((pontos[j] - centro).normalized())
+			cores.append(Color(0.62, 0.88, 0.92, 0.72).srgb_to_linear())
+			uvs.append(Vector2(float(i) * 0.37, float(j) / 3.0))
+			uv2s.append(Vector2(1.0, float(i)))
+		indices.append_array([base, base + 2, base + 1,
+			base, base + 3, base + 2, base, base + 1, base + 3,
+			base + 1, base + 2, base + 3])
+	_fonte_no(pai, nome, verts, normais, cores, uvs, uv2s,
+		indices, mat, false, 6.0)
+	return centros.size()
+
+
 func _lago() -> void:
 	# Buraco escavado com água contínua dentro — sem nenhum
 	# bloco. A bacia já vem do terreno (batimetria + margem
@@ -7701,54 +7817,143 @@ func _lago() -> void:
 	_caixa(moinho, "PortaMoinho", Vector3(0, 1.05, 1.63), Vector3(1.0, 2.1, 0.12), mat_madeira_escura)
 	_janela(moinho, Vector3(-1.05, 2.7, 1.63), 0.0, 0.55, 0.85)
 	_janela(moinho, Vector3(1.05, 2.7, 1.63), 0.0, 0.55, 0.85)
+	var base_moinho_y := _solo(Vector2(21.5, 9.0))
+	var lago_local_y := LAGO_SUPERFICIE_Y - base_moinho_y
+	# Água do moinho (2026-12-24): a queda antiga era caixa
+	# opaca de tecido à frente da roda, terminava no ar e a
+	# espuma orgânica flutuava ~0,85 m acima do lago. Agora o
+	# fluxo é contínuo e animado: boca na parede -> calha ->
+	# queda curva nas pás largas do quadrante que desce ->
+	# respingo -> filete de saída -> espuma no nível do lago.
+	var mat_moinho_agua := ShaderMaterial.new()
+	mat_moinho_agua.shader = preload("res://shaders/fonte_jato.gdshader")
+	materiais_agua_lago.append(mat_moinho_agua)
+	var mat_pa_molhada := StandardMaterial3D.new()
+	mat_pa_molhada.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat_pa_molhada.vertex_color_use_as_albedo = true
+	mat_pa_molhada.roughness = 0.10
+	mat_pa_molhada.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	var roda := Node3D.new()
 	roda.name = "RodaMoinho"
 	roda.position = Vector3(0, 1.02, -2.05)
 	roda_moinho = roda
 	moinho.add_child(roda)
+	var pas_molhadas := []
 	for i in 8:
 		var ang := TAU * float(i) / 8.0
+		# Pá larga no eixo (0,78 m): balde que recebe a queda
+		# entre os dois aros, não lâmina fina que a água erra.
 		var pa := _caixa(roda, "PaRoda", Vector3(cos(ang) * 1.35, sin(ang) * 1.35, 0),
-			Vector3(0.85, 0.34, 0.14), mat_madeira)
+			Vector3(0.85, 0.34, 0.78), mat_madeira)
 		pa.rotation.z = ang
-	var aro_r := MeshInstance3D.new()
-	aro_r.name = "AroRoda"
-	var torus_r := TorusMesh.new()
-	torus_r.inner_radius = 1.28
-	torus_r.outer_radius = 1.58
-	torus_r.rings = 20
-	torus_r.ring_segments = 6
-	torus_r.material = mat_madeira_escura
-	aro_r.mesh = torus_r
-	aro_r.rotation.x = PI / 2.0
-	roda.add_child(aro_r)
-	for i in 4:
-		var raio_r := _caixa(roda, "RaioRoda", Vector3.ZERO,
-			Vector3(2.9, 0.14, 0.12), mat_madeira)
-		raio_r.rotation.z = float(i) * PI / 4.0
-	_cilindro(roda, "EixoRoda", Vector3(0, 0, 0.25), 0.2, 0.7, mat_ferro, 10).rotation.x = PI / 2.0
-	for sx in [-1.35, 1.35]:
-		_cilindro(moinho, "ApoioRoda", Vector3(sx, 0.55, -2.05), 0.12, 1.5,
+		pas_molhadas.append([Vector3(cos(ang) * 1.14,
+			sin(ang) * 1.14, 0), Vector3(0.60, 0.06, 0.62),
+			0.0, Color(0.20, 0.62, 0.70, 0.55), ang])
+	var molhada := _fundir_caixas("AguaPaRoda", pas_molhadas,
+		mat_pa_molhada, roda, false)
+	molhada.sorting_offset = 3.0
+	for sz in [-0.42, 0.42]:
+		var aro_r := MeshInstance3D.new()
+		aro_r.name = "AroRoda"
+		var torus_r := TorusMesh.new()
+		torus_r.inner_radius = 1.28
+		torus_r.outer_radius = 1.58
+		torus_r.rings = 24
+		torus_r.ring_segments = 6
+		torus_r.material = mat_madeira_escura
+		aro_r.mesh = torus_r
+		aro_r.position.z = sz
+		aro_r.rotation.x = PI / 2.0
+		roda.add_child(aro_r)
+		for i in 4:
+			var raio_r := _caixa(roda, "RaioRoda", Vector3(0, 0, sz),
+				Vector3(2.9, 0.14, 0.10), mat_madeira)
+			raio_r.rotation.z = float(i) * PI / 4.0
+	_cilindro(roda, "CuboRoda", Vector3.ZERO, 0.25, 1.02,
+		mat_madeira_escura, 12).rotation.x = PI / 2.0
+	_cilindro(roda, "EixoRoda", Vector3(0, 0, 0.05), 0.16, 1.45,
+		mat_ferro, 10).rotation.x = PI / 2.0
+	# Cavalete externo em A, fora do plano de giro (z -2,72;
+	# pás/aros varrem até -2,52): nada atravessa os apoios.
+	for sx in [-1.0, 1.0]:
+		var apoio := _cilindro(moinho, "ApoioRoda",
+			Vector3(sx * 0.525, 0.335, -2.72), 0.10, 1.73,
 			mat_madeira_escura, 8)
-	# Calha alta sobre a roda (antes baixa cruzava as pás e a
-	# água terminava no ar): sai do corpo, cai nas pás de cima
-	# e a roda mergulha na superfície do lago.
+		apoio.rotation.z = sx * 0.654
+	_caixa(moinho, "TravessaRoda", Vector3(0, 0.05, -2.72),
+		Vector3(1.55, 0.12, 0.12), mat_madeira_escura)
+	_caixa(moinho, "MancalRoda", Vector3(0, 1.02, -2.72),
+		Vector3(0.42, 0.42, 0.18), mat_madeira_escura)
+	_caixa(moinho, "MancalParede", Vector3(0, 1.02, -1.62),
+		Vector3(0.50, 0.50, 0.16), mat_madeira_escura)
+	# Boca de saída na parede + calha de madeira sobre a roda.
+	_caixa(moinho, "BocaCalha", Vector3(0, 3.08, -1.61),
+		Vector3(0.92, 0.48, 0.08), mat_madeira_escura)
 	_caixa(moinho, "CalhaMoinho", Vector3(0, 2.92, -1.95),
 		Vector3(1.05, 0.16, 1.55), mat_madeira_textura)
 	for sx in [-0.52, 0.52]:
 		_caixa(moinho, "BordaCalha", Vector3(sx, 3.06, -1.95),
 			Vector3(0.10, 0.20, 1.55), mat_madeira_escura)
+	for sx in [-0.72, 0.72]:
 		_cilindro(moinho, "ApoioCalha", Vector3(sx, 1.45, -2.62),
 			0.09, 2.9, mat_madeira_escura, 8)
-	_caixa(moinho, "AguaCalha", Vector3(0, 3.02, -1.95),
-		Vector3(0.88, 0.05, 1.45),
-		_mat(Color(0.20, 0.58, 0.66, 0.85), 0.18, 0.0))
-	_caixa(moinho, "QuedaCalha", Vector3(0, 2.25, -2.68),
-		Vector3(0.80, 1.45, 0.07),
-		_mat_textura("tecido", 2.4, Color(0.45, 0.80, 0.85, 0.55), false, 0.15))
-	_caixa(moinho, "EspumaCalha", Vector3(0, 0.42, -2.68),
-		Vector3(1.05, 0.10, 0.55),
-		_mat_textura("organico", 2.2, Color(0.92, 0.97, 0.97, 0.80), false, 0.4))
+	_caixa(moinho, "TravessaCalha", Vector3(0, 2.78, -2.62),
+		Vector3(1.55, 0.12, 0.12), mat_madeira_escura)
+	var cor_fluxo := Color(0.30, 0.78, 0.85, 0.80)
+	_moinho_fita(moinho, "AguaCalha", [
+		Vector3(0.0, 3.035, -1.50), Vector3(0.10, 3.035, -2.02),
+		Vector3(0.22, 3.02, -2.42), Vector3(0.30, 2.995, -2.64),
+	], 0.68, Vector3.RIGHT, cor_fluxo, 0.0, mat_moinho_agua, 4.0)
+	# Queda curva para o quadrante local +X (oeste no mundo,
+	# lado que desce no giro atual), terminando dentro do
+	# balde superior: centro (0,30; 2,40; -2,08).
+	_moinho_fita(moinho, "QuedaCalha", [
+		Vector3(0.30, 3.00, -2.76), Vector3(0.30, 2.90, -2.62),
+		Vector3(0.30, 2.70, -2.44), Vector3(0.30, 2.52, -2.30),
+		Vector3(0.30, 2.40, -2.20),
+	], 0.72, Vector3.RIGHT, Color(0.38, 0.84, 0.90, 0.90),
+		0.0, mat_moinho_agua, 5.0)
+	var espuma_impacto := _moinho_anel_espuma(moinho, "EspumaImpacto",
+		Vector3(0.30, 2.47, -2.12), 0.54, 0.44, 0.80,
+		mat_moinho_agua, 5.5, false)
+	# Filete que escorre do balde que desce até o lago.
+	_moinho_fita(moinho, "SaidaRoda", [
+		Vector3(0.92, 0.30, -2.18), Vector3(1.08, 0.02, -2.26),
+		Vector3(1.18, lago_local_y + 0.06, -2.32),
+	], 0.66, Vector3.BACK, Color(0.38, 0.82, 0.88, 0.78),
+		0.0, mat_moinho_agua, 5.0)
+	var gotas := []
+	for i in 22:
+		var ang_g := _hash2(i * 1.37, 5.0) * TAU
+		var raio_g := 0.16 + _hash2(i, 6.0) * 0.34
+		gotas.append(Vector3(0.30 + cos(ang_g) * raio_g,
+			2.52 + _hash2(i, 7.0) * 0.20,
+			-2.05 + sin(ang_g) * raio_g * 0.8))
+	for i in 12:
+		gotas.append(Vector3(1.05 + _hash2(i, 8.0) * 0.35,
+			lago_local_y + 0.10 + _hash2(i, 9.0) * 0.22,
+			-2.20 + (_hash2(i, 10.0) - 0.5) * 0.55))
+	var total_gotas := _moinho_gotas(moinho, "RespingosMoinho",
+		gotas, mat_moinho_agua)
+	# Espuma e ondulações quebradas no nível real do lago,
+	# crescentes no lado sul onde a roda entra na água.
+	var espuma_lago := _moinho_anel_espuma(moinho, "EspumaCalha",
+		Vector3(0, lago_local_y + 0.035, -2.05), 1.72, 0.72,
+		0.88, mat_moinho_agua, 3.0, true)
+	var ondulacao := _moinho_anel_espuma(moinho, "OndulacaoMoinho",
+		Vector3(0, lago_local_y + 0.028, -2.05), 2.08, 0.90,
+		0.52, mat_moinho_agua, 2.5, true)
+	moinho_agua_medidas = {
+		"base_y": base_moinho_y,
+		"lago_local_y": lago_local_y,
+		"queda_fim": Vector3(0.30, 2.40, -2.20),
+		"espuma_y": lago_local_y + 0.035,
+		"espuma_impacto": espuma_impacto,
+		"espuma_lago": espuma_lago,
+		"ondulacao": ondulacao,
+		"gotas": total_gotas,
+		"folga_apoio": 0.20,
+	}
 	_colisor_caixa(moinho, Vector3(0, 1.9, 0), Vector3(3.8, 3.8, 3.4))
 	_obstaculo(Vector2(21.5, 9.0), 2.4)
 	_contar("moinhos")
@@ -25396,6 +25601,27 @@ func _auditar() -> Dictionary:
 		and int(contagens.get("moinhos", 0)) == 1
 		and int(contagens.get("barcos", 0)) == 1,
 		"água contínua sem blocos, moinho, barco, píer")
+	# Água do moinho: queda dentro do balde que desce, espuma
+	# no nível do lago (não flutuando), apoios fora do giro e
+	# peixes continuam desviando da roda.
+	var med_moinho: Dictionary = moinho_agua_medidas
+	var queda_fim: Vector3 = med_moinho.get("queda_fim", Vector3.ZERO)
+	_check("moinho_agua_fluxo", not med_moinho.is_empty()
+		and queda_fim.x > 0.0 and queda_fim.y > 2.30
+		and queda_fim.y < 2.55 and absf(queda_fim.z + 2.05) < 0.20
+		and absf(float(med_moinho.get("espuma_y", 99.0))
+			- float(med_moinho.get("lago_local_y", 0.0)) - 0.035) < 0.001
+		and int(med_moinho.get("espuma_lago", 0)) >= 12
+		and int(med_moinho.get("gotas", 0)) >= 30
+		and float(med_moinho.get("folga_apoio", 0.0)) >= 0.15
+		and not _peixe_pos_valida(Vector2(21.5, 11.05), 0.3),
+		"queda no balde (%.2f, %.2f, %.2f), espuma %.3f m sobre o lago, %d seg. espuma, %d gotas, folga apoio %.2f m" % [
+			queda_fim.x, queda_fim.y, queda_fim.z,
+			float(med_moinho.get("espuma_y", 0.0))
+				- float(med_moinho.get("lago_local_y", 0.0)),
+			int(med_moinho.get("espuma_lago", 0)),
+			int(med_moinho.get("gotas", 0)),
+			float(med_moinho.get("folga_apoio", 0.0))])
 	# Árvores: anel cercando (setores) e fora das áreas protegidas.
 	var setores := {}
 	var invasoras := 0
@@ -26084,7 +26310,7 @@ func _auditar() -> Dictionary:
 		"VolumeLago", "ParedeMargemLago", "EspumaMargemLago",
 		"SombraContatoPoco", "AnelObjetivo", "FeixeObjetivo", "AnelInteracao",
 		"ChamaVela", "LuzColoridaVitral", "BocaSinoCatedral",
-		"FonteBaldesAgua", "PracaCentral_agua", "AguaCalha",
+		"FonteBaldesAgua", "PracaCentral_agua", "AguaCalha", "AguaPaRoda",
 		"OlhoEsquerdo", "OlhoDireito", "SobrancelhaEsquerda",
 		"SobrancelhaDireita", "SombraContato", "SombraPeixe",
 		"OndulacaoLago", "BoiaVermelha", "BoiaBranca",
@@ -26645,7 +26871,7 @@ func _ready() -> void:
 	for a in ["--auditar", "--capturar", "--rapido", "--rui-noite",
 			"--animacoes", "--vitrais", "--sinos", "--varredura", "--dono-taberna",
 			"--fonte", "--praca", "--casas", "--exterior", "--pesca", "--peixes", "--dono-mercado",
-		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico", "--dialogo-treino", "--banner", "--treino", "--hud"]:
+		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico", "--dialogo-treino", "--banner", "--treino", "--hud", "--moinho-agua"]:
 		if a in args:
 			auditoria = true
 	# --rapido do auditar_loading (CI) não é auditoria da vila:
@@ -27148,6 +27374,50 @@ func _ready() -> void:
 					Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
 		print("ENTARDECER_NOITE_V2 capturas prontas")
 		get_tree().quit(0)
+		return
+	if "--moinho-agua" in OS.get_cmdline_user_args():
+		# Água do moinho (2026-12-24): mesmas câmeras antes/
+		# depois — perto na vista de jogo, frente sul, perfil
+		# leste e distância do lago, dia/entardecer/noite.
+		var sufixo_m := "antes" if "--antes" in OS.get_cmdline_user_args() \
+			else "depois"
+		zona_hud.visible = false
+		for rotulo_m in rotulos:
+			rotulo_m.visible = false
+		fita_caminho.visible = false
+		_definir_noite(false)
+		_zona_reiniciar_estado()
+		merc_congelar = true
+		dono_congelar = true
+		rui_congelar = true
+		inst_congelar = true
+		_zona_teleportar(Vector2(10.0, 10.0), Vector2(0.7, 0.7))
+		if roda_moinho != null:
+			roda_moinho.rotation.z = -0.35
+		var cenas_m := [
+			["283-moinho-agua-perto-dia-", 9.0,
+				Vector3(38.5, 17.0, 28.2), Vector3(21.5, 1.2, 11.2), 8.5],
+			["284-moinho-agua-frente-dia-", 9.0,
+				Vector3(21.5, 5.2, 29.0), Vector3(21.5, 1.35, 10.9), 8.0],
+			["285-moinho-agua-perfil-dia-", 9.0,
+				Vector3(7.0, 6.0, 25.0), Vector3(21.5, 1.35, 11.1), 9.0],
+			["286-moinho-agua-perto-entardecer-", 18.05,
+				Vector3(38.5, 17.0, 28.2), Vector3(21.5, 1.2, 11.2), 8.5],
+			["287-moinho-agua-perto-noite-", 22.0,
+				Vector3(38.5, 17.0, 28.2), Vector3(21.5, 1.2, 11.2), 8.5],
+			["288-moinho-agua-distancia-dia-", 9.0,
+				Vector3(33.0, 17.0, 30.0), Vector3(16.0, 0.8, 13.0), 18.0],
+		]
+		for cena_m in cenas_m:
+			ciclo_hora = float(cena_m[1])
+			_ciclo_aplicar_visual()
+			if roda_moinho != null:
+				roda_moinho.rotation.z = -0.35
+			await _capturar(String(cena_m[0]) + sufixo_m + ".png",
+				cena_m[2], cena_m[3], float(cena_m[4]))
+		print("MOINHO_AGUA capturas prontas checks=", checks.size(),
+			" falhas=", falhas)
+		get_tree().quit(1 if falhas > 0 else 0)
 		return
 	if "--termico" in OS.get_cmdline_user_args():
 		# Perfis térmicos na mesma câmara (VM/Xvfb): padrão

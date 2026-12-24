@@ -135,6 +135,20 @@ inicial jogável.
   amostradas, folga mínima corpo-casco 0,060 m, distância
   mínima entre peixes 0,387 m, pior setor 55.529 tris.
   Capturas 159 antes/depois (`--barco-peixes`).
+- Água do moinho corrigida (2026-12-24, pedido "De uma
+  olhada na água do moinho"): queda antiga era caixa opaca
+  de tecido à frente da roda terminando no ar e espuma
+  orgânica flutuando ~0,85 m acima do lago (alfa do tinte
+  não ligava transparência). Fluxo novo contínuo/animado
+  com o shader da fonte: boca na parede, superfície da
+  calha, queda curva no balde superior do lado que desce,
+  pás largas 0,78 m entre dois aros, lâmina molhada nas
+  pás, respingo de 34 gotas, filete de saída e espuma/
+  ondulação quebradas a 0,035 m sobre a superfície do
+  lago; cavalete em A fora do plano de giro (folga
+  0,20 m) e peixes seguem desviando da roda. Auditoria
+  139/139 VM/Xvfb (check `moinho_agua_fluxo`), capturas
+  283-288 antes/depois (`--moinho-agua`).
 - Dono do Mercado, NPC nº 3 (2026-12-22, ordem "Pode
   colocar ele no jogo base"): modelo aprovado da prévia
   (`dono-mercado-previa`, nota cega 8,1) integrado sem
