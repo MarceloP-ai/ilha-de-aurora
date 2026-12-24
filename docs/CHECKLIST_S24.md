@@ -125,6 +125,7 @@ Sessão longa instrumentada: ver `docs/PROVA_APARELHO.md`
 - [ ] Joystick, botões do arco e botão de interação respondem
 - [ ] Mover/Remover dentro do botão de interação, centro livre
 - [ ] Editor de HUD: arrastar botões e guardar
+- [ ] Ícones limpos do HUD: leitura dia/noite, Atacar distinto de Espada, Cancelar distinto de Fechar, toque nos botões com ícone sem atraso
 - [ ] Mochila: equipar/desequipar tudo volta ao inventário
 
 ## Modo foto

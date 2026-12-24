@@ -355,6 +355,9 @@ var zona_inventario := {"pao": 0, "maca": 0, "fruta": 0,
 var zona_hud: CanvasLayer
 var zona_rotulo_objetivo: Label
 var zona_rotulo_recursos: Label
+var zona_rotulo_energia: Label
+var zona_rotulo_moedas: Label
+var zona_icone_periodo: TextureRect
 var zona_rotulo_relogio: Label
 var zona_painel_treino: PanelContainer
 var zona_rotulo_treino: Label
@@ -14216,6 +14219,42 @@ func _zona_botao_hud(pai: Control, texto: String,
 	return botao
 
 
+const IconesHud := preload("res://ui/icones_hud_dados.gd")
+
+
+func _zona_icone_botao(botao: Button, nome: String) -> void:
+	# Icone limpo da folha do Marcelo a esquerda do texto;
+	# expand_icon mantem leitura 36-64 px sem esticar o botao.
+	botao.icon = IconesHud.icone(nome)
+	botao.expand_icon = false
+	botao.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	botao.add_theme_constant_override("icon_max_width", 44)
+	botao.add_theme_constant_override("h_separation", 8)
+	# Margem interna menor: com 14 px o icone encolhia para
+	# ~26 px nos botoes de 54 px (troca de arma ilegivel).
+	for estado in ["normal", "hover", "pressed"]:
+		var estilo := botao.get_theme_stylebox(estado) as StyleBoxFlat
+		if estilo != null:
+			estilo.content_margin_left = 10
+			estilo.content_margin_right = 10
+			estilo.content_margin_top = 5
+			estilo.content_margin_bottom = 5
+
+
+func _zona_icone_rotulo(pai: Control, nome: String,
+		tamanho := 28) -> TextureRect:
+	var rect := TextureRect.new()
+	rect.texture = IconesHud.icone(nome)
+	rect.custom_minimum_size = Vector2(tamanho, tamanho)
+	rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	rect.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	rect.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	pai.add_child(rect)
+	return rect
+
+
 func _zona_painel_hud(esq: float, topo: float, dir: float,
 		base: float) -> PanelContainer:
 	var painel := PanelContainer.new()
@@ -14260,6 +14299,8 @@ func _zona_arma_selecionar(arma: String) -> void:
 			"normal", _zona_estilo(
 				Color(0.72, 0.42, 0.18, 0.98) if arma == "arco"
 				else Color(0.16, 0.34, 0.34, 0.96)))
+	_zona_icone_botao(zona_botao_arma_espada, "espada")
+	_zona_icone_botao(zona_botao_arma_arco, "arco")
 	_zona_atualizar_hud()
 
 
@@ -14308,8 +14349,21 @@ func _zona_hud_criar() -> void:
 	var caixa_res := VBoxContainer.new()
 	caixa_res.add_theme_constant_override("separation", 3)
 	painel_res.add_child(caixa_res)
-	zona_rotulo_recursos = _zona_label_hud(caixa_res, "", 23)
+	var linha_res := HBoxContainer.new()
+	linha_res.add_theme_constant_override("separation", 6)
+	caixa_res.add_child(linha_res)
+	_zona_icone_rotulo(linha_res, "vida")
+	zona_rotulo_recursos = _zona_label_hud(linha_res, "", 23)
 	zona_rotulo_recursos.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	zona_rotulo_recursos.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_zona_icone_rotulo(linha_res, "energia")
+	zona_rotulo_energia = _zona_label_hud(linha_res, "", 23)
+	zona_rotulo_energia.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	zona_rotulo_energia.autowrap_mode = TextServer.AUTOWRAP_OFF
+	_zona_icone_rotulo(linha_res, "moedas")
+	zona_rotulo_moedas = _zona_label_hud(linha_res, "", 23)
+	zona_rotulo_moedas.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	zona_rotulo_moedas.autowrap_mode = TextServer.AUTOWRAP_OFF
 	var caixa_barras := HBoxContainer.new()
 	caixa_barras.add_theme_constant_override("separation", 10)
 	caixa_res.add_child(caixa_barras)
@@ -14318,11 +14372,19 @@ func _zona_hud_criar() -> void:
 	zona_barra_energia = _zona_barra_hud(caixa_barras,
 		Color(0.98, 0.78, 0.28))
 	var painel_relogio := _zona_painel_hud(0.788, 0.012, 0.988, 0.094)
-	zona_rotulo_relogio = _zona_label_hud(painel_relogio, "", 22,
+	var caixa_relogio := HBoxContainer.new()
+	caixa_relogio.add_theme_constant_override("separation", 8)
+	caixa_relogio.alignment = BoxContainer.ALIGNMENT_CENTER
+	painel_relogio.add_child(caixa_relogio)
+	zona_icone_periodo = _zona_icone_rotulo(caixa_relogio, "dia", 36)
+	zona_icone_periodo.size_flags_vertical = \
+		Control.SIZE_SHRINK_CENTER
+	zona_rotulo_relogio = _zona_label_hud(caixa_relogio, "", 22,
 		Color(1.0, 0.90, 0.62))
 	zona_rotulo_relogio.horizontal_alignment = \
 		HORIZONTAL_ALIGNMENT_CENTER
 	zona_rotulo_relogio.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	zona_rotulo_relogio.autowrap_mode = TextServer.AUTOWRAP_OFF
 	zona_painel_treino = _zona_painel_hud(0.012, 0.088, 0.396, 0.141)
 	var estilo_treino := _zona_estilo(
 		Color(0.10, 0.16, 0.17, 0.92))
@@ -14335,12 +14397,14 @@ func _zona_hud_criar() -> void:
 	var caixa_treino := HBoxContainer.new()
 	caixa_treino.add_theme_constant_override("separation", 8)
 	zona_painel_treino.add_child(caixa_treino)
+	_zona_icone_rotulo(caixa_treino, "alvo", 30)
 	zona_rotulo_treino = _zona_label_hud(caixa_treino, "", 19,
 		Color(0.82, 0.96, 1.0))
 	zona_rotulo_treino.size_flags_horizontal = \
 		Control.SIZE_EXPAND_FILL
 	zona_rotulo_treino.vertical_alignment = \
 		VERTICAL_ALIGNMENT_CENTER
+	zona_rotulo_treino.autowrap_mode = TextServer.AUTOWRAP_OFF
 	zona_botao_treino_recolher = _zona_botao_hud(caixa_treino,
 		"▾", _zona_treino_alternar)
 	zona_botao_treino_recolher.custom_minimum_size = Vector2(46, 34)
@@ -14376,11 +14440,12 @@ func _zona_hud_criar() -> void:
 	# 2026-12-22): X grande no cabeçalho, sem depender de
 	# achar "Despedir-se" entre as opções de compra/serviço.
 	zona_botao_fechar_dialogo = _zona_botao_hud(
-		cabecalho_dialogo, "✕ Fechar", _zona_fechar_dialogo)
+		cabecalho_dialogo, "Fechar", _zona_fechar_dialogo)
 	zona_botao_fechar_dialogo.custom_minimum_size = Vector2(148, 56)
 	zona_botao_fechar_dialogo.add_theme_font_size_override(
 		"font_size", 25)
 	zona_botao_fechar_dialogo.set_meta("fonte_base", 25)
+	_zona_icone_botao(zona_botao_fechar_dialogo, "fechar")
 	zona_rotulo_dialogo_texto = _zona_label_hud(caixa_dialogo, "", 25)
 	zona_rotulo_dialogo_texto.custom_minimum_size = Vector2(0, 76)
 	zona_botoes_dialogo.clear()
@@ -14405,17 +14470,17 @@ func _zona_hud_criar() -> void:
 	# Espada/Arco escolhem a acao; Atacar fica maior e isolado
 	# a direita, Esquiva a esquerda dele, todos com gap >= 16 px
 	# e altura 68 px (Atacar 84) em 1280x720.
-	zona_botao_arma_espada = _zona_botao_hud(raiz, "⚔ Espada",
+	zona_botao_arma_espada = _zona_botao_hud(raiz, "Espada",
 		_zona_arma_selecionar.bind("espada"))
-	zona_botao_arma_espada.anchor_left = 0.718
+	zona_botao_arma_espada.anchor_left = 0.702
 	zona_botao_arma_espada.anchor_top = 0.505
 	zona_botao_arma_espada.anchor_right = 0.800
 	zona_botao_arma_espada.anchor_bottom = 0.580
-	zona_botao_arma_arco = _zona_botao_hud(raiz, "➹ Arco",
+	zona_botao_arma_arco = _zona_botao_hud(raiz, "Arco",
 		_zona_arma_selecionar.bind("arco"))
-	zona_botao_arma_arco.anchor_left = 0.812
+	zona_botao_arma_arco.anchor_left = 0.810
 	zona_botao_arma_arco.anchor_top = 0.505
-	zona_botao_arma_arco.anchor_right = 0.894
+	zona_botao_arma_arco.anchor_right = 0.902
 	zona_botao_arma_arco.anchor_bottom = 0.580
 	for botao_arma in [zona_botao_arma_espada, zona_botao_arma_arco]:
 		botao_arma.offset_left = 0
@@ -14425,28 +14490,36 @@ func _zona_hud_criar() -> void:
 		botao_arma.visible = false
 		botao_arma.add_theme_font_size_override("font_size", 22)
 		botao_arma.set_meta("fonte_base", 22)
-	zona_botao_ataque = _zona_botao_hud(raiz, "⚔ Atacar",
+	zona_botao_ataque = _zona_botao_hud(raiz, "Atacar",
 		_zona_atacar)
 	zona_botao_ataque.anchor_left = 0.858
 	zona_botao_ataque.anchor_top = 0.694
 	zona_botao_ataque.anchor_right = 0.978
 	zona_botao_ataque.anchor_bottom = 0.811
 	zona_botao_ataque.add_theme_font_size_override("font_size", 26)
+	_zona_icone_botao(zona_botao_arma_espada, "espada")
+	_zona_icone_botao(zona_botao_arma_arco, "arco")
+	for botao_troca in [zona_botao_arma_espada, zona_botao_arma_arco]:
+		botao_troca.add_theme_constant_override("icon_max_width", 30)
+		botao_troca.add_theme_font_size_override("font_size", 20)
+		botao_troca.set_meta("fonte_base", 20)
+	_zona_icone_botao(zona_botao_ataque, "atacar")
+	zona_botao_ataque.add_theme_constant_override("icon_max_width", 48)
 	zona_botao_ataque.set_meta("fonte_base", 26)
-	zona_botao_esquiva = _zona_botao_hud(raiz, "↷ Esquiva",
+	zona_botao_esquiva = _zona_botao_hud(raiz, "Esquiva",
 		_zona_esquivar)
 	zona_botao_esquiva.anchor_left = 0.718
 	zona_botao_esquiva.anchor_top = 0.717
 	zona_botao_esquiva.anchor_right = 0.8305
 	zona_botao_esquiva.anchor_bottom = 0.811
-	zona_botao_arco = _zona_botao_hud(raiz, "➹ Mirar",
+	zona_botao_arco = _zona_botao_hud(raiz, "Mirar",
 		_zona_arco_botao)
 	zona_botao_arco.anchor_left = 0.718
 	zona_botao_arco.anchor_top = 0.600
 	zona_botao_arco.anchor_right = 0.8305
 	zona_botao_arco.anchor_bottom = 0.694
 	zona_botao_cancelar_mira = _zona_botao_hud(raiz,
-		"✕ Cancelar", _zona_cancelar_mira)
+		"Cancelar", _zona_cancelar_mira)
 	zona_botao_cancelar_mira.anchor_left = 0.858
 	zona_botao_cancelar_mira.anchor_top = 0.600
 	zona_botao_cancelar_mira.anchor_right = 0.978
@@ -14459,11 +14532,14 @@ func _zona_hud_criar() -> void:
 	zona_botao_cancelar_mira.add_theme_font_size_override(
 		"font_size", 23)
 	zona_botao_cancelar_mira.set_meta("fonte_base", 23)
+	_zona_icone_botao(zona_botao_esquiva, "esquiva")
+	_zona_icone_botao(zona_botao_arco, "arco")
+	_zona_icone_botao(zona_botao_cancelar_mira, "cancelar")
 	# Compensacao ativa do tremor: segurar o respiro/postura
 	# (toque mantido) firma a mira drenando energia. Laranja
 	# so aparece mirando, a esquerda do Atirar.
 	zona_botao_respirar = _zona_botao_hud(raiz,
-		"🌬 Respirar", _zona_respiro_comecar)
+		"Respirar", _zona_respiro_comecar)
 	zona_botao_respirar.anchor_left = 0.588
 	zona_botao_respirar.anchor_top = 0.600
 	zona_botao_respirar.anchor_right = 0.708
@@ -14476,6 +14552,7 @@ func _zona_hud_criar() -> void:
 	zona_botao_respirar.add_theme_font_size_override(
 		"font_size", 24)
 	zona_botao_respirar.set_meta("fonte_base", 24)
+	_zona_icone_botao(zona_botao_respirar, "respirar")
 	zona_botao_respirar.add_theme_stylebox_override("normal",
 		_zona_estilo(Color(0.78, 0.44, 0.16, 0.98)))
 	zona_botao_respirar.add_theme_stylebox_override("hover",
@@ -14487,7 +14564,7 @@ func _zona_hud_criar() -> void:
 	zona_botao_respirar.button_up.connect(
 		_zona_respiro_soltar)
 	zona_botao_interagir = _zona_botao_hud(raiz,
-		"💬 Falar com Rui", _zona_interagir_perto)
+		"Falar com Rui", _zona_interagir_perto)
 	zona_botao_interagir.anchor_left = 0.39
 	zona_botao_interagir.anchor_top = 0.815
 	zona_botao_interagir.anchor_right = 0.61
@@ -14497,6 +14574,7 @@ func _zona_hud_criar() -> void:
 	zona_botao_interagir.offset_right = 0
 	zona_botao_interagir.offset_bottom = 0
 	zona_botao_interagir.visible = false
+	_zona_icone_botao(zona_botao_interagir, "falar")
 	for botao in [zona_botao_ataque, zona_botao_esquiva,
 			zona_botao_arco]:
 		botao.offset_left = 0
@@ -14506,7 +14584,7 @@ func _zona_hud_criar() -> void:
 		botao.visible = false
 	# Pesca: botão grande à direita (acima do arco), cancelar
 	# claro e painel com nível/iscas + barra de tensão.
-	zona_botao_pescar = _zona_botao_hud(raiz, "🎣 Pescar",
+	zona_botao_pescar = _zona_botao_hud(raiz, "Pescar",
 		_pesca_puxar)
 	zona_botao_pescar.anchor_left = 0.718
 	zona_botao_pescar.anchor_top = 0.472
@@ -14518,7 +14596,7 @@ func _zona_hud_criar() -> void:
 	zona_botao_pescar.offset_bottom = 0
 	zona_botao_pescar.visible = false
 	zona_botao_cancelar_pesca = _zona_botao_hud(raiz,
-		"✕ Cancelar", _pesca_cancelar)
+		"Cancelar", _pesca_cancelar)
 	zona_botao_cancelar_pesca.anchor_left = 0.858
 	zona_botao_cancelar_pesca.anchor_top = 0.472
 	zona_botao_cancelar_pesca.anchor_right = 0.985
@@ -14531,11 +14609,18 @@ func _zona_hud_criar() -> void:
 	zona_botao_cancelar_pesca.add_theme_font_size_override(
 		"font_size", 23)
 	zona_botao_cancelar_pesca.set_meta("fonte_base", 23)
+	_zona_icone_botao(zona_botao_pescar, "pescar")
+	_zona_icone_botao(zona_botao_cancelar_pesca, "cancelar")
 	zona_painel_pesca = _zona_painel_hud(0.30, 0.648, 0.70, 0.795)
 	var caixa_pesca := VBoxContainer.new()
 	caixa_pesca.add_theme_constant_override("separation", 6)
 	zona_painel_pesca.add_child(caixa_pesca)
-	zona_rotulo_pesca = _zona_label_hud(caixa_pesca, "", 23,
+	var linha_pesca := HBoxContainer.new()
+	linha_pesca.add_theme_constant_override("separation", 8)
+	linha_pesca.alignment = BoxContainer.ALIGNMENT_CENTER
+	caixa_pesca.add_child(linha_pesca)
+	_zona_icone_rotulo(linha_pesca, "pescar", 32)
+	zona_rotulo_pesca = _zona_label_hud(linha_pesca, "", 23,
 		Color(0.82, 0.96, 1.0))
 	zona_rotulo_pesca.horizontal_alignment = \
 		HORIZONTAL_ALIGNMENT_CENTER
@@ -14648,16 +14733,16 @@ func _zona_atualizar_hud() -> void:
 			int(floor(fmod(ciclo_hora, 1.0) * 60.0))]
 		var hora_ciclo := fmod(ciclo_hora, 24.0)
 		var periodo := "DIA"
-		var icone := "☀"
+		var icone := "dia"
 		if hora_ciclo >= 21.0 or hora_ciclo < 5.5:
 			periodo = "NOITE"
-			icone = "☾"
+			icone = "noite"
 		elif hora_ciclo >= 17.5:
 			periodo = "ENTARDECER"
-			icone = "☀"
 		elif hora_ciclo < 6.5:
 			periodo = "AMANHECER"
-			icone = "☀"
+		if zona_icone_periodo != null:
+			zona_icone_periodo.texture = IconesHud.icone(icone)
 		# Loja sincronizada com hora E rotina do Rui: nunca
 		# "Loja aberta" as 22:00 por captura/estado antigo.
 		var estado_loja := "Loja fechada"
@@ -14670,8 +14755,8 @@ func _zona_atualizar_hud() -> void:
 		elif rui_modo == "amanhecer" or (hora_ciclo >= 5.5 \
 				and hora_ciclo < 6.5):
 			estado_loja = "Rui abre a loja"
-		zona_rotulo_relogio.text = "%s %s · %s\n%s" % [
-			icone, hora_txt, periodo, estado_loja]
+		zona_rotulo_relogio.text = "%s · %s\n%s" % [
+			hora_txt, periodo, estado_loja]
 	if zona_rotulo_objetivo != null:
 		zona_rotulo_objetivo.text = ""
 		zona_rotulo_objetivo.visible = false
@@ -14679,9 +14764,11 @@ func _zona_atualizar_hud() -> void:
 	if zona_desgaste_equipamento >= 50.0:
 		desgaste_txt = " · desg. %d%%" % int(round(
 			zona_desgaste_equipamento))
-	zona_rotulo_recursos.text = "♥ %d  ⚡ %d  ◉ %d%s" % [
-		int(zona_vida), int(zona_energia), zona_moedas,
-		desgaste_txt]
+	zona_rotulo_recursos.text = "%d" % int(zona_vida)
+	if zona_rotulo_energia != null:
+		zona_rotulo_energia.text = "%d" % int(zona_energia)
+		zona_rotulo_moedas.text = "%d%s" % [zona_moedas,
+			desgaste_txt]
 	if zona_barra_vida != null:
 		zona_barra_vida.value = clampf(zona_vida, 0.0, 100.0)
 		zona_barra_energia.value = clampf(zona_energia, 0.0, 100.0)
@@ -14728,8 +14815,8 @@ func _zona_atualizar_hud() -> void:
 	if zona_botao_treino_recolher != null:
 		zona_botao_treino_recolher.text = "▴" \
 			if treino_expandido else "▾"
-	zona_painel_treino.anchor_right = 0.500 \
-		if treino_expandido else 0.396
+	zona_painel_treino.anchor_right = 0.530 \
+		if treino_expandido else 0.430
 	zona_painel_treino.anchor_bottom = 0.205 \
 		if treino_expandido else 0.141
 	if zona_painel_aviso != null:
@@ -14759,8 +14846,8 @@ func _zona_atualizar_hud() -> void:
 		zona_botao_cancelar_mira.visible = botoes_ok and zona_mirando
 	if zona_botao_respirar != null:
 		zona_botao_respirar.visible = botoes_ok and zona_mirando
-		zona_botao_respirar.text = "🌬 Solte…" \
-			if zona_respiro_ativo else "🌬 Respirar"
+		zona_botao_respirar.text = "Solte…" \
+			if zona_respiro_ativo else "Respirar"
 		zona_botao_respirar.modulate.a = 0.55 \
 			if zona_respiro_recarga > 0.0 \
 			and not zona_respiro_ativo else 1.0
@@ -14768,7 +14855,9 @@ func _zona_atualizar_hud() -> void:
 		zona_botao_arco.visible = botoes_ok \
 			and (zona_mirando \
 			or zona_arma_selecionada == "arco")
-		zona_botao_arco.text = "➹ Atirar" if zona_mirando else "➹ Mirar"
+		zona_botao_arco.text = "Atirar" if zona_mirando else "Mirar"
+		_zona_icone_botao(zona_botao_arco,
+			"atirar" if zona_mirando else "arco")
 		zona_botao_arco.modulate.a = 0.55 \
 			if zona_arco_recarga > 0.0 else 1.0
 	zona_botao_ataque.modulate.a = 0.55 if zona_ataque_t > 0.0 else 1.0
@@ -14784,20 +14873,20 @@ func _zona_atualizar_hud() -> void:
 			"fisgada":
 				zona_botao_pescar.text = "❗ Puxar!"
 			"luta":
-				zona_botao_pescar.text = "🎣 Puxar!"
+				zona_botao_pescar.text = "Puxar!"
 			"espera":
 				zona_botao_pescar.text = "… Esperando"
 			"lancando":
-				zona_botao_pescar.text = "🎣 Lançando…"
+				zona_botao_pescar.text = "Lançando…"
 			"captura":
-				zona_botao_pescar.text = "🎣 Guardar"
+				zona_botao_pescar.text = "Guardar"
 			_:
 				if int(zona_inventario.get("vara_pesca", 0)) <= 0:
-					zona_botao_pescar.text = "🎣 Pegar vara"
+					zona_botao_pescar.text = "Pegar vara"
 				elif int(zona_inventario.get("isca", 0)) <= 0:
-					zona_botao_pescar.text = "🎣 Sem isca"
+					zona_botao_pescar.text = "Sem isca"
 				else:
-					zona_botao_pescar.text = "🎣 Pescar"
+					zona_botao_pescar.text = "Pescar"
 		zona_botao_pescar.modulate.a = 0.55 \
 			if pesca_estado == "lancando" else 1.0
 		if zona_botao_cancelar_pesca != null:
@@ -14825,7 +14914,7 @@ func _zona_atualizar_hud() -> void:
 							pesca_especie_atual]["acertos"])]
 				"captura":
 					estado_txt = "Captura guardada na Mochila!"
-			zona_rotulo_pesca.text = "🎣 Pesca Nv.%d · %s · iscas %d · peixes:%d\n%s" % [
+			zona_rotulo_pesca.text = "Pesca Nv.%d · %s · iscas %d · peixes:%d\n%s" % [
 				zona_pesca_nivel, xp_p_txt,
 				int(zona_inventario.get("isca", 0)),
 				_pesca_total_peixes(), estado_txt]
@@ -17693,39 +17782,39 @@ func _zona_atualizar_interacao() -> void:
 		var texto_prompt := zona_botao_interagir.text
 		if String(zona_interacao_perto.get("id", "")) == "instrutor":
 			if inst_estado in ["dormir", "reacao_sono"]:
-				texto_prompt = "💬 Bater à porta do instrutor (dormindo)"
+				texto_prompt = "Bater à porta do instrutor (dormindo)"
 			elif inst_modo == "fecho":
-				texto_prompt = "💬 Instrutor está fechando o treino"
+				texto_prompt = "Instrutor está fechando o treino"
 			elif inst_modo == "amanhecer":
-				texto_prompt = "💬 Instrutor está abrindo o treino"
+				texto_prompt = "Instrutor está abrindo o treino"
 			else:
-				texto_prompt = "💬 Falar com o Instrutor de Treino"
+				texto_prompt = "Falar com o Instrutor de Treino"
 		elif String(zona_interacao_perto.get("id", "")) == "dono_mercado":
 			if merc_estado in ["dormir", "reacao_sono"]:
-				texto_prompt = "💬 Bater à porta do dono (dormindo)"
+				texto_prompt = "Bater à porta do dono (dormindo)"
 			elif merc_modo == "fecho":
-				texto_prompt = "💬 Dono do Mercado está fechando"
+				texto_prompt = "Dono do Mercado está fechando"
 			elif merc_modo == "amanhecer":
-				texto_prompt = "💬 Dono do Mercado está abrindo"
+				texto_prompt = "Dono do Mercado está abrindo"
 			else:
-				texto_prompt = "💬 Falar com o Dono do Mercado"
+				texto_prompt = "Falar com o Dono do Mercado"
 		elif String(zona_interacao_perto.get("id", "")) == "dono_taberna":
 			if dono_estado in ["dormir", "reacao_sono"]:
-				texto_prompt = "💬 Chamar o dono (dormindo)"
+				texto_prompt = "Chamar o dono (dormindo)"
 			elif dono_modo == "fecho":
-				texto_prompt = "💬 Dono está fechando"
+				texto_prompt = "Dono está fechando"
 			elif dono_modo == "amanhecer":
-				texto_prompt = "💬 Dono está abrindo"
+				texto_prompt = "Dono está abrindo"
 			else:
-				texto_prompt = "💬 Falar com o Dono da Taberna"
+				texto_prompt = "Falar com o Dono da Taberna"
 		elif rui_estado in ["dormir", "reacao_sono"]:
-			texto_prompt = "💬 Chamar Rui (dormindo)"
+			texto_prompt = "Chamar Rui (dormindo)"
 		elif rui_modo == "fecho":
-			texto_prompt = "💬 Rui está fechando"
+			texto_prompt = "Rui está fechando"
 		elif rui_modo == "amanhecer":
-			texto_prompt = "💬 Rui está abrindo"
+			texto_prompt = "Rui está abrindo"
 		else:
-			texto_prompt = "💬 Falar com Rui"
+			texto_prompt = "Falar com Rui"
 		if zona_botao_interagir.text != texto_prompt:
 			zona_botao_interagir.text = texto_prompt
 	if zona_interacao_anel != null:
@@ -24150,7 +24239,8 @@ func _zona_auditar() -> void:
 		and zona_botao_esquiva.custom_minimum_size.y >= 52.0
 		and not zona_rotulo_objetivo.visible
 		and not zona_rotulo_recursos.text.contains("Livre")
-		and zona_rotulo_recursos.text.contains("♥"),
+		and zona_rotulo_recursos.text.is_valid_int()
+		and zona_rotulo_moedas != null, 
 		"diálogo/prompt de Rui e Dono, sem loja nem HUD de objetivo; topo vida/energia/moedas, treino/joystick legíveis")
 	# Colisão fina do jogador: barraca bloqueia, rua anda.
 	_zona_reiniciar_estado()
@@ -25786,7 +25876,7 @@ func _auditar() -> Dictionary:
 	zona_desgaste_equipamento = 60.0
 	_zona_atualizar_hud()
 	hud_topo_ok = hud_topo_ok \
-		and zona_rotulo_recursos.text.contains("desg. 60%")
+		and zona_rotulo_moedas.text.contains("desg. 60%")
 	zona_desgaste_equipamento = 0.0
 	var hud_faixa_fina := zona_painel_treino.visible \
 		and zona_painel_treino.anchor_bottom \
@@ -25859,6 +25949,22 @@ func _auditar() -> Dictionary:
 			str(hud_botoes_ok), str(hud_sem_sobrepor),
 			str(hud_mira_ok), str(hud_noite_ok),
 			str(hud_rotulos_ok), str(hud_escala_ok)])
+	# Icones limpos da folha do Marcelo (2026-12-24): atlas
+	# decodifica, botoes com icone proprio, Atacar distinto de
+	# Espada e Cancelar distinto de Fechar, sem emoji no texto.
+	var icones_ok := IconesHud.icone("vida") != null \
+		and zona_botao_ataque.icon != null \
+		and zona_botao_ataque.icon != zona_botao_arma_espada.icon \
+		and zona_botao_cancelar_mira.icon != null \
+		and zona_botao_cancelar_mira.icon \
+			!= zona_botao_fechar_dialogo.icon \
+		and zona_botao_respirar.icon != null \
+		and zona_botao_pescar.icon != null \
+		and zona_icone_periodo.texture != null \
+		and not zona_botao_ataque.text.contains("⚔") \
+		and not zona_botao_respirar.text.contains("🌬")
+	_check("icones_hud", icones_ok,
+		"atlas limpo botoes/topo/relogio, atacar!=espada cancelar!=fechar %s" % str(icones_ok))
 	ciclo_hora = hud_hora_antes
 	rui_modo = hud_rui_antes
 	zona_jogador_pos = hud_pos_antes
@@ -28383,7 +28489,7 @@ func _ready() -> void:
 		var suf := "-640" if get_viewport() \
 			.get_visible_rect().size.x <= 700.0 else ""
 		var vh := _cam_jogo(Vector2(20.2, -3.4), 16.5)
-		await _capturar("273-hud-treino-dia" + suf + ".png",
+		await _capturar("277-icones-hud-treino-dia" + suf + ".png",
 			vh[0], vh[1], vh[2])
 		_zona_teleportar(Vector2(21.4, 0.4), Vector2(-1, 0))
 		_zona_arma_selecionar("arco")
@@ -28395,7 +28501,7 @@ func _ready() -> void:
 		_zona_mira_calcular()
 		_zona_atualizar_hud()
 		vh = _cam_jogo(Vector2(19.8, -0.4), 12.5)
-		await _capturar("274-hud-mira-respiro" + suf + ".png",
+		await _capturar("278-icones-hud-mira-respiro" + suf + ".png",
 			vh[0], vh[1], vh[2])
 		_zona_cancelar_mira()
 		_definir_noite(true)
@@ -28408,7 +28514,7 @@ func _ready() -> void:
 			zona_painel_aviso.visible = false
 		_zona_atualizar_hud()
 		vh = _cam_jogo(Vector2(0, 1.2), 19.0)
-		await _capturar("275-hud-noite-relogio" + suf + ".png",
+		await _capturar("279-icones-hud-noite-relogio" + suf + ".png",
 			vh[0], vh[1], vh[2])
 		_definir_noite(false)
 		ciclo_hora = 9.0
@@ -28416,7 +28522,7 @@ func _ready() -> void:
 			Vector2(0, -1))
 		_inst_abrir_dialogo()
 		vh = _cam_jogo(Vector2(18.2, -3.2), 11.0)
-		await _capturar("276-hud-dialogo" + suf + ".png",
+		await _capturar("280-icones-hud-dialogo" + suf + ".png",
 			vh[0], vh[1], vh[2])
 		_inst_fechar_dialogo()
 		_zona_reiniciar_estado()

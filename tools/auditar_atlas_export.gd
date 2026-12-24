@@ -21,6 +21,7 @@ const Muros := preload("res://scripts/muros_atlas_dados.gd")
 const IconesConfig := preload("res://ui/icones_configuracoes_dados.gd")
 const Casas := preload("res://scripts/casas_telhado_atlas_dados.gd")
 const BannerLocal := preload("res://ui/banner_local_dados.gd")
+const IconesHud := preload("res://ui/icones_hud_dados.gd")
 
 var _checks := 0
 var _erros := 0
@@ -52,6 +53,7 @@ func _init() -> void:
 		["casas_telhado", Casas, 2048, 2048],
 		["banner_local", BannerLocal, 760, 225,
 			"res://materiais/texturas/banner_local.b64.txt"],
+		["icones_hud", IconesHud, 1024, 384],
 	]
 	for caso in casos:
 		var nome := String(caso[0])
