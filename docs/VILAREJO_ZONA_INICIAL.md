@@ -276,3 +276,22 @@ frente o jogador enfrentará inimigo e ter treinado ou não
 — junto de equipamento/preparo — impactará a dificuldade
 da batalha. Nenhum inimigo/combate novo foi adicionado
 nesta mudança.
+
+## Ajustes de HUD (2026-12-24, ordem do Marcelo)
+
+Aplicada a prévia aprovada: topo esquerdo único com
+vida/energia/moedas e barras (sem "Livre"; desgaste só
+aparece a partir de 50%), faixa de treino fina e recolhível
+só perto do campo (expande ao mirar, sem virar rastreador de
+missão), molduras com chanfro mínimo (raio 5), troca de arma
+Espada/Arco segmentada acima e separada do Atacar maior e
+isolado, botões de 68 px com gap, contextuais na mira
+(Atacar/Esquiva/troca somem; ficam Atirar, Respirar laranja e
+Cancelar), relógio com selo DIA/ENTARDECER/NOITE/AMANHECER e
+estado da loja sincronizado com hora e rotina do Rui (nunca
+"Loja aberta" às 22:00), rótulos do mundo com outline 22 e
+sem números 3/6/9 m soltos no chão (ficam as linhas), escala
+de texto 115/130% também no HUD da vila. Auditoria da vila
+137/137 VM/Xvfb (novo check `hud_ajustes`, toque real com
+troca de arma), acesso 70/70, capturas locais 273–276.
+VM/Xvfb não é prova no S24.

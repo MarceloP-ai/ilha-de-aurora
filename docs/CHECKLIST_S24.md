@@ -171,5 +171,6 @@ Resultado: ____ / ____ itens OK. Build testada: commit ________
 - [ ] Sem corte de sombra visível nem serrilhado inaceitável em economia; comparar temperatura máxima e bateria %/h antes/depois
 
 - [ ] Sem objetivos: nenhum HUD/marcador/seta; diálogos não direcionam; save antigo mantém moedas/inventário/níveis
+- [ ] Ajustes de HUD (2026-12-24): topo único vida/energia/moedas com barras, faixa de treino fina recolhível só perto do campo e expandida ao mirar sem cobrir o aviso, troca Espada/Arco segmentada sem tocar Atacar por engano, mira só com Atirar/Respirar/Cancelar, relógio com selo DIA/NOITE e Loja aberta/fechada certa à noite, rótulos legíveis à noite sem números no chão, texto 115/130% sem transbordar
 - [ ] Banner híbrido de locais: placas 5,2 m na parede/poste/cerca acendem a <=9 m e apagam a >=12 m (taberna/mercado/ferreiro/lago/portão/campo de treino na cerca sul, poste do mercado/lago com colisão sem fechar rota, placa do treino sem fechar entrada/lanes nem duplicar banner de topo), banner de topo menor só ao entrar na catedral, sem duplicar o rótulo 3D, sem bloquear toque e sem repetir ao oscilar na borda; leitura dia/noite no tamanho do celular
 - [ ] Fontes de época: MedievalSharp legível nas placas/banner/títulos e Alegreya no diálogo/HUD, dia/noite, sem transbordar placa, ✕/emoji sem caixa vazia, escala de texto 115/130%

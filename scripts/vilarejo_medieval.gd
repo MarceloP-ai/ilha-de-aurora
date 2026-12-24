@@ -373,6 +373,14 @@ var zona_botao_ataque: Button
 var zona_botao_esquiva: Button
 var zona_botao_arco: Button
 var zona_botao_respirar: Button
+var zona_barra_vida: ProgressBar
+var zona_barra_energia: ProgressBar
+var zona_botao_arma_espada: Button
+var zona_botao_arma_arco: Button
+var zona_botao_treino_recolher: Button
+var zona_arma_selecionada := "espada"
+var zona_treino_expandido := false
+var zona_texto_escala := 1.0
 var zona_botao_cancelar_mira: Button
 var zona_joystick_base: Panel
 var zona_joystick_botao: Label
@@ -2752,7 +2760,7 @@ func _cat_i_rotulo_area(texto: String, pos: Vector3) -> void:
 	rotulo.font_size = 96
 	rotulo.pixel_size = 0.0082
 	rotulo.modulate = Color(1.0, 0.94, 0.78)
-	rotulo.outline_size = 18
+	rotulo.outline_size = 22
 	rotulo.outline_modulate = Color(0.10, 0.08, 0.05)
 	rotulo.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	rotulo.no_depth_test = true
@@ -8545,7 +8553,7 @@ func _zona_rotulo3d(texto: String, pos: Vector3,
 	rotulo.font_size = 96
 	rotulo.pixel_size = tamanho
 	rotulo.modulate = cor
-	rotulo.outline_size = 18
+	rotulo.outline_size = 22
 	rotulo.outline_modulate = Color(0.08, 0.06, 0.04)
 	rotulo.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	# Com teste de profundidade: rótulo distante não atravessa
@@ -8772,7 +8780,7 @@ func _placas_criar() -> void:
 			* 128.0 / maxf(1.0, largura_px))
 		rot.font_size = 128
 		rot.pixel_size = fonte_m / 128.0
-		rot.outline_size = 18
+		rot.outline_size = 22
 		rot.no_depth_test = false
 		rot.render_priority = 3
 		pai.add_child(rot)
@@ -9505,7 +9513,7 @@ func _tab_rotulo_area(texto: String, pos: Vector3,
 	rotulo.font_size = 96
 	rotulo.pixel_size = 0.0038
 	rotulo.modulate = Color(1.0, 0.92, 0.68)
-	rotulo.outline_size = 16
+	rotulo.outline_size = 22
 	rotulo.outline_modulate = Color(0.08, 0.06, 0.04)
 	rotulo.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	rotulo.no_depth_test = false
@@ -10636,7 +10644,7 @@ func _fer_rotulo_area(texto: String, pos: Vector3,
 	rotulo.font_size = 96
 	rotulo.pixel_size = 0.0038
 	rotulo.modulate = Color(1.0, 0.90, 0.64)
-	rotulo.outline_size = 16
+	rotulo.outline_size = 22
 	rotulo.outline_modulate = Color(0.08, 0.06, 0.04)
 	rotulo.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	rotulo.no_depth_test = false
@@ -11397,7 +11405,7 @@ func _fer_criar_rotina_noturna() -> void:
 	fer_placa_fechado.font_size = 96
 	fer_placa_fechado.pixel_size = 0.0044
 	fer_placa_fechado.modulate = Color(1.0, 0.88, 0.58)
-	fer_placa_fechado.outline_size = 14
+	fer_placa_fechado.outline_size = 22
 	fer_placa_fechado.outline_modulate = Color(0.08, 0.06, 0.04)
 	fer_placa_fechado.visible = false
 	fer_no.add_child(fer_placa_fechado)
@@ -12403,7 +12411,7 @@ func _rui_criar() -> void:
 	rui_rotulo.font_size = 96
 	rui_rotulo.pixel_size = 0.0031
 	rui_rotulo.modulate = Color(1.0, 0.90, 0.64)
-	rui_rotulo.outline_size = 16
+	rui_rotulo.outline_size = 22
 	rui_rotulo.outline_modulate = Color(0.08, 0.06, 0.04)
 	rui_rotulo.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	rui_rotulo.no_depth_test = false
@@ -13698,9 +13706,8 @@ func _zona_treino() -> void:
 		var dx: float = dist[0]
 		_zona_caixa(tecido, Vector3(dx, y + 0.215, -0.5),
 			Vector3(0.14, 0.035, 5.6), Color(0.78, 0.26, 0.22))
-		_zona_rotulo3d(String(dist[1]),
-			Vector3(dx, y + 1.0, -3.55), 0.0034,
-			Color(1.0, 0.94, 0.76))
+		# Sem numero solto no chao: a linha vermelha marca a
+		# distancia e a mira mostra os metros no HUD.
 		_contar("linhas_distancia_arco")
 	# Borda de pedra e vigas de contenção do chão.
 	_zona_caixa(pedra, Vector3(TREINO_X1 - 0.15, y + 0.22, centro.y),
@@ -14159,7 +14166,7 @@ func _zona_registrar_primeiro_npc() -> void:
 
 
 func _zona_estilo(cor: Color, borda := Color(0.98, 0.80, 0.45),
-		raio := 16) -> StyleBoxFlat:
+		raio := 5) -> StyleBoxFlat:
 	var estilo := StyleBoxFlat.new()
 	estilo.bg_color = cor
 	estilo.border_color = borda
@@ -14175,6 +14182,7 @@ func _zona_label_hud(pai: Control, texto: String, fonte := 28,
 	rotulo.text = texto
 	rotulo.add_theme_font_override("font", FontesLume.texto())
 	rotulo.add_theme_font_size_override("font_size", fonte)
+	rotulo.set_meta("fonte_base", fonte)
 	rotulo.add_theme_color_override("font_color", cor)
 	rotulo.add_theme_color_override("font_shadow_color",
 		Color(0, 0, 0, 0.75))
@@ -14192,7 +14200,8 @@ func _zona_botao_hud(pai: Control, texto: String,
 	botao.custom_minimum_size = Vector2(0, 56)
 	botao.add_theme_font_override(
 		"font", FontesLume.texto_negrito())
-	botao.add_theme_font_size_override("font_size", 26)
+	botao.add_theme_font_size_override("font_size", 24)
+	botao.set_meta("fonte_base", 24)
 	botao.add_theme_color_override("font_color", Color(1.0, 0.96, 0.86))
 	botao.add_theme_color_override("font_disabled_color",
 		Color(0.82, 0.80, 0.72, 0.85))
@@ -14224,6 +14233,62 @@ func _zona_painel_hud(esq: float, topo: float, dir: float,
 	return painel
 
 
+func _zona_aplicar_escala_texto(escala: float) -> void:
+	# Escala de acessibilidade 100/115/130% tambem no HUD da
+	# vila (antes so paineis de sistemas/modo foto/banner).
+	zona_texto_escala = clampf(escala, 1.0, 1.30)
+	if zona_hud == null:
+		return
+	for no in zona_hud.find_children("*", "Control", true, false):
+		var controlo := no as Control
+		if controlo.has_meta("fonte_base"):
+			controlo.add_theme_font_size_override("font_size",
+				int(round(float(controlo.get_meta("fonte_base"))
+					* zona_texto_escala)))
+
+
+func _zona_arma_selecionar(arma: String) -> void:
+	if zona_mirando and arma != "arco":
+		_zona_cancelar_mira()
+	zona_arma_selecionada = arma
+	if zona_botao_arma_espada != null:
+		zona_botao_arma_espada.add_theme_stylebox_override(
+			"normal", _zona_estilo(
+				Color(0.72, 0.42, 0.18, 0.98) if arma == "espada"
+				else Color(0.16, 0.34, 0.34, 0.96)))
+		zona_botao_arma_arco.add_theme_stylebox_override(
+			"normal", _zona_estilo(
+				Color(0.72, 0.42, 0.18, 0.98) if arma == "arco"
+				else Color(0.16, 0.34, 0.34, 0.96)))
+	_zona_atualizar_hud()
+
+
+func _zona_treino_alternar() -> void:
+	zona_treino_expandido = not zona_treino_expandido
+	_zona_atualizar_hud()
+
+
+func _zona_barra_hud(pai: Control, cor: Color) -> ProgressBar:
+	var barra := ProgressBar.new()
+	barra.min_value = 0.0
+	barra.max_value = 100.0
+	barra.value = 100.0
+	barra.show_percentage = false
+	barra.custom_minimum_size = Vector2(0, 8)
+	barra.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	barra.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fundo := StyleBoxFlat.new()
+	fundo.bg_color = Color(0.05, 0.08, 0.09, 0.95)
+	fundo.set_corner_radius_all(2)
+	barra.add_theme_stylebox_override("background", fundo)
+	var cheio := StyleBoxFlat.new()
+	cheio.bg_color = cor
+	cheio.set_corner_radius_all(2)
+	barra.add_theme_stylebox_override("fill", cheio)
+	pai.add_child(barra)
+	return barra
+
+
 func _zona_hud_criar() -> void:
 	zona_hud = CanvasLayer.new()
 	zona_hud.name = "HUDZonaInicial"
@@ -14233,18 +14298,55 @@ func _zona_hud_criar() -> void:
 	# Sem painel/HUD de objetivo: liberdade total na zona.
 	zona_rotulo_objetivo = Label.new()
 	zona_rotulo_objetivo.visible = false
-	var painel_res := _zona_painel_hud(0.012, 0.012, 0.290, 0.105)
-	zona_rotulo_recursos = _zona_label_hud(painel_res, "", 24)
+	var painel_res := _zona_painel_hud(0.012, 0.012, 0.354, 0.079)
+	var estilo_res := _zona_estilo(Color(0.10, 0.16, 0.17, 0.92))
+	estilo_res.content_margin_left = 12
+	estilo_res.content_margin_right = 12
+	estilo_res.content_margin_top = 5
+	estilo_res.content_margin_bottom = 6
+	painel_res.add_theme_stylebox_override("panel", estilo_res)
+	var caixa_res := VBoxContainer.new()
+	caixa_res.add_theme_constant_override("separation", 3)
+	painel_res.add_child(caixa_res)
+	zona_rotulo_recursos = _zona_label_hud(caixa_res, "", 23)
 	zona_rotulo_recursos.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	var painel_relogio := _zona_painel_hud(0.815, 0.012, 0.988, 0.094)
+	var caixa_barras := HBoxContainer.new()
+	caixa_barras.add_theme_constant_override("separation", 10)
+	caixa_res.add_child(caixa_barras)
+	zona_barra_vida = _zona_barra_hud(caixa_barras,
+		Color(0.92, 0.34, 0.32))
+	zona_barra_energia = _zona_barra_hud(caixa_barras,
+		Color(0.98, 0.78, 0.28))
+	var painel_relogio := _zona_painel_hud(0.788, 0.012, 0.988, 0.094)
 	zona_rotulo_relogio = _zona_label_hud(painel_relogio, "", 22,
 		Color(1.0, 0.90, 0.62))
 	zona_rotulo_relogio.horizontal_alignment = \
 		HORIZONTAL_ALIGNMENT_CENTER
 	zona_rotulo_relogio.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	zona_painel_treino = _zona_painel_hud(0.012, 0.125, 0.330, 0.238)
-	zona_rotulo_treino = _zona_label_hud(zona_painel_treino, "", 21,
+	zona_painel_treino = _zona_painel_hud(0.012, 0.088, 0.396, 0.141)
+	var estilo_treino := _zona_estilo(
+		Color(0.10, 0.16, 0.17, 0.92))
+	estilo_treino.content_margin_left = 12
+	estilo_treino.content_margin_right = 8
+	estilo_treino.content_margin_top = 5
+	estilo_treino.content_margin_bottom = 5
+	zona_painel_treino.add_theme_stylebox_override(
+		"panel", estilo_treino)
+	var caixa_treino := HBoxContainer.new()
+	caixa_treino.add_theme_constant_override("separation", 8)
+	zona_painel_treino.add_child(caixa_treino)
+	zona_rotulo_treino = _zona_label_hud(caixa_treino, "", 19,
 		Color(0.82, 0.96, 1.0))
+	zona_rotulo_treino.size_flags_horizontal = \
+		Control.SIZE_EXPAND_FILL
+	zona_rotulo_treino.vertical_alignment = \
+		VERTICAL_ALIGNMENT_CENTER
+	zona_botao_treino_recolher = _zona_botao_hud(caixa_treino,
+		"▾", _zona_treino_alternar)
+	zona_botao_treino_recolher.custom_minimum_size = Vector2(46, 34)
+	zona_botao_treino_recolher.add_theme_font_size_override(
+		"font_size", 22)
+	zona_botao_treino_recolher.set_meta("fonte_base", 22)
 	zona_painel_treino.visible = false
 	zona_painel_aviso = _zona_painel_hud(0.36, 0.100, 0.64, 0.158)
 	zona_rotulo_aviso = _zona_label_hud(zona_painel_aviso, "", 24,
@@ -14278,6 +14380,7 @@ func _zona_hud_criar() -> void:
 	zona_botao_fechar_dialogo.custom_minimum_size = Vector2(148, 56)
 	zona_botao_fechar_dialogo.add_theme_font_size_override(
 		"font_size", 25)
+	zona_botao_fechar_dialogo.set_meta("fonte_base", 25)
 	zona_rotulo_dialogo_texto = _zona_label_hud(caixa_dialogo, "", 25)
 	zona_rotulo_dialogo_texto.custom_minimum_size = Vector2(0, 76)
 	zona_botoes_dialogo.clear()
@@ -14291,36 +14394,63 @@ func _zona_hud_criar() -> void:
 			_zona_opcao_dialogo.bind(String(dados_opcao[1])))
 		botao_opcao.custom_minimum_size = Vector2(0, 52)
 		botao_opcao.add_theme_font_size_override("font_size", 24)
+		botao_opcao.set_meta("fonte_base", 24)
 		zona_botoes_dialogo.append(botao_opcao)
 	zona_painel_dialogo.visible = false
 	var raiz := Control.new()
 	raiz.set_anchors_preset(Control.PRESET_FULL_RECT)
 	raiz.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	zona_hud.add_child(raiz)
+	# Troca de arma segmentada acima, separada do Atacar:
+	# Espada/Arco escolhem a acao; Atacar fica maior e isolado
+	# a direita, Esquiva a esquerda dele, todos com gap >= 16 px
+	# e altura 68 px (Atacar 84) em 1280x720.
+	zona_botao_arma_espada = _zona_botao_hud(raiz, "⚔ Espada",
+		_zona_arma_selecionar.bind("espada"))
+	zona_botao_arma_espada.anchor_left = 0.718
+	zona_botao_arma_espada.anchor_top = 0.505
+	zona_botao_arma_espada.anchor_right = 0.800
+	zona_botao_arma_espada.anchor_bottom = 0.580
+	zona_botao_arma_arco = _zona_botao_hud(raiz, "➹ Arco",
+		_zona_arma_selecionar.bind("arco"))
+	zona_botao_arma_arco.anchor_left = 0.812
+	zona_botao_arma_arco.anchor_top = 0.505
+	zona_botao_arma_arco.anchor_right = 0.894
+	zona_botao_arma_arco.anchor_bottom = 0.580
+	for botao_arma in [zona_botao_arma_espada, zona_botao_arma_arco]:
+		botao_arma.offset_left = 0
+		botao_arma.offset_top = 0
+		botao_arma.offset_right = 0
+		botao_arma.offset_bottom = 0
+		botao_arma.visible = false
+		botao_arma.add_theme_font_size_override("font_size", 22)
+		botao_arma.set_meta("fonte_base", 22)
 	zona_botao_ataque = _zona_botao_hud(raiz, "⚔ Atacar",
 		_zona_atacar)
 	zona_botao_ataque.anchor_left = 0.858
-	zona_botao_ataque.anchor_top = 0.705
-	zona_botao_ataque.anchor_right = 0.985
-	zona_botao_ataque.anchor_bottom = 0.825
+	zona_botao_ataque.anchor_top = 0.694
+	zona_botao_ataque.anchor_right = 0.978
+	zona_botao_ataque.anchor_bottom = 0.811
+	zona_botao_ataque.add_theme_font_size_override("font_size", 26)
+	zona_botao_ataque.set_meta("fonte_base", 26)
 	zona_botao_esquiva = _zona_botao_hud(raiz, "↷ Esquiva",
 		_zona_esquivar)
 	zona_botao_esquiva.anchor_left = 0.718
-	zona_botao_esquiva.anchor_top = 0.775
-	zona_botao_esquiva.anchor_right = 0.848
-	zona_botao_esquiva.anchor_bottom = 0.890
-	zona_botao_arco = _zona_botao_hud(raiz, "➹ Arco",
+	zona_botao_esquiva.anchor_top = 0.717
+	zona_botao_esquiva.anchor_right = 0.8305
+	zona_botao_esquiva.anchor_bottom = 0.811
+	zona_botao_arco = _zona_botao_hud(raiz, "➹ Mirar",
 		_zona_arco_botao)
 	zona_botao_arco.anchor_left = 0.718
-	zona_botao_arco.anchor_top = 0.625
-	zona_botao_arco.anchor_right = 0.848
-	zona_botao_arco.anchor_bottom = 0.755
+	zona_botao_arco.anchor_top = 0.600
+	zona_botao_arco.anchor_right = 0.8305
+	zona_botao_arco.anchor_bottom = 0.694
 	zona_botao_cancelar_mira = _zona_botao_hud(raiz,
 		"✕ Cancelar", _zona_cancelar_mira)
 	zona_botao_cancelar_mira.anchor_left = 0.858
-	zona_botao_cancelar_mira.anchor_top = 0.575
-	zona_botao_cancelar_mira.anchor_right = 0.985
-	zona_botao_cancelar_mira.anchor_bottom = 0.690
+	zona_botao_cancelar_mira.anchor_top = 0.600
+	zona_botao_cancelar_mira.anchor_right = 0.978
+	zona_botao_cancelar_mira.anchor_bottom = 0.694
 	zona_botao_cancelar_mira.offset_left = 0
 	zona_botao_cancelar_mira.offset_top = 0
 	zona_botao_cancelar_mira.offset_right = 0
@@ -14328,14 +14458,16 @@ func _zona_hud_criar() -> void:
 	zona_botao_cancelar_mira.visible = false
 	zona_botao_cancelar_mira.add_theme_font_size_override(
 		"font_size", 23)
-	# Compensação ativa do tremor: segurar o respiro/postura
-	# (toque mantido) firma a mira drenando energia.
+	zona_botao_cancelar_mira.set_meta("fonte_base", 23)
+	# Compensacao ativa do tremor: segurar o respiro/postura
+	# (toque mantido) firma a mira drenando energia. Laranja
+	# so aparece mirando, a esquerda do Atirar.
 	zona_botao_respirar = _zona_botao_hud(raiz,
 		"🌬 Respirar", _zona_respiro_comecar)
 	zona_botao_respirar.anchor_left = 0.588
-	zona_botao_respirar.anchor_top = 0.625
+	zona_botao_respirar.anchor_top = 0.600
 	zona_botao_respirar.anchor_right = 0.708
-	zona_botao_respirar.anchor_bottom = 0.755
+	zona_botao_respirar.anchor_bottom = 0.694
 	zona_botao_respirar.offset_left = 0
 	zona_botao_respirar.offset_top = 0
 	zona_botao_respirar.offset_right = 0
@@ -14343,6 +14475,13 @@ func _zona_hud_criar() -> void:
 	zona_botao_respirar.visible = false
 	zona_botao_respirar.add_theme_font_size_override(
 		"font_size", 24)
+	zona_botao_respirar.set_meta("fonte_base", 24)
+	zona_botao_respirar.add_theme_stylebox_override("normal",
+		_zona_estilo(Color(0.78, 0.44, 0.16, 0.98)))
+	zona_botao_respirar.add_theme_stylebox_override("hover",
+		_zona_estilo(Color(0.88, 0.52, 0.20, 0.98)))
+	zona_botao_respirar.add_theme_stylebox_override("pressed",
+		_zona_estilo(Color(0.62, 0.34, 0.12, 0.98)))
 	zona_botao_respirar.button_down.connect(
 		_zona_respiro_comecar)
 	zona_botao_respirar.button_up.connect(
@@ -14391,6 +14530,7 @@ func _zona_hud_criar() -> void:
 	zona_botao_cancelar_pesca.visible = false
 	zona_botao_cancelar_pesca.add_theme_font_size_override(
 		"font_size", 23)
+	zona_botao_cancelar_pesca.set_meta("fonte_base", 23)
 	zona_painel_pesca = _zona_painel_hud(0.30, 0.648, 0.70, 0.795)
 	var caixa_pesca := VBoxContainer.new()
 	caixa_pesca.add_theme_constant_override("separation", 6)
@@ -14439,7 +14579,8 @@ func _zona_hud_criar() -> void:
 	zona_joystick_botao.offset_bottom = 32
 	zona_joystick_botao.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	zona_joystick_botao.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_zona_atualizar_hud()
+	_zona_arma_selecionar("espada")
+	_zona_aplicar_escala_texto(zona_texto_escala)
 
 
 func _zona_objetivo_texto() -> String:
@@ -14505,23 +14646,45 @@ func _zona_atualizar_hud() -> void:
 		var hora_txt := "%02d:%02d" % [
 			int(floor(fmod(ciclo_hora, 24.0))),
 			int(floor(fmod(ciclo_hora, 1.0) * 60.0))]
-		var icone := "☀" if _ciclo_fator_noite() < 0.5 else "☾"
-		var estado_loja := "Loja aberta"
-		match rui_modo:
-			"fecho":
-				estado_loja = "Rui fecha a loja"
-			"noite":
-				estado_loja = "Loja fechada"
-			"amanhecer":
-				estado_loja = "Rui abre a loja"
-		zona_rotulo_relogio.text = "%s %s\n%s" % [
-			icone, hora_txt, estado_loja]
+		var hora_ciclo := fmod(ciclo_hora, 24.0)
+		var periodo := "DIA"
+		var icone := "☀"
+		if hora_ciclo >= 21.0 or hora_ciclo < 5.5:
+			periodo = "NOITE"
+			icone = "☾"
+		elif hora_ciclo >= 17.5:
+			periodo = "ENTARDECER"
+			icone = "☀"
+		elif hora_ciclo < 6.5:
+			periodo = "AMANHECER"
+			icone = "☀"
+		# Loja sincronizada com hora E rotina do Rui: nunca
+		# "Loja aberta" as 22:00 por captura/estado antigo.
+		var estado_loja := "Loja fechada"
+		if rui_modo == "dia" and hora_ciclo >= 6.5 \
+				and hora_ciclo < 17.5:
+			estado_loja = "Loja aberta"
+		elif rui_modo == "fecho" or (hora_ciclo >= 17.5 \
+				and hora_ciclo < 21.0):
+			estado_loja = "Rui fecha a loja"
+		elif rui_modo == "amanhecer" or (hora_ciclo >= 5.5 \
+				and hora_ciclo < 6.5):
+			estado_loja = "Rui abre a loja"
+		zona_rotulo_relogio.text = "%s %s · %s\n%s" % [
+			icone, hora_txt, periodo, estado_loja]
 	if zona_rotulo_objetivo != null:
 		zona_rotulo_objetivo.text = ""
 		zona_rotulo_objetivo.visible = false
-	zona_rotulo_recursos.text = "♥ %d  ⚡ %d  ◉ %d\nLivre · desg. %d%%" % [
+	var desgaste_txt := ""
+	if zona_desgaste_equipamento >= 50.0:
+		desgaste_txt = " · desg. %d%%" % int(round(
+			zona_desgaste_equipamento))
+	zona_rotulo_recursos.text = "♥ %d  ⚡ %d  ◉ %d%s" % [
 		int(zona_vida), int(zona_energia), zona_moedas,
-		int(round(zona_desgaste_equipamento))]
+		desgaste_txt]
+	if zona_barra_vida != null:
+		zona_barra_vida.value = clampf(zona_vida, 0.0, 100.0)
+		zona_barra_energia.value = clampf(zona_energia, 0.0, 100.0)
 	var acertos := 0
 	for boneco in zona_bonecos:
 		if bool(boneco["atingido"]):
@@ -14536,32 +14699,62 @@ func _zona_atualizar_hud() -> void:
 			and zona_arco_nivel < ARCO_NIVEL_MAX:
 		xp_txt += " · treino no limite, caça/combate sobem"
 	elif zona_arco_nivel < ARCO_TREINO_NIVEL_MAX:
-		xp_txt += " · treino até Nv.%d" % ARCO_TREINO_NIVEL_MAX
+		xp_txt += " · até Nv.%d" % ARCO_TREINO_NIVEL_MAX
 	var mira_txt := ""
 	if zona_mirando:
-		mira_txt = " · MIRANDO · estabilidade %d%%" % \
+		mira_txt = " · MIRANDO estab. %d%%" % \
 			zona_mira_estabilidade
 		if zona_respiro_ativo:
-			mira_txt += " · RESPIRANDO −%d%% tremor" % int(
+			mira_txt += " · RESPIRANDO −%d%%" % int(
 				round((1.0 - _zona_respiro_fator(
 					zona_arco_nivel)) * 100.0))
 		elif zona_respiro_recarga > 0.0:
-			mira_txt += " · respiro recarrega %.1f s" % \
+			mira_txt += " · respiro %.1f s" % \
 				zona_respiro_recarga
 		else:
-			mira_txt += " · segure Respirar p/ compensar"
-	zona_rotulo_treino.text = "Bonecos %s · Esquiva %s\nArco Nv.%d · %s · %d pts\nFlechas %d%s" % [
-		pontos, "●" if zona_esquiva_feita else "○",
-		zona_arco_nivel, xp_txt, zona_pontos_arco,
-		int(zona_inventario.get("flechas_treino", 0)), mira_txt]
+			mira_txt += " · segure Respirar"
+	var treino_expandido := zona_treino_expandido or zona_mirando
+	if treino_expandido:
+		zona_rotulo_treino.text = "Treino %s · Esquiva %s · Arco Nv.%d · Flechas %d\n%s · %d pts%s" % [
+			pontos, "●" if zona_esquiva_feita else "○",
+			zona_arco_nivel,
+			int(zona_inventario.get("flechas_treino", 0)),
+			xp_txt, zona_pontos_arco, mira_txt]
+	else:
+		zona_rotulo_treino.text = "Treino %s · Esquiva %s · Arco Nv.%d · Flechas %d" % [
+			pontos, "●" if zona_esquiva_feita else "○",
+			zona_arco_nivel,
+			int(zona_inventario.get("flechas_treino", 0))]
+	if zona_botao_treino_recolher != null:
+		zona_botao_treino_recolher.text = "▴" \
+			if treino_expandido else "▾"
+	zona_painel_treino.anchor_right = 0.500 \
+		if treino_expandido else 0.396
+	zona_painel_treino.anchor_bottom = 0.205 \
+		if treino_expandido else 0.141
+	if zona_painel_aviso != null:
+		# Aviso desce para nao cobrir a faixa expandida.
+		zona_painel_aviso.anchor_top = 0.218 \
+			if treino_expandido else 0.100
+		zona_painel_aviso.anchor_bottom = 0.276 \
+			if treino_expandido else 0.158
 	var mostrar_treino := zona_modo == "" \
-		and zona_jogador_pos.distance_to(TREINO_CENTRO) < 10.0
+		and (zona_mirando \
+		or zona_jogador_pos.distance_to(TREINO_CENTRO) < 10.0)
 	zona_painel_treino.visible = mostrar_treino
 	var botoes_ok := mostrar_treino and zona_modo == "" \
 		and zona_jogador_pos.distance_to(TREINO_CENTRO) < 13.0 \
 		and not cat_dentro and not tab_dentro and not fer_dentro
-	zona_botao_ataque.visible = botoes_ok
-	zona_botao_esquiva.visible = botoes_ok
+	# Contextual: mirando somem Espada/Atacar/Esquiva e a
+	# troca de arma; ficam Atirar, Respirar e Cancelar.
+	zona_botao_ataque.visible = botoes_ok and not zona_mirando \
+		and zona_arma_selecionada == "espada"
+	zona_botao_esquiva.visible = botoes_ok and not zona_mirando
+	if zona_botao_arma_espada != null:
+		zona_botao_arma_espada.visible = botoes_ok \
+			and not zona_mirando
+		zona_botao_arma_arco.visible = botoes_ok \
+			and not zona_mirando
 	if zona_botao_cancelar_mira != null:
 		zona_botao_cancelar_mira.visible = botoes_ok and zona_mirando
 	if zona_botao_respirar != null:
@@ -14572,8 +14765,10 @@ func _zona_atualizar_hud() -> void:
 			if zona_respiro_recarga > 0.0 \
 			and not zona_respiro_ativo else 1.0
 	if zona_botao_arco != null:
-		zona_botao_arco.visible = botoes_ok
-		zona_botao_arco.text = "➹ Atirar" if zona_mirando else "➹ Arco"
+		zona_botao_arco.visible = botoes_ok \
+			and (zona_mirando \
+			or zona_arma_selecionada == "arco")
+		zona_botao_arco.text = "➹ Atirar" if zona_mirando else "➹ Mirar"
 		zona_botao_arco.modulate.a = 0.55 \
 			if zona_arco_recarga > 0.0 else 1.0
 	zona_botao_ataque.modulate.a = 0.55 if zona_ataque_t > 0.0 else 1.0
@@ -14934,7 +15129,7 @@ func _dono_criar() -> void:
 	dono_rotulo.font_size = 64
 	dono_rotulo.pixel_size = 0.0038
 	dono_rotulo.modulate = Color(1.0, 0.92, 0.68)
-	dono_rotulo.outline_size = 14
+	dono_rotulo.outline_size = 22
 	dono_rotulo.outline_modulate = Color(0.08, 0.06, 0.04)
 	dono_rotulo.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	dono_rotulo.visible = false
@@ -16025,7 +16220,7 @@ func _merc_criar() -> void:
 	merc_rotulo.font_size = 64
 	merc_rotulo.pixel_size = 0.0038
 	merc_rotulo.modulate = Color(1.0, 0.92, 0.68)
-	merc_rotulo.outline_size = 14
+	merc_rotulo.outline_size = 22
 	merc_rotulo.outline_modulate = Color(0.08, 0.06, 0.04)
 	merc_rotulo.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	merc_rotulo.visible = false
@@ -16667,7 +16862,7 @@ func _inst_criar() -> void:
 	inst_rotulo.font_size = 64
 	inst_rotulo.pixel_size = 0.0038
 	inst_rotulo.modulate = Color(1.0, 0.92, 0.68)
-	inst_rotulo.outline_size = 14
+	inst_rotulo.outline_size = 22
 	inst_rotulo.outline_modulate = Color(0.08, 0.06, 0.04)
 	inst_rotulo.billboard = BaseMaterial3D.BILLBOARD_ENABLED
 	# MedievalSharp nos rótulos de pessoa (fontes de época).
@@ -21110,9 +21305,23 @@ func _zona_teste_toque_real() -> void:
 	_zona_teleportar(Vector2(24.2, 0.4), Vector2(-1, 0))
 	_zona_atualizar_hud()
 	await get_tree().process_frame
+	var troca_arma_ok := zona_botao_arma_arco.visible \
+		and not zona_botao_arco.visible \
+		and zona_botao_ataque.visible
+	await _zona_tocar_ponto(
+		zona_botao_arma_arco.get_global_rect().get_center())
+	troca_arma_ok = troca_arma_ok \
+		and zona_arma_selecionada == "arco" \
+		and zona_botao_arco.visible \
+		and not zona_botao_ataque.visible
 	await _zona_tocar_ponto(
 		zona_botao_arco.get_global_rect().get_center())
-	var mira_ok := zona_mirando
+	var mira_ok := zona_mirando and troca_arma_ok \
+		and not zona_botao_ataque.visible \
+		and not zona_botao_esquiva.visible \
+		and not zona_botao_arma_espada.visible \
+		and zona_botao_respirar.visible \
+		and zona_botao_cancelar_mira.visible
 	await _zona_tocar_ponto(
 		zona_botao_arco.get_global_rect().get_center())
 	var tiro_ok := not zona_mirando \
@@ -23638,7 +23847,7 @@ func _zona_auditar() -> void:
 			or not zona_marcador_anel.visible) \
 		and (zona_marcador_feixe == null \
 			or not zona_marcador_feixe.visible) \
-		and zona_rotulo_recursos.text.contains("Livre") \
+		and not zona_rotulo_recursos.text.contains("Livre") \
 		and bool(_zona_resumo_estado().get(
 			"liberdade_sem_objetivos", false)) \
 		and not _zona_resumo_estado().has("objetivo")
@@ -23776,7 +23985,7 @@ func _zona_auditar() -> void:
 	_zona_atualizar_hud()
 	var hud_arco_ok := zona_rotulo_treino.text.contains("Arco Nv.1") \
 		and zona_rotulo_treino.text.contains("XP") \
-		and zona_rotulo_treino.text.contains("estabilidade") \
+		and zona_rotulo_treino.text.contains("estab.") \
 		and zona_botao_cancelar_mira.visible
 	_zona_cancelar_mira()
 	var cancelar_ok := not zona_mirando and zona_mira_alvo.is_empty()
@@ -23855,9 +24064,11 @@ func _zona_auditar() -> void:
 	var save_alto_ok := not _zona_arco_ganhar_xp_fonte(
 			4, "treino") \
 		and zona_arco_nivel == 7 and zona_arco_xp == 10
+	zona_treino_expandido = true
 	_zona_atualizar_hud()
 	var hud_teto_ok := zona_rotulo_treino.text.contains(
 		"treino no limite")
+	zona_treino_expandido = false
 	_check("arco_respiro_teto_xp",
 		botao_respiro_ok and dreno_ok and hud_respiro_ok
 		and recarga_ok2 and curvas_ok and teto_subiu
@@ -23938,9 +24149,9 @@ func _zona_auditar() -> void:
 		and zona_botao_ataque.custom_minimum_size.y >= 52.0
 		and zona_botao_esquiva.custom_minimum_size.y >= 52.0
 		and not zona_rotulo_objetivo.visible
-		and zona_rotulo_recursos.text.contains("Livre")
-		and zona_rotulo_recursos.text.contains("desg."),
-		"diálogo/prompt de Rui e Dono, sem loja nem HUD de objetivo; recursos/moedas/desgaste/treino/joystick legíveis")
+		and not zona_rotulo_recursos.text.contains("Livre")
+		and zona_rotulo_recursos.text.contains("♥"),
+		"diálogo/prompt de Rui e Dono, sem loja nem HUD de objetivo; topo vida/energia/moedas, treino/joystick legíveis")
 	# Colisão fina do jogador: barraca bloqueia, rua anda.
 	_zona_reiniciar_estado()
 	var bloqueado := not _zona_posicao_livre(Vector2(7.73, 2.93))
@@ -25552,6 +25763,107 @@ func _auditar() -> Dictionary:
 		"MedievalSharp placas %s banner ok %s; Alegreya diálogo/HUD; acentos %s fallback %d" % [
 			placas_detalhe, str(banner_fonte_ok),
 			str(acentos_ok), fonte_texto.fallbacks.size()])
+	# Ajustes de HUD (ordem do Marcelo, 2026-12-24): topo
+	# unico, faixa de treino fina recolhivel, chanfro minimo,
+	# botoes separados/contextuais, relogio com selo e loja
+	# sincronizada, rotulos outline forte sem numeros no chao.
+	var hud_pos_antes := zona_jogador_pos
+	var hud_hora_antes := ciclo_hora
+	var hud_rui_antes := rui_modo
+	_zona_reiniciar_estado()
+	zona_hud.visible = true
+	_zona_teleportar(Vector2(20.0, -3.0), Vector2(1, 0))
+	ciclo_hora = 9.0
+	rui_modo = "dia"
+	_zona_arma_selecionar("espada")
+	zona_treino_expandido = false
+	_zona_atualizar_hud()
+	var hud_topo_ok := not zona_rotulo_recursos.text.contains("Livre") \
+		and not zona_rotulo_recursos.text.contains("\n") \
+		and zona_barra_vida != null and zona_barra_energia != null \
+		and zona_rotulo_relogio.text.contains("DIA") \
+		and zona_rotulo_relogio.text.contains("Loja aberta")
+	zona_desgaste_equipamento = 60.0
+	_zona_atualizar_hud()
+	hud_topo_ok = hud_topo_ok \
+		and zona_rotulo_recursos.text.contains("desg. 60%")
+	zona_desgaste_equipamento = 0.0
+	var hud_faixa_fina := zona_painel_treino.visible \
+		and zona_painel_treino.anchor_bottom \
+		- zona_painel_treino.anchor_top <= 0.060 \
+		and not zona_rotulo_treino.text.contains("\n")
+	_zona_treino_alternar()
+	var hud_faixa_expandida := zona_rotulo_treino.text.contains("\n") \
+		and zona_painel_treino.anchor_bottom \
+		- zona_painel_treino.anchor_top >= 0.090
+	_zona_treino_alternar()
+	var estilo_painel := zona_painel_treino.get_theme_stylebox(
+		"panel") as StyleBoxFlat
+	var hud_chanfro_ok := estilo_painel != null \
+		and estilo_painel.corner_radius_top_left <= 6
+	var hud_botoes_ok := zona_botao_arma_espada.visible \
+		and zona_botao_arma_arco.visible \
+		and zona_botao_ataque.visible \
+		and not zona_botao_arco.visible \
+		and zona_botao_esquiva.visible \
+		and not zona_botao_respirar.visible
+	var botoes_visiveis: Array = []
+	for botao_h in [zona_botao_arma_espada, zona_botao_arma_arco,
+			zona_botao_ataque, zona_botao_esquiva, zona_botao_arco,
+			zona_botao_respirar, zona_botao_cancelar_mira]:
+		if (botao_h as Button).visible:
+			botoes_visiveis.append(botao_h)
+	var hud_sem_sobrepor := true
+	for i_h in botoes_visiveis.size():
+		for j_h in range(i_h + 1, botoes_visiveis.size()):
+			if (botoes_visiveis[i_h] as Button).get_global_rect() \
+					.intersects((botoes_visiveis[j_h] as Button) \
+					.get_global_rect()):
+				hud_sem_sobrepor = false
+	_zona_arma_selecionar("arco")
+	zona_mirando = true
+	_zona_atualizar_hud()
+	var hud_mira_ok := not zona_botao_ataque.visible \
+		and not zona_botao_esquiva.visible \
+		and not zona_botao_arma_espada.visible \
+		and zona_botao_arco.visible \
+		and zona_botao_respirar.visible \
+		and zona_botao_cancelar_mira.visible \
+		and zona_rotulo_treino.text.contains("\n")
+	zona_mirando = false
+	ciclo_hora = 22.0
+	rui_modo = "dia"
+	_zona_atualizar_hud()
+	var hud_noite_ok := zona_rotulo_relogio.text.contains("NOITE") \
+		and zona_rotulo_relogio.text.contains("Loja fechada") \
+		and not zona_rotulo_relogio.text.contains("Loja aberta")
+	var hud_rotulos_ok := inst_rotulo.outline_size >= 22 \
+		and rui_rotulo.outline_size >= 22 \
+		and dono_rotulo.outline_size >= 22 \
+		and merc_rotulo.outline_size >= 22
+	for no_d in find_children("RotuloZona_*", "Label3D", true, false):
+		if String((no_d as Label3D).text) in ["3 m", "6 m", "9 m"]:
+			hud_rotulos_ok = false
+	_zona_aplicar_escala_texto(1.30)
+	var hud_escala_ok := zona_rotulo_recursos.get_theme_font_size(
+		"font_size") == 30
+	_zona_aplicar_escala_texto(1.0)
+	_check("hud_ajustes",
+		hud_topo_ok and hud_faixa_fina and hud_faixa_expandida
+		and hud_chanfro_ok and hud_botoes_ok and hud_sem_sobrepor
+		and hud_mira_ok and hud_noite_ok and hud_rotulos_ok
+		and hud_escala_ok,
+		"topo unico+barras %s, faixa fina/expandida %s/%s, chanfro %s, botoes separados sem sobrepor %s/%s, mira contextual %s, relogio NOITE/loja %s, rotulos outline22 sem numeros %s, escala130 %s" % [
+			str(hud_topo_ok), str(hud_faixa_fina),
+			str(hud_faixa_expandida), str(hud_chanfro_ok),
+			str(hud_botoes_ok), str(hud_sem_sobrepor),
+			str(hud_mira_ok), str(hud_noite_ok),
+			str(hud_rotulos_ok), str(hud_escala_ok)])
+	ciclo_hora = hud_hora_antes
+	rui_modo = hud_rui_antes
+	zona_jogador_pos = hud_pos_antes
+	_zona_arma_selecionar("espada")
+	_zona_atualizar_hud()
 	_check("marcos_visuais", marcos.size() >= 5, str(marcos))
 	# --- auditoria ampliada: textura/modelo/rotas/custo/noite/vida
 	var tex_destinos := 0
@@ -26192,7 +26504,7 @@ func _ready() -> void:
 	for a in ["--auditar", "--capturar", "--rapido", "--rui-noite",
 			"--animacoes", "--vitrais", "--sinos", "--varredura", "--dono-taberna",
 			"--fonte", "--praca", "--casas", "--exterior", "--pesca", "--peixes", "--dono-mercado",
-		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico", "--dialogo-treino", "--banner", "--treino"]:
+		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico", "--dialogo-treino", "--banner", "--treino", "--hud"]:
 		if a in args:
 			auditoria = true
 	# --rapido do auditar_loading (CI) não é auditoria da vila:
@@ -28049,6 +28361,66 @@ func _ready() -> void:
 		_zona_reiniciar_estado()
 		zona_hud.visible = false
 		print("FERREIRO capturas prontas checks=", checks.size(),
+			" falhas=", falhas)
+		get_tree().quit(1 if falhas > 0 else 0)
+		return
+	if "--hud" in OS.get_cmdline_user_args():
+		# Capturas dos ajustes de HUD (2026-12-24): topo unico,
+		# faixa fina, botoes separados/contextuais, relogio com
+		# selo e dialogo chanfrado. VM/Xvfb, nao e prova no S24.
+		zona_hud.visible = true
+		_definir_noite(false)
+		_zona_reiniciar_estado()
+		zona_inventario["espada_treino"] = 1
+		zona_inventario["escudo_treino"] = 1
+		zona_inventario["arco_treino"] = 1
+		zona_inventario["flechas_treino"] = 12
+		_inst_definir_tempo(12.0, true, 0.0)
+		ciclo_hora = 9.0
+		_zona_teleportar(Vector2(20.0, -3.0), Vector2(1, 0))
+		_zona_arma_selecionar("espada")
+		_zona_atualizar_hud()
+		var suf := "-640" if get_viewport() \
+			.get_visible_rect().size.x <= 700.0 else ""
+		var vh := _cam_jogo(Vector2(20.2, -3.4), 16.5)
+		await _capturar("273-hud-treino-dia" + suf + ".png",
+			vh[0], vh[1], vh[2])
+		_zona_teleportar(Vector2(21.4, 0.4), Vector2(-1, 0))
+		_zona_arma_selecionar("arco")
+		zona_arco_recarga = 0.0
+		_zona_arco_botao()
+		zona_mira_tempo = 1.5
+		zona_energia = 100.0
+		_zona_respiro_comecar()
+		_zona_mira_calcular()
+		_zona_atualizar_hud()
+		vh = _cam_jogo(Vector2(19.8, -0.4), 12.5)
+		await _capturar("274-hud-mira-respiro" + suf + ".png",
+			vh[0], vh[1], vh[2])
+		_zona_cancelar_mira()
+		_definir_noite(true)
+		ciclo_hora = 22.0
+		rui_modo = "noite"
+		_rui_definir_rotina(70.0, true, 0.0)
+		_zona_teleportar(Vector2(0, 5.6), Vector2(0, -1))
+		_zona_aviso("")
+		if zona_painel_aviso != null:
+			zona_painel_aviso.visible = false
+		_zona_atualizar_hud()
+		vh = _cam_jogo(Vector2(0, 1.2), 19.0)
+		await _capturar("275-hud-noite-relogio" + suf + ".png",
+			vh[0], vh[1], vh[2])
+		_definir_noite(false)
+		ciclo_hora = 9.0
+		_zona_teleportar(INST_POS_POSTO + Vector2(0, 1.8),
+			Vector2(0, -1))
+		_inst_abrir_dialogo()
+		vh = _cam_jogo(Vector2(18.2, -3.2), 11.0)
+		await _capturar("276-hud-dialogo" + suf + ".png",
+			vh[0], vh[1], vh[2])
+		_inst_fechar_dialogo()
+		_zona_reiniciar_estado()
+		print("HUD capturas prontas checks=", checks.size(),
 			" falhas=", falhas)
 		get_tree().quit(1 if falhas > 0 else 0)
 		return

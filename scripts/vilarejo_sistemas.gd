@@ -470,6 +470,11 @@ func _aplicar_settings() -> void:
 	if vila != null and vila.zona_jogador != null \
 			and vila.zona_jogador.has_method("set_reduzir_movimento"):
 		vila.zona_jogador.set_reduzir_movimento(_reduzir_movimento)
+	if vila != null and vila.has_method("_zona_aplicar_escala_texto"):
+		vila._zona_aplicar_escala_texto(_texto_escala)
+	if _foto != null and _foto.has_method("set_acessibilidade"):
+		_foto.set_acessibilidade(_texto_escala, false,
+			_reduzir_movimento)
 	var cfg := ConfigFile.new()
 	cfg.load(SETTINGS_PATH)
 	cfg.set_value("hud", "som", _som_on)
