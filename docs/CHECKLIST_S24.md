@@ -46,8 +46,10 @@ Sessão longa instrumentada: ver `docs/PROVA_APARELHO.md`
       manhã; prompt/diálogo com o polegar, refeição 8◉/quarto
       12◉/descanso 4◉ sem cobrança dupla, cabeça = Nino
 - [ ] Treino: espada/esquiva/arco com o polegar; mira treme,
-      arrasto/joystick compensa, cancelar funciona, HUD
-      mostra Arco Nv./XP/estabilidade
+      arrasto/joystick compensa, segurar Respirar firma a
+      mira drenando energia (recarga depois de soltar),
+      cancelar funciona, HUD mostra Arco Nv./XP (treino
+      até Nv.3, depois caça/combate)/estabilidade/respiro
 - [ ] Mochila/Configurações/modo foto abrem e fecham sem prender toque
 - [ ] FPS praça ____ / catedral ____ / loja do Rui ____ / taberna ____ / noite ____
 
@@ -169,5 +171,5 @@ Resultado: ____ / ____ itens OK. Build testada: commit ________
 - [ ] Sem corte de sombra visível nem serrilhado inaceitável em economia; comparar temperatura máxima e bateria %/h antes/depois
 
 - [ ] Sem objetivos: nenhum HUD/marcador/seta; diálogos não direcionam; save antigo mantém moedas/inventário/níveis
-- [ ] Banner híbrido de locais: placas 5,2 m na parede/poste acendem a <=9 m e apagam a >=12 m (taberna/mercado/ferreiro/lago/portão, poste do mercado/lago com colisão sem fechar rota), banner de topo menor só ao entrar na catedral/campo de treino, sem duplicar o rótulo 3D, sem bloquear toque e sem repetir ao oscilar na borda; leitura dia/noite no tamanho do celular
+- [ ] Banner híbrido de locais: placas 5,2 m na parede/poste/cerca acendem a <=9 m e apagam a >=12 m (taberna/mercado/ferreiro/lago/portão/campo de treino na cerca sul, poste do mercado/lago com colisão sem fechar rota, placa do treino sem fechar entrada/lanes nem duplicar banner de topo), banner de topo menor só ao entrar na catedral, sem duplicar o rótulo 3D, sem bloquear toque e sem repetir ao oscilar na borda; leitura dia/noite no tamanho do celular
 - [ ] Fontes de época: MedievalSharp legível nas placas/banner/títulos e Alegreya no diálogo/HUD, dia/noite, sem transbordar placa, ✕/emoji sem caixa vazia, escala de texto 115/130%

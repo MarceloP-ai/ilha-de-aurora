@@ -372,6 +372,7 @@ var zona_botao_interagir: Button
 var zona_botao_ataque: Button
 var zona_botao_esquiva: Button
 var zona_botao_arco: Button
+var zona_botao_respirar: Button
 var zona_botao_cancelar_mira: Button
 var zona_joystick_base: Panel
 var zona_joystick_botao: Label
@@ -411,7 +412,24 @@ var zona_ultimo_anel := 0
 # Mira com tremor + nível de arco (ordem do Marcelo,
 # 2026-12-21): XP persistente no save v4, tremor menor e
 # estabilização mais rápida conforme o nível sobe.
+# Compensação ativa + teto de treino (ordem do Marcelo,
+# 2026-12-24): segurar o respiro/postura reduz o tremor
+# por pouco tempo, drenando energia, e fica mais fácil
+# com o nível (menos tremor, menos dreno, mais fôlego,
+# recarga menor). Treino em alvo/boneco dá pouco XP e só
+# sobe até ao Nv.3; caça/combate futuros rendem muito
+# mais XP e são o caminho do Nv.4 ao Nv.10. Save antigo
+# com nível alto não é rebaixado: mantém nível e XP, só
+# deixa de ganhar XP de treino.
 const ARCO_NIVEL_MAX := 10
+const ARCO_TREINO_NIVEL_MAX := 3
+const ARCO_XP_TREINO := {10: 4, 8: 3, 5: 2, 2: 1}
+const ARCO_XP_BONECO_TREINO := 2
+# Hooks de balanceamento futuro (sem caça/inimigo agora):
+# valores por acerto/abate, muito acima do treino.
+const ARCO_XP_FUTURO := {"caca_pequena": 18,
+	"caca_grande": 30, "combate": 25,
+	"combate_dificil": 45}
 var zona_arco_nivel := 1
 var zona_arco_xp := 0
 var zona_mira_tempo := 0.0
@@ -422,6 +440,10 @@ var zona_mira_estabilidade := 100
 var zona_mira_fase := 0.0
 var zona_mira_toque_indice := -1
 var zona_ultimo_xp_arco := 0
+var zona_ultima_fonte_xp_arco := ""
+var zona_respiro_ativo := false
+var zona_respiro_t := 0.0
+var zona_respiro_recarga := 0.0
 var zona_marcador: Label3D
 var zona_marcador_anel: MeshInstance3D
 var zona_marcador_feixe: MeshInstance3D
@@ -434,9 +456,10 @@ var zona_rotulo_aviso: Label
 var zona_painel_aviso: PanelContainer
 # Banner de locais nomeados (arte do Marcelo, híbrido
 # aprovado 2026-12-23 após prévia na parede): placa 5,2 m
-# na parede/poste em 5 locais + banner de topo menor só ao
-# entrar na Catedral/campo de treino. Sem objetivo/missão e
-# sem duplicar o rótulo 3D do mesmo local enquanto ativo.
+# na parede/poste/cerca em 6 locais (incl. Campo de
+# Treino) + banner de topo menor só ao entrar na
+# Catedral. Sem objetivo/missão e sem duplicar o rótulo
+# 3D do mesmo local enquanto ativo.
 var zona_banner: Control
 var zona_banner_imagem: TextureRect
 var zona_banner_rotulo: Label
@@ -8569,11 +8592,14 @@ func _respiro_rotulos() -> void:
 # de madeira de 5,2 m na parede/poste, texto largo sobre a
 # madeira toda (a fita de 43% era ilegível em placa), fade
 # por proximidade (<=9 m acende, >=12 m apaga, histerese,
-# sem cooldown porque é objeto do mundo). Catedral e Campo
-# de Treino, onde a placa ocluía/sumia na prévia, mantêm
-# banner de topo menor (380 px) só ao entrar (interior da
-# catedral / dentro do campo), fica 2,2 s, rearma ao sair,
-# cooldown de 20 s e fila de 1. Nada bloqueia toque/HUD e o
+# sem cooldown porque é objeto do mundo). O Campo de
+# Treino ganhou placa física na cerca sul junto à entrada
+# (ordem do Marcelo, 2026-12-24), virada para a câmara
+# isométrica, sem banner de topo duplicado. Só a Catedral,
+# onde a placa ocluía na prévia, mantém banner de topo
+# menor (380 px) só ao entrar no interior, fica 2,2 s,
+# rearma ao sair, cooldown de 20 s e fila de 1. Nada
+# bloqueia toque/HUD e o
 # rótulo 3D do mesmo local some enquanto placa/banner está
 # ativo, para o nome aparecer uma vez só.
 const BANNER_LARGURA := 380.0
@@ -8607,7 +8633,9 @@ func _banner_definir_locais() -> void:
 			"giro": 0.0, "poste": false,
 			"rotulos": ["FERREIRO"]},
 		{"id": "treino", "nome": "Campo de Treino",
-			"tipo": "topo", "pos": Vector2(14.25, -4.5),
+			"tipo": "placa", "pos": Vector2(17.0, 2.62),
+			"placa_pos": Vector3(17.0, 3.55, 2.62),
+			"giro": 0.0, "poste": false,
 			"rotulos": ["TREINO"]},
 		{"id": "lago", "nome": "Lago e Píer",
 			"tipo": "placa", "pos": Vector2(12.7, 13.55),
@@ -13723,6 +13751,18 @@ func _zona_treino() -> void:
 		Vector3(0.16, 0.18, 2.3), Color(0.48, 0.33, 0.20))
 	_zona_rotulo3d("TREINO", Vector3(TREINO_X0 + 0.1, y + 4.35, -4.5),
 		0.0042, Color(1.0, 0.90, 0.60))
+	# Placa física "Campo de Treino" (arte do Marcelo) na
+	# cerca sul, virada para a câmara: postes e travessa
+	# atrás da placa, dentro da linha da cerca (sem fechar
+	# entrada, lanes nem rota do instrutor). A placa em si
+	# nasce em _placas_criar com fade por proximidade.
+	for px_placa in [15.2, 18.8]:
+		_zona_caixa(madeira, Vector3(px_placa, y + 2.15, 2.45),
+			Vector3(0.22, 4.3, 0.22), Color(0.42, 0.29, 0.17))
+		_zona_caixa(metal, Vector3(px_placa, y + 4.42, 2.45),
+			Vector3(0.24, 0.24, 0.24), Color(0.98, 0.72, 0.28))
+	_zona_caixa(madeira, Vector3(17.0, y + 4.18, 2.48),
+		Vector3(5.0, 0.20, 0.16), Color(0.48, 0.33, 0.20))
 	_zona_rotulo3d("ESPADA", Vector3(16.2, y + 3.1, -7.55),
 		0.0034, Color(1.0, 0.94, 0.76))
 	_zona_rotulo3d("ARCO", Vector3(25.9, y + 3.1, -3.9),
@@ -14288,6 +14328,25 @@ func _zona_hud_criar() -> void:
 	zona_botao_cancelar_mira.visible = false
 	zona_botao_cancelar_mira.add_theme_font_size_override(
 		"font_size", 23)
+	# Compensação ativa do tremor: segurar o respiro/postura
+	# (toque mantido) firma a mira drenando energia.
+	zona_botao_respirar = _zona_botao_hud(raiz,
+		"🌬 Respirar", _zona_respiro_comecar)
+	zona_botao_respirar.anchor_left = 0.588
+	zona_botao_respirar.anchor_top = 0.625
+	zona_botao_respirar.anchor_right = 0.708
+	zona_botao_respirar.anchor_bottom = 0.755
+	zona_botao_respirar.offset_left = 0
+	zona_botao_respirar.offset_top = 0
+	zona_botao_respirar.offset_right = 0
+	zona_botao_respirar.offset_bottom = 0
+	zona_botao_respirar.visible = false
+	zona_botao_respirar.add_theme_font_size_override(
+		"font_size", 24)
+	zona_botao_respirar.button_down.connect(
+		_zona_respiro_comecar)
+	zona_botao_respirar.button_up.connect(
+		_zona_respiro_soltar)
 	zona_botao_interagir = _zona_botao_hud(raiz,
 		"💬 Falar com Rui", _zona_interagir_perto)
 	zona_botao_interagir.anchor_left = 0.39
@@ -14473,10 +14532,24 @@ func _zona_atualizar_hud() -> void:
 	var xp_prox := _zona_arco_xp_proximo()
 	var xp_txt := "MAX" if xp_prox <= 0 else "%d/%d XP" % [
 		zona_arco_xp, xp_prox]
+	if zona_arco_nivel >= ARCO_TREINO_NIVEL_MAX \
+			and zona_arco_nivel < ARCO_NIVEL_MAX:
+		xp_txt += " · treino no limite, caça/combate sobem"
+	elif zona_arco_nivel < ARCO_TREINO_NIVEL_MAX:
+		xp_txt += " · treino até Nv.%d" % ARCO_TREINO_NIVEL_MAX
 	var mira_txt := ""
 	if zona_mirando:
 		mira_txt = " · MIRANDO · estabilidade %d%%" % \
 			zona_mira_estabilidade
+		if zona_respiro_ativo:
+			mira_txt += " · RESPIRANDO −%d%% tremor" % int(
+				round((1.0 - _zona_respiro_fator(
+					zona_arco_nivel)) * 100.0))
+		elif zona_respiro_recarga > 0.0:
+			mira_txt += " · respiro recarrega %.1f s" % \
+				zona_respiro_recarga
+		else:
+			mira_txt += " · segure Respirar p/ compensar"
 	zona_rotulo_treino.text = "Bonecos %s · Esquiva %s\nArco Nv.%d · %s · %d pts\nFlechas %d%s" % [
 		pontos, "●" if zona_esquiva_feita else "○",
 		zona_arco_nivel, xp_txt, zona_pontos_arco,
@@ -14491,6 +14564,13 @@ func _zona_atualizar_hud() -> void:
 	zona_botao_esquiva.visible = botoes_ok
 	if zona_botao_cancelar_mira != null:
 		zona_botao_cancelar_mira.visible = botoes_ok and zona_mirando
+	if zona_botao_respirar != null:
+		zona_botao_respirar.visible = botoes_ok and zona_mirando
+		zona_botao_respirar.text = "🌬 Solte…" \
+			if zona_respiro_ativo else "🌬 Respirar"
+		zona_botao_respirar.modulate.a = 0.55 \
+			if zona_respiro_recarga > 0.0 \
+			and not zona_respiro_ativo else 1.0
 	if zona_botao_arco != null:
 		zona_botao_arco.visible = botoes_ok
 		zona_botao_arco.text = "➹ Atirar" if zona_mirando else "➹ Arco"
@@ -17118,7 +17198,7 @@ func _inst_opcao_dialogo(opcao: String) -> void:
 		"dica_espada":
 			zona_rotulo_dialogo_texto.text = "Espada: entra curto, golpeia e sai. Combo alterna o lado; ficar colado no boneco só cansa o braço. Energia é o teu fôlego — gasta com cabeça."
 		"dica_arco":
-			zona_rotulo_dialogo_texto.text = "Arco: a mira treme, e treme menos conforme o nível sobe. Arrasta para compensar, solta no respiro e não segures tempo demais. Longe, cansado ou com equipamento gasto, treme mais — o Rui repara."
+			zona_rotulo_dialogo_texto.text = "Arco: a mira treme, e treme menos conforme o nível sobe. Arrasta para compensar e segura Respirar para firmar a postura — gasta energia e tem recarga, mas com nível cansa menos e segura mais. Alvo e boneco dão pouco XP e o treino só sobe até ao Nv.3; caça e combate, lá fora, ensinam muito mais rápido."
 		"dica_esquiva":
 			zona_rotulo_dialogo_texto.text = "Esquiva: direção do joystick, passo curto e volta à guarda. Serve para sair do golpe, não para fugir do campo. Quem esquiva bem, apanha menos lá fora."
 		"sair":
@@ -20076,27 +20156,109 @@ func _zona_dentro_treino(p: Vector2) -> bool:
 
 func _zona_arco_xp_proximo() -> int:
 	# Curva legível: Nv.1->2 pede 30 XP; cada nível seguinte
-	# pede +25. Centro (12 XP) sobe em ~3 tiros bons no
-	# início; perto do máximo, ~25 tiros bons por nível.
+	# pede +25. No treino (pouco XP, teto Nv.3) são dezenas
+	# de acertos; caça/combate futuros pagam 18-45 XP por
+	# acerto/abate e sobem muito mais rápido.
 	if zona_arco_nivel >= ARCO_NIVEL_MAX:
 		return 0
 	return 30 + (zona_arco_nivel - 1) * 25
 
 
-func _zona_arco_ganhar_xp(xp: int) -> bool:
+func _zona_arco_xp_futuro(fonte: String) -> int:
+	# Hook de balanceamento: quando caça/combate entrarem,
+	# chamam _zona_arco_ganhar_xp_fonte com estas fontes.
+	return int(ARCO_XP_FUTURO.get(fonte, 0))
+
+
+func _zona_arco_ganhar_xp_fonte(xp: int, fonte: String) -> bool:
+	# Fonte "treino" tem teto: não sobe além do Nv.3 nem
+	# acumula XP já no teto (aula do instrutor também não
+	# fura: ela não dá XP). Caça/combate ignoram o teto.
+	# Nível alto de save antigo fica como está.
+	zona_ultima_fonte_xp_arco = fonte
+	if fonte == "treino" \
+			and zona_arco_nivel >= ARCO_TREINO_NIVEL_MAX:
+		zona_ultimo_xp_arco = 0
+		return false
 	zona_ultimo_xp_arco = xp
 	if xp <= 0 or zona_arco_nivel >= ARCO_NIVEL_MAX:
+		zona_ultimo_xp_arco = 0
 		return false
 	zona_arco_xp += xp
 	var subiu := false
 	while zona_arco_nivel < ARCO_NIVEL_MAX \
 			and zona_arco_xp >= _zona_arco_xp_proximo():
+		if fonte == "treino" \
+				and zona_arco_nivel >= ARCO_TREINO_NIVEL_MAX:
+			break
 		zona_arco_xp -= _zona_arco_xp_proximo()
 		zona_arco_nivel += 1
 		subiu = true
+	if fonte == "treino" \
+			and zona_arco_nivel >= ARCO_TREINO_NIVEL_MAX:
+		# Chegou ao teto treinando: XP excedente não fica
+		# guardado para furar o próximo nível sem caçar.
+		zona_arco_xp = 0
 	if zona_arco_nivel >= ARCO_NIVEL_MAX:
 		zona_arco_xp = 0
 	return subiu
+
+
+func _zona_arco_ganhar_xp(xp: int) -> bool:
+	# Compatibilidade: chamada antiga = treino no campo.
+	return _zona_arco_ganhar_xp_fonte(xp, "treino")
+
+
+func _zona_arco_progresso(nivel: int) -> float:
+	return clampf(float(nivel - 1) \
+		/ float(ARCO_NIVEL_MAX - 1), 0.0, 1.0)
+
+
+func _zona_respiro_fator(nivel: int) -> float:
+	# Multiplicador do tremor segurando o respiro:
+	# −35% no Nv.1 até −60% no Nv.10.
+	return lerpf(0.65, 0.40, _zona_arco_progresso(nivel))
+
+
+func _zona_respiro_dreno(nivel: int) -> float:
+	# Energia extra por segundo segurando (além do dreno
+	# normal de mirar): 7,0/s no Nv.1 até 3,5/s no Nv.10.
+	return lerpf(7.0, 3.5, _zona_arco_progresso(nivel))
+
+
+func _zona_respiro_duracao_max(nivel: int) -> float:
+	# Fôlego máximo por segurada: 2,2 s até 4,0 s.
+	return lerpf(2.2, 4.0, _zona_arco_progresso(nivel))
+
+
+func _zona_respiro_cooldown(nivel: int) -> float:
+	# Recarga depois de soltar/esgotar: 3,0 s até 1,8 s.
+	return lerpf(3.0, 1.8, _zona_arco_progresso(nivel))
+
+
+func _zona_respiro_comecar() -> bool:
+	if not zona_mirando or zona_respiro_ativo \
+			or zona_respiro_recarga > 0.0:
+		return false
+	if zona_energia < 12.0:
+		_zona_aviso("Sem fôlego para firmar a mira — descanse.")
+		return false
+	zona_respiro_ativo = true
+	zona_respiro_t = 0.0
+	_zona_mira_calcular()
+	_zona_atualizar_hud()
+	return true
+
+
+func _zona_respiro_soltar() -> void:
+	if not zona_respiro_ativo:
+		return
+	zona_respiro_ativo = false
+	zona_respiro_t = 0.0
+	zona_respiro_recarga = _zona_respiro_cooldown(
+		zona_arco_nivel)
+	_zona_mira_calcular()
+	_zona_atualizar_hud()
 
 
 func _zona_mira_amplitude_base(nivel: int) -> float:
@@ -20132,6 +20294,10 @@ func _zona_mira_calcular() -> void:
 	# Aula guiada do instrutor: postura firme, tremor -20%.
 	if inst_postura_t > 0.0:
 		amp *= 0.80
+	# Compensação ativa: segurar o respiro firma a mira
+	# (mais com o nível), sem apagar o tremor de vez.
+	if zona_respiro_ativo:
+		amp *= _zona_respiro_fator(zona_arco_nivel)
 	zona_mira_amplitude = amp
 	var vel := lerpf(2.55, 1.35,
 		float(zona_arco_nivel - 1) / float(ARCO_NIVEL_MAX - 1))
@@ -20160,6 +20326,8 @@ func _zona_cancelar_mira(aviso := "") -> void:
 	zona_mira_ajuste = Vector2.ZERO
 	zona_mira_ponto = Vector2.ZERO
 	zona_mira_toque_indice = -1
+	zona_respiro_ativo = false
+	zona_respiro_t = 0.0
 	if aviso != "":
 		_zona_aviso(aviso)
 	_zona_atualizar_equipamento()
@@ -20167,11 +20335,23 @@ func _zona_cancelar_mira(aviso := "") -> void:
 
 
 func _zona_mira_process(delta: float) -> void:
+	# Recarga do respiro corre mesmo sem mirar.
+	if zona_respiro_recarga > 0.0:
+		zona_respiro_recarga = maxf(0.0,
+			zona_respiro_recarga - delta)
 	if not zona_mirando:
 		return
 	zona_mira_tempo += delta
 	# Segurar cansa: energia drena devagar só mirando.
 	zona_energia = maxf(0.0, zona_energia - delta * 1.6)
+	if zona_respiro_ativo:
+		zona_respiro_t += delta
+		zona_energia = maxf(0.0, zona_energia
+			- delta * _zona_respiro_dreno(zona_arco_nivel))
+		if zona_respiro_t >= _zona_respiro_duracao_max(
+				zona_arco_nivel) or zona_energia <= 5.0:
+			_zona_respiro_soltar()
+			_zona_aviso("Respiro esgotado — solta ou espera recarregar.")
 	_zona_mira_calcular()
 	if int(zona_mira_tempo * 8.0) != int((zona_mira_tempo - delta) * 8.0):
 		_zona_atualizar_hud()
@@ -20255,6 +20435,8 @@ func _zona_atirar_flecha() -> bool:
 	var alvo: Dictionary = zona_mira_alvo
 	_zona_mira_calcular()
 	var ponto_tiro := zona_mira_ponto
+	# Soltou a flecha, soltou o respiro (recarga conta).
+	_zona_respiro_soltar()
 	zona_mirando = false
 	zona_mira_alvo = {}
 	zona_mira_tempo = 0.0
@@ -20377,9 +20559,13 @@ func _zona_flecha_impacto(alvo: Dictionary, destino: Vector3) -> void:
 		zona_acertos_arco += 1
 		zona_pontos_arco += 5
 		zona_ultimo_anel = 5
-		var subiu_b := _zona_arco_ganhar_xp(5)
-		_zona_aviso(("Flecha no boneco! +5 pts · +5 XP" if primeira
-			else "Bom tiro no boneco! +5 pts · +5 XP")
+		var subiu_b := _zona_arco_ganhar_xp_fonte(
+			ARCO_XP_BONECO_TREINO, "treino")
+		var xp_b_txt := "+%d XP" % zona_ultimo_xp_arco \
+			if zona_ultimo_xp_arco > 0 \
+			else "treino no limite Nv.%d" % ARCO_TREINO_NIVEL_MAX
+		_zona_aviso(("Flecha no boneco! +5 pts · " if primeira
+			else "Bom tiro no boneco! +5 pts · ") + xp_b_txt
 			+ (" · Arco Nv.%d!" % zona_arco_nivel if subiu_b else ""))
 	else:
 		var dy: float = destino.y - float(alvo["centro_y"])
@@ -20400,10 +20586,15 @@ func _zona_flecha_impacto(alvo: Dictionary, destino: Vector3) -> void:
 			zona_acertos_arco += 1
 			zona_pontos_arco += pontos
 			zona_ultimo_anel = pontos
-			var xp_ganho: int = int({10: 12, 8: 9, 5: 6, 2: 3}[pontos])
-			var subiu := _zona_arco_ganhar_xp(xp_ganho)
-			_zona_aviso("Acertou o alvo! +%d pts · +%d XP%s" % [
-				pontos, xp_ganho,
+			var xp_ganho: int = int(ARCO_XP_TREINO[pontos])
+			var subiu := _zona_arco_ganhar_xp_fonte(
+				xp_ganho, "treino")
+			var xp_txt2 := "+%d XP" % zona_ultimo_xp_arco \
+				if zona_ultimo_xp_arco > 0 \
+				else "treino no limite Nv.%d" \
+					% ARCO_TREINO_NIVEL_MAX
+			_zona_aviso("Acertou o alvo! +%d pts · %s%s" % [
+				pontos, xp_txt2,
 				" · Arco Nv.%d!" % zona_arco_nivel if subiu else ""])
 		else:
 			zona_ultimo_anel = 0
@@ -20506,6 +20697,10 @@ func _zona_reiniciar_estado() -> void:
 	zona_mira_ponto = Vector2.ZERO
 	zona_mira_toque_indice = -1
 	zona_ultimo_xp_arco = 0
+	zona_ultima_fonte_xp_arco = ""
+	zona_respiro_ativo = false
+	zona_respiro_t = 0.0
+	zona_respiro_recarga = 0.0
 	zona_arco_recarga = 0.0
 	zona_ultimo_anel = 0
 	for flecha_r in zona_flechas:
@@ -20561,7 +20756,10 @@ func _zona_process(delta: float) -> void:
 			_zona_ataque_impacto()
 	zona_esquiva_t = maxf(0.0, zona_esquiva_t - delta)
 	zona_esquiva_recarga = maxf(0.0, zona_esquiva_recarga - delta)
-	zona_energia = minf(100.0, zona_energia + delta * 9.0)
+	# Sem regenerar mirando: segurar arco/respiro cansa de
+	# verdade (dreno líquido), descansar recupera.
+	if not zona_mirando:
+		zona_energia = minf(100.0, zona_energia + delta * 9.0)
 	if zona_aviso_t > 0.0:
 		zona_aviso_t -= delta
 		if zona_aviso_t <= 0.0 and zona_painel_aviso != null:
@@ -20638,6 +20836,12 @@ func _zona_process(delta: float) -> void:
 func _input(evento: InputEvent) -> void:
 	if zona_hud == null or not zona_hud.visible:
 		return
+	if evento is InputEventKey and evento.keycode == KEY_R:
+		# Segurar R = segurar o respiro (teclado).
+		if evento.pressed and not evento.echo:
+			_zona_respiro_comecar()
+		elif not evento.pressed:
+			_zona_respiro_soltar()
 	if evento is InputEventKey and evento.pressed and not evento.echo:
 		match evento.keycode:
 			KEY_E:
@@ -23587,6 +23791,82 @@ func _zona_auditar() -> void:
 		"amp Nv1 %.3f Nv5 %.3f Nv10 %.3f fadiga %.3f energia %.3f desgaste %.3f; arrasto ajusta, HUD Nv/XP/estabilidade, cancelar, XP 28+12->Nv2" % [
 			amp_nv1, amp_nv5, amp_nv10, amp_fadiga,
 			amp_energia, amp_desgaste])
+	# Respiro ativo + teto de treino (2026-12-24): segurar
+	# compensa o tremor drenando energia, nível melhora
+	# fator/dreno/fôlego/recarga, treino para no Nv.3,
+	# caça/combate futuros rendem mais, save alto intacto.
+	_zona_reiniciar_estado()
+	zona_hud.visible = true
+	zona_inventario["arco_treino"] = 1
+	zona_inventario["flechas_treino"] = 12
+	zona_energia = 100.0
+	zona_desgaste_equipamento = 0.0
+	_zona_teleportar(Vector2(24.2, 0.4), Vector2(-1, 0))
+	zona_arco_recarga = 0.0
+	_zona_arco_botao()
+	zona_mira_tempo = 1.5
+	_zona_mira_calcular()
+	var amp_sem_respiro := zona_mira_amplitude
+	_zona_atualizar_hud()
+	var botao_respiro_ok := zona_botao_respirar != null \
+		and zona_botao_respirar.visible \
+		and zona_botao_respirar.custom_minimum_size.y >= 52.0
+	zona_botao_respirar.emit_signal("button_down")
+	_zona_mira_calcular()
+	var amp_com_respiro := zona_mira_amplitude
+	var energia_antes_respiro := zona_energia
+	_zona_mira_process(0.5)
+	var dreno_ok := zona_respiro_ativo \
+		and zona_energia < energia_antes_respiro - 3.5
+	_zona_atualizar_hud()
+	var hud_respiro_ok := zona_rotulo_treino.text.contains(
+		"RESPIRANDO")
+	zona_botao_respirar.emit_signal("button_up")
+	var recarga_ok2 := not zona_respiro_ativo \
+		and zona_respiro_recarga > 0.0 \
+		and not _zona_respiro_comecar()
+	var curvas_ok := _zona_respiro_fator(10) \
+			< _zona_respiro_fator(1) \
+		and _zona_respiro_dreno(10) < _zona_respiro_dreno(1) \
+		and _zona_respiro_duracao_max(10) \
+			> _zona_respiro_duracao_max(1) \
+		and _zona_respiro_cooldown(10) \
+			< _zona_respiro_cooldown(1)
+	_zona_cancelar_mira()
+	zona_arco_nivel = 2
+	zona_arco_xp = 54
+	var teto_subiu := _zona_arco_ganhar_xp_fonte(4, "treino") \
+		and zona_arco_nivel == ARCO_TREINO_NIVEL_MAX \
+		and zona_arco_xp == 0
+	inst_postura_t = 180.0
+	var teto_segura := not _zona_arco_ganhar_xp_fonte(
+			4, "treino") \
+		and zona_ultimo_xp_arco == 0 \
+		and zona_arco_nivel == ARCO_TREINO_NIVEL_MAX
+	inst_postura_t = 0.0
+	_zona_arco_ganhar_xp_fonte(
+		_zona_arco_xp_futuro("caca_pequena"), "caca")
+	var futuro_ok := zona_arco_xp == 18 \
+		and _zona_arco_xp_futuro("combate_dificil") == 45 \
+		and _zona_arco_xp_futuro("caca_pequena") \
+			> int(ARCO_XP_TREINO[10]) * 4
+	zona_arco_nivel = 7
+	zona_arco_xp = 10
+	var save_alto_ok := not _zona_arco_ganhar_xp_fonte(
+			4, "treino") \
+		and zona_arco_nivel == 7 and zona_arco_xp == 10
+	_zona_atualizar_hud()
+	var hud_teto_ok := zona_rotulo_treino.text.contains(
+		"treino no limite")
+	_check("arco_respiro_teto_xp",
+		botao_respiro_ok and dreno_ok and hud_respiro_ok
+		and recarga_ok2 and curvas_ok and teto_subiu
+		and teto_segura and futuro_ok and save_alto_ok
+		and hud_teto_ok
+		and amp_com_respiro < amp_sem_respiro * 0.70,
+		"amp %.3f->%.3f respirando Nv1, dreno/recarga ok, curvas Nv10 melhores, treino teto Nv%d, caça 18/combate difícil 45 XP, save Nv7 intacto" % [
+			amp_sem_respiro, amp_com_respiro,
+			ARCO_TREINO_NIVEL_MAX])
 	_zona_reiniciar_estado()
 	zona_hud.visible = true
 	# Varredura 2026-12-21: multitouch do joystick (soltar o
@@ -25096,9 +25376,10 @@ func _auditar() -> Dictionary:
 			str(entrada_treino_livre), pes_detalhe,
 			str(rampa_entrada_ok)])
 	# Banner híbrido (arte do Marcelo): placa 5,2 m na
-	# parede/poste em 5 locais com fade <=9/>=12 m, banner
-	# de topo menor só ao entrar na Catedral/campo, nome sem
-	# duplicar com o rótulo 3D enquanto placa/banner ativo.
+	# parede/poste/cerca em 6 locais (incl. Campo de Treino
+	# na cerca sul) com fade <=9/>=12 m, banner de topo
+	# menor só ao entrar na Catedral, nome sem duplicar com
+	# o rótulo 3D enquanto placa/banner ativo.
 	var banner_pos_antes := zona_jogador_pos
 	var banner_cat_antes := cat_dentro
 	zona_banner_eventos.clear()
@@ -25145,8 +25426,24 @@ func _auditar() -> Dictionary:
 				and (dados_b2["no"] as Label3D).visible:
 			banner_rotulo_volta = true
 	_placas_atualizar(1.0)
-	# Topo menor: só ao entrar (catedral dentro / campo
-	# dentro), rearma ao sair, cooldown respeitado.
+	# Placa do Campo de Treino acende na entrada, esconde o
+	# rótulo TREINO e não dispara banner de topo duplicado;
+	# entrada e lanes continuam livres.
+	zona_jogador_pos = Vector2(14.25, -4.5)
+	_placas_atualizar(1.0)
+	_respiro_rotulos()
+	var placa_treino_ok := zona_placas.has("treino") \
+		and float(zona_placas["treino"]["alfa"]) > 0.95 \
+		and zona_banner_mostrando == "" \
+		and _zona_posicao_livre(Vector2(14.25, -4.5)) \
+		and _zona_posicao_livre(Vector2(15.6, -4.5)) \
+		and _zona_posicao_livre(Vector2(24.2, 0.4))
+	for dados_b3 in zona_rotulos_respiro:
+		if String(dados_b3["texto"]) == "TREINO" \
+				and (dados_b3["no"] as Label3D).visible:
+			placa_treino_ok = false
+	# Topo menor: só ao entrar na catedral, rearma ao sair,
+	# cooldown respeitado. Campo dentro não dispara topo.
 	cat_dentro = false
 	zona_jogador_pos = Vector2(12.0, -4.5)
 	_banner_topo_atualizar(100.0)
@@ -25159,14 +25456,12 @@ func _auditar() -> Dictionary:
 	cat_dentro = false
 	zona_jogador_pos = Vector2(15.2, -4.5)
 	_banner_topo_atualizar(130.0)
-	var topo_treino := zona_banner_mostrando == "treino"
-	_banner_terminar()
+	var topo_treino := zona_banner_mostrando == ""
 	var banner_eventos_esperados: Array[String] = [
-		"show:catedral", "hide:catedral",
-		"show:treino", "hide:treino"]
+		"show:catedral", "hide:catedral"]
 	var banner_tex := zona_banner_imagem.texture \
 		if zona_banner_imagem != null else null
-	var placas_ok := zona_placas.size() == 5
+	var placas_ok := zona_placas.size() == 6
 	var fontes_placa := ""
 	for id_p in zona_placas:
 		var dados_p2: Dictionary = zona_placas[id_p]
@@ -25197,10 +25492,10 @@ func _auditar() -> Dictionary:
 		and placa_histerese and placa_apagou
 		and banner_sem_duplicar and banner_rotulo_volta
 		and topo_fora_nao_dispara and topo_catedral
-		and topo_treino
+		and topo_treino and placa_treino_ok
 		and zona_banner_eventos == banner_eventos_esperados
 		and not zona_banner.visible,
-		"híbrido: 5 placas 5,2m fontes %s, fade/histerese ok, topo menor %.0f px só ao entrar, eventos %s, sem duplicar %s, rótulo volta %s, toque livre" % [
+		"híbrido: 6 placas 5,2m fontes %s, fade/histerese ok, placa treino na cerca sem topo duplicado, topo menor %.0f px só catedral, eventos %s, sem duplicar %s, rótulo volta %s, toque livre" % [
 			fontes_placa, topo_menor_px,
 			str(zona_banner_eventos),
 			str(banner_sem_duplicar),
@@ -25222,7 +25517,7 @@ func _auditar() -> Dictionary:
 		if not fonte_titulo.has_char(ch.unicode_at(0)) \
 				or not fonte_texto.has_char(ch.unicode_at(0)):
 			acentos_ok = false
-	var placas_fonte_ok := zona_placas.size() == 5
+	var placas_fonte_ok := zona_placas.size() == 6
 	var placas_detalhe := ""
 	for id_f in zona_placas:
 		var texto_f := zona_placas[id_f]["texto"] as Label3D
@@ -25234,7 +25529,7 @@ func _auditar() -> Dictionary:
 				or largura_f > PLACA_LARGURA_M * 0.73:
 			placas_fonte_ok = false
 		placas_detalhe += "%s %.2fm " % [id_f, largura_f]
-	_banner_mostrar("treino")
+	_banner_mostrar("catedral")
 	var banner_fonte_ok := zona_banner_rotulo.get_theme_font(
 		"font") == fonte_titulo and fonte_titulo.get_string_size(
 		zona_banner_rotulo.text, HORIZONTAL_ALIGNMENT_LEFT, -1,
@@ -26498,8 +26793,8 @@ func _ready() -> void:
 		return
 	if "--banner" in OS.get_cmdline_user_args():
 		# Banner híbrido (VM/Xvfb, não S24): placa 5,2 m na
-		# parede/poste em 5 locais + banner de topo menor ao
-		# entrar na Catedral/campo, 7 locais dia e noite.
+		# parede/poste/cerca em 6 locais + banner de topo
+		# menor ao entrar na Catedral, 7 locais dia e noite.
 		zona_hud.visible = true
 		_zona_reiniciar_estado()
 		merc_congelar = true
@@ -26518,8 +26813,8 @@ func _ready() -> void:
 				9.0, null, null, 14.5],
 			["255-placa-ferreiro-dia.png", "ferreiro", 9.0,
 				Vector2(11.35, 6.5), FER_CENTRO, 13.0],
-			["256-banner-menor-treino-dia.png", "treino", 9.0,
-				Vector2(15.2, -4.5), Vector2(17.5, -4.5), 13.0],
+			["271-placa-campo-treino-dia.png", "treino", 9.0,
+				Vector2(16.0, -0.5), Vector2(17.0, 0.5), 13.0],
 			["257-placa-lago-dia.png", "lago", 9.0,
 				Vector2(12.7, 13.55), Vector2(15.5, 15.5), 15.0],
 			["258-placa-portao-dia.png", "portao", 9.0,
@@ -26532,8 +26827,8 @@ func _ready() -> void:
 				22.0, null, null, 14.5],
 			["262-placa-ferreiro-noite.png", "ferreiro", 22.0,
 				Vector2(11.35, 6.5), FER_CENTRO, 13.0],
-			["263-banner-menor-treino-noite.png", "treino", 22.0,
-				Vector2(15.2, -4.5), Vector2(17.5, -4.5), 13.0],
+			["272-placa-campo-treino-noite.png", "treino", 22.0,
+				Vector2(16.0, -0.5), Vector2(17.0, 0.5), 13.0],
 			["264-placa-lago-noite.png", "lago", 22.0,
 				Vector2(12.7, 13.55), Vector2(15.5, 15.5), 15.0],
 			["265-placa-portao-noite.png", "portao", 22.0,
@@ -26550,7 +26845,7 @@ func _ready() -> void:
 			zona_banner_fila = ""
 			zona_banner.visible = false
 			_placas_atualizar(1.0)
-			if String(vista_b[1]) in ["catedral", "treino"]:
+			if String(vista_b[1]) == "catedral":
 				_banner_mostrar(String(vista_b[1]))
 				zona_banner_fase = "ficar"
 				zona_banner_t = 0.0
@@ -27819,6 +28114,12 @@ func _ready() -> void:
 		_zona_atualizar_equipamento()
 		_zona_atualizar_hud()
 		await _capturar("68-arco-mira-ajuste-nv1.png", vtr[0], vtr[1], vtr[2])
+		# Compensação ativa: segurar o respiro firma a mira.
+		zona_energia = 100.0
+		_zona_respiro_comecar()
+		_zona_mira_calcular()
+		_zona_atualizar_hud()
+		await _capturar("270-arco-respiro-mira.png", vtr[0], vtr[1], vtr[2])
 		_zona_arco_botao()
 		for i in 24:
 			_zona_flechas_process(0.05)

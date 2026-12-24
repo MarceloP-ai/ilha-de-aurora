@@ -13,14 +13,15 @@ inicial jogável.
   2026-12-23, após prévia na parede): Taberna do Lume
   (parede leste), Ferreiro do Rui (parede sul), Mercado
   (poste angulado), Lago e Píer (poste de madeira, com
-  colisão) e Portão Sul (parede) têm placa de 5,2 m no
+  colisão), Portão Sul (parede) e Campo de Treino (cerca
+  sul junto à entrada, 2026-12-24) têm placa de 5,2 m no
   mundo, texto largo sobre a madeira toda, fade por
   proximidade (<=9 m acende, >=12 m apaga, histerese, sem
-  cooldown). Catedral e Campo de Treino, onde a placa
-  ocluía/sumia na prévia, mantêm banner de topo menor
-  (380 px) só ao entrar (interior da catedral / dentro do
-  campo), fica 2,2 s, rearma ao sair, cooldown de 20 s e
-  fila de 1. Não é objetivo/missão, não bloqueia toque e o
+  cooldown). Só a Catedral, onde a placa ocluía na
+  prévia, mantém banner de topo menor (380 px) só ao
+  entrar no interior, fica 2,2 s, rearma ao sair,
+  cooldown de 20 s e fila de 1. Não é objetivo/missão,
+  não bloqueia toque e o
   rótulo 3D do mesmo local some enquanto placa/banner está
   ativo, para o nome não duplicar.
 - Fontes de época (2026-12-23, escolha do Marcelo):
@@ -63,12 +64,21 @@ inicial jogável.
   dados. A ilha antiga fica arquivada no código
   (`scenes/main.tscn`), fora do caminho inicial.
 - Arco: mira com tremor e nível persistente no save v4
-  (save antigo sem os campos começa Nv.1/0 XP). XP por
-  acerto — centro 12, anéis 9/6/3, boneco 5; subir pede
-  30 XP no Nv.1 e +25 por nível até ao Nv.10. Tremor cai
-  com o nível e sobe com distância, energia baixa,
-  desgaste e fadiga de segurar; arrasto de dedo ou
-  joystick compensa, botão cancela a mira.
+  (save antigo sem os campos começa Nv.1/0 XP; nível alto
+  antigo não é rebaixado). Compensação ativa
+  (2026-12-24): arrasto de dedo/joystick ajusta e segurar
+  Respirar (toque mantido ou tecla R) firma a postura —
+  tremor −35% no Nv.1 até −60% no Nv.10, dreno extra de
+  energia 7,0→3,5/s, fôlego 2,2→4,0 s e recarga
+  3,0→1,8 s conforme o nível; sem regenerar energia
+  mirando. Treino dá pouco XP (centro 4, anéis 3/2/1,
+  boneco 2) e só sobe até ao Nv.3 (aula do instrutor não
+  fura o teto); subir pede 30 XP no Nv.1 e +25 por nível
+  até ao Nv.10. Caça/combate futuros (hooks registados,
+  sem inimigo/caça agora) pagam 18/30/25/45 XP por
+  acerto/abate e são o caminho do Nv.4 ao Nv.10. Tremor
+  cai com o nível e sobe com distância, energia baixa,
+  desgaste e fadiga de segurar; botão cancela a mira.
 - Auditoria: `--rapido` na cena do vilarejo (118 checks, relatorio.json),
   `--acesso-mapa` (travessia completa do Nino: BFS 0,25 m
   do portão sul, 70 áreas, fechados intencionais, bolsos

@@ -544,6 +544,8 @@ func _aplicar_estado(d: Dictionary) -> void:
 	vila.zona_desgaste_equipamento = clampf(
 		float(d.get("desgaste", 0.0)), 0.0, 100.0)
 	# Save v4 antigo sem nível de arco: começa Nv.1/0 XP.
+	# Teto de treino Nv.3 (2026-12-24) não rebaixa save
+	# antigo: nível/XP altos são preservados como estão.
 	vila.zona_arco_nivel = clampi(
 		int(d.get("arco_nivel", 1)), 1, 10)
 	vila.zona_arco_xp = maxi(0, int(d.get("arco_xp", 0)))
