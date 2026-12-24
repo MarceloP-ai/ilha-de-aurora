@@ -9,7 +9,7 @@ a folha nao tinha distintos:
 - atacar: espada + arcos de golpe dourados (distinto da troca
   de arma Espada, que usa a espada sozinha);
 - cancelar: seta de voltar dourada (distinto de Fechar, X em
-  moldura de metal).
+  moldura de metal). Direcional do joystick separado em base + miolo movel.
 Saida: materiais/texturas/icones_hud_atlas.b64.txt (PNG base64,
 entra no export Android pelo include_filter="*.b64.txt").
 Grade 8 colunas, celula 128 px, icone util ate 112 px.
@@ -24,6 +24,9 @@ from PIL import Image, ImageDraw
 
 RECORTES = os.path.expanduser(
     "~/workspace/godot/hud-zip2-previa/icones-recortados")
+DIRECIONAL_LIMPO = os.path.expanduser(
+    "~/workspace/godot/icones-individuais-previa/limpos/"
+    "23_direcional.png")
 SAIDA = os.path.join(os.path.dirname(__file__), "..",
                      "materiais", "texturas",
                      "icones_hud_atlas.b64.txt")
@@ -32,7 +35,7 @@ ICONES = ["vida", "energia", "moedas", "dia", "noite", "espada",
           "arco", "atirar", "atacar", "escudo", "esquiva",
           "pescar", "respirar", "fechar", "cancelar", "falar",
           "alvo", "nivel", "mochila", "config", "foto", "coletar",
-          "loja"]
+          "loja", "direcional", "direcional_miolo"]
 COLUNAS = 8
 CELULA = 128
 UTIL = 112
@@ -82,6 +85,53 @@ def _cancelar():
     return tela
 
 
+def _direcional_fonte():
+    # Arte limpa quadrada do ZIP individual; o recorte da
+    # folha vinha achatado (96x85), por isso nao serve aqui.
+    img = Image.open(DIRECIONAL_LIMPO).convert("RGBA")
+    return _encaixar(img)
+
+
+def _direcional_base():
+    # Base do joystick: mesma arte sem o miolo dourado fixo;
+    # soquete escuro no centro para o miolo movel assentar.
+    base = _direcional_fonte()
+    tela = Image.new("RGBA", (UTIL, UTIL), (0, 0, 0, 0))
+    tela.alpha_composite(base, ((UTIL - base.width) // 2,
+                                (UTIL - base.height) // 2))
+    cx, cy, r = UTIL / 2, UTIL / 2 + 1.5, 22
+    d = ImageDraw.Draw(tela)
+    d.ellipse([cx - r, cy - r, cx + r, cy + r],
+              fill=(38, 48, 58, 255),
+              outline=(20, 24, 30, 255), width=3)
+    d.line([cx - r, cy, cx + r, cy], fill=(24, 32, 40, 255),
+           width=2)
+    d.line([cx, cy - r, cx, cy + r], fill=(24, 32, 40, 255),
+           width=2)
+    return tela
+
+
+def _direcional_miolo():
+    # Miolo movel: circulo dourado central recortado e
+    # ampliado para ler como manopla (96 px na celula).
+    fonte = _direcional_fonte()
+    tela = Image.new("RGBA", (UTIL, UTIL), (0, 0, 0, 0))
+    tela.alpha_composite(fonte, ((UTIL - fonte.width) // 2,
+                                 (UTIL - fonte.height) // 2))
+    cx, cy, r = UTIL / 2, UTIL / 2 + 1.5, 22
+    recorte = tela.crop((int(cx - r), int(cy - r),
+                         int(cx + r), int(cy + r)))
+    mascara = Image.new("L", recorte.size, 0)
+    ImageDraw.Draw(mascara).ellipse(
+        [1, 1, recorte.width - 2, recorte.height - 2], fill=255)
+    recorte.putalpha(mascara)
+    recorte = recorte.resize((96, 96), Image.LANCZOS)
+    saida = Image.new("RGBA", (UTIL, UTIL), (0, 0, 0, 0))
+    saida.alpha_composite(recorte, ((UTIL - 96) // 2,
+                                    (UTIL - 96) // 2))
+    return saida
+
+
 def main():
     if not os.path.isdir(RECORTES):
         sys.exit("recortes nao encontrados: " + RECORTES)
@@ -93,6 +143,10 @@ def main():
             icone = _atacar()
         elif nome == "cancelar":
             icone = _cancelar()
+        elif nome == "direcional":
+            icone = _direcional_base()
+        elif nome == "direcional_miolo":
+            icone = _direcional_miolo()
         else:
             icone = _encaixar(Image.open(
                 os.path.join(RECORTES, nome + ".png")).convert("RGBA"))

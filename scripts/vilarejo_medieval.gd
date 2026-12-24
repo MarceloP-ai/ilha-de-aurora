@@ -385,8 +385,8 @@ var zona_arma_selecionada := "espada"
 var zona_treino_expandido := false
 var zona_texto_escala := 1.0
 var zona_botao_cancelar_mira: Button
-var zona_joystick_base: Panel
-var zona_joystick_botao: Label
+var zona_joystick_base: TextureRect
+var zona_joystick_botao: TextureRect
 var zona_modo := ""
 var zona_dialogo_id := ""
 var zona_dialogo_linhas: Array = []
@@ -14642,18 +14642,35 @@ func _zona_hud_criar() -> void:
 	pesca_barra_marcador.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	barra.add_child(pesca_barra_marcador)
 	zona_painel_pesca.visible = false
-	zona_joystick_base = Panel.new()
+	# Direcional da folha do Marcelo como base do joystick:
+	# arte separada em base (soquete escuro) + miolo dourado
+	# movel. Ancoras, area de toque, raio e deadzone iguais
+	# aos de antes; so o desenho muda, sem bloquear botoes.
+	zona_joystick_base = TextureRect.new()
+	zona_joystick_base.texture = IconesHud.icone("direcional")
+	zona_joystick_base.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	zona_joystick_base.stretch_mode = \
+		TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	zona_joystick_base.anchor_left = 0.028
 	zona_joystick_base.anchor_top = 0.705
 	zona_joystick_base.anchor_right = 0.128
 	zona_joystick_base.anchor_bottom = 0.885
-	zona_joystick_base.add_theme_stylebox_override("panel",
-		_zona_estilo(Color(0.08, 0.14, 0.15, 0.48),
-			Color(1.0, 0.90, 0.62, 0.75), 90))
+	zona_joystick_base.offset_left = 0
+	zona_joystick_base.offset_top = 0
+	zona_joystick_base.offset_right = 0
+	zona_joystick_base.offset_bottom = 0
 	zona_joystick_base.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	raiz.add_child(zona_joystick_base)
-	zona_joystick_botao = _zona_label_hud(zona_joystick_base, "●", 54,
-		Color(1.0, 0.90, 0.62))
+	zona_joystick_botao = TextureRect.new()
+	zona_joystick_botao.texture = \
+		IconesHud.icone("direcional_miolo")
+	zona_joystick_botao.expand_mode = \
+		TextureRect.EXPAND_IGNORE_SIZE
+	zona_joystick_botao.stretch_mode = \
+		TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	zona_joystick_botao.mouse_filter = \
+		Control.MOUSE_FILTER_IGNORE
+	zona_joystick_base.add_child(zona_joystick_botao)
 	zona_joystick_botao.anchor_left = 0.5
 	zona_joystick_botao.anchor_top = 0.5
 	zona_joystick_botao.anchor_right = 0.5
@@ -14662,8 +14679,6 @@ func _zona_hud_criar() -> void:
 	zona_joystick_botao.offset_top = -32
 	zona_joystick_botao.offset_right = 32
 	zona_joystick_botao.offset_bottom = 32
-	zona_joystick_botao.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	zona_joystick_botao.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	_zona_arma_selecionar("espada")
 	_zona_aplicar_escala_texto(zona_texto_escala)
 
@@ -21362,7 +21377,9 @@ func _zona_teste_toque_real() -> void:
 	Input.parse_input_event(arrasto)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	var joystick_ok := zona_joystick.length() > 0.35
+	var joystick_ok := zona_joystick.length() > 0.35 \
+		and zona_joystick_botao.offset_left > -20.0 \
+		and zona_joystick_botao.offset_top < -40.0
 	var solta_joy := InputEventScreenTouch.new()
 	solta_joy.index = 1
 	solta_joy.position = arrasto.position
@@ -21370,7 +21387,11 @@ func _zona_teste_toque_real() -> void:
 	Input.parse_input_event(solta_joy)
 	await get_tree().process_frame
 	await get_tree().process_frame
-	joystick_ok = joystick_ok and zona_joystick == Vector2.ZERO
+	joystick_ok = joystick_ok and zona_joystick == Vector2.ZERO \
+		and zona_joystick_botao.offset_left == -32.0 \
+		and zona_joystick_botao.offset_top == -32.0 \
+		and zona_joystick_botao.offset_right == 32.0 \
+		and zona_joystick_botao.offset_bottom == 32.0
 	# Ataque e esquiva pelos botões no pátio de treino.
 	zona_objetivo = 7
 	zona_inventario["espada_treino"] = 1
@@ -25953,6 +25974,20 @@ func _auditar() -> Dictionary:
 	# decodifica, botoes com icone proprio, Atacar distinto de
 	# Espada e Cancelar distinto de Fechar, sem emoji no texto.
 	var icones_ok := IconesHud.icone("vida") != null \
+		and IconesHud.icone("direcional") != null \
+		and IconesHud.icone("direcional_miolo") != null \
+		and zona_joystick_base != null \
+		and zona_joystick_base.texture != null \
+		and zona_joystick_botao != null \
+		and zona_joystick_botao.texture != null \
+		and zona_joystick_base.mouse_filter \
+			== Control.MOUSE_FILTER_IGNORE \
+		and zona_joystick_botao.mouse_filter \
+			== Control.MOUSE_FILTER_IGNORE \
+		and absf(zona_joystick_base.anchor_left - 0.028) < 0.001 \
+		and absf(zona_joystick_base.anchor_top - 0.705) < 0.001 \
+		and absf(zona_joystick_base.anchor_right - 0.128) < 0.001 \
+		and absf(zona_joystick_base.anchor_bottom - 0.885) < 0.001 \
 		and zona_botao_ataque.icon != null \
 		and zona_botao_ataque.icon != zona_botao_arma_espada.icon \
 		and zona_botao_cancelar_mira.icon != null \
@@ -25964,7 +25999,7 @@ func _auditar() -> Dictionary:
 		and not zona_botao_ataque.text.contains("⚔") \
 		and not zona_botao_respirar.text.contains("🌬")
 	_check("icones_hud", icones_ok,
-		"atlas limpo botoes/topo/relogio, atacar!=espada cancelar!=fechar %s" % str(icones_ok))
+		"atlas limpo botoes/topo/relogio/direcional base+miolo sem bloquear toque, atacar!=espada cancelar!=fechar %s" % str(icones_ok))
 	ciclo_hora = hud_hora_antes
 	rui_modo = hud_rui_antes
 	zona_jogador_pos = hud_pos_antes
@@ -28525,6 +28560,32 @@ func _ready() -> void:
 		await _capturar("280-icones-hud-dialogo" + suf + ".png",
 			vh[0], vh[1], vh[2])
 		_inst_fechar_dialogo()
+		# Direcional do joystick: miolo arrastado de dia e
+		# centrado a noite, mesma area de toque de antes.
+		_zona_reiniciar_estado()
+		zona_inventario["espada_treino"] = 1
+		_zona_teleportar(Vector2(0, 12.0), Vector2(0, -1))
+		_zona_atualizar_hud()
+		var tamanho_cap := get_viewport() \
+			.get_visible_rect().size
+		var area_cap := Rect2(tamanho_cap * Vector2(0.018, 0.68),
+			tamanho_cap * Vector2(0.12, 0.23))
+		_zona_joystick_mover(area_cap.get_center()
+			+ Vector2(52, -38), area_cap)
+		vh = _cam_jogo(Vector2(0, 8.0), 16.5)
+		await _capturar("281-joystick-direcional-dia" + suf
+			+ ".png", vh[0], vh[1], vh[2])
+		zona_joystick = Vector2.ZERO
+		zona_joystick_botao.offset_left = -32.0
+		zona_joystick_botao.offset_right = 32.0
+		zona_joystick_botao.offset_top = -32.0
+		zona_joystick_botao.offset_bottom = 32.0
+		_definir_noite(true)
+		ciclo_hora = 22.0
+		_zona_atualizar_hud()
+		await _capturar("282-joystick-direcional-noite" + suf
+			+ ".png", vh[0], vh[1], vh[2])
+		_definir_noite(false)
 		_zona_reiniciar_estado()
 		print("HUD capturas prontas checks=", checks.size(),
 			" falhas=", falhas)

@@ -53,7 +53,7 @@ func _init() -> void:
 		["casas_telhado", Casas, 2048, 2048],
 		["banner_local", BannerLocal, 760, 225,
 			"res://materiais/texturas/banner_local.b64.txt"],
-		["icones_hud", IconesHud, 1024, 384],
+		["icones_hud", IconesHud, 1024, 512],
 	]
 	for caso in casos:
 		var nome := String(caso[0])

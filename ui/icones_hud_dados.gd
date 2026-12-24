@@ -1,12 +1,13 @@
 extends RefCounted
 ## Icones limpos do HUD (folha enviada pelo Marcelo,
 ## lume_hud_png_3_ttri.zip, aplicados 2026-12-24): recortados
-## com fundo removido, atlas 1024x384 grade 8x3 celula 128 px,
+## com fundo removido, atlas 1024x512 grade 8x4 celula 128 px,
 ## guardado como PNG base64 em
 ## materiais/texturas/icones_hud_atlas.b64.txt (entra no export
 ## Android pelo include_filter="*.b64.txt"). Atacar (espada +
 ## arcos de golpe) e Cancelar (seta de voltar) sao derivados
 ## para nao confundir com Espada (troca de arma) e Fechar (X).
+## Direcional do joystick separado em base + miolo movel.
 ## Gerador: tools/gerar_atlas_icones_hud.py.
 
 const COLUNAS := 8
@@ -14,7 +15,8 @@ const CELULA := 128
 const ORDEM := ["vida", "energia", "moedas", "dia", "noite",
 	"espada", "arco", "atirar", "atacar", "escudo", "esquiva",
 	"pescar", "respirar", "fechar", "cancelar", "falar", "alvo",
-	"nivel", "mochila", "config", "foto", "coletar", "loja"]
+	"nivel", "mochila", "config", "foto", "coletar", "loja",
+	"direcional", "direcional_miolo"]
 
 static var _atlas: Texture2D
 static var _cache: Dictionary = {}
