@@ -338,3 +338,25 @@ de texto 115/130% também no HUD da vila. Auditoria da vila
 137/137 VM/Xvfb (novo check `hud_ajustes`, toque real com
 troca de arma), acesso 70/70, capturas locais 273–276.
 VM/Xvfb não é prova no S24.
+
+## Novo diálogo (2026-12-24, ordem do Marcelo)
+
+Layout da imagem de referência aplicado aos 7 NPCs: faixa
+inferior translúcida em gradiente com recorte/feather à
+esquerda, nome MedievalSharp centrado, subtítulo de
+função/turno, corpo Alegreya paginado (toque no corpo
+avança, indicador Continuar), respostas à direita com
+máximo de 4 opções e alvos de 52 px (60/68 px em texto
+115/130%), preço alinhado à direita (vermelho/esmaecido
+sem moedas ou indisponível, sem cobrar), Fechar/Sair no
+canto substituindo Despedir-se e nunca cobrando. Joystick
+mantém posição/raio/deadzone, fica acima da faixa
+esmaecido (~55% de brilho, dessaturado) durante a conversa
+com o vetor cancelado ao abrir, e volta ao normal ao
+fechar. Em 640 px as opções viram grade deslocada para
+x>=112, fora da área do joystick, com Fechar/Sair na grade.
+Textos, preços e rotinas intactos. Auditoria da vila
+147/147 VM/Xvfb (novo check `dialogo_novo_layout`, toque
+real compras/fechar sem dupla cobrança), acesso 70/70,
+capturas locais 296-298 (`--hud`). VM/Xvfb não é prova
+no S24.

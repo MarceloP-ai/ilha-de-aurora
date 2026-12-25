@@ -365,9 +365,20 @@ var zona_rotulo_treino: Label
 # Painel/botão do Rui; loja dos demais NPCs segue dormente/null.
 var zona_painel_dialogo: PanelContainer
 var zona_rotulo_dialogo_nome: Label
+var zona_rotulo_dialogo_subtitulo: Label
 var zona_rotulo_dialogo_texto: Label
+var zona_dialogo_gradiente: ColorRect
+var zona_dialogo_divisor: ColorRect
+var zona_dialogo_pagina_rotulo: Label
+var zona_dialogo_corpo_botao: Button
 var zona_botoes_dialogo: Array = []
+var zona_dialogo_preco_rotulos: Array = []
 var zona_botao_fechar_dialogo: Button
+var zona_dialogo_nome_completo := ""
+var zona_dialogo_texto_completo := ""
+var zona_dialogo_paginas: Array = []
+var zona_dialogo_pagina := 0
+var zona_dialogo_joystick_cancelado := false
 var zona_painel_loja: PanelContainer
 var zona_rotulo_loja_titulo: Label
 var zona_rotulo_loja_feedback: Label
@@ -14492,6 +14503,7 @@ func _zona_aplicar_escala_texto(escala: float) -> void:
 			controlo.add_theme_font_size_override("font_size",
 				int(round(float(controlo.get_meta("fonte_base"))
 					* zona_texto_escala)))
+	_zona_dialogo_atualizar()
 
 
 func _zona_arma_selecionar(arma: String) -> void:
@@ -14536,6 +14548,355 @@ func _zona_barra_hud(pai: Control, cor: Color) -> ProgressBar:
 	barra.add_theme_stylebox_override("fill", cheio)
 	pai.add_child(barra)
 	return barra
+
+
+func _zona_dialogo_estilo_opcao(destacado: bool) -> StyleBoxFlat:
+	var estilo := StyleBoxFlat.new()
+	estilo.bg_color = Color(0.30, 0.20, 0.07, 0.92) if destacado \
+		else Color(0.02, 0.04, 0.045, 0.28)
+	estilo.border_color = Color(0.98, 0.80, 0.45, 0.95) \
+		if destacado else Color(0.98, 0.80, 0.45, 0.28)
+	estilo.set_border_width_all(2 if destacado else 1)
+	estilo.set_corner_radius_all(5)
+	estilo.content_margin_left = 14
+	estilo.content_margin_right = 82
+	estilo.content_margin_top = 2
+	estilo.content_margin_bottom = 2
+	return estilo
+
+
+func _zona_dialogo_nome_subtitulo(completo: String) -> Array:
+	var limpo := completo.split("   ")[0].strip_edges()
+	var dormindo := limpo.to_lower().contains("dormindo")
+	if limpo.begins_with("Guarda do Portão"):
+		var turno := "manhã"
+		var horario := "06:30–14:30"
+		if limpo.contains("tarde"):
+			turno = "tarde"
+			horario = "14:30–22:00"
+		elif limpo.contains("noite"):
+			turno = "noite"
+			horario = "22:00–06:30"
+		return ["GUARDA DO PORTÃO", "%s · turno %s%s" % [
+			turno.capitalize(), horario,
+			" · dormindo" if dormindo else ""]]
+	if limpo.begins_with("Rui"):
+		return ["RUI", "Dormindo · loja fechada" if dormindo \
+			else "Ferreiro · loja 06:30–17:30"]
+	if limpo.begins_with("Dono da Taberna"):
+		return ["DONO DA TABERNA", "Dormindo · taberna fechada" \
+			if dormindo else "Taberna do Lume · aberto até às 21:00"]
+	if limpo.begins_with("Dono do Mercado"):
+		return ["DONO DO MERCADO", "Dormindo · mercado fechado" \
+			if dormindo else "Mercado · aberto até às 17:30"]
+	if limpo.begins_with("Instrutor de Treino"):
+		return ["INSTRUTOR DE TREINO",
+			"Dormindo · campo fechado" if dormindo \
+			else "Campo de Treino · 06:30–17:30"]
+	var partes := limpo.split(" · ")
+	if partes.size() > 1:
+		return [String(partes[0]).to_upper(),
+			" · ".join(partes.slice(1)).capitalize()]
+	return [limpo.to_upper(), ""]
+
+
+func _zona_dialogo_paginar(texto: String, largura: float,
+		tamanho_fonte: int, linhas_pagina: int) -> Array:
+	var fonte := FontesLume.texto()
+	var linhas: Array = []
+	for paragrafo in texto.split("\n"):
+		var atual := ""
+		for palavra in String(paragrafo).split(" ", false):
+			var candidata := palavra if atual == "" \
+				else atual + " " + palavra
+			if atual != "" and fonte.get_string_size(candidata,
+					HORIZONTAL_ALIGNMENT_LEFT, -1,
+					tamanho_fonte).x > largura:
+				linhas.append(atual)
+				atual = palavra
+			else:
+				atual = candidata
+		if atual != "":
+			linhas.append(atual)
+	if linhas.is_empty():
+		linhas.append("")
+	var paginas: Array = []
+	var i := 0
+	while i < linhas.size():
+		paginas.append("\n".join(
+			linhas.slice(i, mini(i + linhas_pagina, linhas.size()))))
+		i += linhas_pagina
+	return paginas
+
+
+func _zona_dialogo_layout(tamanho := Vector2.ZERO) -> Dictionary:
+	if zona_painel_dialogo == null:
+		return {}
+	if tamanho == Vector2.ZERO:
+		tamanho = get_viewport().get_visible_rect().size
+	var escala := zona_texto_escala
+	var estreito := tamanho.x <= 700.0
+	var altura_opcao := 52.0
+	if escala >= 1.25:
+		altura_opcao = 68.0
+	elif escala >= 1.08:
+		altura_opcao = 60.0
+	if estreito:
+		altura_opcao = minf(altura_opcao, 60.0)
+	var topo := tamanho.y * (0.583 if escala < 1.08 \
+		else 0.533 if escala < 1.25 else 0.472)
+	var texto_x := tamanho.x * 0.219
+	var texto_dir := tamanho.x * 0.695
+	var opcoes_x := tamanho.x * 0.719
+	var opcoes_dir := tamanho.x - 22.0
+	var nome_y := topo + 4.0
+	var sub_y := nome_y + 42.0 * escala
+	var corpo_y := sub_y + 30.0 * escala
+	var opcoes_y := topo + 8.0
+	if estreito:
+		topo = tamanho.y * (0.33 if escala < 1.25 else 0.25)
+		texto_x = 112.0
+		texto_dir = tamanho.x - 24.0
+		opcoes_x = 112.0
+		opcoes_dir = tamanho.x - 24.0
+		nome_y = topo
+		sub_y = nome_y + 34.0 * escala
+		corpo_y = sub_y + 26.0 * escala
+		opcoes_y = tamanho.y - (altura_opcao * 2.0 + 18.0)
+	var texto_rect := Rect2(texto_x, nome_y,
+		texto_dir - texto_x, tamanho.y - nome_y - 8.0)
+	zona_rotulo_dialogo_nome.add_theme_font_size_override(
+		"font_size", int(round(34.0 * escala)))
+	zona_rotulo_dialogo_subtitulo.add_theme_font_size_override(
+		"font_size", int(round(21.0 * escala)))
+	zona_rotulo_dialogo_texto.add_theme_font_size_override(
+		"font_size", int(round((23.0 if estreito else 25.0) \
+		* escala)))
+	zona_rotulo_dialogo_nome.position = Vector2(texto_x, nome_y)
+	zona_rotulo_dialogo_nome.size = Vector2(texto_rect.size.x,
+		42.0 * escala)
+	zona_rotulo_dialogo_subtitulo.position = Vector2(texto_x, sub_y)
+	zona_rotulo_dialogo_subtitulo.size = Vector2(texto_rect.size.x,
+		30.0 * escala)
+	zona_rotulo_dialogo_texto.position = Vector2(texto_x, corpo_y)
+	zona_rotulo_dialogo_texto.size = Vector2(texto_rect.size.x,
+		maxf(52.0, opcoes_y - corpo_y - 24.0) if estreito \
+		else 150.0 * escala)
+	zona_dialogo_corpo_botao.position = \
+		zona_rotulo_dialogo_texto.position
+	zona_dialogo_corpo_botao.size = zona_rotulo_dialogo_texto.size
+	zona_dialogo_pagina_rotulo.position = Vector2(texto_x,
+		tamanho.y - 34.0)
+	zona_dialogo_pagina_rotulo.size = Vector2(texto_rect.size.x, 28.0)
+	for botao in zona_botoes_dialogo:
+		(botao as Button).custom_minimum_size = Vector2(
+			0, altura_opcao)
+		(botao as Button).add_theme_font_size_override(
+			"font_size", int(round((18.0 if estreito else 20.0) \
+			* escala)))
+		(botao as Button).add_theme_constant_override(
+			"line_spacing", -8)
+	var visiveis: Array = []
+	for botao in zona_botoes_dialogo:
+		if (botao as Button).visible:
+			visiveis.append(botao)
+	var rects_opcoes: Array = []
+	if estreito:
+		var colunas := 3
+		var largura_celula := (opcoes_dir - opcoes_x \
+			- float(colunas - 1) * 6.0) / float(colunas)
+		for i in visiveis.size():
+			var celula := Rect2(opcoes_x + float(i % colunas) \
+				* (largura_celula + 6.0),
+				opcoes_y + float(i / colunas) \
+				* (altura_opcao + 6.0),
+				largura_celula, altura_opcao)
+			rects_opcoes.append(celula)
+			(visiveis[i] as Button).position = celula.position
+			(visiveis[i] as Button).size = celula.size
+		var i_fechar := visiveis.size()
+		var fechar_rect := Rect2(opcoes_x \
+			+ float(i_fechar % colunas) * (largura_celula + 6.0),
+			opcoes_y + float(i_fechar / colunas) \
+			* (altura_opcao + 6.0), largura_celula, altura_opcao)
+		zona_botao_fechar_dialogo.position = fechar_rect.position
+		zona_botao_fechar_dialogo.size = fechar_rect.size
+		zona_dialogo_divisor.position = Vector2(opcoes_x,
+			opcoes_y - 8.0)
+		zona_dialogo_divisor.size = Vector2(
+			opcoes_dir - opcoes_x, 2.0)
+	else:
+		for i in visiveis.size():
+			var rect := Rect2(opcoes_x, opcoes_y + float(i) \
+				* (altura_opcao + 6.0),
+				opcoes_dir - opcoes_x, altura_opcao)
+			rects_opcoes.append(rect)
+			(visiveis[i] as Button).position = rect.position
+			(visiveis[i] as Button).size = rect.size
+		var largura_fechar := 188.0 if escala < 1.25 else 224.0
+		var fechar_rect := Rect2(opcoes_dir - largura_fechar,
+			tamanho.y - 64.0, largura_fechar, 52.0)
+		zona_botao_fechar_dialogo.position = fechar_rect.position
+		zona_botao_fechar_dialogo.size = fechar_rect.size
+		zona_dialogo_divisor.position = Vector2(opcoes_x - 15.0,
+			topo + 14.0)
+		zona_dialogo_divisor.size = Vector2(2.0,
+			fechar_rect.position.y - topo - 24.0)
+	zona_botao_fechar_dialogo.custom_minimum_size = Vector2(
+		0, altura_opcao if estreito else 52.0)
+	return {"texto": texto_rect, "opcoes": rects_opcoes,
+		"fechar": Rect2(zona_botao_fechar_dialogo.position,
+			zona_botao_fechar_dialogo.size),
+		"altura_opcao": altura_opcao, "estreito": estreito,
+		"topo": topo}
+
+
+func _zona_dialogo_atualizar() -> void:
+	if zona_painel_dialogo == null:
+		return
+	# Faixa inferior em tela cheia visual: handlers antigos
+	# mexiam anchor_top; o novo layout manda na geometria.
+	zona_painel_dialogo.anchor_left = 0.0
+	zona_painel_dialogo.anchor_top = 0.0
+	zona_painel_dialogo.anchor_right = 1.0
+	zona_painel_dialogo.anchor_bottom = 1.0
+	zona_painel_dialogo.offset_left = 0.0
+	zona_painel_dialogo.offset_top = 0.0
+	zona_painel_dialogo.offset_right = 0.0
+	zona_painel_dialogo.offset_bottom = 0.0
+	var aberto := zona_painel_dialogo.visible \
+		and zona_modo == "dialogo"
+	if aberto and not zona_dialogo_joystick_cancelado:
+		zona_joystick = Vector2.ZERO
+		zona_joystick_ativo = false
+		zona_joystick_indice = -1
+		if zona_joystick_botao != null:
+			zona_joystick_botao.offset_left = -32.0
+			zona_joystick_botao.offset_right = 32.0
+			zona_joystick_botao.offset_top = -32.0
+			zona_joystick_botao.offset_bottom = 32.0
+		zona_dialogo_joystick_cancelado = true
+	elif not aberto:
+		zona_dialogo_joystick_cancelado = false
+	if zona_joystick_base != null:
+		# Acima da faixa (irmao posterior), ~55% de brilho e
+		# dessaturado durante a conversa; posicao/raio/deadzone
+		# intactos e volta ao normal ao fechar.
+		zona_joystick_base.modulate = \
+			Color(0.62, 0.60, 0.57, 0.82) if aberto else Color.WHITE
+	if not aberto:
+		return
+	var nome_mapa := _zona_dialogo_nome_subtitulo(
+		zona_dialogo_nome_completo)
+	if zona_rotulo_dialogo_nome.text != String(nome_mapa[0]):
+		zona_dialogo_nome_completo = zona_rotulo_dialogo_nome.text
+		nome_mapa = _zona_dialogo_nome_subtitulo(
+			zona_dialogo_nome_completo)
+	zona_rotulo_dialogo_nome.text = String(nome_mapa[0])
+	zona_rotulo_dialogo_subtitulo.text = String(nome_mapa[1])
+	var pagina_atual := ""
+	if zona_dialogo_pagina >= 0 \
+			and zona_dialogo_pagina < zona_dialogo_paginas.size():
+		pagina_atual = String(
+			zona_dialogo_paginas[zona_dialogo_pagina])
+	if zona_rotulo_dialogo_texto.text != zona_dialogo_texto_completo \
+			and zona_rotulo_dialogo_texto.text != pagina_atual:
+		zona_dialogo_texto_completo = zona_rotulo_dialogo_texto.text
+		zona_dialogo_pagina = 0
+	var tamanho := get_viewport().get_visible_rect().size
+	var estreito := tamanho.x <= 700.0
+	var largura_texto := (tamanho.x - 136.0) if estreito \
+		else tamanho.x * 0.476
+	var fonte_corpo := int(round((23.0 if estreito else 25.0) \
+		* zona_texto_escala))
+	zona_dialogo_paginas = _zona_dialogo_paginar(
+		zona_dialogo_texto_completo, largura_texto, fonte_corpo,
+		2 if estreito else 4)
+	zona_dialogo_pagina = clampi(zona_dialogo_pagina, 0,
+		maxi(0, zona_dialogo_paginas.size() - 1))
+	zona_rotulo_dialogo_texto.text = String(
+		zona_dialogo_paginas[zona_dialogo_pagina])
+	zona_dialogo_pagina_rotulo.visible = \
+		zona_dialogo_paginas.size() > 1
+	zona_dialogo_pagina_rotulo.text = "Continuar ▾  %d/%d" % [
+		zona_dialogo_pagina + 1, zona_dialogo_paginas.size()]
+	zona_dialogo_corpo_botao.visible = \
+		zona_dialogo_paginas.size() > 1
+	var primeira_visivel := true
+	for i in zona_botoes_dialogo.size():
+		var botao := zona_botoes_dialogo[i] as Button
+		var preco_rotulo := zona_dialogo_preco_rotulos[i] as Label
+		var original := botao.text
+		if original.begins_with("• "):
+			original = original.substr(2)
+		if original == "Despedir-se":
+			# Fechar/Sair cumpre esse papel; maximo 4 respostas.
+			botao.visible = false
+		if not botao.visible:
+			preco_rotulo.visible = false
+			continue
+		var base := original
+		var preco := ""
+		if original.contains("◉"):
+			var partes := original.split(" · ")
+			var restantes: Array = []
+			for parte in partes:
+				if String(parte).contains("◉"):
+					preco = String(parte).strip_edges()
+				else:
+					restantes.append(String(parte))
+			base = " · ".join(restantes)
+			botao.set_meta("dialogo_base", base)
+			botao.set_meta("dialogo_preco", preco)
+		elif botao.has_meta("dialogo_base") \
+				and original == String(botao.get_meta("dialogo_base")):
+			preco = String(botao.get_meta("dialogo_preco", ""))
+		else:
+			botao.set_meta("dialogo_base", base)
+			botao.set_meta("dialogo_preco", "")
+		botao.text = "• " + base
+		botao.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		botao.clip_text = true
+		botao.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		botao.add_theme_stylebox_override("normal",
+			_zona_dialogo_estilo_opcao(primeira_visivel))
+		botao.add_theme_stylebox_override("hover",
+			_zona_dialogo_estilo_opcao(true))
+		botao.add_theme_stylebox_override("pressed",
+			_zona_dialogo_estilo_opcao(true))
+		botao.add_theme_stylebox_override("focus",
+			_zona_dialogo_estilo_opcao(true))
+		botao.add_theme_stylebox_override("disabled",
+			_zona_dialogo_estilo_opcao(false))
+		primeira_visivel = false
+		var valor := 0
+		var numero := ""
+		for ch in preco:
+			if ch >= "0" and ch <= "9":
+				numero += ch
+		if numero != "":
+			valor = int(numero)
+		var sem_moedas := preco != "" and not preco.begins_with("+") \
+			and valor > zona_moedas
+		botao.modulate.a = 0.62 if botao.disabled or sem_moedas \
+			else 1.0
+		preco_rotulo.visible = preco != ""
+		preco_rotulo.text = preco
+		preco_rotulo.add_theme_color_override("font_color",
+			Color(1.0, 0.45, 0.40) if botao.disabled or sem_moedas \
+			else Color(1.0, 0.82, 0.35))
+	zona_botao_fechar_dialogo.text = "Fechar / Sair"
+	_zona_dialogo_layout()
+
+
+func _zona_dialogo_avancar_pagina() -> void:
+	if zona_modo != "dialogo" \
+			or zona_dialogo_pagina >= zona_dialogo_paginas.size() - 1:
+		return
+	zona_dialogo_pagina += 1
+	zona_rotulo_dialogo_texto.text = String(
+		zona_dialogo_paginas[zona_dialogo_pagina])
+	_zona_dialogo_atualizar()
 
 
 func _zona_hud_criar() -> void:
@@ -14627,48 +14988,135 @@ func _zona_hud_criar() -> void:
 	zona_rotulo_aviso.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	zona_painel_aviso.visible = false
 	_banner_criar()
-	# Diálogo do Rui e do Dono da Taberna: painel inferior sem
-	# cobrir a oficina/balcão, opções honestas por NPC.
-	zona_painel_dialogo = _zona_painel_hud(0.27, 0.555, 0.73, 0.97)
-	var caixa_dialogo := VBoxContainer.new()
-	caixa_dialogo.add_theme_constant_override("separation", 7)
-	zona_painel_dialogo.add_child(caixa_dialogo)
-	var cabecalho_dialogo := HBoxContainer.new()
-	cabecalho_dialogo.add_theme_constant_override("separation", 10)
-	caixa_dialogo.add_child(cabecalho_dialogo)
-	zona_rotulo_dialogo_nome = _zona_label_hud(cabecalho_dialogo,
-		"Rui · ferreiro", 34, Color(1.0, 0.90, 0.62))
+	# Novo dialogo (ordem do Marcelo, 2026-12-24): faixa
+	# inferior translucida em gradiente com recorte a esquerda
+	# para o joystick, nome MedievalSharp centrado, subtitulo
+	# de funcao/turno, corpo Alegreya paginado e respostas a
+	# direita com preco alinhado. Textos/precos/rotinas dos
+	# 7 NPCs intactos; so apresentacao muda.
+	zona_painel_dialogo = _zona_painel_hud(0.0, 0.0, 1.0, 1.0)
+	zona_painel_dialogo.offset_left = 0
+	zona_painel_dialogo.offset_top = 0
+	zona_painel_dialogo.offset_right = 0
+	zona_painel_dialogo.offset_bottom = 0
+	zona_painel_dialogo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var estilo_dialogo := StyleBoxFlat.new()
+	estilo_dialogo.bg_color = Color(0, 0, 0, 0)
+	estilo_dialogo.set_border_width_all(0)
+	estilo_dialogo.set_content_margin_all(0)
+	zona_painel_dialogo.add_theme_stylebox_override(
+		"panel", estilo_dialogo)
+	var raiz_dialogo := Control.new()
+	raiz_dialogo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	zona_painel_dialogo.add_child(raiz_dialogo)
+	zona_dialogo_gradiente = ColorRect.new()
+	zona_dialogo_gradiente.set_anchors_preset(
+		Control.PRESET_FULL_RECT)
+	zona_dialogo_gradiente.mouse_filter = \
+		Control.MOUSE_FILTER_IGNORE
+	var shader_gradiente := Shader.new()
+	shader_gradiente.code = "shader_type canvas_item;\n" \
+		+ "void fragment() {\n" \
+		+ " float esquerda = smoothstep(0.125, 0.185, UV.x);\n" \
+		+ " float vertical = smoothstep(0.42, 0.66, UV.y);\n" \
+		+ " float alfa = mix(0.0, 0.94, vertical) * esquerda;\n" \
+		+ " COLOR = vec4(vec3(0.015, 0.03, 0.035), alfa);\n}\n"
+	var material_gradiente := ShaderMaterial.new()
+	material_gradiente.shader = shader_gradiente
+	zona_dialogo_gradiente.material = material_gradiente
+	raiz_dialogo.add_child(zona_dialogo_gradiente)
+	zona_dialogo_divisor = ColorRect.new()
+	zona_dialogo_divisor.color = Color(0.98, 0.80, 0.45, 0.55)
+	zona_dialogo_divisor.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	raiz_dialogo.add_child(zona_dialogo_divisor)
+	zona_rotulo_dialogo_nome = _zona_label_hud(raiz_dialogo,
+		"RUI", 34, Color(1.0, 0.90, 0.62))
 	zona_rotulo_dialogo_nome.add_theme_font_override(
 		"font", FontesLume.titulo())
-	zona_rotulo_dialogo_nome.size_flags_horizontal = \
-		Control.SIZE_EXPAND_FILL
+	zona_rotulo_dialogo_nome.horizontal_alignment = \
+		HORIZONTAL_ALIGNMENT_CENTER
 	zona_rotulo_dialogo_nome.vertical_alignment = \
 		VERTICAL_ALIGNMENT_CENTER
-	# Fechar claro em todo diálogo (pedido do Marcelo,
-	# 2026-12-22): X grande no cabeçalho, sem depender de
-	# achar "Despedir-se" entre as opções de compra/serviço.
-	zona_botao_fechar_dialogo = _zona_botao_hud(
-		cabecalho_dialogo, "Fechar", _zona_fechar_dialogo)
-	zona_botao_fechar_dialogo.custom_minimum_size = Vector2(148, 56)
-	zona_botao_fechar_dialogo.add_theme_font_size_override(
-		"font_size", 25)
-	zona_botao_fechar_dialogo.set_meta("fonte_base", 25)
-	_zona_icone_botao(zona_botao_fechar_dialogo, "fechar")
-	zona_rotulo_dialogo_texto = _zona_label_hud(caixa_dialogo, "", 25)
-	zona_rotulo_dialogo_texto.custom_minimum_size = Vector2(0, 76)
+	zona_rotulo_dialogo_nome.autowrap_mode = TextServer.AUTOWRAP_OFF
+	zona_rotulo_dialogo_nome.mouse_filter = \
+		Control.MOUSE_FILTER_IGNORE
+	zona_rotulo_dialogo_subtitulo = _zona_label_hud(raiz_dialogo,
+		"", 21, Color(0.96, 0.88, 0.70))
+	zona_rotulo_dialogo_subtitulo.horizontal_alignment = \
+		HORIZONTAL_ALIGNMENT_CENTER
+	zona_rotulo_dialogo_subtitulo.vertical_alignment = \
+		VERTICAL_ALIGNMENT_CENTER
+	zona_rotulo_dialogo_subtitulo.autowrap_mode = \
+		TextServer.AUTOWRAP_OFF
+	zona_rotulo_dialogo_subtitulo.mouse_filter = \
+		Control.MOUSE_FILTER_IGNORE
+	zona_rotulo_dialogo_texto = _zona_label_hud(raiz_dialogo, "", 25)
+	zona_rotulo_dialogo_texto.horizontal_alignment = \
+		HORIZONTAL_ALIGNMENT_CENTER
+	zona_rotulo_dialogo_texto.vertical_alignment = \
+		VERTICAL_ALIGNMENT_TOP
+	zona_rotulo_dialogo_texto.mouse_filter = \
+		Control.MOUSE_FILTER_IGNORE
+	zona_dialogo_pagina_rotulo = _zona_label_hud(raiz_dialogo,
+		"", 19, Color(1.0, 0.86, 0.50))
+	zona_dialogo_pagina_rotulo.horizontal_alignment = \
+		HORIZONTAL_ALIGNMENT_CENTER
+	zona_dialogo_pagina_rotulo.mouse_filter = \
+		Control.MOUSE_FILTER_IGNORE
+	zona_dialogo_pagina_rotulo.visible = false
+	zona_dialogo_corpo_botao = Button.new()
+	zona_dialogo_corpo_botao.flat = true
+	zona_dialogo_corpo_botao.focus_mode = Control.FOCUS_NONE
+	for estado_corpo in ["normal", "hover", "pressed", "focus"]:
+		var estilo_corpo := StyleBoxFlat.new()
+		estilo_corpo.bg_color = Color(0, 0, 0, 0)
+		estilo_corpo.set_border_width_all(0)
+		zona_dialogo_corpo_botao.add_theme_stylebox_override(
+			estado_corpo, estilo_corpo)
+	zona_dialogo_corpo_botao.pressed.connect(
+		_zona_dialogo_avancar_pagina)
+	zona_dialogo_corpo_botao.visible = false
+	raiz_dialogo.add_child(zona_dialogo_corpo_botao)
 	zona_botoes_dialogo.clear()
+	zona_dialogo_preco_rotulos.clear()
 	for dados_opcao in [["Conhecer a forja", "forja"],
 			["Reparar equipamento", "reparo"],
 			["Despedir-se", "sair"],
 			["Vender peixes", "vender_peixes"],
 			["Despedir-se", "sair_dono"]]:
-		var botao_opcao := _zona_botao_hud(caixa_dialogo,
+		var botao_opcao := _zona_botao_hud(raiz_dialogo,
 			String(dados_opcao[0]),
 			_zona_opcao_dialogo.bind(String(dados_opcao[1])))
 		botao_opcao.custom_minimum_size = Vector2(0, 52)
-		botao_opcao.add_theme_font_size_override("font_size", 24)
-		botao_opcao.set_meta("fonte_base", 24)
+		botao_opcao.add_theme_font_size_override("font_size", 22)
+		botao_opcao.set_meta("fonte_base", 22)
+		botao_opcao.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var preco_rotulo := _zona_label_hud(botao_opcao, "", 21,
+			Color(1.0, 0.82, 0.35))
+		preco_rotulo.set_anchors_preset(
+			Control.PRESET_CENTER_RIGHT)
+		preco_rotulo.offset_left = -82
+		preco_rotulo.offset_top = -18
+		preco_rotulo.offset_right = -12
+		preco_rotulo.offset_bottom = 18
+		preco_rotulo.horizontal_alignment = \
+			HORIZONTAL_ALIGNMENT_RIGHT
+		preco_rotulo.vertical_alignment = \
+			VERTICAL_ALIGNMENT_CENTER
+		preco_rotulo.autowrap_mode = TextServer.AUTOWRAP_OFF
+		preco_rotulo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		preco_rotulo.visible = false
 		zona_botoes_dialogo.append(botao_opcao)
+		zona_dialogo_preco_rotulos.append(preco_rotulo)
+	# Fechar/Sair sempre visivel no canto, sem cobrar nem
+	# avancar rotina; substitui a opcao Despedir-se.
+	zona_botao_fechar_dialogo = _zona_botao_hud(
+		raiz_dialogo, "Fechar / Sair", _zona_fechar_dialogo)
+	zona_botao_fechar_dialogo.custom_minimum_size = Vector2(188, 52)
+	zona_botao_fechar_dialogo.add_theme_font_size_override(
+		"font_size", 23)
+	zona_botao_fechar_dialogo.set_meta("fonte_base", 23)
+	_zona_icone_botao(zona_botao_fechar_dialogo, "fechar")
 	zona_painel_dialogo.visible = false
 	var raiz := Control.new()
 	raiz.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -15157,6 +15605,7 @@ func _zona_atualizar_hud() -> void:
 			pesca_barra_fundo.visible = pesca_estado == "luta"
 			pesca_barra_zona.visible = pesca_estado == "luta"
 			pesca_barra_marcador.visible = pesca_estado == "luta"
+	_zona_dialogo_atualizar()
 	# Marcador/anel/feixe de objetivo removidos da leitura:
 	# ficam sempre invisíveis se uma captura antiga os criar.
 	if zona_marcador != null:
@@ -22415,7 +22864,7 @@ func _zona_teste_toque_real() -> void:
 	await _zona_tocar_ponto((zona_botoes_dialogo[1] as Button) \
 		.get_global_rect().get_center())
 	var reparo_toque_ok := zona_moedas == 30
-	await _zona_tocar_ponto((zona_botoes_dialogo[2] as Button) \
+	await _zona_tocar_ponto(zona_botao_fechar_dialogo
 		.get_global_rect().get_center())
 	var sair_toque_ok := zona_modo == "" \
 		and not zona_painel_dialogo.visible
@@ -22444,7 +22893,7 @@ func _zona_teste_toque_real() -> void:
 	var insistir_toque_ok := rui_estado == "reacao_sono" \
 		and zona_moedas == 30 \
 		and zona_desgaste_equipamento == 40.0
-	await _zona_tocar_ponto((zona_botoes_dialogo[2] as Button) \
+	await _zona_tocar_ponto(zona_botao_fechar_dialogo
 		.get_global_rect().get_center())
 	var sair_noite_toque_ok := zona_modo == "" \
 		and not zona_painel_dialogo.visible
@@ -22484,7 +22933,7 @@ func _zona_teste_toque_real() -> void:
 		.get_global_rect().get_center())
 	var refeicao_toque_ok := zona_moedas == 22 \
 		and zona_vida == 95.0 and dono_refeicoes == 1
-	await _zona_tocar_ponto((zona_botoes_dialogo[4] as Button) \
+	await _zona_tocar_ponto(zona_botao_fechar_dialogo
 		.get_global_rect().get_center())
 	var sair_dono_ok := zona_modo == "" \
 		and not zona_painel_dialogo.visible
@@ -22513,7 +22962,7 @@ func _zona_teste_toque_real() -> void:
 	var pao_toque_ok := zona_moedas == 25 \
 		and int(zona_inventario.get("pao", 0)) == 1 \
 		and merc_compras == 1
-	await _zona_tocar_ponto((zona_botoes_dialogo[4] as Button)
+	await _zona_tocar_ponto(zona_botao_fechar_dialogo
 		.get_global_rect().get_center())
 	var sair_merc_ok := zona_modo == "" \
 		and not zona_painel_dialogo.visible
@@ -22654,8 +23103,14 @@ func _zona_teste_toque_real() -> void:
 	zona_acertos_arco = acertos_arco_toque
 	zona_pontos_arco = pontos_arco_toque
 	zona_inventario["flechas_treino"] = flechas_toque
-	zona_toque_detalhe = "Rui prompt/diálogo/forja/reparo/sair + noite cama/insistir %s, Dono prompt/diálogo/refeição/sair %s, Mercado prompt/diálogo/pão/sair %s, joystick %s, atacar %s, esquivar %s, mirar %s, atirar/acertar %s, pesca vara/lançar/fisgada/luta/captura %s (acertos %d, pontos %d, flechas %d, lista %d)" % [
-		str(rui_toque_ok), str(dono_toque_ok), str(merc_toque_ok),
+	zona_toque_detalhe = "Rui prompt/diálogo/forja/reparo/sair + noite cama/insistir %s (prompt %s diálogo %s insistir %s sair %s fechar %s/%s), Dono prompt/diálogo/refeição/sair %s (prompt %s diálogo %s refeição %s sair %s), Mercado prompt/diálogo/pão/sair %s, joystick %s, atacar %s, esquivar %s, mirar %s, atirar/acertar %s, pesca vara/lançar/fisgada/luta/captura %s (acertos %d, pontos %d, flechas %d, lista %d)" % [
+		str(rui_toque_ok), str(prompt_noite_toque_ok),
+		str(dialogo_noite_toque_ok), str(insistir_toque_ok),
+		str(sair_noite_toque_ok), str(fechar_visivel_ok),
+		str(fechar_x_ok), str(dono_toque_ok),
+		str(prompt_dono_ok), str(dialogo_dono_ok),
+		str(refeicao_toque_ok), str(sair_dono_ok),
+		str(merc_toque_ok),
 		str(joystick_ok),
 		str(ataque_ok), str(esquiva_ok), str(mira_ok), str(tiro_ok),
 		str(pesca_toque_ok),
@@ -23658,7 +24113,7 @@ func _rui_rotina_noturna_auditar() -> void:
 		and zona_botao_interagir.text.contains("dormindo")
 	_zona_interagir_perto()
 	var dialogo_noite_ok := zona_modo == "dialogo" \
-		and zona_rotulo_dialogo_nome.text.contains("dormindo") \
+		and zona_rotulo_dialogo_subtitulo.text.contains("Dormindo") \
 		and (zona_botoes_dialogo[1] as Button).text.contains(
 			"Insistir")
 	_rui_opcao_dialogo("reparo")
@@ -27425,6 +27880,89 @@ func _auditar() -> Dictionary:
 	zona_jogador_pos = hud_pos_antes
 	_zona_arma_selecionar("espada")
 	_zona_atualizar_hud()
+	# Novo dialogo (2026-12-24): faixa gradiente recorte
+	# esquerda, nome/subtitulo, opcoes direita max4 com preco,
+	# joystick esmaecido acima da faixa e vetor cancelado,
+	# paginacao, 640 grade deslocada, escala 130 alvos 68.
+	var moedas_antes_dialogo := zona_moedas
+	zona_joystick = Vector2(0.8, -0.6)
+	zona_joystick_ativo = true
+	zona_joystick_indice = 3
+	guarda_prompt_idx = 0
+	_guarda_abrir_dialogo()
+	var opcoes_visiveis_dialogo := 0
+	var opcoes_altura_ok := true
+	for botao_d in zona_botoes_dialogo:
+		if (botao_d as Button).visible:
+			opcoes_visiveis_dialogo += 1
+			if (botao_d as Button).size.y < 52.0 \
+					or (botao_d as Button).position.x < 900.0:
+				opcoes_altura_ok = false
+	var dialogo_guarda_ok := zona_modo == "dialogo" \
+		and zona_rotulo_dialogo_nome.text == "GUARDA DO PORTÃO" \
+		and zona_rotulo_dialogo_subtitulo.text.contains("turno") \
+		and opcoes_visiveis_dialogo == 4 and opcoes_altura_ok \
+		and zona_botao_fechar_dialogo.text == "Fechar / Sair" \
+		and zona_dialogo_gradiente.material is ShaderMaterial \
+		and zona_joystick == Vector2.ZERO \
+		and not zona_joystick_ativo \
+		and zona_joystick_base.modulate.r < 0.70 \
+		and zona_joystick_base.modulate.a < 1.0
+	zona_rotulo_dialogo_texto.text = "Texto longo de auditoria " \
+		+ "para paginar o corpo do dialogo sem encolher a fonte, " \
+		+ "com linhas suficientes para passar de quatro linhas " \
+		+ "na largura do texto e mostrar o indicador Continuar " \
+		+ "sem fechar a conversa nem cobrar moedas do Nino."
+	_zona_dialogo_atualizar()
+	var paginas_dialogo := zona_dialogo_paginas.size()
+	var pagina_antes_dialogo := zona_rotulo_dialogo_texto.text
+	_zona_dialogo_avancar_pagina()
+	var paginacao_ok := paginas_dialogo > 1 \
+		and zona_dialogo_pagina == 1 \
+		and zona_rotulo_dialogo_texto.text != pagina_antes_dialogo \
+		and zona_modo == "dialogo"
+	var layout_640 := _zona_dialogo_layout(Vector2(640, 360))
+	var grade_640_ok := bool(layout_640.get("estreito", false)) \
+		and float(layout_640.get("altura_opcao", 0.0)) >= 52.0 \
+		and (layout_640["fechar"] as Rect2).position.x >= 112.0
+	for rect_640 in layout_640["opcoes"]:
+		if (rect_640 as Rect2).position.x < 112.0 \
+				or (rect_640 as Rect2).size.y < 52.0:
+			grade_640_ok = false
+	_zona_dialogo_layout()
+	_zona_aplicar_escala_texto(1.30)
+	var layout_130 := _zona_dialogo_layout()
+	var escala_130_ok := float(
+		layout_130.get("altura_opcao", 0.0)) >= 68.0
+	_zona_aplicar_escala_texto(1.0)
+	_zona_fechar_dialogo()
+	var joystick_volta_ok := zona_joystick_base.modulate \
+		== Color.WHITE and zona_moedas == moedas_antes_dialogo
+	_merc_definir_tempo(0.35, true, 0.0)
+	zona_moedas = 0
+	_merc_abrir_dialogo()
+	var preco_dialogo_ok := false
+	for i_preco in zona_botoes_dialogo.size():
+		var rotulo_preco := zona_dialogo_preco_rotulos[i_preco] \
+			as Label
+		if rotulo_preco.visible and rotulo_preco.text.contains("◉") \
+				and rotulo_preco.get_theme_color("font_color").r \
+				> 0.9 \
+				and rotulo_preco.get_theme_color("font_color").g \
+				< 0.6:
+			preco_dialogo_ok = true
+	_zona_fechar_dialogo()
+	zona_moedas = moedas_antes_dialogo
+	_zona_atualizar_hud()
+	_check("dialogo_novo_layout",
+		dialogo_guarda_ok and paginacao_ok and grade_640_ok \
+		and escala_130_ok and joystick_volta_ok \
+		and preco_dialogo_ok,
+		"guarda nome/subtitulo/4 opcoes/joystick esmaecido+cancelado %s, paginacao %d paginas %s, 640 grade x>=112 %s, 130%% alvo68 %s, fechar sem cobrar+joystick volta %s, preco direita vermelho sem moedas %s" % [
+			str(dialogo_guarda_ok), paginas_dialogo,
+			str(paginacao_ok), str(grade_640_ok),
+			str(escala_130_ok), str(joystick_volta_ok),
+			str(preco_dialogo_ok)])
 	_check("marcos_visuais", marcos.size() >= 5, str(marcos))
 	# --- auditoria ampliada: textura/modelo/rotas/custo/noite/vida
 	var tex_destinos := 0
@@ -30107,6 +30645,39 @@ func _ready() -> void:
 		await _capturar("280-icones-hud-dialogo" + suf + ".png",
 			vh[0], vh[1], vh[2])
 		_inst_fechar_dialogo()
+		# Novo dialogo: guarda dia, loja com precos e noite
+		# texto 130% (joystick esmaecido acima da faixa).
+		_zona_reiniciar_estado()
+		ciclo_hora = 9.0
+		_zona_teleportar(Vector2(0, 27.5), Vector2(0, -1))
+		guarda_prompt_idx = 0
+		_guarda_abrir_dialogo()
+		vh = _cam_jogo(Vector2(0, 24.2), 12.0)
+		await _capturar("296-dialogo-novo-guarda-dia" + suf
+			+ ".png", vh[0], vh[1], vh[2])
+		_guarda_fechar_dialogo()
+		_merc_definir_tempo(0.35, true, 0.0)
+		_zona_teleportar(MERC_POS_FRENTE, Vector2(0.95, -0.32))
+		_merc_abrir_dialogo()
+		vh = _cam_jogo(MERC_POS_FRENTE, 14.0)
+		await _capturar("297-dialogo-novo-loja-precos" + suf
+			+ ".png", vh[0], vh[1], vh[2])
+		_merc_fechar_dialogo()
+		_definir_noite(true)
+		ciclo_hora = 22.0
+		_zona_teleportar(Vector2(0, 27.5), Vector2(0, -1))
+		guarda_prompt_idx = 2
+		_rui_definir_rotina(70.0, true, 0.0)
+		_guarda_abrir_dialogo()
+		ciclo_hora = 22.0
+		_zona_atualizar_hud()
+		_zona_aplicar_escala_texto(1.30)
+		vh = _cam_jogo(Vector2(0, 24.2), 12.0)
+		await _capturar("298-dialogo-novo-noite-texto130" + suf
+			+ ".png", vh[0], vh[1], vh[2])
+		_zona_aplicar_escala_texto(1.0)
+		_guarda_fechar_dialogo()
+		_definir_noite(false)
 		# Direcional do joystick: miolo arrastado de dia e
 		# centrado a noite, mesma area de toque de antes.
 		_zona_reiniciar_estado()

@@ -137,6 +137,7 @@ Sessão longa instrumentada: ver `docs/PROVA_APARELHO.md`
 - [ ] Mover/Remover dentro do botão de interação, centro livre
 - [ ] Editor de HUD: arrastar botões e guardar
 - [ ] Ícones limpos do HUD: leitura dia/noite, Atacar distinto de Espada, Cancelar distinto de Fechar, toque nos botões com ícone sem atraso
+- [ ] Novo diálogo: faixa em gradiente sem cobrir cena, nome/subtítulo legíveis dia/noite, opções à direita com preço, Fechar/Sair sem cobrar, joystick esmaecido sem mover Nino durante conversa e normal ao fechar, texto 115/130% e diálogo longo paginado
 - [ ] Direcional do joystick: base/miolo dourado legíveis dia/noite, arrastar nas direções sem travar, soltar volta ao centro, sem bloquear botões
 - [ ] Mochila: equipar/desequipar tudo volta ao inventário
 
