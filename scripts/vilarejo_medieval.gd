@@ -74,6 +74,7 @@ const Poco := preload("res://scripts/poco.gd")
 const BlocoPedra := preload("res://scripts/bloco_pedra.gd")
 const CercaViva := preload("res://scripts/cerca_ruinas.gd")
 const Cidadaos := preload("res://scripts/cidadaos_vilarejo.gd")  # Cidadaos comuns com variantes (2026-12-28)
+const Lobo := preload("res://scripts/lobo_floresta.gd")  # Lobo: inimigo inicial da floresta (2026-12-28)
 
 # NPCs voltam um a um. O código/dados antigos dos demais ficam
 # dormentes e guardados por NPCS_ATIVOS=false; só Rui (nº 1),
@@ -85,6 +86,7 @@ signal etapa_carregamento(fracao: float, texto: String)
 signal carregamento_concluido
 var sistemas: Node = null
 var cidadaos: Node3D = null  # Cidadaos comuns (scripts/cidadaos_vilarejo.gd)
+var lobo: Node3D = null  # Lobo da floresta (scripts/lobo_floresta.gd)
 var modo_jogo := false
 const NPCS_ATIVOS := false
 const FERREIRO_ATIVO := true
@@ -19035,6 +19037,8 @@ func _guarda_posicionar_g(idx: int, delta: float,
 func _guarda_reagir_ataque() -> void:
 	if guardas.is_empty() or zona_modo == "dialogo":
 		return
+	if zona_jogador_pos.y > 30.0:
+		return  # Lobo: fora dos muros, espada e defesa
 	var idx := _guarda_de_servico(_guarda_hora())
 	var g: Dictionary = guardas[idx]
 	if String(g["modo"]) != "turno":
@@ -22387,6 +22391,8 @@ func _zona_posicao_livre(p: Vector2) -> bool:
 		return false
 	if cidadaos != null and cidadaos.bloqueia(p):
 		return false  # Cidadaos: corpo bloqueia como os NPCs
+	if lobo != null and lobo.bloqueia(p):
+		return false  # Lobo: corpo bloqueia como os NPCs
 	if MERC_ATIVO and merc_no != null and not cat_dentro \
 			and not tab_dentro and not fer_dentro \
 			and merc_estado not in ["dormir", "reacao_sono",
@@ -22395,8 +22401,13 @@ func _zona_posicao_livre(p: Vector2) -> bool:
 		return false
 	if absf(p.x) > 27.2 or p.y < -25.2:
 		return false
-	if p.y > 29.6 and not (absf(p.x) < 1.7 and p.y < 32.2):
-		return false  # só sai pela abertura do portão sul
+	# Lobo (2026-12-28): bolsao de floresta fora do portao
+	# sul (territorio do lobo); o muro em z=30 so abre no
+	# vao do portao (|x|<1,7), o resto da faixa bloqueia.
+	if p.y > 29.6 and (absf(p.x) > 6.2 or p.y > 34.6):
+		return false
+	if p.y > 29.6 and p.y < 30.45 and absf(p.x) > 1.7:
+		return false  # muro sul fora do vao do portao
 	# Bacia da fonte-cruz: corpo sólido de 1,95 m de raio
 	# (o passo fino não entra na água nem atravessa a borda).
 	if p.distance_to(PRACA) < 2.08:
@@ -22524,7 +22535,8 @@ func _zona_mover(delta: float) -> void:
 	# Idle longo do Nino não senta a meio de diálogo/pesca/mira.
 	zona_jogador.set("idle_bloqueado_externo",
 		zona_modo != "" or pesca_estado != "" or zona_mirando)
-	if zona_mirando and (not _zona_dentro_treino(zona_jogador_pos)
+	if zona_mirando and ((not _zona_dentro_treino(zona_jogador_pos)
+			and String(zona_mira_alvo.get("tipo", "")) != "lobo")
 			or cat_dentro or tab_dentro or fer_dentro
 			or zona_modo != ""
 			or int(zona_inventario.get("flechas_treino", 0)) <= 0
@@ -22976,6 +22988,19 @@ func _zona_atacar() -> bool:
 
 func _zona_ataque_impacto() -> void:
 	# O acerto acontece no instante do golpe, não no toque.
+	# Lobo: espada causa dano real fora dos muros.
+	if lobo != null and lobo.vivo \
+			and lobo.estado not in ["morte", "ausente"]:
+		var para_lobo: Vector2 = lobo.pos - zona_jogador_pos
+		if para_lobo.length() <= 2.65 \
+				and para_lobo.normalized().dot(
+					zona_jogador_dir) > 0.12:
+			zona_desgaste_equipamento = minf(100.0,
+				zona_desgaste_equipamento + 3.0)
+			zona_ataque_acertou = true
+			lobo.receber_dano(lobo.DANO_ESPADA, "espada")
+			_zona_atualizar_hud()
+			return
 	var alvo_boneco: Dictionary = {}
 	var melhor_distancia := 2.65
 	for boneco in zona_bonecos:
@@ -23226,9 +23251,13 @@ func _zona_arco_botao() -> void:
 	if int(zona_inventario.get("flechas_treino", 0)) <= 0:
 		_zona_aviso("Sem flechas — reponha no suporte de arcos.")
 		return
-	if not _zona_dentro_treino(zona_jogador_pos):
-		_zona_aviso("Treine arco dentro do campo cercado.")
-		return
+	if not _zona_dentro_treino(zona_jogador_pos) \
+			and not zona_mirando:
+		# Lobo: fora do campo, arco so mira o lobo.
+		var alvo_fora := _zona_melhor_alvo_arco()
+		if String(alvo_fora.get("tipo", "")) != "lobo":
+			_zona_aviso("Treine arco dentro do campo cercado.")
+			return
 	if zona_energia < 4.0:
 		_zona_aviso("Sem energia para atirar — descanse um pouco.")
 		return
@@ -23266,6 +23295,10 @@ func _zona_melhor_alvo_arco() -> Dictionary:
 		candidatos.append({"pos": boneco["pos"], "tipo": "boneco",
 			"ref": boneco,
 			"centro_y": _solo(boneco["pos"]) + 1.52, "raio": 0.55})
+	if lobo != null:
+		var alvo_lobo: Dictionary = lobo.alvo_arco()
+		if not alvo_lobo.is_empty():
+			candidatos.append(alvo_lobo)  # Lobo: mira real
 	for cand in candidatos:
 		var para: Vector2 = cand["pos"] - zona_jogador_pos
 		var dist := para.length()
@@ -23381,6 +23414,16 @@ func _zona_flechas_process(delta: float) -> void:
 		var alvo: Dictionary = flecha["alvo"]
 		var destino: Vector3 = flecha["destino"]
 		var cruzou_alvo := (antes.x - destino.x) * (agora.x - destino.x) <= 0.0 and antes.x != agora.x
+		# Lobo: tiro norte-sul nao cruza plano x; segmento
+		# perto do destino tambem conta como chegada.
+		if not cruzou_alvo:
+			var seg := agora - antes
+			var t_seg := 0.0 if seg.length_squared() < 0.0001 \
+				else clampf((destino - antes).dot(seg)
+					/ seg.length_squared(), 0.0, 1.0)
+			cruzou_alvo = (antes + seg * t_seg).distance_to(
+				destino) < 0.55 \
+				and antes.distance_to(destino) < 1.6
 		var bateu_backstop := agora.x <= 15.15 and agora.z > -3.8 \
 			and agora.z < 2.6 and agora.y < _solo(Vector2(15, 0)) + 2.6
 		var bateu_chao := agora.y <= _solo(Vector2(agora.x, agora.z)) + 0.28
@@ -23403,6 +23446,23 @@ func _zona_flechas_process(delta: float) -> void:
 
 
 func _zona_flecha_impacto(alvo: Dictionary, destino: Vector3) -> void:
+	# Lobo: flecha causa dano real e XP de combate (hook
+	# ARCO_XP_FUTURO "combate"=25, sem teto de treino).
+	if String(alvo.get("tipo", "")) == "lobo":
+		if lobo != null and lobo.vivo \
+				and lobo.pos.distance_to(
+					Vector2(destino.x, destino.z)) <= 1.3:
+			zona_acertos_arco += 1
+			var subiu_l := _zona_arco_ganhar_xp_fonte(
+				_zona_arco_xp_futuro("combate"), "combate")
+			lobo.receber_dano(lobo.DANO_FLECHA, "flecha")
+			if subiu_l:
+				_zona_aviso("Flecha no lobo! Arco Nv.%d!"
+					% zona_arco_nivel)
+		else:
+			_zona_aviso("A flecha passa pelo lobo.")
+		_zona_atualizar_hud()
+		return
 	var ref: Dictionary = alvo["ref"]
 	if String(alvo["tipo"]) == "boneco":
 		ref["shake"] = 0.55
@@ -23598,6 +23658,8 @@ func _zona_reiniciar_estado() -> void:
 	_guarda_reiniciar()
 	if cidadaos != null:
 		cidadaos.reiniciar()  # Cidadaos: estado derivado da hora
+	if lobo != null:
+		lobo.reiniciar()  # Lobo: vivo no territorio
 	_zona_fechar_paineis()
 	_zona_teleportar(Vector2(0, 27.5), Vector2(0, -1))
 
@@ -29568,7 +29630,7 @@ func _ready() -> void:
 	for a in ["--auditar", "--capturar", "--rapido", "--rui-noite",
 			"--animacoes", "--vitrais", "--sinos", "--varredura", "--dono-taberna",
 			"--fonte", "--praca", "--casas", "--exterior", "--pesca", "--peixes", "--dono-mercado",
-		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico", "--dialogo-treino", "--banner", "--treino", "--hud", "--moinho-agua", "--guarda", "--mercador-viajante", "--corvo", "--otimizacao", "--cidadaos", "--ajustes-finos"]:
+		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico", "--dialogo-treino", "--banner", "--treino", "--hud", "--moinho-agua", "--guarda", "--mercador-viajante", "--corvo", "--otimizacao", "--cidadaos", "--ajustes-finos", "--lobo"]:
 		if a in args:
 			auditoria = true
 	# --rapido do auditar_loading (CI) não é auditoria da vila:
@@ -29627,6 +29689,14 @@ func _ready() -> void:
 	cidadaos.name = "CidadaosVilarejo"
 	add_child(cidadaos)
 	cidadaos.setup(self)
+	# Lobo da floresta (2026-12-28, ordem do Marcelo):
+	# sistema separavel em lobo_floresta.gd; criado antes
+	# do bosque para as arvores do bolsao sul entrarem no
+	# MultiMesh.
+	lobo = Lobo.new()
+	lobo.name = "LoboFloresta"
+	add_child(lobo)
+	lobo.setup(self)
 	if modo_jogo:
 		etapa_carregamento.emit(0.85, "A erguer o vilarejo...")
 		await get_tree().process_frame
@@ -29727,6 +29797,9 @@ func _ready() -> void:
 		return
 	if "--cidadaos" in OS.get_cmdline_user_args():
 		await cidadaos.auditar()  # Cidadaos: auditoria/capturas
+		return
+	if "--lobo" in OS.get_cmdline_user_args():
+		await lobo.auditar()  # Lobo: auditoria/capturas
 		return
 	if "--otimizacao" in OS.get_cmdline_user_args():
 		zona_hud.visible = false

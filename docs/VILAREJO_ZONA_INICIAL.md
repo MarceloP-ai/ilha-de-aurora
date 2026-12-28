@@ -461,3 +461,48 @@ recolhidos, draw calls), `--rapido` 147/147, acesso mapa
 70/70, Mercador 155/155, Corvo 156/156, capturas locais
 320-327. VM/Xvfb não é prova no S24; sem APK/ZIP nesta
 etapa.
+
+## Lobo da floresta (2026-12-28)
+
+Inimigo inicial integrado por ordem expressa do Marcelo
+("Vamos adicionar o lobo e o comportamento dele"), Nino
+protagonista e cidadaos/Mercador/Corvo/NPCs intactos, sem
+objetivo/missao/marcador e sem loot. Asset como esta em
+`modelos/lobo_floresta.glb.b64.txt` (sha256 GLB
+`42cb86d1…`, include_filter `*.b64.txt`; GLB/atlas/emissivo
+locais em `modelos/` como fonte), 7 superficies, 1 material,
+648 tris, escala 0,82 (1,39 m de altura), clips
+idle/caminhada/ataque/dano/morte em uso, Nearest com
+mipmaps, alpha cutout binario, emissivo isolado nos olhos
+ambar (reforcado a noite). Sistema separavel em
+`scripts/lobo_floresta.gd` (ganchos marcados "Lobo" em
+`vilarejo_medieval.gd`).
+
+Territorio: bolsao de floresta fora do portao sul
+(x -6,2..6,2, z 30,45..34,6, com 4 arvores novas nas
+bordas); o muro em z=30 so abre no vao do portao. Um lobo
+so: patrulha 5 pontos a 1,6 m/s farejando 3,5 s em cada
+um, alerta a <=9 m (11 m a noite) parando e encarando com
+aviso, persegue a 4,6 m/s se o Nino insistir a <=6,5 m
+(7,5 m a noite) por 0,8 s ou chegar a <=4 m, investe com
+preparo legivel de 0,55 s a 7,5 m/s causando 12 de dano
+(vida existente, recuo, invulnerabilidade de 0,9 s) e
+recua 1,1 s entre investidas. Recuar para >11 m (13 m a
+noite) por 1,5 s ou voltar para dentro dos muros acalma:
+volta a patrulha, nunca entra no vilarejo. Derrota do
+Nino: acorda junto ao portao sul com 55 de vida, sem
+perder itens nem save, sem gore. Dano ao lobo (vida 100):
+espada 34, flecha 40 com XP de combate 25 (arco mira o
+lobo fora do campo de treino; guarda nao repreende fora
+dos muros), clip dano com recuo; morte com clip morte,
+some sem gore e renasce no dia seguinte (ciclo_dia) ou
+apos 300 s reais. Sem chave nova de save v4 (carregar
+encontra o lobo vivo no territorio). Auditoria VM/Xvfb
+`--lobo` 162/162 (territorio/rotas, patrulha, alerta,
+acalmar ao recuar, perseguicao, ataque/dano Nino, espada,
+flecha, morte/renascimento, derrota, noite territorial,
+save derivado, NPCs intactos, draw calls), capturas
+locais 334-337; regressao `--rapido`, `--cidadaos`,
+`--acesso-mapa`, `--mercador-viajante` e `--corvo` na
+mesma passada. VM/Xvfb nao e prova no S24; sem APK/ZIP
+nesta etapa.
