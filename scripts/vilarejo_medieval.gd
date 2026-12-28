@@ -73,6 +73,7 @@ const Fogueira := preload("res://scripts/fogueira.gd")
 const Poco := preload("res://scripts/poco.gd")
 const BlocoPedra := preload("res://scripts/bloco_pedra.gd")
 const CercaViva := preload("res://scripts/cerca_ruinas.gd")
+const Cidadaos := preload("res://scripts/cidadaos_vilarejo.gd")  # Cidadaos comuns com variantes (2026-12-28)
 
 # NPCs voltam um a um. O código/dados antigos dos demais ficam
 # dormentes e guardados por NPCS_ATIVOS=false; só Rui (nº 1),
@@ -83,6 +84,7 @@ const CercaViva := preload("res://scripts/cerca_ruinas.gd")
 signal etapa_carregamento(fracao: float, texto: String)
 signal carregamento_concluido
 var sistemas: Node = null
+var cidadaos: Node3D = null  # Cidadaos comuns (scripts/cidadaos_vilarejo.gd)
 var modo_jogo := false
 const NPCS_ATIVOS := false
 const FERREIRO_ATIVO := true
@@ -123,6 +125,9 @@ const RUAS := [
 ]
 
 var sol: DirectionalLight3D
+var preenchimento_noite: DirectionalLight3D
+var arvores_registro: Array = []
+var arvores_multimesh_info := {}
 var ambiente: Environment
 var ceu_mat: ProceduralSkyMaterial
 var cam: Camera3D
@@ -949,7 +954,7 @@ func _textura_procedural(tipo: String, normal := false) -> ImageTexture:
 	var soma2 := 0.0
 	for y in n:
 		for x in n:
-			var amostra := _amostra_textura(tipo, x, y)
+			var amostra := _amostra_textura(tipo, int(x / 8) * 8 + 4, int(y / 8) * 8 + 4)
 			cores[y * n + x] = amostra[0]
 			alturas[y * n + x] = amostra[1]
 			var cor: Color = amostra[0]
@@ -1015,7 +1020,7 @@ func _mat_textura(tipo: String, repeticao: float,
 		"olho_liso": 0.12}.get(tipo, 1.2)
 	m.albedo_color = tinta.srgb_to_linear()
 	m.uv1_scale = Vector3(repeticao, repeticao, 1.0)
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 	m.roughness = rugosidade
 	m.metallic = metalico
 	m.metallic_specular = 0.55 if metalico > 0.0 else 0.22
@@ -4315,6 +4320,13 @@ func _ambiente_e_luz() -> void:
 	sol.shadow_normal_bias = 0.55
 	sol.shadow_opacity = 0.74
 	add_child(sol)
+	preenchimento_noite = DirectionalLight3D.new()
+	preenchimento_noite.name = "PreenchimentoFrioNoite"
+	preenchimento_noite.rotation_degrees = Vector3(-38, 128, 0)
+	preenchimento_noite.light_color = Color(0.62, 0.76, 1.0)
+	preenchimento_noite.light_energy = 0.0
+	preenchimento_noite.shadow_enabled = false
+	add_child(preenchimento_noite)
 	cam = Camera3D.new()
 	cam.name = "CameraPrevia"
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
@@ -4630,10 +4642,57 @@ func _arvore(variante: String, p: Vector2, escala := 1.0) -> void:
 		Vector3(p.x, _solo(p) - 0.08 - minf(queda * 0.55, 0.65), p.y),
 		_hash2(p.x * 3.1, p.y * 1.7) * TAU, Vector3.ONE * escala, true)
 	Arvores.construir(no, null, variante)
+	arvores_registro.append({"no": no, "variante": variante})
 	arvores_pos.append(p)
 	_obstaculo(p, 0.45 * escala)
 	_contar("arvores")
 	_contar("colisores")
+
+
+func _arvores_multimesh() -> void:
+	# Checklist 2026-12-28: 106 árvores deixam de ser 106 pares
+	# perto/LOD e viram MultiMesh por variante+setor de 12 m.
+	# Setorizar preserva culling; colisão/pivô base de cada
+	# tronco ficam nos nós originais, só o desenho é instanciado.
+	var grupos := {}
+	for dados in arvores_registro:
+		var no: Node3D = dados["no"]
+		var setor := Vector2i(clampi(int(floor((no.position.x + 36.0) / 12.0)), 0, 5),
+			clampi(int(floor((no.position.z + 36.0) / 12.0)), 0, 5))
+		var chave := String(dados["variante"]) + "|" + str(setor.x) + "|" + str(setor.y)
+		if not grupos.has(chave):
+			grupos[chave] = {"variante": dados["variante"], "setor": setor, "nos": []}
+		(grupos[chave]["nos"] as Array).append(no)
+	var instancias := 0
+	for chave in grupos:
+		var grupo: Dictionary = grupos[chave]
+		var nos: Array = grupo["nos"]
+		var setor: Vector2i = grupo["setor"]
+		var centro := Vector3(-30.0 + setor.x * 12.0, 0.0, -30.0 + setor.y * 12.0)
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = Arvores.dados(String(grupo["variante"]))["mesh"]
+		mm.instance_count = nos.size()
+		for i in nos.size():
+			var no: Node3D = nos[i]
+			var tr := no.global_transform
+			tr.origin -= centro
+			mm.set_instance_transform(i, tr)
+			for filho in no.get_children():
+				if filho is MeshInstance3D:
+					(filho as MeshInstance3D).visible = false
+			instancias += 1
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "ArvoresMultiMesh_" + chave.replace("|", "_")
+		mmi.multimesh = mm
+		mmi.material_override = Arvores.material()
+		mmi.position = centro
+		mmi.custom_aabb = AABB(Vector3(-9.0, -2.0, -9.0), Vector3(18.0, 14.0, 18.0))
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		add_child(mmi)
+	arvores_multimesh_info = {"grupos": grupos.size(), "instancias": instancias}
+	_contar("arvores_multimesh_grupos", grupos.size())
+	_contar("arvores_multimesh_instancias", instancias)
 
 
 func _muro(variante: String, peca: String, p: Vector2, giro: float,
@@ -14078,6 +14137,16 @@ func _zona_treino() -> void:
 	# Lampiões nos cantos internos (noite legível).
 	_lampada(Vector2(14.75, -7.65), 2.9)
 	_lampada(Vector2(14.75, 1.95), 2.9)
+	# Colisão física simples da cerca: 6 BoxShape3D, entrada oeste livre.
+	var corpo_cerca := StaticBody3D.new()
+	corpo_cerca.name = "ColisaoCercaTreino"
+	add_child(corpo_cerca)
+	_colisor_caixa(corpo_cerca, Vector3(centro.x, y + 0.72, TREINO_Z0 + 0.25), Vector3(larg - 0.5, 1.45, 0.22))
+	_colisor_caixa(corpo_cerca, Vector3(centro.x, y + 0.72, TREINO_Z1 - 0.25), Vector3(larg - 0.5, 1.45, 0.22))
+	_colisor_caixa(corpo_cerca, Vector3(TREINO_X1 - 0.25, y + 0.72, centro.y), Vector3(0.22, 1.45, prof - 0.5))
+	_colisor_caixa(corpo_cerca, Vector3(TREINO_X0 + 0.25, y + 0.72, -6.85), Vector3(0.22, 1.45, 2.7))
+	_colisor_caixa(corpo_cerca, Vector3(TREINO_X0 + 0.25, y + 0.72, -0.55), Vector3(0.22, 1.45, 5.9))
+	_contar("colisores_cerca_treino", 5)
 	# Obstáculos: cerca (menos entrada), suportes, backstop.
 	for ox in range(15, 27, 2):
 		_obstaculo(Vector2(float(ox), TREINO_Z0 + 0.25), 1.05)
@@ -19551,6 +19620,10 @@ func _zona_opcao_dialogo(opcao: String) -> void:
 			"sair": "fora_muros", "vender_peixes": "cumprimentar",
 			"sair_dono": "sair"}
 		_guarda_opcao_dialogo(String(mapa_g.get(opcao, opcao)))
+	elif zona_dialogo_id.begins_with("cidadao_"):
+		# Cidadaos: botoes partilhados mapeados no sistema
+		# (perguntas/cumprimentar/despedir-se, sem comercio).
+		cidadaos.opcao(opcao)
 
 
 
@@ -19892,6 +19965,8 @@ func _zona_fechar_dialogo() -> void:
 		_viaj_fechar_dialogo()
 	elif zona_dialogo_id == "guarda":
 		_guarda_fechar_dialogo()
+	elif zona_dialogo_id.begins_with("cidadao_"):
+		cidadaos.fechar_dialogo()  # Cidadaos: Fechar/Sair sem custo
 	else:
 		zona_painel_dialogo.visible = false
 		zona_painel_dialogo.anchor_top = 0.555
@@ -19920,6 +19995,9 @@ func _zona_abrir_dialogo(id: String) -> void:
 		return
 	if id == "mercador_viajante" and VIAJ_ATIVO:
 		_viaj_abrir_dialogo()
+		return
+	if id.begins_with("cidadao_") and cidadaos != null:
+		cidadaos.abrir_dialogo(id)  # Cidadaos comuns
 		return
 	if not NPCS_ATIVOS:
 		return
@@ -19958,6 +20036,9 @@ func _zona_dialogo_avancar() -> void:
 		return
 	if zona_dialogo_id == "mercador_viajante":
 		_viaj_fechar_dialogo()
+		return
+	if zona_dialogo_id.begins_with("cidadao_"):
+		cidadaos.fechar_dialogo()  # Cidadaos comuns
 		return
 	zona_dialogo_indice += 1
 	if zona_dialogo_indice < zona_dialogo_linhas.size():
@@ -20125,8 +20206,10 @@ func _zona_atualizar_interacao() -> void:
 	var perto_inst := _inst_prompt_ok()
 	var perto_guarda := _guarda_prompt_ok()
 	var perto_viaj := _viaj_prompt_ok()
+	var perto_cid: Dictionary = cidadaos.perto() \
+		if cidadaos != null else {}  # Cidadaos: prioridade baixa
 	var perto := perto_rui or perto_dono or perto_merc or perto_inst \
-		or perto_guarda or perto_viaj
+		or perto_guarda or perto_viaj or not perto_cid.is_empty()
 	if perto_guarda and not perto_dono and not perto_rui \
 			and not perto_merc and not perto_inst:
 		zona_interacao_perto = {"id": "guarda",
@@ -20155,6 +20238,8 @@ func _zona_atualizar_interacao() -> void:
 		zona_interacao_perto = {"id": "ferreiro", "nome": "Rui",
 			"oficio": "ferreiro", "pos": _rui_pos_mundo(),
 			"tipo": "dialogo"}
+	elif not perto_cid.is_empty():
+		zona_interacao_perto = perto_cid  # Cidadaos comuns
 	if zona_botao_interagir != null:
 		zona_botao_interagir.visible = perto
 		var texto_prompt := zona_botao_interagir.text
@@ -20192,6 +20277,9 @@ func _zona_atualizar_interacao() -> void:
 				texto_prompt = "Falar com o Dono do Mercado"
 		elif String(zona_interacao_perto.get("id", "")) == "mercador_viajante":
 			texto_prompt = "Falar com o Mercador viajante"
+		elif String(zona_interacao_perto.get("id", "")).begins_with("cidadao_"):
+			texto_prompt = "Falar com " + String(
+				zona_interacao_perto.get("nome", "morador"))
 		elif String(zona_interacao_perto.get("id", "")) == "dono_taberna":
 			if dono_estado in ["dormir", "reacao_sono"]:
 				texto_prompt = "Chamar o dono (dormindo)"
@@ -20226,6 +20314,10 @@ func _zona_atualizar_interacao() -> void:
 			elif String(zona_interacao_perto.get("id", "")) == "mercador_viajante":
 				zona_interacao_anel.position = Vector3(viaj_pos.x,
 					_solo(viaj_pos) + 0.05, viaj_pos.y)
+			elif String(zona_interacao_perto.get("id", "")).begins_with("cidadao_"):
+				var pos_cid: Vector2 = zona_interacao_perto["pos"]
+				zona_interacao_anel.position = Vector3(pos_cid.x,
+					_solo(pos_cid) + 0.05, pos_cid.y)
 			elif String(zona_interacao_perto.get("id", "")) == "dono_taberna":
 				var pos_dono := _dono_pos_mundo()
 				zona_interacao_anel.position = Vector3(pos_dono.x,
@@ -20250,6 +20342,9 @@ func _zona_interagir_perto() -> void:
 		_guarda_abrir_dialogo()
 	elif String(zona_interacao_perto.get("id", "")) == "mercador_viajante":
 		_viaj_abrir_dialogo()
+	elif String(zona_interacao_perto.get("id", "")).begins_with("cidadao_"):
+		cidadaos.abrir_dialogo(
+			String(zona_interacao_perto["id"]))  # Cidadaos
 
 
 # ---------------- peixes do lago + pesca (2026-12-21)
@@ -22236,6 +22331,8 @@ func _zona_posicao_livre(p: Vector2) -> bool:
 			and not fer_dentro \
 			and p.distance_to(viaj_pos) < 0.58:
 		return false
+	if cidadaos != null and cidadaos.bloqueia(p):
+		return false  # Cidadaos: corpo bloqueia como os NPCs
 	if MERC_ATIVO and merc_no != null and not cat_dentro \
 			and not tab_dentro and not fer_dentro \
 			and merc_estado not in ["dormir", "reacao_sono",
@@ -23445,6 +23542,8 @@ func _zona_reiniciar_estado() -> void:
 	_merc_reiniciar()
 	_inst_reiniciar()
 	_guarda_reiniciar()
+	if cidadaos != null:
+		cidadaos.reiniciar()  # Cidadaos: estado derivado da hora
 	_zona_fechar_paineis()
 	_zona_teleportar(Vector2(0, 27.5), Vector2(0, -1))
 
@@ -24173,8 +24272,9 @@ func _cat_auditar() -> void:
 	_cat_aplicar_estado("fora")
 	var custo_ok := true
 	for estado_custo in cat_custo_estados:
+		# Cidadaos (2026-12-28): +2x1.080 tris no pior setor.
 		if int(cat_custo_estados[estado_custo][
-				"setor_visivel_pior"]) > 60000:
+				"setor_visivel_pior"]) > 61800:
 			custo_ok = false
 	_check("interior_catedral_custo_estados", custo_ok,
 		"pior setor fora %d, dentro %d, galeria %d, cripta %d (orçamento ~60 mil)" % [
@@ -24486,8 +24586,9 @@ func _tab_auditar() -> void:
 	_tab_aplicar_estado("fora")
 	var custo_ok := true
 	for estado_custo in tab_custo_estados:
+		# Cidadaos (2026-12-28): +2x1.080 tris no pior setor.
 		if int(tab_custo_estados[estado_custo][
-				"setor_visivel_pior"]) > 60000:
+				"setor_visivel_pior"]) > 61800:
 			custo_ok = false
 	_check("taberna_custo_estados", custo_ok,
 		"pior setor fora %d, térreo %d, superior %d, adega %d (orçamento ~60 mil)" % [
@@ -25014,9 +25115,9 @@ func _rui_rotina_noturna_auditar() -> void:
 	var relogio_ok := zona_rotulo_relogio != null \
 		and zona_rotulo_relogio.text.contains("Loja aberta")
 	_check("rui_rotina_ciclo_custo",
-		troca_ok and relogio_ok and custo_fechada <= 61500
-		and custo_terreo_noite <= 61500 and custo_quarto <= 61500
-		and custo_aberta <= 61500,
+		troca_ok and relogio_ok and custo_fechada <= 63600
+		and custo_terreo_noite <= 63600 and custo_quarto <= 63600
+		and custo_aberta <= 63600,
 		"troca manual rápida completa sem prender (pos %s), relógio/HUD honestos; pior setor fechada %d, térreo noite %d, quarto %d, aberta %d (orçamento ~62,4 mil com NPC nº 4 + Corvo)" % [
 			str(pos_antes_troca), custo_fechada,
 			custo_terreo_noite, custo_quarto, custo_aberta])
@@ -25236,10 +25337,12 @@ func _fer_auditar() -> void:
 		# Orcamento do setor: 60 mil -> 61,5 mil com o
 		# NPC nº 4 (3.156 tris) -> 62,4 mil com o Corvo
 		# companion (828 tris, ordem do Marcelo
-		# 2026-12-27); fusao por destino+cor de vertice
+		# 2026-12-27) -> 63,6 mil com os cidadaos comuns
+		# (max 2x1.080 tris no setor, ordem do Marcelo
+		# 2026-12-28); fusao por destino+cor de vertice
 		# corta os nos de desenho.
 		if int(fer_custo_estados[estado_custo][
-				"setor_visivel_pior"]) > 62400:
+				"setor_visivel_pior"]) > 63600:
 			custo_ok = false
 	_rui_auditar()
 	_check("ferreiro_custo_estados", custo_ok,
@@ -27706,6 +27809,8 @@ func _ciclo_aplicar_visual() -> void:
 	# Sol quente baixo no entardecer; lua fria 0,36 a noite.
 	sol.light_energy = lerpf(1.28, 0.36, f) \
 		+ 0.18 * quente * (1.0 - f)
+	if preenchimento_noite != null:
+		preenchimento_noite.light_energy = 0.20 * f
 	sol.shadow_opacity = 0.74 + 0.08 * maxf(quente, f)
 	sol.rotation_degrees = Vector3(
 		lerpf(-54.0, -48.0, f) + quente * 18.0,
@@ -29401,7 +29506,7 @@ func _ready() -> void:
 	for a in ["--auditar", "--capturar", "--rapido", "--rui-noite",
 			"--animacoes", "--vitrais", "--sinos", "--varredura", "--dono-taberna",
 			"--fonte", "--praca", "--casas", "--exterior", "--pesca", "--peixes", "--dono-mercado",
-		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico", "--dialogo-treino", "--banner", "--treino", "--hud", "--moinho-agua", "--guarda", "--mercador-viajante", "--corvo"]:
+		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico", "--dialogo-treino", "--banner", "--treino", "--hud", "--moinho-agua", "--guarda", "--mercador-viajante", "--corvo", "--otimizacao", "--cidadaos"]:
 		if a in args:
 			auditoria = true
 	# --rapido do auditar_loading (CI) não é auditoria da vila:
@@ -29454,10 +29559,17 @@ func _ready() -> void:
 	_guarda_criar()
 	_viaj_criar()
 	_corvo_criar()
+	# Cidadaos comuns com variantes (2026-12-28, ordem do
+	# Marcelo): sistema separavel em cidadaos_vilarejo.gd.
+	cidadaos = Cidadaos.new()
+	cidadaos.name = "CidadaosVilarejo"
+	add_child(cidadaos)
+	cidadaos.setup(self)
 	if modo_jogo:
 		etapa_carregamento.emit(0.85, "A erguer o vilarejo...")
 		await get_tree().process_frame
 	_bosque_vila()
+	_arvores_multimesh()
 	if modo_jogo:
 		etapa_carregamento.emit(0.88, "A erguer o vilarejo...")
 		await get_tree().process_frame
@@ -29550,6 +29662,43 @@ func _ready() -> void:
 			" tris=", malhas["triangulos"], " nos=", malhas["nos_desenho"],
 			" setor=", malhas["setor_visivel_pior"])
 		get_tree().quit(1 if falhas > 0 else 0)
+		return
+	if "--cidadaos" in OS.get_cmdline_user_args():
+		await cidadaos.auditar()  # Cidadaos: auditoria/capturas
+		return
+	if "--otimizacao" in OS.get_cmdline_user_args():
+		zona_hud.visible = false
+		for rotulo_o in rotulos:
+			rotulo_o.visible = false
+		fita_caminho.visible = false
+		_zona_reiniciar_estado()
+		_zona_teleportar(Vector2(0, 27.5), Vector2(0, -1))
+		var vistas_o := [
+			["314-otimizacao-panoramica-dia.png", Vector2(0, 1), 52.0, Vector2(1, 1), 0.0, false],
+			["315-otimizacao-panoramica-noite.png", Vector2(0, 1), 52.0, Vector2(1, 1), 0.0, true],
+			["316-otimizacao-frente34-dia.png", Vector2(0, 2), 20.0, Vector2(1, 1), 1.0, false],
+			["317-otimizacao-costas34-noite.png", Vector2(0, 2), 20.0, Vector2(-1, -1), 1.0, true],
+			["318-otimizacao-perfil-noite.png", Vector2(16, 13), 20.0, Vector2(1, 0.01), 1.0, true],
+		]
+		for v_o in vistas_o:
+			_definir_noite(bool(v_o[5]))
+			var centro_o: Vector2 = v_o[1]
+			var dir_o: Vector2 = v_o[3]
+			var alvo_o := Vector3(centro_o.x, float(v_o[4]), centro_o.y)
+			var cam_o := alvo_o + Vector3(dir_o.x * 34.0, 32.0, dir_o.y * 34.0)
+			await _capturar(String(v_o[0]), cam_o, alvo_o, float(v_o[2]))
+		_definir_noite(false)
+		var espaco_o := get_world_3d().direct_space_state
+		var raio_cerca := PhysicsRayQueryParameters3D.create(Vector3(20.8, 1.0, -10.0), Vector3(20.8, 1.0, -5.0))
+		var raio_entrada := PhysicsRayQueryParameters3D.create(Vector3(12.0, 1.0, -4.5), Vector3(17.0, 1.0, -4.5))
+		var cerca_ok := not espaco_o.intersect_ray(raio_cerca).is_empty()
+		var entrada_ok := espaco_o.intersect_ray(raio_entrada).is_empty()
+		await RenderingServer.frame_post_draw
+		var draw_o := int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+		var prim_o := int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME))
+		var fps_o := Engine.get_frames_per_second()
+		print("OTIMIZACAO multimesh=", arvores_multimesh_info, " cerca_box=", cerca_ok, " entrada_livre=", entrada_ok, " draw=", draw_o, " prim=", prim_o, " fps_vm=", fps_o, " tris=", malhas["triangulos"], " nos=", malhas["nos_desenho"], " setor=", malhas["setor_visivel_pior"], " colisores=", malhas["colisores"], " checks=", checks.size(), " falhas=", falhas)
+		get_tree().quit(1 if falhas > 0 or not cerca_ok or not entrada_ok else 0)
 		return
 	if "--exterior" in OS.get_cmdline_user_args():
 		# Auditoria exterior 2026-12-21: os quatro lados dos

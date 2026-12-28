@@ -17,6 +17,8 @@ void vertex() {
 
 void fragment() {
 	ALBEDO = COLOR.rgb;
+	ALPHA = 1.0;
+	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	ROUGHNESS = 0.92;
 	SPECULAR = 0.10;
 }

@@ -415,3 +415,49 @@ voo, caminhada no chão, reação sem dano, espera em
 interior, fill de noite, draw calls delta 16), acesso
 70/70, capturas locais 308-313 (`--corvo`). VM/Xvfb não
 é prova no S24.
+
+## Cidadãos comuns com variantes (2026-12-28, ordem do Marcelo)
+
+Protagonista Camponês da prévia isolada integrado como
+**cidadãos comuns do vilarejo com variantes** — Nino
+continua protagonista; os 7 NPCs + Mercador + Corvo
+intactos. Asset como está em
+`modelos/cidadao_campones.glb.b64.txt` (sha256 GLB
+`f7c674ed…`, include_filter `*.b64.txt`; GLB/atlas/emissivo
+locais em `modelos/` como fonte), 7 superfícies, 1 material
+por variante, 1.080 tris cada, clips idle/caminhada em uso
+(ataque/dano/morte sem uso), Nearest com mipmaps, alpha
+cutout binário, amuleto âmbar emissivo partilhado. Sistema
+separável em `scripts/cidadaos_vilarejo.gd` (gancho mínimo
+em `vilarejo_medieval.gd`); atlas por variante gerado por
+`tools/gerar_atlas_cidadaos.py` (recolor por tile
+preservando luminância) e carregado como
+`modelos/cidadao_campones_atlas_<nome>.png.b64.txt`.
+
+Quatro moradores, pessoas distintas: **Raimundo** (casa
+camponesa norte, escala 0,96, com alforje, cores originais
+linho/ardósia), **Anselmo** (casa de artesão norte, 0,93,
+sem alforje, túnica verde-musgo/terracota, cabelo preto),
+**Baltazar** (casa burguesa sudoeste, 0,91, com alforje,
+túnica azul/couro, lenço vermelho escuro, cabelo grisalho)
+e **Lourenço** (casa camponesa sul, 0,98, sem alforje,
+túnica mostarda/verde escuro, cabelo ruivo). Foice e lenço
+estão fundidos no GLB (braço/tronco) e não saem sem
+reconstrução; alforje é nó próprio e varia. Rotinas
+distintas derivadas do relógio (função pura de
+`ciclo_hora`, sem chave nova de save v4): saem de casa de
+manhã, cumprem postos em mercado/praça/forja/lago/taberna
+com rotas amostradas livres, recolhem à noite em casa
+(invisíveis, sem prompt). Diálogo curto por morador no
+painel partilhado (MedievalSharp/Alegreya, Fechar/Sair sem
+custo), sem comércio, preços ou objetivos. Orçamento do
+pior setor: taberna/catedral 60→61,8 mil, Rui/ferreiro
+61,5/62,4→63,6 mil tris (máx. 2 cidadãos × 1.080 tris no
+setor da forja, amostrado). Auditoria vila+cidadãos
+157/157 VM/Xvfb (`--cidadaos`: variantes, rotinas
+manhã/meio-dia/tarde/entardecer/noite, rotas/colisão
+amostradas, diálogo dos 4 sem cobrar, save derivado, noite
+recolhidos, draw calls), `--rapido` 147/147, acesso mapa
+70/70, Mercador 155/155, Corvo 156/156, capturas locais
+320-327. VM/Xvfb não é prova no S24; sem APK/ZIP nesta
+etapa.

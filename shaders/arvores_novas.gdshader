@@ -1,7 +1,7 @@
 shader_type spatial;
 render_mode diffuse_lambert_wrap, specular_schlick_ggx, cull_disabled;
 
-uniform sampler2D atlas : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D atlas : source_color, filter_nearest_mipmap, repeat_disable;
 uniform float rim_noite : hint_range(0.0, 1.0) = 0.0;
 uniform float vento = 1.0;
 uniform vec3 tinta : source_color = vec3(1.0);
@@ -24,13 +24,17 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 tex = texture(atlas, UV).rgb;
+	vec2 uv32 = (floor(UV * 128.0) + 0.5) / 128.0;
+	vec4 texel = texture(atlas, uv32);
+	vec3 tex = texel.rgb;
+	ALPHA = texel.a;
+	ALPHA_SCISSOR_THRESHOLD = 0.5;
 
 	// Relevo falso por gradiente do atlas (correção 2026-12-20):
 	// junta/canal/crista ganham luz e sombra sem custo de malha.
 	float lum_c = dot(tex, vec3(0.35, 0.50, 0.15));
-	float lum_x = dot(texture(atlas, UV + vec2(0.0016, 0.0)).rgb, vec3(0.35, 0.50, 0.15));
-	float lum_y = dot(texture(atlas, UV + vec2(0.0, 0.0016)).rgb, vec3(0.35, 0.50, 0.15));
+	float lum_x = dot(texture(atlas, uv32 + vec2(0.0078125, 0.0)).rgb, vec3(0.35, 0.50, 0.15));
+	float lum_y = dot(texture(atlas, uv32 + vec2(0.0, 0.0078125)).rgb, vec3(0.35, 0.50, 0.15));
 	tex = clamp((tex - 0.5) * 1.14 + 0.5, 0.0, 1.0);
 	tex *= clamp(1.0 + ((lum_c - lum_x) + (lum_c - lum_y)) * 2.0, 0.78, 1.24);
 	ALBEDO = tex * cor_vertice.rgb * tinta;

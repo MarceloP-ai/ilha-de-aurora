@@ -6,7 +6,7 @@ render_mode diffuse_lambert_wrap, specular_schlick_ggx, cull_disabled;
 // UV ja aponta para dentro da celula do destino (inset anti-sangramento).
 // UV2.x: destino. UV2.y: peso do vento. COLOR.rgb: variacao por cluster.
 // COLOR.a: AO assado por vertice (base/junta fechados, centro aberto).
-uniform sampler2D atlas : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D atlas : source_color, filter_nearest_mipmap, repeat_disable;
 uniform float wind_amplitude = 0.018;
 uniform float rim_forca = 0.08;
 uniform vec3 tinta : source_color = vec3(1.0);
@@ -27,7 +27,11 @@ void vertex() {
 }
 
 void fragment() {
-	vec3 pintado = texture(atlas, UV).rgb;
+	vec2 uv32 = (floor(UV * vec2(128.0, 64.0)) + 0.5) / vec2(128.0, 64.0);
+	vec4 texel = texture(atlas, uv32);
+	vec3 pintado = texel.rgb;
+	ALPHA = texel.a;
+	ALPHA_SCISSOR_THRESHOLD = 0.5;
 	vec3 variacao = mix(vec3(0.86), vec3(1.10), cor_vertice.rgb);
 	ALBEDO = pintado * variacao * cor_vertice.a * tinta;
 	ROUGHNESS = 0.92;
