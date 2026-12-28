@@ -161,8 +161,11 @@ static func dados_lod(variante: String = "A_carvalho") -> Dictionary:
 		var raios := Vector3(raio_copa * 0.94, altura_t * 0.24,
 				raio_copa * 0.94)
 		_nucleo_copa(cb, centro_copa, raios * 0.98, cel_folha)
-		_copa(cb, centro_copa, raios, 96, cel_folha, rng,
-				Color(1, 1, 1), 1.04)
+		# Ajustes finos 2026-12-28: 150 cartas menores em vez
+		# de 96 grandes (lia fragmentado no anel distante);
+		# ainda ~45% dos tris da malha cheia.
+		_copa(cb, centro_copa, raios, 150, cel_folha, rng,
+				Color(1, 1, 1), 0.82)
 	var mesh := cb.construir_mesh()
 	var d := {"mesh": mesh, "tris": cb.triangulos(), "variante": variante}
 	_cache[chave] = d

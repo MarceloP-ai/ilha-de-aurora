@@ -22,3 +22,27 @@ Aplicado localmente, sem APK e sem push.
 - Capturas 314–319 em `capturas/`.
 - FPS/draw da câmera de jogo medidos em VM/Xvfb llvmpipe; não é prova no S24.
 - Perfil VM no portão sul (câmera de jogo): draw calls médios 811, primitivas médias 244.691; FPS VM 0,8 em llvmpipe não representa o S24.
+
+## Ajustes finos 2026-12-28 (foco mobile)
+- Borda de corte do diorama: shader `shaders/base_diorama.gdshader`
+  nas mesmas 6 caixas/1 material (zero draw calls novos):
+  estratificacao de rocha em 2 niveis com fronteira ondulada e
+  tercio inferior escurecendo para assentar o bloco.
+- Nevoa atmosferica suave em jogo real: fog de profundidade
+  (inicio 40 m dia / 33 m noite, fim 132/108 m) + veu de altura
+  leve junto ao chao, sem volumetrica; praca/mercado na camara
+  de jogo nao lavam, muralhas/montanhas assentam.
+- Overdraw das copas alem da muralha medido (`--ajustes-finos`):
+  anel de 100 arvores, sobreposicao media de copa 1,86 (atras da
+  catedral 40 arvores/1,80; canto direito 11/2,21). Otimizacao:
+  o MultiMesh tinha perdido a troca perto/LOD; restaurada com
+  dois MultiMesh por grupo e visibility_range de 44 m (so um
+  desenha por grupo, draw calls iguais). LOD com 150 cartas
+  menores: 700 tris contra 892-1.676 da malha cheia.
+- Contraste dos cidadaos: amuleto ambar com emissao 1,35 em
+  todas as variantes (GLB traz 1,0), identidade intacta.
+- Monitorar na prova real no Galaxy S24: frame time medio/p99
+  com a camara de jogo virada para a catedral (copas do norte em
+  LOD) e para o canto direito (NE), 15-20 min termico, e se a
+  troca perto/LOD a 44 m por setor nao le pop-in. VM/Xvfb nao
+  e prova no aparelho.

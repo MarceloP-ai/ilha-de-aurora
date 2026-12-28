@@ -1301,16 +1301,24 @@ func _terreno() -> void:
 	# Base da maquete rebaixada: o topo antigo (-1,0 m) preenchia
 	# a bacia do lago como fundo plano. Agora o topo fica abaixo
 	# do fundo do lago (-3,05 m) e a lateral é saia perimetral.
+	# Ajustes finos 2026-12-28: borda de corte com estratificacao
+	# de rocha + tercio inferior escuro via shader em espaco de
+	# mundo (shaders/base_diorama.gdshader), mesmas 6 caixas e
+	# 1 material partilhado: zero draw calls novos.
+	var mat_base_diorama := ShaderMaterial.new()
+	mat_base_diorama.shader = preload("res://shaders/base_diorama.gdshader")
+	mat_base_diorama.set_shader_parameter("detalhe",
+		_textura_procedural("chao"))
 	_caixa(self, "BaseMaquete", Vector3(0, -4.75, 0), Vector3(73.4, 3.4, 73.4),
-		_mat_textura("chao", 0.55, Color(0.60, 0.48, 0.36)), 0.0, false)
+		mat_base_diorama, 0.0, false)
 	_caixa(self, "FrisaBase", Vector3(0, -3.19, 0), Vector3(74.0, 0.28, 74.0),
-		_mat_textura("chao", 0.55, Color(0.74, 0.60, 0.44)), 0.0, false)
+		mat_base_diorama, 0.0, false)
 	for saia in [[Vector3(0, -1.35, 36.55), Vector3(73.4, 3.4, 0.5)],
 			[Vector3(0, -1.35, -36.55), Vector3(73.4, 3.4, 0.5)],
 			[Vector3(36.55, -1.35, 0), Vector3(0.5, 3.4, 73.4)],
 			[Vector3(-36.55, -1.35, 0), Vector3(0.5, 3.4, 73.4)]]:
 		_caixa(self, "SaiaBase", saia[0], saia[1],
-			_mat_textura("chao", 0.55, Color(0.64, 0.52, 0.39)), 0.0, false)
+			mat_base_diorama, 0.0, false)
 	for i in 22:
 		var ang := TAU * float(i) / 22.0 + _hash2(i, 7.0) * 0.16
 		var r := 92.0 + _hash2(i, 3.0) * 26.0
@@ -4281,6 +4289,31 @@ func _obstaculo(p: Vector2, raio: float) -> void:
 	obstaculos.append([p, raio])
 
 
+func _nevoa_aplicar(f: float, quente: float) -> void:
+	# Ajustes finos 2026-12-28: nevoa atmosferica suave em jogo
+	# real (antes so densidade exponencial 0,0007, invisivel).
+	# Profundidade: comeca alem da praca/mercado na camara de
+	# jogo (~29 m ao alvo), assenta na base das muralhas e nas
+	# montanhas distantes sem lavar a cena; altura: veu leve
+	# junto ao chao. Sem volumetrica: custo mobile desprezivel.
+	# f = fator noite 0..1, quente = entardecer/amanhecer 0..1.
+	ambiente.fog_enabled = true
+	ambiente.fog_mode = Environment.FOG_MODE_DEPTH
+	ambiente.fog_depth_begin = lerpf(40.0, 33.0, f) - quente * 4.0
+	ambiente.fog_depth_end = lerpf(132.0, 108.0, f) - quente * 10.0
+	ambiente.fog_depth_curve = 1.15
+	ambiente.fog_height = 2.2
+	ambiente.fog_height_density = lerpf(0.0015, 0.0035, f) \
+		+ quente * 0.001
+	ambiente.fog_sun_scatter = 0.25 + quente * 0.35
+	ambiente.fog_light_color = Color(0.72, 0.84, 0.92).lerp(
+		Color(0.08, 0.15, 0.28), f).lerp(
+		Color(0.92, 0.62, 0.44), quente * 0.4)
+	ambiente.fog_light_energy = lerpf(0.92, 0.80, f)
+	ambiente.fog_density = 0.0007 + 0.0003 * quente * (1.0 - f) \
+		+ 0.0002 * f
+
+
 func _ambiente_e_luz() -> void:
 	ceu_mat = ProceduralSkyMaterial.new()
 	ceu_mat.sky_top_color = Color(0.30, 0.55, 0.85)
@@ -4300,9 +4333,7 @@ func _ambiente_e_luz() -> void:
 	ambiente.adjustment_contrast = 1.09
 	ambiente.adjustment_saturation = 1.10
 	ambiente.tonemap_mode = Environment.TONE_MAPPER_AGX
-	ambiente.fog_enabled = true
-	ambiente.fog_light_color = Color(0.72, 0.84, 0.92)
-	ambiente.fog_density = 0.0007
+	_nevoa_aplicar(0.0, 0.0)
 	var mundo := WorldEnvironment.new()
 	mundo.environment = ambiente
 	add_child(mundo)
@@ -4669,27 +4700,50 @@ func _arvores_multimesh() -> void:
 		var nos: Array = grupo["nos"]
 		var setor: Vector2i = grupo["setor"]
 		var centro := Vector3(-30.0 + setor.x * 12.0, 0.0, -30.0 + setor.y * 12.0)
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = Arvores.dados(String(grupo["variante"]))["mesh"]
-		mm.instance_count = nos.size()
+		# Ajustes finos 2026-12-28 (overdraw alpha cutout): o
+		# MultiMesh tinha perdido a troca perto/LOD das arvores
+		# individuais e desenhava a malha cheia (548-1.676 tris)
+		# tambem no anel distante, onde as copas de ~4,7 m se
+		# sobrepoem com espacamento minimo de 2,14 m. Dois
+		# MultiMesh por grupo com visibility_range (mesmo limiar
+		# de 44 m do desenho original): perto malha cheia, longe
+		# LOD com ~1/3 dos tris e a mesma massa de copa. So um
+		# dos dois desenha por grupo, draw calls iguais.
+		var transformacoes: Array = []
 		for i in nos.size():
 			var no: Node3D = nos[i]
 			var tr := no.global_transform
 			tr.origin -= centro
-			mm.set_instance_transform(i, tr)
+			transformacoes.append(tr)
 			for filho in no.get_children():
 				if filho is MeshInstance3D:
 					(filho as MeshInstance3D).visible = false
 			instancias += 1
-		var mmi := MultiMeshInstance3D.new()
-		mmi.name = "ArvoresMultiMesh_" + chave.replace("|", "_")
-		mmi.multimesh = mm
-		mmi.material_override = Arvores.material()
-		mmi.position = centro
-		mmi.custom_aabb = AABB(Vector3(-9.0, -2.0, -9.0), Vector3(18.0, 14.0, 18.0))
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		add_child(mmi)
+		for nivel in 2:
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = Arvores.dados(String(grupo["variante"]))["mesh"] \
+				if nivel == 0 else \
+				Arvores.dados_lod(String(grupo["variante"]))["mesh"]
+			mm.instance_count = nos.size()
+			for i in nos.size():
+				mm.set_instance_transform(i, transformacoes[i])
+			var mmi := MultiMeshInstance3D.new()
+			mmi.name = "ArvoresMultiMesh_" + chave.replace("|", "_") \
+				+ ("_LOD" if nivel == 1 else "")
+			mmi.multimesh = mm
+			mmi.material_override = Arvores.material()
+			mmi.position = centro
+			mmi.custom_aabb = AABB(Vector3(-9.0, -2.0, -9.0), Vector3(18.0, 14.0, 18.0))
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			if nivel == 0:
+				mmi.visibility_range_end = Arvores.LOD_DISTANCIA
+			else:
+				mmi.visibility_range_begin = Arvores.LOD_DISTANCIA
+				mmi.visibility_range_end = 150.0
+			mmi.visibility_range_fade_mode = \
+				GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
+			add_child(mmi)
 	arvores_multimesh_info = {"grupos": grupos.size(), "instancias": instancias}
 	_contar("arvores_multimesh_grupos", grupos.size())
 	_contar("arvores_multimesh_instancias", instancias)
@@ -24607,7 +24661,10 @@ func _contar_triangulos_no(no: Node) -> int:
 			total += mi.mesh.get_faces().size() / 3
 	if no is MultiMeshInstance3D:
 		var mmi := no as MultiMeshInstance3D
-		if mmi.multimesh != null and mmi.multimesh.mesh != null:
+		# LOD de arvores (visibility_range_begin): so um nivel
+		# desenha de cada vez; contar o cheio como pior caso.
+		if mmi.multimesh != null and mmi.multimesh.mesh != null \
+				and mmi.visibility_range_begin <= 0.0:
 			total += mmi.multimesh.mesh.get_faces().size() / 3 \
 				* mmi.multimesh.instance_count
 	for filho in no.get_children():
@@ -27798,11 +27855,7 @@ func _ciclo_aplicar_visual() -> void:
 	# chave quente moldar; noite fria 0,44 sem lavar a cena.
 	ambiente.ambient_light_energy = lerpf(0.42, 0.44, f) \
 		- 0.07 * quente * (1.0 - f * 0.35)
-	ambiente.fog_density = 0.0007 + 0.0003 * quente * (1.0 - f) \
-		+ 0.0002 * f
-	ambiente.fog_light_color = Color(0.72, 0.84, 0.92).lerp(
-		Color(0.08, 0.15, 0.28), f).lerp(
-		Color(0.92, 0.62, 0.44), quente * 0.4)
+	_nevoa_aplicar(f, quente)
 	sol.light_color = Color(1.0, 0.95, 0.84).lerp(
 		Color(0.62, 0.76, 1.0), f).lerp(
 		Color(1.0, 0.55, 0.30), quente * 0.85)
@@ -27890,8 +27943,7 @@ func _definir_noite(noite: bool) -> void:
 		ceu_mat.ground_horizon_color = Color(0.08, 0.14, 0.24)
 		ambiente.ambient_light_color = Color(0.24, 0.36, 0.62)
 		ambiente.ambient_light_energy = 0.44
-		ambiente.fog_light_color = Color(0.06, 0.12, 0.24)
-		ambiente.fog_density = 0.0009
+		_nevoa_aplicar(1.0, 0.0)
 		sol.light_color = Color(0.62, 0.76, 1.0)
 		sol.light_energy = 0.36
 		sol.shadow_opacity = 0.82
@@ -27907,8 +27959,7 @@ func _definir_noite(noite: bool) -> void:
 		ambiente.adjustment_brightness = 1.03
 		ambiente.adjustment_contrast = 1.09
 		ambiente.adjustment_saturation = 1.10
-		ambiente.fog_light_color = Color(0.72, 0.84, 0.92)
-		ambiente.fog_density = 0.0007
+		_nevoa_aplicar(0.0, 0.0)
 		sol.light_color = Color(1.0, 0.95, 0.84)
 		sol.light_energy = 1.28
 		sol.shadow_opacity = 0.74
@@ -28054,6 +28105,17 @@ func _contar_malhas() -> Dictionary:
 			var mmi := no as MultiMeshInstance3D
 			if mmi.multimesh == null or mmi.multimesh.mesh == null \
 					or not mmi.is_visible_in_tree():
+				continue
+			if mmi.visibility_range_begin > 0.0:
+				# LOD das arvores: conta a parte, como o LOD
+				# de MeshInstance3D acima; tris = pior caso.
+				nos_lod += 1
+				var id_lod_mm := mmi.multimesh.mesh.get_instance_id()
+				if not cache.has(id_lod_mm):
+					cache[id_lod_mm] = \
+						mmi.multimesh.mesh.get_faces().size() / 3
+				tris_lod += int(cache[id_lod_mm]) \
+					* mmi.multimesh.instance_count
 				continue
 			nos += 1
 			var id_mm := mmi.multimesh.mesh.get_instance_id()
@@ -29506,7 +29568,7 @@ func _ready() -> void:
 	for a in ["--auditar", "--capturar", "--rapido", "--rui-noite",
 			"--animacoes", "--vitrais", "--sinos", "--varredura", "--dono-taberna",
 			"--fonte", "--praca", "--casas", "--exterior", "--pesca", "--peixes", "--dono-mercado",
-		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico", "--dialogo-treino", "--banner", "--treino", "--hud", "--moinho-agua", "--guarda", "--mercador-viajante", "--corvo", "--otimizacao", "--cidadaos"]:
+		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico", "--dialogo-treino", "--banner", "--treino", "--hud", "--moinho-agua", "--guarda", "--mercador-viajante", "--corvo", "--otimizacao", "--cidadaos", "--ajustes-finos"]:
 		if a in args:
 			auditoria = true
 	# --rapido do auditar_loading (CI) não é auditoria da vila:
@@ -29699,6 +29761,95 @@ func _ready() -> void:
 		var fps_o := Engine.get_frames_per_second()
 		print("OTIMIZACAO multimesh=", arvores_multimesh_info, " cerca_box=", cerca_ok, " entrada_livre=", entrada_ok, " draw=", draw_o, " prim=", prim_o, " fps_vm=", fps_o, " tris=", malhas["triangulos"], " nos=", malhas["nos_desenho"], " setor=", malhas["setor_visivel_pior"], " colisores=", malhas["colisores"], " checks=", checks.size(), " falhas=", falhas)
 		get_tree().quit(1 if falhas > 0 or not cerca_ok or not entrada_ok else 0)
+		return
+	if "--ajustes-finos" in OS.get_cmdline_user_args():
+		# Ajustes finos 2026-12-28: base estratificada, nevoa
+		# atmosferica, LOD das arvores (overdraw) e contraste
+		# dos cidadaos. Capturas + medicao; VM nao e S24.
+		zona_hud.visible = false
+		for rotulo_a in rotulos:
+			rotulo_a.visible = false
+		fita_caminho.visible = false
+		_zona_reiniciar_estado()
+		_zona_teleportar(Vector2(0, 27.5), Vector2(0, -1))
+		# Overdraw estimado das copas: discos de copa projetados
+		# (raio do AABB x escala) e sobreposicao par a par nas
+		# zonas atras da catedral (norte) e canto direito (NE/E).
+		var raios_copa := {"A_carvalho": 2.35, "B_pinheiro": 1.94,
+			"D_ipe": 2.16, "E_frutifera": 1.93, "F_outono": 2.13,
+			"H_muda": 1.39}
+		var zonas := {"catedral_norte": [0, 0.0], "canto_direito": [0, 0.0],
+			"anel_total": [0, 0.0]}
+		for i_a in arvores_registro.size():
+			var no_a: Node3D = arvores_registro[i_a]["no"]
+			var p_a := Vector2(no_a.position.x, no_a.position.z)
+			var r_a: float = float(raios_copa.get(
+				String(arvores_registro[i_a]["variante"]), 2.0)) \
+				* no_a.scale.x
+			for nome_z in zonas:
+				var dentro := false
+				if nome_z == "catedral_norte":
+					dentro = p_a.y < -19.0
+				elif nome_z == "canto_direito":
+					dentro = p_a.x > 21.0 and p_a.y < 6.0
+				else:
+					dentro = p_a.length() > 27.0
+				if not dentro:
+					continue
+				zonas[nome_z][0] += 1
+				for j_a in arvores_registro.size():
+					if j_a == i_a:
+						continue
+					var no_b: Node3D = arvores_registro[j_a]["no"]
+					var p_b := Vector2(no_b.position.x, no_b.position.z)
+					var r_b: float = float(raios_copa.get(
+						String(arvores_registro[j_a]["variante"]), 2.0)) \
+						* no_b.scale.x
+					var d_ab := p_a.distance_to(p_b)
+					if d_ab < r_a + r_b:
+						zonas[nome_z][1] += (r_a + r_b - d_ab) \
+							/ (2.0 * r_a)
+		for nome_z in zonas:
+			var n_z: int = zonas[nome_z][0]
+			print("OVERDRAW ", nome_z, " arvores=", n_z,
+				" sobreposicao_media_por_copa=",
+				"%.2f" % (float(zonas[nome_z][1]) / maxf(n_z, 1)))
+		var vistas_a := [
+			["330-ajustes-panoramica-dia.png", Vector2(0, 1), 60.0, Vector2(1, 1), 0.0, false, 10.0],
+			["331-ajustes-panoramica-noite.png", Vector2(0, 1), 60.0, Vector2(1, 1), 0.0, true, 21.5],
+			["332-ajustes-praca-jogo-dia.png", Vector2(0, 2), 17.0, Vector2(1, 1), 1.0, false, 10.0],
+			["333-ajustes-praca-jogo-entardecer.png", Vector2(0, 2), 17.0, Vector2(1, 1), 1.0, false, 18.1],
+		]
+		for v_a in vistas_a:
+			ciclo_hora = float(v_a[6])
+			if bool(v_a[5]):
+				_definir_noite(true)
+			else:
+				_definir_noite(false)
+				_ciclo_aplicar_visual()
+			cidadaos.sincronizar_todos()
+			var centro_a: Vector2 = v_a[1]
+			var dir_a: Vector2 = v_a[3]
+			var alvo_a := Vector3(centro_a.x, float(v_a[4]), centro_a.y)
+			var cam_a := alvo_a + Vector3(dir_a.x * 34.0, 32.0, dir_a.y * 34.0) \
+				if float(v_a[2]) > 30.0 else \
+				alvo_a + Vector3(dir_a.x * 17.0, 16.0, dir_a.y * 17.0)
+			await _capturar(String(v_a[0]), cam_a, alvo_a, float(v_a[2]))
+			await RenderingServer.frame_post_draw
+			print("AJUSTES ", v_a[0], " draw=",
+				Performance.get_monitor(
+					Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),
+				" prim=", Performance.get_monitor(
+					Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME),
+				" fog_inicio=", ambiente.fog_depth_begin,
+				" fog_fim=", ambiente.fog_depth_end)
+		_definir_noite(false)
+		print("AJUSTES FIM checks=", checks.size(), " falhas=", falhas,
+			" tris=", malhas["triangulos"], " nos=", malhas["nos_desenho"],
+			" nos_lod=", malhas["nos_lod"], " tris_lod=", malhas["tris_lod"],
+			" setor=", malhas["setor_visivel_pior"],
+			" multimesh=", arvores_multimesh_info)
+		get_tree().quit(1 if falhas > 0 else 0)
 		return
 	if "--exterior" in OS.get_cmdline_user_args():
 		# Auditoria exterior 2026-12-21: os quatro lados dos

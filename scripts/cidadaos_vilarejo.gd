@@ -345,16 +345,24 @@ func _criar_cidadao(def: Dictionary, bytes: PackedByteArray) -> void:
 					tris += idx.size() / 3
 					var mat := mi.mesh.surface_get_material(s)
 					if mat is BaseMaterial3D:
-						if textura_variante != null:
-							if material_variante == null:
-								material_variante = \
-									(mat as BaseMaterial3D) \
-									.duplicate() as BaseMaterial3D
+						# Ajustes finos 2026-12-28 (contraste no
+						# chao): material proprio em todas as
+						# variantes e amuleto ambar com emissao
+						# 1,35 (GLB traz 1,0) para o ponto focal
+						# nao se perder entre tendas listradas;
+						# identidade/cores intactas, 1 material.
+						if material_variante == null:
+							material_variante = \
+								(mat as BaseMaterial3D) \
+								.duplicate() as BaseMaterial3D
+							if textura_variante != null:
 								material_variante.albedo_texture = \
 									textura_variante
-							mi.set_surface_override_material(s,
-								material_variante)
-							mat = material_variante
+							material_variante \
+								.emission_energy_multiplier = 1.35
+						mi.set_surface_override_material(s,
+							material_variante)
+						mat = material_variante
 						materiais[mat.get_instance_id()] = true
 						(mat as BaseMaterial3D).texture_filter = \
 							BaseMaterial3D \
