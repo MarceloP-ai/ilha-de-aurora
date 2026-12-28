@@ -111,7 +111,7 @@ func get_phase_name() -> String:
 
 
 func get_dia() -> int:
-	return 0
+	return int(vila.ciclo_dia)
 
 
 func get_estacao_nome() -> String:
@@ -493,6 +493,8 @@ func _estado_vila() -> Dictionary:
 		"dir_x": vila.zona_jogador_dir.x,
 		"dir_z": vila.zona_jogador_dir.y,
 		"hora": vila.ciclo_hora,
+		"ciclo_dia": vila.ciclo_dia,
+		"viaj_conhecido": vila.viaj_conhecido,
 		"moedas": vila.zona_moedas,
 		"vida": vila.zona_vida,
 		"energia": vila.zona_energia,
@@ -532,6 +534,10 @@ func _aplicar_estado(d: Dictionary) -> void:
 	if vila.zona_jogador_dir.length() < 0.1:
 		vila.zona_jogador_dir = Vector2(0, -1)
 	vila.ciclo_hora = fmod(float(d.get("hora", 9.0)), 24.0)
+	# Save antigo sem contador de dias/mercador viajante:
+	# começa no dia 1 (dia de aparição) por conhecer.
+	vila.ciclo_dia = maxi(1, int(d.get("ciclo_dia", 1)))
+	vila.viaj_conhecido = bool(d.get("viaj_conhecido", false))
 	# Migração segura: objetivo antigo é ignorado/limpo;
 	# moedas, inventário e níveis abaixo são preservados.
 	vila.zona_objetivo = 7
@@ -628,6 +634,8 @@ func _aplicar_estado(d: Dictionary) -> void:
 		vila._merc_sincronizar_hora(true)
 	if vila.has_method("_inst_sincronizar_hora"):
 		vila._inst_sincronizar_hora(true)
+	if vila.has_method("_viaj_sincronizar"):
+		vila._viaj_sincronizar(true)
 	vila._zona_atualizar_hud()
 
 

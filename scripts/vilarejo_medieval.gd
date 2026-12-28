@@ -472,6 +472,7 @@ var zona_marcador_anel: MeshInstance3D
 var zona_marcador_feixe: MeshInstance3D
 var zona_espada: Node3D
 var zona_escudo: Node3D
+var zona_ferramenta_campones: Node3D
 var zona_toque_real_ok := false
 var zona_toque_detalhe := ""
 var zona_aviso_t := 0.0
@@ -6077,6 +6078,7 @@ func _process(delta: float) -> void:
 	_merc_process(delta)
 	_inst_process(delta)
 	_guarda_process(delta)
+	_viaj_process(delta)
 
 
 # Direções das ruas que convergem na praça (x, z): sul do
@@ -13502,6 +13504,9 @@ func _rui_avancar_rotina(delta: float) -> void:
 		ciclo_acelerar = false
 		_rui_definir_modo_dia()
 		ciclo_hora = 6.5
+		# Novo dia do jogo: alimenta a regra esporádica do
+		# Mercador Viajante (dias 1, 4, 7...).
+		ciclo_dia += 1
 		_rui_definir_tempo(0.35, true, 0.0)
 		if ciclo_alvo_noite:
 			_rui_iniciar_fecho()
@@ -19075,6 +19080,431 @@ func _guarda_opcao_dialogo(opcao: String) -> void:
 	_guarda_espelhar_azul()
 
 
+## Mercador Viajante — NPC esporádico (ordem do Marcelo,
+## 2026-12-27: "Vamos adicionar ao game base, coloque
+## animação e rotina e ele deve aparecer esporadicamente").
+## Asset travado/aprovado 9,2/10 da prévia isolada
+## (mercador-medieval/TRAVADO.md), GLB como está em
+## modelos/mercador_viajante.glb: 8 superfícies, 1 material,
+## 1.092 tris, clips idle/caminhada/aceno/dano/morte
+## (dano/morte não usados: sem combate), Nearest forçado na
+## cena como na prévia (o importador mapeia o sampler para
+## linear), alpha cutout binário e emissivo âmbar da
+## lanterna isolado no material do GLB.
+## Regra esporádica determinística: aparece nos dias
+## 1, 4, 7, 10... do jogo ((dia-1) % 3 == 0), ausente nos
+## outros dias e à noite. No dia de aparição entra pelo
+## portão sul às 08:00 caminhando pela rua até a praça,
+## fica entre dois pontos perto das barracas do lado oeste
+## (idle, aceno ocasional e deslocamentos curtos) e parte
+## às 17:30 de volta ao portão. Estado é função pura de
+## (ciclo_dia, ciclo_hora): carregar a meio do dia de
+## aparição já o encontra no ponto, sem pop-in.
+## Sem comércio/preços/itens novos, sem objetivo/missão:
+## só presença, rotina, animação e diálogo fechável.
+## Noite: o jogo já tem ambiente azulado 0,44 + luar frio
+## 0,36 (mais forte que o ambiente 0,30 + rim 0,55 da
+## prévia), por isso nenhuma luz extra é criada; a
+## lanterna lê pelo emissivo do próprio GLB.
+const VIAJ_ATIVO := true
+const VIAJ_CICLO_DIAS := 3
+const VIAJ_HORA_CHEGADA := 8.0
+const VIAJ_HORA_PARTIDA := 17.5
+# Velocidade coerente com o clip caminhada (1,0 s, pernas
+# ±12°, pivô a ~1,22 m do pé: passo ~0,51 m, 2 passos por
+# ciclo = ~1,0 m/s sem deslizar).
+const VIAJ_VEL := 1.0
+# Taxa do relógio de dia: 11 h de jogo em 180 s reais
+# (a mesma de _rui_process). Converte a rota em horas.
+const VIAJ_TAXA_HORA := 11.0 / 180.0
+const VIAJ_PONTO_A := Vector2(-2.6, 4.4)
+const VIAJ_PONTO_B := Vector2(-1.5, 8.7)
+const VIAJ_GIRO_A := 2.60  # virado para a fonte/rua sul
+const VIAJ_GIRO_B := 0.35  # virado para a rua do portão
+var viaj_rota: Array = [
+	Vector2(0.8, 31.5), Vector2(0.8, 26.0), Vector2(0.4, 20.0),
+	Vector2(-0.2, 14.0), Vector2(-0.9, 10.4), VIAJ_PONTO_B,
+	VIAJ_PONTO_A]
+var ciclo_dia := 1
+var viaj_no: Node3D
+var viaj_anim: AnimationPlayer
+var viaj_rotulo: Label3D
+var viaj_pos := VIAJ_PONTO_A
+var viaj_giro := VIAJ_GIRO_A
+var viaj_estado := "ausente"
+var viaj_conhecido := false
+var viaj_congelar := false
+var viaj_clip_atual := ""
+var viaj_aceno_t := 0.0
+var viaj_acenou_aproximacao := false
+var viaj_dia_visto := -1
+var viaj_hora_anterior := -1.0
+var viaj_info := {}
+
+
+func _viaj_dia_aparicao(dia: int) -> bool:
+	return dia >= 1 and (dia - 1) % VIAJ_CICLO_DIAS == 0
+
+
+func _viaj_rota_comprimento() -> float:
+	var total := 0.0
+	for i in range(viaj_rota.size() - 1):
+		total += (viaj_rota[i] as Vector2).distance_to(
+			viaj_rota[i + 1])
+	return total
+
+
+func _viaj_pos_na_rota(dist: float) -> Array:
+	# [posição, giro] a `dist` metros do portão pela rota.
+	var restante := clampf(dist, 0.0, _viaj_rota_comprimento())
+	for i in range(viaj_rota.size() - 1):
+		var a: Vector2 = viaj_rota[i]
+		var b: Vector2 = viaj_rota[i + 1]
+		var trecho := a.distance_to(b)
+		if restante <= trecho or i == viaj_rota.size() - 2:
+			var t := 0.0 if trecho <= 0.001 \
+				else clampf(restante / trecho, 0.0, 1.0)
+			var dir := b - a
+			return [a.lerp(b, t), atan2(dir.x, dir.y)]
+		restante -= trecho
+	return [VIAJ_PONTO_A, VIAJ_GIRO_A]
+
+
+func _viaj_estado_em(dia: int, hora: float) -> Dictionary:
+	# Estado puro de (dia, hora): chegada, praça, partida ou
+	# ausência. É o que torna load/auditoria determinísticos.
+	var ausente := {"presente": false, "estado": "ausente",
+		"pos": VIAJ_PONTO_A, "giro": VIAJ_GIRO_A,
+		"clip": "idle"}
+	if not VIAJ_ATIVO or not _viaj_dia_aparicao(dia):
+		return ausente
+	var h := fmod(hora, 24.0)
+	if h < 0.0:
+		h += 24.0
+	var dur_rota := _viaj_rota_comprimento() / VIAJ_VEL \
+		* VIAJ_TAXA_HORA
+	var fim_chegada := VIAJ_HORA_CHEGADA + dur_rota
+	var fim_partida := VIAJ_HORA_PARTIDA + dur_rota
+	if h < VIAJ_HORA_CHEGADA or h >= fim_partida:
+		return ausente
+	if h < fim_chegada:
+		var d := (h - VIAJ_HORA_CHEGADA) / VIAJ_TAXA_HORA \
+			* VIAJ_VEL
+		var pr := _viaj_pos_na_rota(d)
+		return {"presente": true, "estado": "chegando",
+			"pos": pr[0], "giro": pr[1], "clip": "caminhada"}
+	if h >= VIAJ_HORA_PARTIDA:
+		var d2 := _viaj_rota_comprimento() \
+			- (h - VIAJ_HORA_PARTIDA) / VIAJ_TAXA_HORA * VIAJ_VEL
+		var pr2 := _viaj_pos_na_rota(d2)
+		return {"presente": true, "estado": "partindo",
+			"pos": pr2[0], "giro": float(pr2[1]) + PI,
+			"clip": "caminhada"}
+	# Na praça: idle nos pontos A/B com deslocamentos
+	# curtos determinísticos entre eles (0,30 h ≈ 4,9 s
+	# reais para ~4,4 m a 1,0 m/s com margem).
+	var trechos := [
+		[fim_chegada, 11.0, VIAJ_PONTO_A, VIAJ_PONTO_A,
+			VIAJ_GIRO_A],
+		[11.0, 11.3, VIAJ_PONTO_A, VIAJ_PONTO_B, 0.0],
+		[11.3, 13.0, VIAJ_PONTO_B, VIAJ_PONTO_B,
+			VIAJ_GIRO_B],
+		[13.0, 13.3, VIAJ_PONTO_B, VIAJ_PONTO_A, 0.0],
+		[13.3, 15.0, VIAJ_PONTO_A, VIAJ_PONTO_A,
+			VIAJ_GIRO_A],
+		[15.0, 15.3, VIAJ_PONTO_A, VIAJ_PONTO_B, 0.0],
+		[15.3, 16.55, VIAJ_PONTO_B, VIAJ_PONTO_B,
+			VIAJ_GIRO_B],
+		[16.55, 16.85, VIAJ_PONTO_B, VIAJ_PONTO_A, 0.0],
+		[16.85, VIAJ_HORA_PARTIDA, VIAJ_PONTO_A,
+			VIAJ_PONTO_A, VIAJ_GIRO_B]]
+	for tr in trechos:
+		if h >= float(tr[0]) and h < float(tr[1]):
+			var pa: Vector2 = tr[2]
+			var pb: Vector2 = tr[3]
+			if pa == pb:
+				return {"presente": true,
+					"estado": "praca", "pos": pa,
+					"giro": float(tr[4]), "clip": "idle"}
+			var t := (h - float(tr[0])) \
+				/ (float(tr[1]) - float(tr[0]))
+			var dir := pb - pa
+			return {"presente": true, "estado": "praca",
+				"pos": pa.lerp(pb, t),
+				"giro": atan2(dir.x, dir.y),
+				"clip": "caminhada"}
+	return {"presente": true, "estado": "praca",
+		"pos": VIAJ_PONTO_A, "giro": VIAJ_GIRO_A,
+		"clip": "idle"}
+
+
+func _viaj_criar() -> void:
+	if not VIAJ_ATIVO or viaj_no != null:
+		return
+	# GLB travado em texto b64 (padrão do projeto para
+	# push/CI sem binário solto; include_filter *.b64.txt
+	# no preset Android). O .glb/atlas/emissivo ficam em
+	# modelos/ como fonte local idêntica (sha256 b387024e).
+	var arq_viaj := FileAccess.open(
+		"res://modelos/mercador_viajante.glb.b64.txt",
+		FileAccess.READ)
+	if arq_viaj == null:
+		push_error("mercador viajante: b64 nao encontrado")
+		return
+	var bytes := Marshalls.base64_to_raw(
+		arq_viaj.get_as_text().replace("\n", "").replace("\r", ""))
+	var doc := GLTFDocument.new()
+	var estado_gltf := GLTFState.new()
+	if doc.append_from_buffer(bytes, "", estado_gltf) != OK:
+		push_error("mercador viajante: GLB b64 invalido")
+		return
+	viaj_no = doc.generate_scene(estado_gltf) as Node3D
+	viaj_no.name = "MercadorViajante"
+	add_child(viaj_no)
+	# Nearest forçado como na prévia isolada; contagens do
+	# asset no jogo para a auditoria (superfícies/tris).
+	var superficies := 0
+	var tris := 0
+	var materiais := {}
+	var pilha: Array = [viaj_no]
+	while not pilha.is_empty():
+		var n: Node = pilha.pop_back()
+		for f in n.get_children():
+			pilha.append(f)
+		if n is AnimationPlayer:
+			viaj_anim = n as AnimationPlayer
+		if n is MeshInstance3D:
+			var mi := n as MeshInstance3D
+			if mi.mesh != null:
+				superficies += mi.mesh.get_surface_count()
+				for s in mi.mesh.get_surface_count():
+					var arr := mi.mesh.surface_get_arrays(s)
+					var idx: PackedInt32Array = \
+						arr[Mesh.ARRAY_INDEX]
+					tris += idx.size() / 3
+					var mat := mi.mesh.surface_get_material(s)
+					if mat is BaseMaterial3D:
+						materiais[mat.get_instance_id()] = true
+						(mat as BaseMaterial3D).texture_filter = \
+							BaseMaterial3D \
+							.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	viaj_info = {"superficies": superficies, "tris": tris,
+		"materiais": materiais.size()}
+	# Colisão física coerente com o círculo 2D do movimento.
+	var corpo := StaticBody3D.new()
+	corpo.name = "ColisaoMercadorViajante"
+	corpo.collision_layer = 4
+	corpo.collision_mask = 0
+	var forma := CollisionShape3D.new()
+	var capsula := CapsuleShape3D.new()
+	capsula.radius = 0.42
+	capsula.height = 2.45
+	forma.shape = capsula
+	forma.position = Vector3(0, 1.28, 0)
+	corpo.add_child(forma)
+	viaj_no.add_child(corpo)
+	viaj_rotulo = Label3D.new()
+	viaj_rotulo.name = "RotuloMercadorViajante"
+	viaj_rotulo.text = "Mercador viajante"
+	viaj_rotulo.position = Vector3(0, 3.22, 0)
+	viaj_rotulo.font_size = 64
+	viaj_rotulo.pixel_size = 0.0038
+	viaj_rotulo.modulate = Color(1.0, 0.92, 0.68)
+	viaj_rotulo.outline_size = 22
+	viaj_rotulo.outline_modulate = Color(0.08, 0.06, 0.04)
+	viaj_rotulo.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	viaj_rotulo.font = FontesLume.titulo()
+	viaj_rotulo.visible = false
+	viaj_no.add_child(viaj_rotulo)
+	_contar("npc_mercador_viajante")
+	_viaj_sincronizar(true)
+	print("VIAJANTE superficies=%d materiais=%d tris=%d" % [
+		superficies, materiais.size(), tris])
+
+
+func _viaj_tocar(clip: String, velocidade := 1.0) -> void:
+	if viaj_anim == null:
+		return
+	viaj_anim.speed_scale = velocidade
+	if viaj_clip_atual == clip \
+			and viaj_anim.is_playing():
+		return
+	viaj_clip_atual = clip
+	# Blend curto: sem salto de pose entre idle/caminhada/
+	# aceno (trilhas baseline preservadas no import).
+	viaj_anim.play(clip, 0.22)
+
+
+func _viaj_sincronizar(snap := false) -> void:
+	# Aplica o estado de (ciclo_dia, ciclo_hora) já, sem
+	# animar a transição: load e auditoria usam snap.
+	if viaj_no == null:
+		return
+	var est := _viaj_estado_em(ciclo_dia, ciclo_hora)
+	viaj_estado = String(est["estado"])
+	viaj_pos = est["pos"]
+	viaj_giro = float(est["giro"])
+	viaj_no.visible = bool(est["presente"])
+	viaj_no.position = Vector3(viaj_pos.x,
+		_solo(viaj_pos), viaj_pos.y)
+	viaj_no.rotation.y = viaj_giro
+	if viaj_no.visible:
+		_viaj_tocar(String(est["clip"]))
+	if snap:
+		viaj_hora_anterior = ciclo_hora
+		viaj_dia_visto = ciclo_dia
+
+
+func _viaj_prompt_ok() -> bool:
+	if not VIAJ_ATIVO or viaj_no == null \
+			or not viaj_no.visible or zona_modo != "":
+		return false
+	if cat_dentro or tab_dentro or fer_dentro:
+		return false
+	return zona_jogador_pos.distance_to(viaj_pos) <= 2.7
+
+
+func _viaj_process(delta: float) -> void:
+	if viaj_no == null or viaj_congelar:
+		return
+	if ciclo_dia != viaj_dia_visto:
+		# Novo dia: aceno de aproximação pode repetir.
+		viaj_dia_visto = ciclo_dia
+		viaj_acenou_aproximacao = false
+	var est := _viaj_estado_em(ciclo_dia, ciclo_hora)
+	var presente := bool(est["presente"])
+	viaj_estado = String(est["estado"])
+	# Velocidade do clip segue a taxa real do relógio:
+	# diálogo que pausa a hora pausa também o passo, sem
+	# deslizar no lugar.
+	var velocidade := 1.0
+	if delta > 0.0 and viaj_hora_anterior >= 0.0:
+		var dh := ciclo_hora - viaj_hora_anterior
+		if dh < -12.0:
+			dh += 24.0
+		velocidade = clampf(
+			(dh / delta) / VIAJ_TAXA_HORA, 0.0, 2.5)
+	viaj_hora_anterior = ciclo_hora
+	if not presente:
+		viaj_no.visible = false
+		if viaj_rotulo != null:
+			viaj_rotulo.visible = false
+		return
+	viaj_no.visible = true
+	viaj_pos = est["pos"]
+	var giro_alvo := float(est["giro"])
+	var em_dialogo := zona_modo == "dialogo" \
+		and zona_dialogo_id == "mercador_viajante"
+	var para_nino := zona_jogador_pos - viaj_pos
+	var distancia := para_nino.length()
+	if em_dialogo or (String(est["clip"]) == "idle" \
+			and distancia < 4.0 and distancia > 0.05):
+		giro_alvo = atan2(para_nino.x, para_nino.y)
+	viaj_giro = lerp_angle(viaj_giro, giro_alvo,
+		clampf(delta * 5.0, 0.0, 1.0))
+	viaj_no.position = Vector3(viaj_pos.x,
+		_solo(viaj_pos), viaj_pos.y)
+	viaj_no.rotation.y = viaj_giro
+	if viaj_aceno_t > 0.0:
+		viaj_aceno_t = maxf(0.0, viaj_aceno_t - delta)
+		_viaj_tocar("aceno", 1.0)
+	elif em_dialogo:
+		_viaj_tocar("idle", 1.0)
+	else:
+		_viaj_tocar(String(est["clip"]),
+			maxf(velocidade, 0.0) \
+				if String(est["clip"]) == "caminhada" \
+				else 1.0)
+	# Aceno ocasional na praça e na primeira aproximação.
+	if viaj_estado == "praca" and not em_dialogo:
+		for marca in [10.2, 12.0, 14.2, 16.2]:
+			if absf(fmod(ciclo_hora, 24.0) - marca) < 0.02 \
+					and viaj_aceno_t <= 0.0:
+				viaj_aceno_t = 1.6
+		if distancia < 6.0 \
+				and not viaj_acenou_aproximacao:
+			viaj_acenou_aproximacao = true
+			viaj_aceno_t = 1.6
+	if viaj_rotulo != null:
+		viaj_rotulo.visible = distancia <= 4.4 \
+			and not cat_dentro and not tab_dentro \
+			and not fer_dentro
+
+
+func _viaj_atualizar_opcoes() -> void:
+	if zona_botoes_dialogo.size() < 5:
+		return
+	var textos := ["De onde você vem?",
+		"Fica até quando?", "O que traz na mochila?",
+		"Cumprimentar", "Despedir-se"]
+	for i in 5:
+		var b := zona_botoes_dialogo[i] as Button
+		b.visible = true
+		b.disabled = false
+		b.text = textos[i]
+
+
+func _viaj_abrir_dialogo() -> void:
+	if not VIAJ_ATIVO or viaj_no == null \
+			or not viaj_no.visible \
+			or zona_painel_dialogo == null:
+		return
+	var primeira_vez := not viaj_conhecido
+	viaj_conhecido = true
+	viaj_aceno_t = 1.6
+	zona_modo = "dialogo"
+	zona_dialogo_id = "mercador_viajante"
+	zona_npc_ativo = "mercador_viajante"
+	zona_loja_id = ""
+	zona_rotulo_dialogo_nome.text = "Mercador viajante"
+	if primeira_vez:
+		zona_rotulo_dialogo_texto.text = "Saúde, Nino! Venho de longe, pela estrada do sul, com a mochila cheia de histórias. Fico só hoje na praça; ao entardecer sigo caminho e volto daqui a uns dias."
+	elif viaj_estado == "partindo":
+		zona_rotulo_dialogo_texto.text = "Já vou de partida, Nino. A estrada chama antes da noite. Daqui a uns dias passo outra vez pelo portão."
+	else:
+		zona_rotulo_dialogo_texto.text = "Outra vez por aqui, Nino. Hoje a praça é o meu posto; amanhã, quem sabe onde acordo."
+	zona_painel_dialogo.anchor_top = 0.205
+	zona_painel_dialogo.visible = true
+	if zona_painel_loja != null:
+		zona_painel_loja.visible = false
+	if zona_botao_interagir != null:
+		zona_botao_interagir.visible = false
+	_viaj_atualizar_opcoes()
+	_zona_atualizar_hud()
+
+
+func _viaj_fechar_dialogo() -> void:
+	zona_modo = ""
+	zona_dialogo_id = ""
+	zona_npc_ativo = ""
+	if zona_painel_dialogo != null:
+		zona_painel_dialogo.visible = false
+		zona_painel_dialogo.anchor_top = 0.555
+	_zona_atualizar_interacao()
+	_zona_atualizar_hud()
+
+
+func _viaj_opcao_dialogo(opcao: String) -> void:
+	if zona_modo != "dialogo" \
+			or zona_dialogo_id != "mercador_viajante":
+		return
+	match opcao:
+		"origem":
+			zona_rotulo_dialogo_texto.text = "De vilas além das colinas, onde a estrada vira trilho. Cada portão tem um cheiro: este cheira a pão quente e forja acesa."
+		"ate_quando":
+			zona_rotulo_dialogo_texto.text = "Só hoje, até o entardecer. Depois sigo pela estrada do sul e só volto daqui a uns dias — mercador viajante não cria raiz."
+		"mochila":
+			zona_rotulo_dialogo_texto.text = "Rolinhos de tecido, odre, lanterna e o que a estrada me deu pelo caminho. Hoje não vendo nada, Nino: só descanso as pernas e ouço a praça."
+		"cumprimentar":
+			viaj_aceno_t = 1.6
+			zona_rotulo_dialogo_texto.text = "Saúde! Que o teu dia seja leve e a mochila volte cheia."
+		"sair":
+			_viaj_fechar_dialogo()
+			_zona_aviso("O mercador viajante volta a olhar a praça.")
+			return
+	_viaj_atualizar_opcoes()
+	_zona_atualizar_hud()
+
 func _zona_opcao_dialogo(opcao: String) -> void:
 	if zona_dialogo_id == "ferreiro":
 		_rui_opcao_dialogo(opcao)
@@ -19103,6 +19533,15 @@ func _zona_opcao_dialogo(opcao: String) -> void:
 			"sair": "dica_arco", "vender_peixes": "dica_esquiva",
 			"sair_dono": "sair"}
 		_inst_opcao_dialogo(String(mapa_i.get(opcao, opcao)))
+	elif zona_dialogo_id == "mercador_viajante":
+		# Botões partilhados: forja->origem, reparo->até
+		# quando, sair->mochila, vender_peixes->cumprimentar,
+		# sair_dono->despedir-se. Sem comércio nem preços.
+		var mapa_v := {"forja": "origem",
+			"reparo": "ate_quando", "sair": "mochila",
+			"vender_peixes": "cumprimentar",
+			"sair_dono": "sair"}
+		_viaj_opcao_dialogo(String(mapa_v.get(opcao, opcao)))
 	elif zona_dialogo_id == "guarda":
 		# Botões partilhados: forja->lugares, reparo->treino,
 		# sair->fora dos muros, vender_peixes->cumprimentar,
@@ -19126,6 +19565,8 @@ func _zona_fechar_dialogo() -> void:
 		_merc_fechar_dialogo()
 	elif zona_dialogo_id == "instrutor":
 		_inst_fechar_dialogo()
+	elif zona_dialogo_id == "mercador_viajante":
+		_viaj_fechar_dialogo()
 	elif zona_dialogo_id == "guarda":
 		_guarda_fechar_dialogo()
 	else:
@@ -19153,6 +19594,9 @@ func _zona_abrir_dialogo(id: String) -> void:
 		return
 	if id == "guarda" and GUARDA_ATIVO:
 		_guarda_abrir_dialogo()
+		return
+	if id == "mercador_viajante" and VIAJ_ATIVO:
+		_viaj_abrir_dialogo()
 		return
 	if not NPCS_ATIVOS:
 		return
@@ -19188,6 +19632,9 @@ func _zona_dialogo_avancar() -> void:
 		return
 	if zona_dialogo_id == "guarda":
 		_guarda_fechar_dialogo()
+		return
+	if zona_dialogo_id == "mercador_viajante":
+		_viaj_fechar_dialogo()
 		return
 	zona_dialogo_indice += 1
 	if zona_dialogo_indice < zona_dialogo_linhas.size():
@@ -19354,8 +19801,9 @@ func _zona_atualizar_interacao() -> void:
 	var perto_merc := _merc_prompt_ok()
 	var perto_inst := _inst_prompt_ok()
 	var perto_guarda := _guarda_prompt_ok()
+	var perto_viaj := _viaj_prompt_ok()
 	var perto := perto_rui or perto_dono or perto_merc or perto_inst \
-		or perto_guarda
+		or perto_guarda or perto_viaj
 	if perto_guarda and not perto_dono and not perto_rui \
 			and not perto_merc and not perto_inst:
 		zona_interacao_perto = {"id": "guarda",
@@ -19370,6 +19818,10 @@ func _zona_atualizar_interacao() -> void:
 		zona_interacao_perto = {"id": "dono_mercado",
 			"nome": "Dono do Mercado", "oficio": "mercador",
 			"pos": merc_pos, "tipo": "dialogo"}
+	elif perto_viaj and not perto_dono and not perto_rui:
+		zona_interacao_perto = {"id": "mercador_viajante",
+			"nome": "Mercador viajante", "oficio": "viajante",
+			"pos": viaj_pos, "tipo": "dialogo"}
 	elif perto_dono and (not perto_rui
 			or zona_jogador_pos.distance_to(_dono_pos_mundo())
 			< zona_jogador_pos.distance_to(_rui_pos_mundo())):
@@ -19415,6 +19867,8 @@ func _zona_atualizar_interacao() -> void:
 				texto_prompt = "Dono do Mercado está abrindo"
 			else:
 				texto_prompt = "Falar com o Dono do Mercado"
+		elif String(zona_interacao_perto.get("id", "")) == "mercador_viajante":
+			texto_prompt = "Falar com o Mercador viajante"
 		elif String(zona_interacao_perto.get("id", "")) == "dono_taberna":
 			if dono_estado in ["dormir", "reacao_sono"]:
 				texto_prompt = "Chamar o dono (dormindo)"
@@ -19446,6 +19900,9 @@ func _zona_atualizar_interacao() -> void:
 			elif String(zona_interacao_perto.get("id", "")) == "dono_mercado":
 				zona_interacao_anel.position = Vector3(merc_pos.x,
 					_solo(merc_pos) + 0.05, merc_pos.y)
+			elif String(zona_interacao_perto.get("id", "")) == "mercador_viajante":
+				zona_interacao_anel.position = Vector3(viaj_pos.x,
+					_solo(viaj_pos) + 0.05, viaj_pos.y)
 			elif String(zona_interacao_perto.get("id", "")) == "dono_taberna":
 				var pos_dono := _dono_pos_mundo()
 				zona_interacao_anel.position = Vector3(pos_dono.x,
@@ -19468,6 +19925,8 @@ func _zona_interagir_perto() -> void:
 		_inst_abrir_dialogo()
 	elif String(zona_interacao_perto.get("id", "")) == "guarda":
 		_guarda_abrir_dialogo()
+	elif String(zona_interacao_perto.get("id", "")) == "mercador_viajante":
+		_viaj_abrir_dialogo()
 
 
 # ---------------- peixes do lago + pesca (2026-12-21)
@@ -21449,6 +21908,11 @@ func _zona_posicao_livre(p: Vector2) -> bool:
 			and tab_nivel == dono_nivel \
 			and p.distance_to(_dono_pos_mundo()) < 0.58:
 		return false
+	if VIAJ_ATIVO and viaj_no != null and viaj_no.visible \
+			and not cat_dentro and not tab_dentro \
+			and not fer_dentro \
+			and p.distance_to(viaj_pos) < 0.58:
+		return false
 	if MERC_ATIVO and merc_no != null and not cat_dentro \
 			and not tab_dentro and not fer_dentro \
 			and merc_estado not in ["dormir", "reacao_sono",
@@ -21902,6 +22366,15 @@ func _zona_atualizar_equipamento() -> void:
 		var tem_vara := int(zona_inventario.get("vara_pesca", 0)) > 0
 		zona_vara.visible = tem_vara and fora and (pescando_eq \
 			or _dist_lago(zona_jogador_pos) < 10.5)
+	# Machadinha de campones do visual do Nino: some quando
+	# espada, arco em mira ou vara estao na mao (sem duplicar).
+	if zona_ferramenta_campones == null:
+		zona_ferramenta_campones = zona_jogador.get_node_or_null(
+			"BracoDireito/CotoveloDireito/FerramentaCampones") as Node3D
+	if zona_ferramenta_campones != null:
+		zona_ferramenta_campones.visible = not zona_espada.visible \
+			and not zona_mirando and not pescando_eq \
+			and not (zona_vara != null and zona_vara.visible)
 	var frente := Vector3(zona_jogador_dir.x, 0, zona_jogador_dir.y)
 	var direita := Vector3(-frente.z, 0, frente.x)
 	var base := zona_jogador.position
@@ -28603,7 +29076,7 @@ func _ready() -> void:
 	for a in ["--auditar", "--capturar", "--rapido", "--rui-noite",
 			"--animacoes", "--vitrais", "--sinos", "--varredura", "--dono-taberna",
 			"--fonte", "--praca", "--casas", "--exterior", "--pesca", "--peixes", "--dono-mercado",
-		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico", "--dialogo-treino", "--banner", "--treino", "--hud", "--moinho-agua", "--guarda"]:
+		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico", "--dialogo-treino", "--banner", "--treino", "--hud", "--moinho-agua", "--guarda", "--mercador-viajante"]:
 		if a in args:
 			auditoria = true
 	# --rapido do auditar_loading (CI) não é auditoria da vila:
@@ -28654,6 +29127,7 @@ func _ready() -> void:
 	_merc_criar()
 	_inst_criar()
 	_guarda_criar()
+	_viaj_criar()
 	if modo_jogo:
 		etapa_carregamento.emit(0.85, "A erguer o vilarejo...")
 		await get_tree().process_frame
@@ -30588,6 +31062,207 @@ func _ready() -> void:
 		_zona_reiniciar_estado()
 		print("GUARDA capturas prontas checks=", checks.size(),
 			" falhas=", falhas)
+		get_tree().quit(1 if falhas > 0 else 0)
+		return
+	if "--mercador-viajante" in OS.get_cmdline_user_args():
+		# Mercador Viajante esporádico (2026-12-27): dias
+		# 1, 4, 7... entra 08:00 pelo portão sul, praça
+		# entre dois pontos, parte 17:30. VM/Xvfb, não S24.
+		zona_hud.visible = true
+		_definir_noite(false)
+		_zona_reiniciar_estado()
+		rui_congelar = true
+		# Regra esporádica: 2 dias de aparição, 4 de ausência.
+		var regra_ok := true
+		for amostra in [[1, 10.0, true], [4, 10.0, true],
+				[7, 10.0, true], [2, 10.0, false],
+				[3, 10.0, false], [5, 10.0, false],
+				[6, 10.0, false], [1, 7.0, false],
+				[1, 23.0, false], [4, 18.0, true]]:
+			var e := _viaj_estado_em(int(amostra[0]),
+				float(amostra[1]))
+			if bool(e["presente"]) != bool(amostra[2]):
+				regra_ok = false
+		_check("viajante_regra_esporadica", regra_ok,
+			"dias 1/4/7 presente 10h, 2/3/5/6 ausente, "
+			+ "antes 08:00 e 23:00 ausente, 18:00 partindo")
+		# Rota inteira livre (amostras a cada ~0,25 m).
+		ciclo_dia = 2
+		ciclo_hora = 10.0
+		_viaj_sincronizar(true)
+		var rota_livre := true
+		var rota_pior := ""
+		var dist_amostra := 0.0
+		while dist_amostra <= _viaj_rota_comprimento():
+			var pr := _viaj_pos_na_rota(dist_amostra)
+			if not _zona_posicao_livre(pr[0]):
+				rota_livre = false
+				var perto_ob := ""
+				for ob in obstaculos:
+					if (ob[0] as Vector2).distance_to(pr[0]) < 2.5:
+						perto_ob += " ob=%s r=%.2f" % [ob[0], float(ob[1])]
+				rota_pior = str(pr[0]) + perto_ob
+				break
+			dist_amostra += 0.25
+		_check("viajante_rota_livre", rota_livre,
+			"rota portao->praca %.1f m livre %s" % [
+				_viaj_rota_comprimento(), rota_pior])
+		# Estados da rotina no dia de aparição.
+		var e_cheg := _viaj_estado_em(1, 8.8)
+		var e_praca := _viaj_estado_em(1, 10.0)
+		var e_desloc := _viaj_estado_em(1, 11.12)
+		var e_part := _viaj_estado_em(1, 18.0)
+		_check("viajante_rotina_estados",
+			String(e_cheg["estado"]) == "chegando"
+			and String(e_cheg["clip"]) == "caminhada"
+			and String(e_praca["estado"]) == "praca"
+			and String(e_praca["clip"]) == "idle"
+			and (e_praca["pos"] as Vector2) \
+				.distance_to(VIAJ_PONTO_A) < 0.01
+			and String(e_desloc["clip"]) == "caminhada"
+			and String(e_part["estado"]) == "partindo"
+			and String(e_part["clip"]) == "caminhada",
+			"chegando 08:48, praca idle A 10:00, "
+			+ "deslocamento 11:07, partindo 18:00")
+		# Asset no jogo: contagens e clips.
+		var clips_v: Array = []
+		if viaj_anim != null:
+			clips_v = viaj_anim.get_animation_list()
+		_check("viajante_asset_contagens",
+			int(viaj_info.get("superficies", 0)) == 8
+			and int(viaj_info.get("materiais", 0)) == 1
+			and int(viaj_info.get("tris", 0)) == 1092
+			and "idle" in clips_v
+			and "caminhada" in clips_v
+			and "aceno" in clips_v,
+			"8 superficies 1 material 1092 tris clips=%s"
+				% str(clips_v))
+		# Chegada pela rua do portão.
+		ciclo_dia = 1
+		ciclo_hora = 8.8
+		_viaj_sincronizar(true)
+		_viaj_process(0.016)
+		_zona_teleportar(viaj_pos + Vector2(2.2, 2.2),
+			Vector2(-0.7, -0.7))
+		_zona_atualizar_hud()
+		var vv := _cam_jogo(viaj_pos, 12.0)
+		await _capturar("302-viajante-chegando.png",
+			vv[0], vv[1], vv[2])
+		# Praça de dia + prompt + diálogo sem cobrar.
+		ciclo_hora = 10.0
+		_viaj_sincronizar(true)
+		_viaj_process(0.016)
+		_zona_teleportar(VIAJ_PONTO_A + Vector2(1.6, 1.6),
+			Vector2(-0.7, -0.7))
+		_zona_atualizar_interacao()
+		var prompt_ok := String(
+			zona_interacao_perto.get("id", "")) \
+			== "mercador_viajante" \
+			and zona_botao_interagir.visible
+		_zona_atualizar_hud()
+		vv = _cam_jogo(VIAJ_PONTO_A + Vector2(0.8, 0.8), 12.5)
+		await _capturar("303-viajante-praca-dia.png",
+			vv[0], vv[1], vv[2])
+		var moedas_antes := zona_moedas
+		_zona_interagir_perto()
+		var dialogo_ok := zona_modo == "dialogo" \
+			and zona_dialogo_id == "mercador_viajante" \
+			and zona_painel_dialogo.visible
+		_zona_opcao_dialogo("forja")
+		_zona_opcao_dialogo("sair")
+		_zona_opcao_dialogo("vender_peixes")
+		_zona_opcao_dialogo("sair_dono")
+		_check("viajante_dialogo_sem_cobrar",
+			prompt_ok and dialogo_ok and zona_modo == ""
+			and zona_moedas == moedas_antes,
+			"prompt=%s dialogo=%s moedas %d->%d" % [
+				prompt_ok, dialogo_ok, moedas_antes,
+				zona_moedas])
+		_viaj_abrir_dialogo()
+		_zona_atualizar_hud()
+		await _capturar("304-viajante-dialogo.png",
+			vv[0], vv[1], vv[2])
+		_viaj_fechar_dialogo()
+		# Partida ao entardecer/noite com lanterna emissiva.
+		_definir_noite(true)
+		ciclo_hora = 18.2
+		_ciclo_aplicar_visual()
+		_viaj_sincronizar(true)
+		_viaj_process(0.016)
+		_zona_teleportar(viaj_pos + Vector2(2.4, 2.4),
+			Vector2(-0.7, -0.7))
+		_zona_atualizar_hud()
+		vv = _cam_jogo(viaj_pos, 12.0)
+		await _capturar("305-viajante-partindo-noite.png",
+			vv[0], vv[1], vv[2])
+		# Dia de ausência: mesma praça, sem mercador.
+		_definir_noite(false)
+		ciclo_dia = 2
+		ciclo_hora = 10.0
+		_viaj_sincronizar(true)
+		_check("viajante_ausencia_visual",
+			not viaj_no.visible,
+			"dia 2 10:00 no invisivel")
+		_zona_teleportar(VIAJ_PONTO_A + Vector2(1.6, 1.6),
+			Vector2(-0.7, -0.7))
+		_zona_atualizar_hud()
+		vv = _cam_jogo(VIAJ_PONTO_A + Vector2(0.8, 0.8), 12.5)
+		await _capturar("306-viajante-ausente-dia2.png",
+			vv[0], vv[1], vv[2])
+		# Save: round-trip novo + save antigo sem as chaves.
+		var sis = preload(
+			"res://scripts/vilarejo_sistemas.gd").new()
+		sis.vila = self
+		ciclo_dia = 4
+		ciclo_hora = 10.0
+		viaj_conhecido = true
+		var estado := sis._estado_vila()
+		ciclo_dia = 2
+		viaj_conhecido = false
+		sis._aplicar_estado(estado)
+		var save_novo_ok := ciclo_dia == 4 \
+			and viaj_conhecido and viaj_no.visible
+		var estado_antigo := estado.duplicate()
+		estado_antigo.erase("ciclo_dia")
+		estado_antigo.erase("viaj_conhecido")
+		sis._aplicar_estado(estado_antigo)
+		var save_antigo_ok := ciclo_dia == 1 \
+			and not viaj_conhecido
+		_check("viajante_save_compat",
+			save_novo_ok and save_antigo_ok,
+			"round-trip dia4/conhecido=%s antigo->dia1=%s"
+				% [save_novo_ok, save_antigo_ok])
+		sis.free()
+		# Draw calls com/sem ele na mesma vista da praça.
+		ciclo_dia = 1
+		ciclo_hora = 10.0
+		_viaj_sincronizar(true)
+		_zona_teleportar(VIAJ_PONTO_A + Vector2(1.6, 1.6),
+			Vector2(-0.7, -0.7))
+		vv = _cam_jogo(VIAJ_PONTO_A + Vector2(0.8, 0.8), 12.5)
+		await _capturar("307-viajante-drawcalls.png",
+			vv[0], vv[1], vv[2])
+		await get_tree().process_frame
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var dc_com := int(Performance.get_monitor(
+			Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+		viaj_no.visible = false
+		await get_tree().process_frame
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var dc_sem := int(Performance.get_monitor(
+			Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+		viaj_no.visible = true
+		_check("viajante_draw_calls", dc_com - dc_sem <= 20,
+			"com=%d sem=%d delta=%d" % [
+				dc_com, dc_sem, dc_com - dc_sem])
+		ciclo_dia = 1
+		ciclo_hora = 9.0
+		_viaj_sincronizar(true)
+		_zona_reiniciar_estado()
+		print("VIAJANTE capturas prontas checks=",
+			checks.size(), " falhas=", falhas)
 		get_tree().quit(1 if falhas > 0 else 0)
 		return
 	if "--hud" in OS.get_cmdline_user_args():
