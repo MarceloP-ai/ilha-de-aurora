@@ -360,3 +360,58 @@ Textos, preços e rotinas intactos. Auditoria da vila
 real compras/fechar sem dupla cobrança), acesso 70/70,
 capturas locais 296-298 (`--hud`). VM/Xvfb não é prova
 no S24.
+
+## Nino camponês da época (2026-12-27, ordem do Marcelo)
+
+Visual do Nino substituído pelo camponês medieval aprovado
+em prévia (`nino-campones-previa`, melhorias aplicadas):
+identidade preservada (cabeça/cabelo em mechas/rosto/lenço
+laranja em V, sem pescoço, altura visual 2,49 m a escala
+1,3), túnica verde-musgo em camadas com lateral em três
+valores, camisa/avental de linho gasto, amarração, cinto de
+couro com fivela, calça russet escura, faixas nas pernas,
+botas de dobra, alça fina, alforje, bolsa, odre, rolo de
+cobertor, bainha de faca, colher e machadinha de trabalho
+na mão direita. Método campeão: atlas procedural 512 em
+grandes zonas gerado em código (sem arquivo novo no APK),
+6 materiais, fusão por pivô + material em ArrayMesh —
+154 caixas → 25 superfícies (23 fundidas + olhos/
+sobrancelhas nos nós de produção), 1.848 triângulos.
+Cotovelo novo com dobra leve constante e machadinha
+inclinada para não tocar o chão em repouso/passada; ela
+some quando espada, arco em mira ou vara estão na mão
+(sem duplicar arma). Gameplay, HUD, rotinas, animações,
+colisão, escala e save intactos — só o visual muda, sobre
+os mesmos pivôs. Auditoria da vila 147/147 VM/Xvfb,
+acesso ao mapa 70 alvos/0 falhas, auditoria própria
+`tools/auditar_nino_campones.gd` 16/16, capturas locais
+299-301 (`tools/capturar_nino_campones.gd`). VM/Xvfb não
+é prova no S24.
+
+## Corvo companion (2026-12-27, ordem do Marcelo)
+
+Corvo da prévia isolada aprovado (nota interna ~8,1/10)
+integrado como companion leve, sem combate: asset como
+está em `modelos/corvo_companion.glb.b64.txt` (texto para
+push/CI sem binário, sha256 GLB `92854521`, include_filter
+`*.b64.txt` já no preset; GLB/atlas/emissivo locais em
+`modelos/` como fonte idêntica), 7 superfícies, 1 material,
+828 tris, clips idle/caminhada/ataque (dano/morte sem uso),
+Nearest, alpha cutout binário, emissivo âmbar de
+olhos/ritual isolado. Acompanha o Nino pousando em 28
+pontos reais próximos (postes de lampião/placa, galhos,
+cumeeiras), voa entre pontos em arco com o clip ataque
+(asas abertas, só visual), às vezes desce ao chão e
+caminha perto dele, e reage ao ataque do Nino abrindo as
+asas sem causar dano. Sem colisão (nunca bloqueia
+rota/NPC/porta), sem prompt/diálogo/objetivo, sem chave
+nova de save; em interiores (catedral/taberna/forja)
+espera pousado lá fora. Noite: fill frio baixo (0,38, sem
+sombra) preso ao corvo separa a silhueta do fundo.
+Orçamento do pior setor 61,5 mil → 62,4 mil tris pelos
+828 tris do companion. Auditoria vila+corvo 156/156
+VM/Xvfb (checks `corvo_*`: asset, pontos, sem colisão,
+voo, caminhada no chão, reação sem dano, espera em
+interior, fill de noite, draw calls delta 16), acesso
+70/70, capturas locais 308-313 (`--corvo`). VM/Xvfb não
+é prova no S24.

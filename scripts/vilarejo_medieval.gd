@@ -6079,6 +6079,7 @@ func _process(delta: float) -> void:
 	_inst_process(delta)
 	_guarda_process(delta)
 	_viaj_process(delta)
+	_corvo_process(delta)
 
 
 # Direções das ruas que convergem na praça (x, z): sul do
@@ -19552,6 +19553,328 @@ func _zona_opcao_dialogo(opcao: String) -> void:
 		_guarda_opcao_dialogo(String(mapa_g.get(opcao, opcao)))
 
 
+
+## Corvo companion leve (ordem do Marcelo, 2026-12-27:
+## "Vamos colocá-lo no game"). Asset aprovado da prévia
+## isolada (corvo/cartao.md), GLB como está em
+## modelos/corvo_companion.glb: 7 superfícies, 1 material,
+## 828 tris, clips idle/caminhada/ataque/dano/morte
+## (dano/morte não usados: sem combate). Companion sem
+## colisão, sem prompt/diálogo/objetivo e sem chave nova
+## de save: acompanha o Nino pousando em postes de
+## lampião/placa, galhos e cumeeiras próximos, voa entre
+## pontos em arco (clip ataque = asas abertas, só
+## reação/visual), às vezes desce ao chão e caminha
+## perto dele, e reage ao ataque do Nino abrindo as asas
+## sem causar dano. Interiores (catedral/taberna/forja):
+## espera pousado lá fora. Noite: fill frio baixo preso
+## ao corvo separa a silhueta; olhos/ritual âmbar leem
+## pelo emissivo do próprio GLB.
+const CORVO_ATIVO := true
+const CORVO_ESCALA := 1.0
+var corvo_no: Node3D
+var corvo_anim: AnimationPlayer
+var corvo_rotulo: Label3D
+var corvo_luz: OmniLight3D
+var corvo_info := {}
+var corvo_estado := "pousado"
+var corvo_pos := Vector3(2.8, 3.3, 14.0)
+var corvo_giro := 0.0
+var corvo_pouso_t := 6.0
+var corvo_voo_de := Vector3.ZERO
+var corvo_voo_para := Vector3.ZERO
+var corvo_voo_t := 0.0
+var corvo_voo_dur := 1.0
+var corvo_chao_alvo := Vector2.ZERO
+var corvo_reacao_t := 0.0
+var corvo_ataque_antes := 0.0
+var corvo_clip_atual := ""
+var corvo_congelar := false
+var corvo_rng := RandomNumberGenerator.new()
+var corvo_pontos: Array = []
+
+
+func _corvo_definir_pontos() -> void:
+	# Pontos reais do vilarejo: lampiões de rua (topo do
+	# vidro), postes das placas Mercado/Lago, galhos das
+	# árvores de acento/pomar e cumeeiras das casas.
+	corvo_pontos.clear()
+	for p in [Vector2(-2.8, 20.0), Vector2(2.8, 14.0),
+			Vector2(-2.8, 8.5), Vector2(-8.5, -4.0),
+			Vector2(8.5, -5.0), Vector2(12.5, 8.0),
+			Vector2(-16.9, 12.0), Vector2(6.0, 26.5),
+			Vector2(11.8, 12.8), Vector2(12.9, 21.3)]:
+		corvo_pontos.append([Vector3(p.x,
+			_solo(p) + 3.28, p.y), "poste"])
+	corvo_pontos.append([Vector3(4.36, 4.18, 6.76),
+		"poste"])
+	corvo_pontos.append([Vector3(12.7, 4.28, 15.86),
+		"poste"])
+	for p in [Vector2(-21.0, 24.0), Vector2(13.5, 9.0),
+			Vector2(-9.0, 28.0), Vector2(8.0, -24.0),
+			Vector2(14.5, -20.5), Vector2(18.5, -20.5),
+			Vector2(-26.5, -8.0), Vector2(24.0, -19.5)]:
+		corvo_pontos.append([Vector3(p.x,
+			_solo(p) + 3.9, p.y), "galho"])
+	for p in [Vector2(-11.5, 8.0), Vector2(-12.5, -2.5),
+			Vector2(10.3, -7.4), Vector2(7.5, 24.0),
+			Vector2(-16.8, 5.5), Vector2(14.0, 25.8),
+			Vector2(-6.0, -17.5), Vector2(22.0, -14.8)]:
+		corvo_pontos.append([Vector3(p.x,
+			_solo(p) + 6.1, p.y), "telhado"])
+
+
+func _corvo_criar() -> void:
+	if not CORVO_ATIVO or corvo_no != null:
+		return
+	corvo_rng.seed = 20261227
+	_corvo_definir_pontos()
+	var arq := FileAccess.open(
+		"res://modelos/corvo_companion.glb.b64.txt",
+		FileAccess.READ)
+	if arq == null:
+		push_error("corvo: b64 nao encontrado")
+		return
+	var bytes := Marshalls.base64_to_raw(
+		arq.get_as_text().replace("\n", "").replace("\r", ""))
+	var doc := GLTFDocument.new()
+	var estado_gltf := GLTFState.new()
+	if doc.append_from_buffer(bytes, "", estado_gltf) != OK:
+		push_error("corvo: GLB b64 invalido")
+		return
+	corvo_no = doc.generate_scene(estado_gltf) as Node3D
+	corvo_no.name = "CorvoCompanion"
+	corvo_no.scale = Vector3.ONE * CORVO_ESCALA
+	add_child(corvo_no)
+	var superficies := 0
+	var tris := 0
+	var materiais := {}
+	var pilha: Array = [corvo_no]
+	while not pilha.is_empty():
+		var n: Node = pilha.pop_back()
+		for f in n.get_children():
+			pilha.append(f)
+		if n is AnimationPlayer:
+			corvo_anim = n as AnimationPlayer
+		if n is MeshInstance3D:
+			var mi := n as MeshInstance3D
+			# Sem colisão: nunca bloqueia rota/NPC/porta.
+			if mi.mesh != null:
+				superficies += mi.mesh.get_surface_count()
+				for s in mi.mesh.get_surface_count():
+					var arr := mi.mesh.surface_get_arrays(s)
+					var idx: PackedInt32Array = \
+						arr[Mesh.ARRAY_INDEX]
+					tris += idx.size() / 3
+					var mat := mi.mesh.surface_get_material(s)
+					if mat is BaseMaterial3D:
+						materiais[mat.get_instance_id()] = true
+						(mat as BaseMaterial3D).texture_filter = \
+							BaseMaterial3D \
+							.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	corvo_info = {"superficies": superficies,
+		"tris": tris, "materiais": materiais.size()}
+	if corvo_anim != null:
+		for clip in ["idle", "caminhada", "ataque"]:
+			if corvo_anim.has_animation(clip):
+				corvo_anim.get_animation(clip).loop_mode = \
+					Animation.LOOP_LINEAR
+	corvo_rotulo = Label3D.new()
+	corvo_rotulo.name = "RotuloCorvo"
+	corvo_rotulo.text = "Corvo"
+	corvo_rotulo.position = Vector3(0, 1.55, 0)
+	corvo_rotulo.font_size = 64
+	corvo_rotulo.pixel_size = 0.0038
+	corvo_rotulo.modulate = Color(0.85, 0.90, 1.0)
+	corvo_rotulo.outline_size = 22
+	corvo_rotulo.outline_modulate = Color(0.05, 0.06, 0.10)
+	corvo_rotulo.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	corvo_rotulo.font = FontesLume.titulo()
+	corvo_rotulo.visible = false
+	corvo_no.add_child(corvo_rotulo)
+	# Fill frio baixo só à noite (leitura Noite ON da
+	# prévia), sem sombra e alcance curto.
+	corvo_luz = OmniLight3D.new()
+	corvo_luz.name = "FillNoiteCorvo"
+	corvo_luz.position = Vector3(0, 1.1, 0)
+	corvo_luz.light_color = Color(0.74, 0.82, 0.96)
+	corvo_luz.light_energy = 0.0
+	corvo_luz.omni_range = 4.5
+	corvo_luz.shadow_enabled = false
+	corvo_no.add_child(corvo_luz)
+	# Nasce pousado no lampião perto do portão sul.
+	corvo_pos = Vector3(2.8, _solo(Vector2(2.8, 14.0)) + 3.28,
+		14.0)
+	corvo_no.position = corvo_pos
+	corvo_estado = "pousado"
+	_corvo_tocar("idle")
+	_contar("corvo_companion")
+	print("CORVO superficies=%d materiais=%d tris=%d" % [
+		superficies, materiais.size(), tris])
+
+
+func _corvo_tocar(clip: String, velocidade := 1.0) -> void:
+	if corvo_anim == null or not corvo_anim.has_animation(clip):
+		return
+	corvo_anim.speed_scale = velocidade
+	if corvo_clip_atual == clip and corvo_anim.is_playing():
+		return
+	corvo_clip_atual = clip
+	corvo_anim.play(clip, 0.18)
+
+
+func _corvo_ponto_perto(minimo: float,
+		maximo: float) -> Vector3:
+	# Ponto de pouso a distância útil do Nino, variando
+	# o tipo; sem ponto na faixa, o mais próximo fora dela.
+	var candidatos: Array = []
+	var melhor := Vector3.ZERO
+	var melhor_d := 1e9
+	for dados in corvo_pontos:
+		var pos: Vector3 = dados[0]
+		var d := Vector2(pos.x, pos.z) \
+			.distance_to(zona_jogador_pos)
+		if d >= minimo and d <= maximo \
+				and pos.distance_to(corvo_pos) > 2.0:
+			candidatos.append(pos)
+		if d < melhor_d:
+			melhor_d = d
+			melhor = pos
+	if candidatos.is_empty():
+		return melhor
+	return candidatos[corvo_rng.randi() % candidatos.size()]
+
+
+func _corvo_voar_para(destino: Vector3) -> void:
+	corvo_voo_de = corvo_pos
+	corvo_voo_para = destino
+	corvo_voo_t = 0.0
+	corvo_voo_dur = clampf(
+		corvo_pos.distance_to(destino) / 7.0, 0.7, 3.2)
+	corvo_estado = "voando"
+	_corvo_tocar("ataque", 1.5)
+
+
+func _corvo_chao_perto() -> Vector2:
+	# Ponto de chão livre a ~2,5 m do Nino (caminhada).
+	for i in 12:
+		var ang := corvo_rng.randf() * TAU
+		var p := zona_jogador_pos + Vector2(cos(ang),
+			sin(ang)) * corvo_rng.randf_range(2.2, 3.4)
+		if _zona_posicao_livre(p):
+			return p
+	return zona_jogador_pos + Vector2(2.5, 0)
+
+
+func _corvo_process(delta: float) -> void:
+	if corvo_no == null or corvo_congelar or delta <= 0.0:
+		return
+	var dentro := cat_dentro or tab_dentro or fer_dentro
+	var dist_nino := Vector2(corvo_pos.x, corvo_pos.z) \
+		.distance_to(zona_jogador_pos)
+	# Noite: fill frio baixo; dia: desligado.
+	var h := fmod(ciclo_hora, 24.0)
+	if h < 0.0:
+		h += 24.0
+	var noite := h >= 18.2 or h < 6.2
+	if corvo_luz != null:
+		corvo_luz.light_energy = 0.38 if noite else 0.0
+	# Reação ao ataque do Nino: asas abertas, sem dano.
+	if zona_ataque_t > 0.0 and corvo_ataque_antes <= 0.0 \
+			and dist_nino < 9.0 and corvo_estado != "voando":
+		corvo_reacao_t = 0.9
+	corvo_ataque_antes = zona_ataque_t
+	if corvo_reacao_t > 0.0:
+		corvo_reacao_t = maxf(0.0, corvo_reacao_t - delta)
+		_corvo_tocar("ataque", 1.2)
+	elif corvo_estado == "voando":
+		_corvo_tocar("ataque", 1.5)
+	elif corvo_estado == "chao":
+		_corvo_tocar("caminhada", 1.0)
+	else:
+		_corvo_tocar("idle", 1.0)
+	match corvo_estado:
+		"voando":
+			corvo_voo_t += delta / corvo_voo_dur
+			var t := clampf(corvo_voo_t, 0.0, 1.0)
+			var suave := t * t * (3.0 - 2.0 * t)
+			corvo_pos = corvo_voo_de.lerp(corvo_voo_para,
+				suave)
+			corvo_pos.y += sin(t * PI) * 1.6
+			var dir := corvo_voo_para - corvo_voo_de
+			if Vector2(dir.x, dir.z).length() > 0.05:
+				corvo_giro = lerp_angle(corvo_giro,
+					atan2(dir.x, dir.z),
+					clampf(delta * 6.0, 0.0, 1.0))
+			if t >= 1.0:
+				corvo_pos = corvo_voo_para
+				corvo_estado = "chao" \
+					if corvo_pos.y <= _solo(Vector2(
+						corvo_pos.x, corvo_pos.z)) + 0.05 \
+					else "pousado"
+				corvo_pouso_t = corvo_rng.randf_range(
+					6.0, 11.0)
+		"chao":
+			# Caminha devagar perto do Nino; se ele se
+			# afasta ou entra, levanta voo atrás.
+			var alvo := corvo_chao_alvo
+			var atual := Vector2(corvo_pos.x, corvo_pos.z)
+			if atual.distance_to(alvo) < 0.25:
+				corvo_chao_alvo = _corvo_chao_perto()
+			var passo := (alvo - atual)
+			if passo.length() > 0.05:
+				var novo := atual + passo.normalized() \
+					* minf(0.85 * delta, passo.length())
+				if _zona_posicao_livre(novo):
+					corvo_pos = Vector3(novo.x,
+						_solo(novo), novo.y)
+					corvo_giro = lerp_angle(corvo_giro,
+						atan2(passo.x, passo.y),
+						clampf(delta * 6.0, 0.0, 1.0))
+				else:
+					# Alvo atrás de obstáculo: troca já,
+					# sem ficar a caminhar contra ele.
+					corvo_chao_alvo = _corvo_chao_perto()
+			corvo_pouso_t -= delta
+			if dentro or dist_nino > 10.0 \
+					or corvo_pouso_t <= 0.0:
+				_corvo_voar_para(_corvo_ponto_perto(4.0, 13.0))
+		_:
+			# Pousado: olha para o Nino; troca de ponto
+			# com o tempo ou quando ele se afasta. Dentro
+			# de interior, espera pousado lá fora.
+			var para := zona_jogador_pos - Vector2(
+				corvo_pos.x, corvo_pos.z)
+			if para.length() > 0.05:
+				corvo_giro = lerp_angle(corvo_giro,
+					atan2(para.x, para.y),
+					clampf(delta * 3.0, 0.0, 1.0))
+			corvo_pouso_t -= delta
+			if dist_nino > 20.0 and not dentro:
+				# Nino teleportou/correu longe: alcança
+				# já pousado perto (sem voo atravessando
+				# o mapa inteiro).
+				corvo_pos = _corvo_ponto_perto(4.0, 13.0)
+				corvo_pouso_t = corvo_rng.randf_range(
+					6.0, 11.0)
+			elif not dentro and (dist_nino > 15.0
+					or corvo_pouso_t <= 0.0):
+				if corvo_rng.randf() < 0.30 \
+						and dist_nino < 12.0:
+					var chao := _corvo_chao_perto()
+					corvo_chao_alvo = chao
+					_corvo_voar_para(Vector3(chao.x,
+						_solo(chao), chao.y))
+				else:
+					_corvo_voar_para(
+						_corvo_ponto_perto(4.0, 13.0))
+	corvo_no.position = corvo_pos
+	corvo_no.rotation.y = corvo_giro
+	if corvo_rotulo != null:
+		corvo_rotulo.visible = dist_nino <= 5.5 \
+			and not dentro
+
+
 func _zona_fechar_dialogo() -> void:
 	# Fecha qualquer diálogo sem comprar, sem cobrar e sem
 	# avançar objetivo: só liberta o Nino e a rotina do NPC.
@@ -24694,7 +25017,7 @@ func _rui_rotina_noturna_auditar() -> void:
 		troca_ok and relogio_ok and custo_fechada <= 61500
 		and custo_terreo_noite <= 61500 and custo_quarto <= 61500
 		and custo_aberta <= 61500,
-		"troca manual rápida completa sem prender (pos %s), relógio/HUD honestos; pior setor fechada %d, térreo noite %d, quarto %d, aberta %d (orçamento ~61,5 mil com NPC nº 4)" % [
+		"troca manual rápida completa sem prender (pos %s), relógio/HUD honestos; pior setor fechada %d, térreo noite %d, quarto %d, aberta %d (orçamento ~62,4 mil com NPC nº 4 + Corvo)" % [
 			str(pos_antes_troca), custo_fechada,
 			custo_terreo_noite, custo_quarto, custo_aberta])
 	_zona_reiniciar_estado()
@@ -24910,11 +25233,13 @@ func _fer_auditar() -> void:
 	_fer_aplicar_estado("fora")
 	var custo_ok := true
 	for estado_custo in fer_custo_estados:
-		# Orcamento do setor subiu de 60 mil para 61,5 mil
-		# com o NPC nº 4 no campo (3.156 tris); a fusao por
-		# destino+cor de vertice corta os nos de desenho.
+		# Orcamento do setor: 60 mil -> 61,5 mil com o
+		# NPC nº 4 (3.156 tris) -> 62,4 mil com o Corvo
+		# companion (828 tris, ordem do Marcelo
+		# 2026-12-27); fusao por destino+cor de vertice
+		# corta os nos de desenho.
 		if int(fer_custo_estados[estado_custo][
-				"setor_visivel_pior"]) > 61500:
+				"setor_visivel_pior"]) > 62400:
 			custo_ok = false
 	_rui_auditar()
 	_check("ferreiro_custo_estados", custo_ok,
@@ -29076,7 +29401,7 @@ func _ready() -> void:
 	for a in ["--auditar", "--capturar", "--rapido", "--rui-noite",
 			"--animacoes", "--vitrais", "--sinos", "--varredura", "--dono-taberna",
 			"--fonte", "--praca", "--casas", "--exterior", "--pesca", "--peixes", "--dono-mercado",
-		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico", "--dialogo-treino", "--banner", "--treino", "--hud", "--moinho-agua", "--guarda", "--mercador-viajante"]:
+		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico", "--dialogo-treino", "--banner", "--treino", "--hud", "--moinho-agua", "--guarda", "--mercador-viajante", "--corvo"]:
 		if a in args:
 			auditoria = true
 	# --rapido do auditar_loading (CI) não é auditoria da vila:
@@ -29128,6 +29453,7 @@ func _ready() -> void:
 	_inst_criar()
 	_guarda_criar()
 	_viaj_criar()
+	_corvo_criar()
 	if modo_jogo:
 		etapa_carregamento.emit(0.85, "A erguer o vilarejo...")
 		await get_tree().process_frame
@@ -31263,6 +31589,179 @@ func _ready() -> void:
 		_zona_reiniciar_estado()
 		print("VIAJANTE capturas prontas checks=",
 			checks.size(), " falhas=", falhas)
+		get_tree().quit(1 if falhas > 0 else 0)
+		return
+	if "--corvo" in OS.get_cmdline_user_args():
+		# Corvo companion (2026-12-27): pousa perto do
+		# Nino, voa entre pontos, caminha no chão, reage
+		# ao ataque sem dano, espera fora de interiores.
+		# VM/Xvfb, não S24.
+		zona_hud.visible = true
+		_definir_noite(false)
+		_zona_reiniciar_estado()
+		rui_congelar = true
+		var clips_c: Array = []
+		if corvo_anim != null:
+			clips_c = corvo_anim.get_animation_list()
+		_check("corvo_asset_contagens",
+			int(corvo_info.get("superficies", 0)) == 7
+			and int(corvo_info.get("materiais", 0)) == 1
+			and int(corvo_info.get("tris", 0)) == 828
+			and "idle" in clips_c
+			and "caminhada" in clips_c
+			and "ataque" in clips_c,
+			"7 superficies 1 material 828 tris clips=%s"
+				% str(clips_c))
+		var tipos := {}
+		for dados_p in corvo_pontos:
+			tipos[String(dados_p[1])] = true
+		_check("corvo_pontos_pouso",
+			corvo_pontos.size() >= 24
+			and tipos.has("poste") and tipos.has("galho")
+			and tipos.has("telhado"),
+			"%d pontos tipos=%s" % [corvo_pontos.size(),
+				str(tipos.keys())])
+		# Sem colisão: nenhum corpo físico no corvo.
+		var corpos := 0
+		var pilha_c: Array = [corvo_no]
+		while not pilha_c.is_empty():
+			var nc: Node = pilha_c.pop_back()
+			for fc in nc.get_children():
+				pilha_c.append(fc)
+			if nc is CollisionObject3D:
+				corpos += 1
+		_check("corvo_sem_colisao", corpos == 0,
+			"corpos fisicos=%d (nunca bloqueia rota)" % corpos)
+		# Pousado perto do Nino na praça (dia).
+		ciclo_hora = 10.0
+		_zona_teleportar(Vector2(0, 6.0), Vector2(0, -1))
+		corvo_pos = Vector3(-2.8,
+			_solo(Vector2(-2.8, 8.5)) + 3.28, 8.5)
+		corvo_estado = "pousado"
+		corvo_pouso_t = 30.0
+		_corvo_process(0.016)
+		_zona_atualizar_hud()
+		var vc := _cam_jogo(Vector2(-1.4, 7.2), 12.5)
+		await _capturar("308-corvo-pousado-dia.png",
+			vc[0], vc[1], vc[2])
+		# Voo entre pontos: simula até pousar.
+		var destino := Vector3(2.8,
+			_solo(Vector2(2.8, 14.0)) + 3.28, 14.0)
+		_corvo_voar_para(destino)
+		var voo_clip_ok := corvo_clip_atual == "ataque"
+		for i in 40:
+			_corvo_process(0.1)
+			if i == 12:
+				vc = _cam_jogo(Vector2(
+					corvo_pos.x, corvo_pos.z), 12.5)
+				await _capturar("309-corvo-voando.png",
+					vc[0], vc[1], vc[2])
+		_check("corvo_voo_entre_pontos",
+			voo_clip_ok and corvo_estado == "pousado"
+			and corvo_pos.distance_to(destino) < 0.01,
+			"clip asas=%s estado=%s pos=%s" % [voo_clip_ok,
+				corvo_estado, str(corvo_pos)])
+		# Chão: desce e caminha perto do Nino.
+		_zona_teleportar(Vector2(0, 10.0), Vector2(0, -1))
+		var chao := _corvo_chao_perto()
+		corvo_chao_alvo = chao
+		_corvo_voar_para(Vector3(chao.x, _solo(chao), chao.y))
+		for i in 40:
+			_corvo_process(0.1)
+		var pos_chao_antes := corvo_pos
+		corvo_pouso_t = 30.0
+		for i in 20:
+			_corvo_process(0.1)
+		_check("corvo_caminha_chao",
+			corvo_estado == "chao"
+			and corvo_clip_atual == "caminhada"
+			and corvo_pos.distance_to(pos_chao_antes) > 0.2
+			and Vector2(corvo_pos.x, corvo_pos.z) \
+				.distance_to(zona_jogador_pos) < 6.0,
+			"estado=%s clip=%s andou=%.2f" % [corvo_estado,
+				corvo_clip_atual,
+				corvo_pos.distance_to(pos_chao_antes)])
+		_zona_atualizar_hud()
+		vc = _cam_jogo(zona_jogador_pos, 12.5)
+		await _capturar("310-corvo-chao-dia.png",
+			vc[0], vc[1], vc[2])
+		# Reação ao ataque do Nino: asas, sem dano/moeda.
+		var vida_antes := zona_vida
+		var moedas_antes_c := zona_moedas
+		zona_ataque_t = 0.4
+		_corvo_process(0.016)
+		var reagiu := corvo_reacao_t > 0.0 \
+			and corvo_clip_atual == "ataque"
+		zona_ataque_t = 0.0
+		_corvo_process(0.016)
+		_check("corvo_reacao_sem_dano",
+			reagiu and zona_vida == vida_antes
+			and zona_moedas == moedas_antes_c,
+			"reagiu=%s vida %.0f->%.0f moedas %d->%d" % [
+				reagiu, vida_antes, zona_vida,
+				moedas_antes_c, zona_moedas])
+		# Interior: espera pousado, não segue para dentro.
+		corvo_estado = "pousado"
+		corvo_pos = destino
+		corvo_pouso_t = 0.0
+		cat_dentro = true
+		for i in 10:
+			_corvo_process(0.1)
+		var esperou := corvo_estado == "pousado" \
+			and corvo_pos.distance_to(destino) < 0.01
+		cat_dentro = false
+		_check("corvo_espera_interior", esperou,
+			"estado=%s pos=%s" % [corvo_estado,
+				str(corvo_pos)])
+		# Noite: fill frio ligado, olhos/ritual emissivos.
+		_definir_noite(true)
+		ciclo_hora = 22.0
+		_ciclo_aplicar_visual()
+		corvo_pouso_t = 30.0
+		_corvo_process(0.016)
+		_zona_teleportar(Vector2(0, 11.0), Vector2(0, -1))
+		_zona_atualizar_hud()
+		vc = _cam_jogo(Vector2(1.4, 12.5), 12.5)
+		await _capturar("311-corvo-noite.png",
+			vc[0], vc[1], vc[2])
+		_check("corvo_noite_fill",
+			corvo_luz != null
+			and corvo_luz.light_energy > 0.3
+			and not corvo_luz.shadow_enabled,
+			"fill=%.2f sem sombra" % (
+				corvo_luz.light_energy
+				if corvo_luz != null else -1.0))
+		# Distância: vista geral com o corvo no poste.
+		_definir_noite(false)
+		ciclo_hora = 10.0
+		_corvo_process(0.016)
+		vc = _cam_jogo(Vector2(0, 8.0), 30.0)
+		await _capturar("312-corvo-distancia.png",
+			vc[0], vc[1], vc[2])
+		# Draw calls com/sem ele na mesma vista.
+		vc = _cam_jogo(Vector2(1.4, 12.5), 12.5)
+		await _capturar("313-corvo-drawcalls.png",
+			vc[0], vc[1], vc[2])
+		await get_tree().process_frame
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var dc_com_c := int(Performance.get_monitor(
+			Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+		corvo_no.visible = false
+		await get_tree().process_frame
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var dc_sem_c := int(Performance.get_monitor(
+			Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME))
+		corvo_no.visible = true
+		_check("corvo_draw_calls",
+			dc_com_c - dc_sem_c <= 20,
+			"com=%d sem=%d delta=%d" % [
+				dc_com_c, dc_sem_c, dc_com_c - dc_sem_c])
+		ciclo_hora = 9.0
+		_zona_reiniciar_estado()
+		print("CORVO capturas prontas checks=", checks.size(),
+			" falhas=", falhas)
 		get_tree().quit(1 if falhas > 0 else 0)
 		return
 	if "--hud" in OS.get_cmdline_user_args():
