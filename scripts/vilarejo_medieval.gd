@@ -75,6 +75,7 @@ const BlocoPedra := preload("res://scripts/bloco_pedra.gd")
 const CercaViva := preload("res://scripts/cerca_ruinas.gd")
 const Cidadaos := preload("res://scripts/cidadaos_vilarejo.gd")  # Cidadaos comuns com variantes (2026-12-28)
 const Lobo := preload("res://scripts/lobo_floresta.gd")  # Lobo: inimigo inicial da floresta (2026-12-28)
+const KitArmas := preload("res://scripts/kit_armas.gd")  # Kit armas/ferramentas (2026-12-28)
 
 # NPCs voltam um a um. O código/dados antigos dos demais ficam
 # dormentes e guardados por NPCS_ATIVOS=false; só Rui (nº 1),
@@ -87,6 +88,7 @@ signal carregamento_concluido
 var sistemas: Node = null
 var cidadaos: Node3D = null  # Cidadaos comuns (scripts/cidadaos_vilarejo.gd)
 var lobo: Node3D = null  # Lobo da floresta (scripts/lobo_floresta.gd)
+var kit: Node3D = null  # Kit armas/ferramentas (scripts/kit_armas.gd)
 var modo_jogo := false
 const NPCS_ATIVOS := false
 const FERREIRO_ATIVO := true
@@ -359,7 +361,16 @@ var zona_inventario := {"pao": 0, "maca": 0, "fruta": 0,
 	"arco_treino": 0, "flechas_treino": 0,
 	"vara_pesca": 0, "isca": 0, "peixe_lambari": 0,
 	"peixe_tilapia": 0, "peixe_carpa": 0, "peixe_bagre": 0,
-	"peixe_truta": 0}
+	"peixe_truta": 0, "kit_espada": 0, "kit_machado": 0,
+	"kit_clava": 0, "kit_arco": 0, "kit_aljava": 0,
+	"kit_flecha": 0, "kit_picareta": 0,
+	"kit_machadinha": 0, "kit_pa": 0}
+# Item do kit equipado (opcional no save v4, "" = treino).
+var zona_item_equipado := ""
+var zona_ataque_duracao := 0.48
+# Pagina da loja/forja do kit nos botoes de dialogo (-1 =
+# opcoes principais do NPC).
+var kit_pagina := -1
 var zona_hud: CanvasLayer
 var zona_rotulo_objetivo: Label
 var zona_rotulo_recursos: Label
@@ -14640,11 +14651,20 @@ func _zona_aplicar_escala_texto(escala: float) -> void:
 func _zona_arma_selecionar(arma: String) -> void:
 	if zona_mirando and arma != "arco":
 		_zona_cancelar_mira()
+	# Kit: Espada equipa a espada do kit se possuida, Arco o
+	# arco do kit; item de mao do kit seleciona-se a si.
+	if kit != null:
+		if arma == "espada" and kit.possui("kit_espada"):
+			kit.equipar("kit_espada")
+		elif arma == "arco" and kit.possui("kit_arco"):
+			kit.equipar("kit_arco")
+		elif arma.begins_with("kit_"):
+			kit.equipar(arma)
 	zona_arma_selecionada = arma
 	if zona_botao_arma_espada != null:
 		zona_botao_arma_espada.add_theme_stylebox_override(
 			"normal", _zona_estilo(
-				Color(0.72, 0.42, 0.18, 0.98) if arma == "espada"
+				Color(0.72, 0.42, 0.18, 0.98) if arma != "arco"
 				else Color(0.16, 0.34, 0.34, 0.96)))
 		zona_botao_arma_arco.add_theme_stylebox_override(
 			"normal", _zona_estilo(
@@ -15631,13 +15651,19 @@ func _zona_atualizar_hud() -> void:
 		and (zona_mirando \
 		or zona_jogador_pos.distance_to(TREINO_CENTRO) < 10.0)
 	zona_painel_treino.visible = mostrar_treino
-	var botoes_ok := mostrar_treino and zona_modo == "" \
-		and zona_jogador_pos.distance_to(TREINO_CENTRO) < 13.0 \
+	# Kit/lobo: botoes de combate tambem perto do lobo fora
+	# do portao sul (toque no S24, nao so teclado).
+	var perto_lobo: bool = lobo != null and bool(lobo.vivo) \
+		and lobo.estado not in ["morte", "ausente"] \
+		and zona_jogador_pos.distance_to(lobo.pos) < 14.0
+	var botoes_ok: bool = zona_modo == "" \
+		and (zona_jogador_pos.distance_to(TREINO_CENTRO) < 13.0
+			or perto_lobo) \
 		and not cat_dentro and not tab_dentro and not fer_dentro
 	# Contextual: mirando somem Espada/Atacar/Esquiva e a
 	# troca de arma; ficam Atirar, Respirar e Cancelar.
 	zona_botao_ataque.visible = botoes_ok and not zona_mirando \
-		and zona_arma_selecionada == "espada"
+		and zona_arma_selecionada != "arco"
 	zona_botao_esquiva.visible = botoes_ok and not zona_mirando
 	if zona_botao_arma_espada != null:
 		zona_botao_arma_espada.visible = botoes_ok \
@@ -15820,12 +15846,16 @@ func _rui_tem_equipamento() -> bool:
 func _rui_atualizar_opcoes() -> void:
 	if zona_botoes_dialogo.size() < 4:
 		return
+	kit_pagina = -1
 	(zona_botoes_dialogo[3] as Button).visible = false
 	if zona_botoes_dialogo.size() > 4:
 		(zona_botoes_dialogo[4] as Button).visible = false
 	var b0 := zona_botoes_dialogo[0] as Button
 	var b1 := zona_botoes_dialogo[1] as Button
 	var b2 := zona_botoes_dialogo[2] as Button
+	b0.visible = true
+	b1.visible = true
+	b2.visible = true
 	b0.disabled = false
 	b1.disabled = false
 	b2.disabled = false
@@ -15842,6 +15872,12 @@ func _rui_atualizar_opcoes() -> void:
 		b2.text = "Despedir-se"
 		return
 	b0.text = "Conhecer a forja"
+	# Kit: forjar armas/ferramentas (b2) + despedir (b3).
+	b2.text = "Forjar armas e ferramentas"
+	var b3 := zona_botoes_dialogo[3] as Button
+	b3.visible = true
+	b3.disabled = false
+	b3.text = "Despedir-se"
 	if not _rui_tem_equipamento():
 		b1.text = "Reparar equipamento de treino"
 	elif zona_desgaste_equipamento < 15.0:
@@ -15850,7 +15886,6 @@ func _rui_atualizar_opcoes() -> void:
 	else:
 		b1.text = "Afiar/reparar · 5◉ · desgaste %d%%" % int(round(
 			zona_desgaste_equipamento))
-	b2.text = "Despedir-se"
 
 
 func _rui_abrir_dialogo() -> void:
@@ -15892,6 +15927,7 @@ func _rui_abrir_dialogo() -> void:
 
 
 func _rui_fechar_dialogo() -> void:
+	kit_pagina = -1
 	zona_modo = ""
 	zona_dialogo_id = ""
 	zona_npc_ativo = ""
@@ -15903,6 +15939,18 @@ func _rui_fechar_dialogo() -> void:
 
 func _rui_opcao_dialogo(opcao: String) -> void:
 	if zona_modo != "dialogo" or zona_dialogo_id != "ferreiro":
+		return
+	if _kit_pagina_opcao(opcao):
+		return
+	# Kit de dia: b2 (sair) abre a forja do kit, b3
+	# (vender_peixes) despede; a dormir, sair despede.
+	if opcao == "vender_peixes" and rui_modo == "dia" \
+			and rui_loja_aberta:
+		opcao = "sair"
+	elif opcao == "sair" and rui_modo == "dia" \
+			and rui_loja_aberta and rui_estado not in \
+			["dormir", "reacao_sono", "deitar"]:
+		_kit_pagina_abrir("Forjo armas e ferramentas na bigorna, Nino: ferro e madeira da oficina, mais barato que comprar pronto na estrada. Tens %d moedas." % zona_moedas)
 		return
 	# A dormir: reação curta de sono, sem acordar para trabalhar,
 	# sem reparo e sem travar objetivo/saída.
@@ -19559,11 +19607,99 @@ func _viaj_process(delta: float) -> void:
 			and not fer_dentro
 
 
+# Kit: loja do Mercador viajante e forja do Rui partilham
+# os 5 botoes de dialogo em paginas de 4 itens (9 itens);
+# Fechar/Sair fecha sempre sem cobrar. So itens do kit,
+# sem comercio geral, objetivo ou marcador.
+func _kit_pagina_mostrar() -> void:
+	if kit == null or zona_botoes_dialogo.size() < 5:
+		return
+	var via_forja := zona_dialogo_id == "ferreiro"
+	kit_pagina = clampi(kit_pagina, 0, 2)
+	for i in 5:
+		var b := zona_botoes_dialogo[i] as Button
+		b.disabled = false
+		if i < 4:
+			var idx := kit_pagina * 4 + i
+			if idx >= kit.ORDEM.size():
+				b.visible = false
+				continue
+			var id: String = kit.ORDEM[idx]
+			var def: Dictionary = kit.ITENS[id]
+			b.visible = true
+			if kit.possui(id) and id != "kit_flecha":
+				b.text = "%s · já tens" % def["nome"]
+			else:
+				b.text = "%s · %d◉" % [def["nome"],
+					int(def["forja" if via_forja else "preco"])]
+		else:
+			b.visible = true
+			b.text = "Mais itens ▸" if kit_pagina < 2 \
+				else "◂ Voltar às opções"
+
+
+func _kit_pagina_abrir(texto: String) -> void:
+	kit_pagina = 0
+	zona_rotulo_dialogo_texto.text = texto
+	_kit_pagina_mostrar()
+	_zona_atualizar_hud()
+
+
+func _kit_pagina_opcao(opcao: String) -> bool:
+	# true = opcao consumida pela pagina do kit.
+	if kit_pagina < 0 or kit == null:
+		return false
+	var indice := ["forja", "reparo", "sair",
+		"vender_peixes", "sair_dono"].find(opcao)
+	if indice < 0:
+		return false
+	if indice == 4:
+		if kit_pagina < 2:
+			kit_pagina += 1
+			_kit_pagina_mostrar()
+		else:
+			kit_pagina = -1
+			if zona_dialogo_id == "ferreiro":
+				_rui_atualizar_opcoes()
+			else:
+				_viaj_atualizar_opcoes()
+		_zona_atualizar_hud()
+		return true
+	var idx := kit_pagina * 4 + indice
+	if idx >= kit.ORDEM.size():
+		return true
+	var id: String = kit.ORDEM[idx]
+	var def: Dictionary = kit.ITENS[id]
+	var via_forja := zona_dialogo_id == "ferreiro"
+	if via_forja and (rui_modo != "dia"
+			or not rui_loja_aberta):
+		zona_rotulo_dialogo_texto.text = "Agora não: a loja está fechada e a forja em brasas. Volta depois das seis e meia."
+		kit_pagina = -1
+		_rui_atualizar_opcoes()
+		_zona_atualizar_hud()
+		return true
+	var res: Dictionary = kit.adquirir(id, via_forja)
+	if bool(res["ok"]):
+		zona_rotulo_dialogo_texto.text = ("%s forjada na bigorna e já na tua mão. Foram %d moedas. %s"
+			if via_forja else
+			"%s é tua, já equipada. Foram %d moedas. %s") % [
+			def["nome"], int(res["custo"]), def["desc"]]
+	elif String(res["motivo"]) == "ja_tem":
+		zona_rotulo_dialogo_texto.text = "Já tens %s, Nino. Não cobro duas vezes pela mesma peça." % def["nome"]
+	else:
+		zona_rotulo_dialogo_texto.text = "%s custa %d moedas e tens %d. Sem divida: volta quando puderes." % [
+			def["nome"], int(res["custo"]), zona_moedas]
+	_kit_pagina_mostrar()
+	_zona_atualizar_hud()
+	return true
+
+
 func _viaj_atualizar_opcoes() -> void:
 	if zona_botoes_dialogo.size() < 5:
 		return
+	kit_pagina = -1
 	var textos := ["De onde você vem?",
-		"Fica até quando?", "O que traz na mochila?",
+		"Fica até quando?", "Ver armas e ferramentas",
 		"Cumprimentar", "Despedir-se"]
 	for i in 5:
 		var b := zona_botoes_dialogo[i] as Button
@@ -19602,6 +19738,7 @@ func _viaj_abrir_dialogo() -> void:
 
 
 func _viaj_fechar_dialogo() -> void:
+	kit_pagina = -1
 	zona_modo = ""
 	zona_dialogo_id = ""
 	zona_npc_ativo = ""
@@ -19621,8 +19758,9 @@ func _viaj_opcao_dialogo(opcao: String) -> void:
 			zona_rotulo_dialogo_texto.text = "De vilas além das colinas, onde a estrada vira trilho. Cada portão tem um cheiro: este cheira a pão quente e forja acesa."
 		"ate_quando":
 			zona_rotulo_dialogo_texto.text = "Só hoje, até o entardecer. Depois sigo pela estrada do sul e só volto daqui a uns dias — mercador viajante não cria raiz."
-		"mochila":
-			zona_rotulo_dialogo_texto.text = "Rolinhos de tecido, odre, lanterna e o que a estrada me deu pelo caminho. Hoje não vendo nada, Nino: só descanso as pernas e ouço a praça."
+		"loja_kit":
+			_kit_pagina_abrir("Trago armas e ferramentas da estrada, Nino: prontas a usar, sem espera. Tens %d moedas; o que comprares fica logo na tua mão. Equipa o resto na Mochila." % zona_moedas)
+			return
 		"cumprimentar":
 			viaj_aceno_t = 1.6
 			zona_rotulo_dialogo_texto.text = "Saúde! Que o teu dia seja leve e a mochila volte cheia."
@@ -19662,11 +19800,14 @@ func _zona_opcao_dialogo(opcao: String) -> void:
 			"sair_dono": "sair"}
 		_inst_opcao_dialogo(String(mapa_i.get(opcao, opcao)))
 	elif zona_dialogo_id == "mercador_viajante":
-		# Botões partilhados: forja->origem, reparo->até
-		# quando, sair->mochila, vender_peixes->cumprimentar,
-		# sair_dono->despedir-se. Sem comércio nem preços.
+		# Botoes partilhados: forja->origem, reparo->ate
+		# quando, sair->loja do kit (ordem do Marcelo
+		# 2026-12-28, so itens do kit), vender_peixes->
+		# cumprimentar, sair_dono->despedir-se.
+		if _kit_pagina_opcao(opcao):
+			return
 		var mapa_v := {"forja": "origem",
-			"reparo": "ate_quando", "sair": "mochila",
+			"reparo": "ate_quando", "sair": "loja_kit",
 			"vender_peixes": "cumprimentar",
 			"sair_dono": "sair"}
 		_viaj_opcao_dialogo(String(mapa_v.get(opcao, opcao)))
@@ -22925,6 +23066,8 @@ func _zona_atualizar_equipamento() -> void:
 				zona_jogador_dir.y)
 			zona_vara.rotation.x = -0.25
 			zona_vara.rotation.z = 0.48
+	if kit != null:
+		kit.atualizar_visual()  # Kit: substitui treino
 	# Mira visível só ao mirar.
 	var mira_ok := zona_mirando and not zona_mira_alvo.is_empty() \
 		and zona_mira_anel != null
@@ -22964,16 +23107,18 @@ func _zona_atacar() -> bool:
 		return false
 	if zona_modo != "" or zona_ataque_t > 0.0:
 		return false
-	if int(zona_inventario.get("espada_treino", 0)) <= 0:
+	if kit == null or not kit.tem_mao():
 		_zona_aviso("Pegue espada e escudo no suporte do treino.")
 		return false
-	if zona_energia < 8.0:
+	var energia_golpe: float = kit.energia_mao()
+	if zona_energia < energia_golpe:
 		_zona_aviso("Sem energia — descanse um pouco.")
 		return false
-	zona_energia -= 8.0
+	zona_energia -= energia_golpe
 	zona_desgaste_equipamento = minf(100.0,
 		zona_desgaste_equipamento + 4.0)
-	zona_ataque_t = 0.48
+	zona_ataque_duracao = kit.duracao_mao()
+	zona_ataque_t = zona_ataque_duracao
 	zona_ataque_fase = 0.0
 	_guarda_reagir_ataque()
 	zona_ataque_acertou = false
@@ -22998,7 +23143,10 @@ func _zona_ataque_impacto() -> void:
 			zona_desgaste_equipamento = minf(100.0,
 				zona_desgaste_equipamento + 3.0)
 			zona_ataque_acertou = true
-			lobo.receber_dano(lobo.DANO_ESPADA, "espada")
+			lobo.receber_dano(kit.dano_mao() if kit != null
+				else lobo.DANO_ESPADA,
+				kit.equipado() if kit != null
+				and kit.equipado() != "" else "espada")
 			_zona_atualizar_hud()
 			return
 	var alvo_boneco: Dictionary = {}
@@ -23245,7 +23393,8 @@ func _zona_arco_botao() -> void:
 		return
 	if zona_modo != "" or zona_arco_recarga > 0.0:
 		return
-	if int(zona_inventario.get("arco_treino", 0)) <= 0:
+	if int(zona_inventario.get("arco_treino", 0)) <= 0 \
+			and (kit == null or not kit.possui("kit_arco")):
 		_zona_aviso("Pegue o arco no suporte do campo de treino.")
 		return
 	if int(zona_inventario.get("flechas_treino", 0)) <= 0:
@@ -23355,10 +23504,23 @@ func _zona_atirar_flecha() -> bool:
 		(destino.x - origem.x) / tempo_voo,
 		(destino.y - origem.y) / tempo_voo + 0.5 * grav * tempo_voo,
 		(destino.z - origem.z) / tempo_voo)
-	var no := Node3D.new()
-	no.name = "FlechaTreino"
+	var no: Node3D = kit.nova_flecha() if kit != null else null
+	if no == null:
+		no = Node3D.new()
+		no.name = "FlechaTreino"
 	no.position = origem
 	add_child(no)
+	if no.name == "FlechaKit":
+		zona_flechas.append({"no": no, "pos": origem,
+			"vel": vel, "alvo": alvo, "destino": destino,
+			"tempo": 0.0, "fincada": 0.0, "resolvida": false})
+		while zona_flechas.size() > 8:
+			var antiga_k: Dictionary = zona_flechas[0]
+			(antiga_k["no"] as Node3D).queue_free()
+			zona_flechas.remove_at(0)
+		_zona_atualizar_equipamento()
+		_zona_atualizar_hud()
+		return true
 	var madeira_f: Array = []
 	var tecido_f: Array = []
 	var metal_f: Array = []
@@ -23588,7 +23750,13 @@ func _zona_reiniciar_estado() -> void:
 		"arco_treino": 0, "flechas_treino": 0,
 		"vara_pesca": 0, "isca": 0, "peixe_lambari": 0,
 		"peixe_tilapia": 0, "peixe_carpa": 0, "peixe_bagre": 0,
-		"peixe_truta": 0}
+		"peixe_truta": 0, "kit_espada": 0, "kit_machado": 0,
+		"kit_clava": 0, "kit_arco": 0, "kit_aljava": 0,
+		"kit_flecha": 0, "kit_picareta": 0,
+		"kit_machadinha": 0, "kit_pa": 0}
+	zona_item_equipado = ""
+	zona_arma_selecionada = "espada"
+	kit_pagina = -1
 	zona_pesca_nivel = 1
 	zona_pesca_xp = 0
 	zona_pesca_capturas = 0
@@ -23668,10 +23836,11 @@ func _zona_process(delta: float) -> void:
 	if zona_hud == null:
 		return
 	if zona_ataque_t > 0.0:
-		var fase_antes := 0.48 - zona_ataque_t
+		var fase_antes := zona_ataque_duracao - zona_ataque_t
 		zona_ataque_t = maxf(0.0, zona_ataque_t - delta)
-		var fase_agora := 0.48 - zona_ataque_t
-		if fase_antes < 0.20 and fase_agora >= 0.20:
+		var fase_agora := zona_ataque_duracao - zona_ataque_t
+		var instante := zona_ataque_duracao * 0.42
+		if fase_antes < instante and fase_agora >= instante:
 			_zona_ataque_impacto()
 	zona_esquiva_t = maxf(0.0, zona_esquiva_t - delta)
 	zona_esquiva_recarga = maxf(0.0, zona_esquiva_recarga - delta)
@@ -25017,9 +25186,17 @@ func _rui_auditar() -> void:
 	_rui_opcao_dialogo("reparo")
 	var sem_moedas_ok := zona_moedas == 3 \
 		and zona_desgaste_equipamento == 40.0
+	# Kit: sair (b2) abre forja do kit sem cobrar, paginas
+	# voltam as opcoes e vender_peixes (b3) despede.
 	_rui_opcao_dialogo("sair")
+	var forja_kit_ok := kit_pagina >= 0 and zona_moedas == 3
+	_rui_opcao_dialogo("sair_dono")
+	_rui_opcao_dialogo("sair_dono")
+	_rui_opcao_dialogo("sair_dono")
+	forja_kit_ok = forja_kit_ok and kit_pagina == -1
+	_rui_opcao_dialogo("vender_peixes")
 	var sair_ok := zona_modo == "" \
-		and not zona_painel_dialogo.visible
+		and not zona_painel_dialogo.visible and forja_kit_ok
 	_fer_teleportar_local(rui_pos_local + Vector2(-0.30, 0.10),
 		"terreo")
 	_rui_process(0.016)
@@ -26592,7 +26769,7 @@ func _pesca_auditar() -> void:
 		and zona_pesca_nivel == 1 and zona_pesca_xp == 0 \
 		and int(zona_inventario.get("vara_pesca", -1)) == 0 \
 		and int(zona_inventario.get("pao", 0)) == 2 \
-		and sis_aud._ordem_mochila.size() == 14 \
+		and sis_aud._ordem_mochila.size() == 23 \
 		and "peixe_truta" in sis_aud._ordem_mochila
 	sis_aud._aplicar_estado(estado_aud)
 	var roundtrip_ok := zona_pesca_nivel == 4 \
@@ -26644,7 +26821,7 @@ func _pesca_auditar() -> void:
 		"5 espécies corpo escalonado+textura procedural+cauda/peitorais em pivô: "
 		+ detalhe_modelo)
 	_check("pesca_save_migracao", migracao_ok and roundtrip_ok,
-		"save antigo sem pesca -> Nv.1/0 XP, inventário novo a zero, ordem 7->14 itens, roundtrip Nv.4/truta 1,25 kg")
+		"save antigo sem pesca -> Nv.1/0 XP, inventário novo a zero, ordem 7->23 itens (pesca+kit), roundtrip Nv.4/truta 1,25 kg")
 	_zona_reiniciar_estado()
 	zona_hud.visible = false
 
@@ -29630,7 +29807,7 @@ func _ready() -> void:
 	for a in ["--auditar", "--capturar", "--rapido", "--rui-noite",
 			"--animacoes", "--vitrais", "--sinos", "--varredura", "--dono-taberna",
 			"--fonte", "--praca", "--casas", "--exterior", "--pesca", "--peixes", "--dono-mercado",
-		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico", "--dialogo-treino", "--banner", "--treino", "--hud", "--moinho-agua", "--guarda", "--mercador-viajante", "--corvo", "--otimizacao", "--cidadaos", "--ajustes-finos", "--lobo"]:
+		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico", "--dialogo-treino", "--banner", "--treino", "--hud", "--moinho-agua", "--guarda", "--mercador-viajante", "--corvo", "--otimizacao", "--cidadaos", "--ajustes-finos", "--lobo", "--kit-armas"]:
 		if a in args:
 			auditoria = true
 	# --rapido do auditar_loading (CI) não é auditoria da vila:
@@ -29697,6 +29874,12 @@ func _ready() -> void:
 	lobo.name = "LoboFloresta"
 	add_child(lobo)
 	lobo.setup(self)
+	# Kit de armas/ferramentas (2026-12-28): sistema
+	# separavel em kit_armas.gd, compra Mercador/forja Rui.
+	kit = KitArmas.new()
+	kit.name = "KitArmas"
+	add_child(kit)
+	kit.setup(self)
 	if modo_jogo:
 		etapa_carregamento.emit(0.85, "A erguer o vilarejo...")
 		await get_tree().process_frame
@@ -29800,6 +29983,9 @@ func _ready() -> void:
 		return
 	if "--lobo" in OS.get_cmdline_user_args():
 		await lobo.auditar()  # Lobo: auditoria/capturas
+		return
+	if "--kit-armas" in OS.get_cmdline_user_args():
+		await kit.auditar()  # Kit: auditoria/capturas
 		return
 	if "--otimizacao" in OS.get_cmdline_user_args():
 		zona_hud.visible = false
@@ -31868,9 +32054,10 @@ func _ready() -> void:
 			and zona_dialogo_id == "mercador_viajante" \
 			and zona_painel_dialogo.visible
 		_zona_opcao_dialogo("forja")
-		_zona_opcao_dialogo("sair")
-		_zona_opcao_dialogo("vender_peixes")
-		_zona_opcao_dialogo("sair_dono")
+		_zona_opcao_dialogo("sair")  # loja do kit, sem cobrar
+		var loja_viaj_ok := kit_pagina >= 0
+		_viaj_fechar_dialogo()
+		dialogo_ok = dialogo_ok and loja_viaj_ok
 		_check("viajante_dialogo_sem_cobrar",
 			prompt_ok and dialogo_ok and zona_modo == ""
 			and zona_moedas == moedas_antes,
@@ -32667,7 +32854,7 @@ func _auditoria_integracao() -> void:
 				"arco_treino", "flechas_treino"]})
 		if zona_pesca_nivel != 1 or zona_pesca_xp != 0 \
 				or int(zona_inventario.get("vara_pesca", -1)) != 0 \
-				or sistemas._ordem_mochila.size() != 14:
+				or sistemas._ordem_mochila.size() != 23:
 			falhas.append("migracao_pesca")
 		zona_inventario["peixe_tilapia"] = 1
 		zona_peixes_pesos = {"peixe_tilapia": [0.8]}

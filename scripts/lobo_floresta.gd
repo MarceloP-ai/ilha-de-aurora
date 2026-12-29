@@ -328,8 +328,10 @@ func receber_dano(dano: float, fonte: String) -> bool:
 	var para: Vector2 = pos - vila.zona_jogador_pos
 	if para.length() > 0.05:
 		ignorar_bloqueio = true
+		# Kit: clava empurra mais (26 dano + recuo).
+		var recuo := 1.15 if fonte == "kit_clava" else 0.55
 		var candidato := _limitar_territorio(
-			pos + para.normalized() * 0.55)
+			pos + para.normalized() * recuo)
 		if vila._zona_posicao_livre(candidato):
 			pos = candidato
 		ignorar_bloqueio = false

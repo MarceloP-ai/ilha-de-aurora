@@ -506,3 +506,64 @@ locais 334-337; regressao `--rapido`, `--cidadaos`,
 `--acesso-mapa`, `--mercador-viajante` e `--corvo` na
 mesma passada. VM/Xvfb nao e prova no S24; sem APK/ZIP
 nesta etapa.
+
+## Kit de armas e ferramentas (2026-12-28)
+
+Integrado por ordem expressa do Marcelo ("Pode colocar no
+jogo base" + compra no Mercador e forja no ferreiro), kit
+aprovado ~8,7/10, sem floresta/cervo/furtivo/combate da
+previa. 9 itens tier basico/floresta em
+`modelos/kit_*.glb.b64.txt` + `kit_atlas_armas.png.b64.txt`
+(include_filter `*.b64.txt` ja no preset; GLB/PNG locais
+como fonte): espada curta de ferro 276 tris, machado 276,
+clava 324, arco curto 288, aljava 264, flecha 144,
+picareta 252, machadinha 240, pa 312; 2-3 superficies,
+1 material/atlas 1024, Nearest, alpha binario, emissivo
+zero, pivo no centro do grip (+Y trabalho, +Z fio/barriga;
+aljava face das costas; flecha +Z ponta). Sistema
+separavel `scripts/kit_armas.gd`.
+
+Obtencao sem objetivo/missao/marcador, so itens do kit:
+compra pronta no Mercador viajante (dias 1/4/7..., opcao
+"Ver armas e ferramentas", paginas de 4) ou forja no Rui
+(loja aberta de dia, opcao "Forjar armas e ferramentas")
+por ~58% do preco do Mercador -- ferro/madeira da oficina,
+sem material do jogador nem mineracao inventada; paga-se
+com a rotina/horario do ferreiro. Referencia: refeicao 8,
+quarto 12, aula 6, reparo 5, moedas iniciais 30.
+Precos Mercador/forja: espada 120/70, machado 105/62,
+clava 55/32, arco 95/55, aljava 45/26, flechas x12 30/18,
+picareta 85/50, machadinha 60/35, pa 70/40. Sem saldo nao
+debita; item ja possuido nao cobra de novo (flecha repete
+o maco de 12); compra/forja equipa logo mao/arco.
+
+Uso: equipar pela Mochila (toque no item, marca de
+equipado) ou botoes Espada/Arco; espada/arco/aljava do kit
+substituem os de treino quando possuidos, flecha do kit
+visivel na mira e no voo, aljava nas costas com arco.
+Dano/energia/duracao: espada 34/8/0,48 s, machado
+44/12/0,64 s (lento), clava 26/7/0,44 s com recuo maior no
+lobo, machadinha 22/7, picareta 18/9, pa 16/9, flecha 40.
+Ferramentas ainda sem coleta (sem mineracao/corte/dig):
+equipaveis com ataque generico coerente. Botoes de combate
+tambem aparecem perto do lobo fora do portao sul (toque).
+Posse em `zona_inventario` (kit_*) e equipado em
+`item_equipado`: campos opcionais do save v4, save antigo
+carrega sem itens; mochila 14->23 itens com migracao da
+ordem guardada. Auditoria VM/Xvfb `--kit-armas` (assets,
+compra sem/com saldo, repetido, forja sem/com custo,
+equipar os 9, troca, mira, ataque, dano no lobo
+espada/clava/flecha, dialogos loja/forja, save round-trip
+e antigo), capturas locais 338-348; regressao `--rapido`,
+`--cidadaos`, `--mercador-viajante`, `--corvo`, `--lobo`,
+`--acesso-mapa` na mesma passada (numeros no commit).
+VM/Xvfb nao e prova no S24; sem ZIP/APK nesta etapa.
+
+Roteiro S24 curto: comprar 1 item no Mercador num dia de
+aparicao (sem saldo recusa, repetido nao cobra), forjar 1
+no Rui de dia e tentar a noite (fechado), equipar cada
+ferramenta pela Mochila, trocar Espada/Arco, mirar com
+flecha visivel e atirar no alvo e no lobo, bater no lobo
+com espada/machado/clava vendo dano/recuo e botoes de
+combate perto dele, fechar/reabrir e conferir posse,
+equipado e moedas; FPS/termal na praca e no treino.

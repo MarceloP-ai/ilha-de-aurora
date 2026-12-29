@@ -40,7 +40,11 @@ var _ordem_mochila: Array = ["pao", "maca", "fruta",
 	"espada_treino", "escudo_treino", "arco_treino",
 	"flechas_treino", "vara_pesca", "isca",
 	"peixe_lambari", "peixe_tilapia", "peixe_carpa",
-	"peixe_bagre", "peixe_truta"]
+	"peixe_bagre", "peixe_truta",
+	# Kit armas/ferramentas (2026-12-28): toque equipa.
+	"kit_espada", "kit_machado", "kit_clava", "kit_arco",
+	"kit_aljava", "kit_flecha", "kit_picareta",
+	"kit_machadinha", "kit_pa"]
 var _selecionado := -1
 
 const NOMES := {
@@ -52,7 +56,16 @@ const NOMES := {
 	"vara_pesca": "Vara de pesca", "isca": "Isca",
 	"peixe_lambari": "Lambari", "peixe_tilapia": "Tilápia",
 	"peixe_carpa": "Carpa dourada", "peixe_bagre": "Bagre",
-	"peixe_truta": "Truta arco-íris"}
+	"peixe_truta": "Truta arco-íris",
+	"kit_espada": "Espada curta de ferro",
+	"kit_machado": "Machado de lenhador",
+	"kit_clava": "Clava de carvalho",
+	"kit_arco": "Arco curto de madeira",
+	"kit_aljava": "Aljava de costas",
+	"kit_flecha": "Flechas de madeira",
+	"kit_picareta": "Picareta de ferro",
+	"kit_machadinha": "Machadinha de corte",
+	"kit_pa": "Pá de ferreiro"}
 
 
 func setup(vila_node: Node) -> void:
@@ -253,7 +266,8 @@ func _abrir(modo: String) -> void:
 			int(vila.zona_moedas), int(vila.zona_vida),
 			int(vila.zona_energia)])
 		_linha("Toque num item para selecionar e noutro "
-			+ "para trocar de lugar. Comida e peixe podem ser comidos.")
+			+ "para trocar de lugar. Comida e peixe podem ser comidos. "
+			+ "Arma/ferramenta do kit: toque para equipar.")
 		if vila.get("zona_pesca_nivel") != null:
 			var maior_txt := ""
 			if float(vila.zona_pesca_maior_peso) > 0.0:
@@ -267,6 +281,9 @@ func _abrir(modo: String) -> void:
 			var id := String(_ordem_mochila[i])
 			var qtd := int(vila.zona_inventario.get(id, 0))
 			var marca := "▶ " if i == _selecionado else ""
+			if id == String(vila.get("zona_item_equipado")) \
+					and qtd > 0:
+				marca = "⚔ "
 			var peso_txt := ""
 			if id.begins_with("peixe_") and qtd > 0:
 				var pesos: Array = vila.zona_peixes_pesos.get(id, [])
@@ -339,8 +356,17 @@ func _abrir(modo: String) -> void:
 
 func _tocar_item(idx: int) -> void:
 	if _selecionado < 0:
-		_selecionado = idx
 		var id := String(_ordem_mochila[idx])
+		# Kit: toque equipa (mao/arco) sem trocar de lugar.
+		if id.begins_with("kit_") \
+				and int(vila.zona_inventario.get(id, 0)) > 0 \
+				and vila.get("kit") != null:
+			if vila.kit.equipar(id):
+				_aviso("%s equipado." % String(
+					NOMES.get(id, id)))
+			_abrir("mochila")
+			return
+		_selecionado = idx
 		if id.begins_with("peixe_") \
 				and int(vila.zona_inventario.get(id, 0)) > 0 \
 				and vila.has_method("_pesca_comer"):
@@ -522,6 +548,9 @@ func _estado_vila() -> Dictionary:
 		"guarda_conhecido": vila.guarda_conhecido,
 		"guarda_verde_conhecido": vila.guarda_verde_conhecido,
 		"guarda_bordo_conhecido": vila.guarda_bordo_conhecido,
+		# Kit: opcional, save antigo sem ele = treino.
+		"item_equipado": String(
+			vila.get("zona_item_equipado")),
 		"ordem_mochila": _ordem_mochila.duplicate()}
 
 
@@ -552,7 +581,11 @@ func _aplicar_estado(d: Dictionary) -> void:
 			"peixe_tilapia", "peixe_carpa", "peixe_bagre",
 			"peixe_truta", "pao", "maca", "fruta",
 			"espada_treino", "escudo_treino", "arco_treino",
-			"flechas_treino"]:
+			"flechas_treino",
+			# Kit: save antigo entra sem itens do kit.
+			"kit_espada", "kit_machado", "kit_clava",
+			"kit_arco", "kit_aljava", "kit_flecha",
+			"kit_picareta", "kit_machadinha", "kit_pa"]:
 		if not vila.zona_inventario.has(id_novo):
 			vila.zona_inventario[id_novo] = 0
 	vila.zona_desgaste_equipamento = clampf(
@@ -609,6 +642,11 @@ func _aplicar_estado(d: Dictionary) -> void:
 			(d["peixes_pesos"] as Dictionary).duplicate(true)
 	else:
 		vila.zona_peixes_pesos = {}
+	# Kit: equipado so vale se o item existir no inventario.
+	var equipado_guardado := String(d.get("item_equipado", ""))
+	vila.zona_item_equipado = equipado_guardado \
+		if int(vila.zona_inventario.get(
+			equipado_guardado, 0)) > 0 else ""
 	if d.get("ordem_mochila") is Array:
 		# Ordem antiga (sem vara/peixes) não se perde: mantém
 		# a ordem guardada e acrescenta os itens novos no fim.

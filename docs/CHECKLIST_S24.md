@@ -137,6 +137,7 @@ Sessão longa instrumentada: ver `docs/PROVA_APARELHO.md`
 - [ ] Mover/Remover dentro do botão de interação, centro livre
 - [ ] Editor de HUD: arrastar botões e guardar
 - [ ] Ícones limpos do HUD: leitura dia/noite, Atacar distinto de Espada, Cancelar distinto de Fechar, toque nos botões com ícone sem atraso
+- [ ] Nino camponês da época (2026-12-27): túnica musgo/linho/lenço laranja legíveis dia/noite e à distância, machadinha na mão sem tocar o chão ao andar/correr e sumindo com espada/arco em mira/vara, cotovelo natural, alforje/rolo nas costas sem atravessar portas/cadeiras/cama, piscar e idle longo normais, FPS praça/treino/lago
 - [ ] Novo diálogo: faixa em gradiente sem cobrir cena, nome/subtítulo legíveis dia/noite, opções à direita com preço, Fechar/Sair sem cobrar, joystick esmaecido sem mover Nino durante conversa e normal ao fechar, texto 115/130% e diálogo longo paginado
 - [ ] Direcional do joystick: base/miolo dourado legíveis dia/noite, arrastar nas direções sem travar, soltar volta ao centro, sem bloquear botões
 - [ ] Mochila: equipar/desequipar tudo volta ao inventário
@@ -188,3 +189,10 @@ Resultado: ____ / ____ itens OK. Build testada: commit ________
 - [ ] Ajustes de HUD (2026-12-24): topo único vida/energia/moedas com barras, faixa de treino fina recolhível só perto do campo e expandida ao mirar sem cobrir o aviso, troca Espada/Arco segmentada sem tocar Atacar por engano, mira só com Atirar/Respirar/Cancelar, relógio com selo DIA/NOITE e Loja aberta/fechada certa à noite, rótulos legíveis à noite sem números no chão, texto 115/130% sem transbordar
 - [ ] Banner híbrido de locais: placas 5,2 m na parede/poste/cerca acendem a <=9 m e apagam a >=12 m (taberna/mercado/ferreiro/lago/portão/campo de treino na cerca sul, poste do mercado/lago com colisão sem fechar rota, placa do treino sem fechar entrada/lanes nem duplicar banner de topo), banner de topo menor só ao entrar na catedral, sem duplicar o rótulo 3D, sem bloquear toque e sem repetir ao oscilar na borda; leitura dia/noite no tamanho do celular
 - [ ] Fontes de época: MedievalSharp legível nas placas/banner/títulos e Alegreya no diálogo/HUD, dia/noite, sem transbordar placa, ✕/emoji sem caixa vazia, escala de texto 115/130%
+
+## Kit de armas e ferramentas (2026-12-28)
+- [ ] Mercador viajante (dia 1/4/7): "Ver armas e ferramentas" lista precos; sem saldo nao debita, compra equipa, repetido nao cobra
+- [ ] Rui de dia: "Forjar armas e ferramentas" mais barato que o Mercador; a noite/fecho nao forja nem cobra
+- [ ] Mochila: toque em cada item do kit equipa (marca de equipado); aljava nas costas com arco, flecha visivel na mira/voo
+- [ ] Troca Espada/Arco, ataque de machado lento/clava empurrando/ferramentas; botoes de combate perto do lobo fora do portao
+- [ ] Lobo: espada/machado/clava/flecha causam dano sem gore; fechar/reabrir mantem posse, equipado e moedas (save v4)
