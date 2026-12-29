@@ -616,6 +616,26 @@ save v4 e antigo) e regressoes `--rapido` 147/147,
 4/4 na mesma passada; VM nao
 e prova no S24, sem ZIP/APK nesta etapa.
 
+Empunhadura corrigida (2026-12-29, pedido do Marcelo:
+"veja se nao atravessa o personagem"): a pose fixa antiga
+atravessava corpo/cabeca/braco/perna na mao e
+corpo/cabeca/aljava/arco nas costas (medido triangulo a
+triangulo, `--escudo-empunhadura --antes`, 69 defeitos).
+Agora o braco do lado do escudo segura-o erguido sem
+balancar com a passada (kit processa depois do _animate
+do Nino), o plano fica a frente do tronco/cabeca com
+folga minima de 0,30 m no corpo e 0,31 m na cabeca
+(idle/andar/correr/ataques), grip a 0,32 m da mao
+(0,45 m bloqueando, 0,41 m esquivando), contato so da
+mao/antebraco junto a alca; nas costas fica atras do
+alforje/rolo com folga de 0,08 m no corpo, 0,21 m na
+aljava e 0,26 m no arco. Auditoria permanente
+`--escudo-empunhadura` (idle, andar, correr, ataques
+espada/machado/clava/machadinha, bloqueio parado/a
+andar, esquiva, costas arco/picareta/pa parados/a andar;
+158 linhas pose/grupo, 0 defeitos), capturas locais
+354-escudo-antes/depois-*. VM/Xvfb, nao e prova no S24.
+
 Roteiro S24 curto: comprar/forjar o escudo (sem saldo
 recusa, repetido nao cobra), conferir mao esquerda com
 cada arma de uma mao e costas com arco/picareta/pa,

@@ -29939,7 +29939,7 @@ func _ready() -> void:
 	for a in ["--auditar", "--capturar", "--rapido", "--rui-noite",
 			"--animacoes", "--vitrais", "--sinos", "--varredura", "--dono-taberna",
 			"--fonte", "--praca", "--casas", "--exterior", "--pesca", "--peixes", "--dono-mercado",
-		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico", "--dialogo-treino", "--banner", "--treino", "--hud", "--moinho-agua", "--guarda", "--mercador-viajante", "--corvo", "--otimizacao", "--cidadaos", "--ajustes-finos", "--lobo", "--kit-armas"]:
+		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico", "--dialogo-treino", "--banner", "--treino", "--hud", "--moinho-agua", "--guarda", "--mercador-viajante", "--corvo", "--otimizacao", "--cidadaos", "--ajustes-finos", "--lobo", "--kit-armas", "--escudo-empunhadura"]:
 		if a in args:
 			auditoria = true
 	# --rapido do auditar_loading (CI) não é auditoria da vila:
@@ -30048,6 +30048,9 @@ func _ready() -> void:
 	elif "--acesso-mapa" in args:
 		_acesso_mapa_auditar()
 		malhas = _contar_malhas()
+	elif "--escudo-empunhadura" in args:
+		malhas = {"triangulos": 0, "nos_desenho": 0,
+			"setor_visivel_pior": 0, "colisores": 0}
 	else:
 		malhas = _auditar()
 	etapa_carregamento.emit(0.9, "A abrir o portão sul...")
@@ -30118,6 +30121,9 @@ func _ready() -> void:
 		return
 	if "--kit-armas" in OS.get_cmdline_user_args():
 		await kit.auditar()  # Kit: auditoria/capturas
+		return
+	if "--escudo-empunhadura" in OS.get_cmdline_user_args():
+		await kit.auditar_escudo_empunhadura()
 		return
 	if "--otimizacao" in OS.get_cmdline_user_args():
 		zona_hud.visible = false

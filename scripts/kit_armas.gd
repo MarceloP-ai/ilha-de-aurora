@@ -105,10 +105,22 @@ var _bytes_flecha := PackedByteArray()
 
 func setup(vila_ref: Node3D) -> void:
 	vila = vila_ref
+	process_priority = 10
 	atlas_ok = _validar_atlas()
 	for id in ORDEM:
 		_criar_item(id)
 	print("KIT ARMAS ", info, " atlas=", atlas_ok)
+
+
+## Com o escudo na mao, o braco desse lado segura-o
+## erguido (nao balanca com a passada): sem isto a mao
+## ia para tras e o escudo atravessava tronco/cabeca.
+## Roda depois do _animate do Nino (process_priority).
+func _process(_delta: float) -> void:
+	if vila != null and escudo_na_mao() \
+			and not vila.cat_dentro and not vila.tab_dentro \
+			and not vila.fer_dentro and vila.pesca_estado == "":
+		atualizar_visual()
 
 
 func _validar_atlas() -> bool:
@@ -355,25 +367,55 @@ func atualizar_visual() -> void:
 			# Mao esquerda com arma de uma mao; costas com
 			# arco/ferramenta de duas maos; a frente ao
 			# bloquear. Escala 1,05 (1,08 m -> 1,14 m).
+			# Empunhadura auditada (--escudo-empunhadura):
+			# o plano fica a frente do tronco/cabeca e segue
+			# o balanco da mao desse lado (no BracoDireito do
+			# modelo = lado esquerdo no mundo com o giro do
+			# Nino), sem atravessar corpo/braco/perna; nas
+			# costas fica atras do alforje/rolo/aljava.
 			no.visible = escudo_equipado() and fora \
 				and not pescando
 			if no.visible:
 				no.scale = Vector3.ONE * 1.05
+				var braco_esc := vila.zona_jogador.get_node_or_null(
+					"BracoDireito") as Node3D
+				var cotovelo := vila.zona_jogador.get_node_or_null(
+					"BracoDireito/CotoveloDireito") as Node3D
+				if not escudo_nas_costas() and braco_esc != null:
+					braco_esc.rotation.x = -1.02 \
+						if vila.zona_bloqueando else -0.82
+					if cotovelo != null:
+						cotovelo.rotation.x = -0.18 \
+							if vila.zona_bloqueando else -0.30
+				var mao_rel := Vector3(-0.56, 0.55, 0.15)
+				if cotovelo != null:
+					var mao_mundo := cotovelo.global_transform \
+						* Vector3(0, -0.38, 0.01)
+					var rel := mao_mundo - base
+					mao_rel = Vector3(rel.dot(direita),
+						rel.y, rel.dot(frente))
+				var avanco_mao := maxf(0.0, mao_rel.z)
 				if escudo_nas_costas():
-					no.position = base - frente * 0.48 \
-						- direita * 0.30 \
-						+ Vector3(0, 1.52, 0)
-					no.rotation = Vector3(0, giro + PI, 0.38)
-				elif vila.zona_bloqueando:
-					no.position = base + frente * 0.58 \
-						- direita * 0.16 \
+					no.position = base - frente * 0.86 \
+						- direita * 0.38 \
 						+ Vector3(0, 1.34, 0)
-					no.rotation = Vector3(-0.10, giro, 0)
+					no.rotation = Vector3(0, giro + PI, 0.30)
+				elif vila.zona_bloqueando:
+					no.position = base \
+						+ frente * (mao_rel.z + 0.28) \
+						- direita * 0.34 \
+						+ Vector3(0, mao_rel.y + 0.12, 0)
+					no.rotation = Vector3(-0.08, giro - 0.06, 0)
 				else:
-					no.position = base - direita * 0.66 \
-						+ frente * 0.30 \
-						+ Vector3(0, 1.28, 0)
-					no.rotation = Vector3(0, giro - 0.18, 0.06)
+					var esquivando: bool = vila.zona_esquiva_t > 0.0
+					no.position = base \
+						+ direita * (mao_rel.x - 0.06
+							- (0.10 if esquivando else 0.0)) \
+						+ frente * (mao_rel.z + 0.22
+							+ (0.12 if esquivando else 0.0)) \
+						+ Vector3(0, mao_rel.y + 0.22
+							- (0.06 if esquivando else 0.0), 0)
+					no.rotation = Vector3(-0.06, giro - 0.12, 0.05)
 		elif tipo == "arco":
 			# Arco do kit substitui o de treino quando
 			# possuido: costas diagonal / erguido na mira.
@@ -809,4 +851,418 @@ func auditar() -> void:
 			falhas += 1
 	print("KIT ARMAS checks=", v.checks.size(),
 		" falhas=", falhas)
+	v.get_tree().quit(1 if falhas > 0 else 0)
+
+
+# -------------------------------------- empunhadura do escudo
+## --escudo-empunhadura: mede interseccao/folga do escudo
+## contra corpo/cabeca/bracos/pernas/aljava/arco por pose
+## amostrada (triangulo a triangulo, nao so captura).
+## Cruzamento so e aceitavel no braco esquerdo junto ao
+## grip (a mao segura a alca); fora dai e atravessamento.
+
+func _tris_mundo(no: Node) -> Array:
+	var saida: Array = []
+	var pilha: Array = [no]
+	while not pilha.is_empty():
+		var n: Node = pilha.pop_back()
+		for f in n.get_children():
+			pilha.append(f)
+		if not (n is MeshInstance3D):
+			continue
+		var mi := n as MeshInstance3D
+		if mi.mesh == null or not mi.is_visible_in_tree():
+			continue
+		if String(mi.name) == "SombraContato":
+			continue
+		var xf := mi.global_transform
+		var tris: Array = []
+		var caixa_m := AABB()
+		var prim := true
+		for s in mi.mesh.get_surface_count():
+			var arr := mi.mesh.surface_get_arrays(s)
+			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+			var total := idx.size() if idx.size() > 0 else verts.size()
+			for i in range(0, total - 2, 3):
+				var a := xf * verts[idx[i] if idx.size() > 0 else i]
+				var b := xf * verts[idx[i + 1] if idx.size() > 0 else i + 1]
+				var c := xf * verts[idx[i + 2] if idx.size() > 0 else i + 2]
+				var caixa := AABB(a, Vector3.ZERO).expand(b).expand(c)
+				tris.append([a, b, c, caixa])
+				caixa_m = caixa if prim else caixa_m.merge(caixa)
+				prim = false
+		if not tris.is_empty():
+			saida.append([caixa_m, tris])
+	return saida
+
+
+func _caixa_folga2(a: AABB, b: AABB) -> float:
+	var dx := maxf(0.0, maxf(a.position.x - b.end.x,
+		b.position.x - a.end.x))
+	var dy := maxf(0.0, maxf(a.position.y - b.end.y,
+		b.position.y - a.end.y))
+	var dz := maxf(0.0, maxf(a.position.z - b.end.z,
+		b.position.z - a.end.z))
+	return dx * dx + dy * dy + dz * dz
+
+
+func _dist_ponto_tri2(p: Vector3, a: Vector3, b: Vector3,
+		c: Vector3) -> float:
+	var ab := b - a
+	var ac := c - a
+	var ap := p - a
+	var d1 := ab.dot(ap)
+	var d2 := ac.dot(ap)
+	if d1 <= 0.0 and d2 <= 0.0:
+		return ap.length_squared()
+	var bp := p - b
+	var d3 := ab.dot(bp)
+	var d4 := ac.dot(bp)
+	if d3 >= 0.0 and d4 <= d3:
+		return bp.length_squared()
+	var vc := d1 * d4 - d3 * d2
+	if vc <= 0.0 and d1 >= 0.0 and d3 <= 0.0:
+		var t := d1 / (d1 - d3)
+		return (p - (a + ab * t)).length_squared()
+	var cp := p - c
+	var d5 := ab.dot(cp)
+	var d6 := ac.dot(cp)
+	if d6 >= 0.0 and d5 <= d6:
+		return cp.length_squared()
+	var vb := d5 * d2 - d1 * d6
+	if vb <= 0.0 and d2 >= 0.0 and d6 <= 0.0:
+		var t2 := d2 / (d2 - d6)
+		return (p - (a + ac * t2)).length_squared()
+	var va := d3 * d6 - d5 * d4
+	if va <= 0.0 and (d4 - d3) >= 0.0 and (d5 - d6) >= 0.0:
+		var t3 := (d4 - d3) / ((d4 - d3) + (d5 - d6))
+		return (p - (b + (c - b) * t3)).length_squared()
+	var denom := 1.0 / (va + vb + vc)
+	var ponto := a + ab * (vb * denom) + ac * (vc * denom)
+	return (p - ponto).length_squared()
+
+
+func _dist_seg_seg2(p1: Vector3, q1: Vector3, p2: Vector3,
+		q2: Vector3) -> float:
+	var d1 := q1 - p1
+	var d2 := q2 - p2
+	var r := p1 - p2
+	var a := d1.dot(d1)
+	var e := d2.dot(d2)
+	var f := d2.dot(r)
+	var s := 0.0
+	var t := 0.0
+	if a <= 0.0000001 and e <= 0.0000001:
+		return r.length_squared()
+	if a <= 0.0000001:
+		t = clampf(f / e, 0.0, 1.0)
+	else:
+		var c := d1.dot(r)
+		if e <= 0.0000001:
+			s = clampf(-c / a, 0.0, 1.0)
+		else:
+			var b := d1.dot(d2)
+			var denom := a * e - b * b
+			s = clampf((b * f - c * e) / denom, 0.0, 1.0) \
+				if denom > 0.0000001 else 0.0
+			t = (b * s + f) / e
+			if t < 0.0:
+				t = 0.0
+				s = clampf(-c / a, 0.0, 1.0)
+			elif t > 1.0:
+				t = 1.0
+				s = clampf((b - c) / a, 0.0, 1.0)
+	return (p1 + d1 * s - (p2 + d2 * t)).length_squared()
+
+
+func _medir_escudo() -> Dictionary:
+	var v = vila
+	var esc: Node3D = nos["kit_escudo"]
+	var tris_esc := _tris_mundo(esc)
+	var caixa_esc := AABB()
+	var primeiro := true
+	for t in tris_esc:
+		caixa_esc = t[0] if primeiro else caixa_esc.merge(t[0])
+		primeiro = false
+	var jog: Node3D = v.zona_jogador
+	var grupos := {
+		"corpo": jog.get_node("CorpoGrupo"),
+		"cabeca": jog.get_node("CabecaGrupo"),
+		"braco_lado_escudo": jog.get_node("BracoDireito"),
+		"braco_lado_arma": jog.get_node("BracoEsquerdo"),
+		"perna_lado_escudo": jog.get_node("PernaDireita"),
+		"perna_lado_arma": jog.get_node("PernaEsquerda"),
+	}
+	if (nos["kit_aljava"] as Node3D).visible:
+		grupos["aljava"] = nos["kit_aljava"]
+	if (nos["kit_arco"] as Node3D).visible:
+		grupos["arco"] = nos["kit_arco"]
+	var eq := equipado()
+	if eq != "" and eq != "kit_arco" \
+			and (nos[eq] as Node3D).visible:
+		grupos["arma_mao"] = nos[eq]
+	var origem := esc.global_position
+	var saida := {}
+	for nome in grupos:
+		var malhas_g := _tris_mundo(grupos[nome])
+		var melhor2 := INF
+		var cruza := false
+		var cruza_fora := false
+		for mg in malhas_g:
+			melhor2 = minf(melhor2, _caixa_folga2(caixa_esc, mg[0]))
+		for me in tris_esc:
+			for mg in malhas_g:
+				var folga_m := _caixa_folga2(me[0], mg[0])
+				if folga_m > melhor2 and folga_m > 0.0:
+					continue
+				for te in me[1]:
+					for tg in mg[1]:
+						if _caixa_folga2(te[3], tg[3]) > melhor2:
+							continue
+						var cruzou := false
+						for aresta in [[te[0], te[1]], [te[1], te[2]],
+								[te[2], te[0]]]:
+							var ponto = Geometry3D \
+								.segment_intersects_triangle(
+									aresta[0], aresta[1],
+									tg[0], tg[1], tg[2])
+							if ponto != null:
+								cruzou = true
+								if (ponto as Vector3).distance_to(origem) > 0.30:
+									cruza_fora = true
+						for aresta2 in [[tg[0], tg[1]], [tg[1], tg[2]],
+								[tg[2], tg[0]]]:
+							var ponto2 = Geometry3D \
+								.segment_intersects_triangle(
+									aresta2[0], aresta2[1],
+								te[0], te[1], te[2])
+							if ponto2 != null:
+								cruzou = true
+								if (ponto2 as Vector3).distance_to(origem) > 0.30:
+									cruza_fora = true
+						if cruzou:
+							cruza = true
+							melhor2 = 0.0
+							continue
+						var d2 := INF
+						for p in [te[0], te[1], te[2]]:
+							d2 = minf(d2, _dist_ponto_tri2(p, tg[0], tg[1], tg[2]))
+						for p2 in [tg[0], tg[1], tg[2]]:
+							d2 = minf(d2, _dist_ponto_tri2(p2, te[0], te[1], te[2]))
+						for ae in [[te[0], te[1]], [te[1], te[2]], [te[2], te[0]]]:
+							for ag in [[tg[0], tg[1]], [tg[1], tg[2]], [tg[2], tg[0]]]:
+								d2 = minf(d2, _dist_seg_seg2(
+									ae[0], ae[1], ag[0], ag[1]))
+						melhor2 = minf(melhor2, d2)
+		saida[nome] = {"folga": sqrt(melhor2) if melhor2 < INF else -1.0,
+			"cruza": cruza, "cruza_fora_grip": cruza_fora}
+	# Distancia grip -> mao esquerda (centro da mao no
+	# antebraco): empunhadura de verdade, nao flutuante.
+	var cotovelo := jog.get_node_or_null(
+		"BracoDireito/CotoveloDireito") as Node3D
+	if cotovelo != null:
+		var mao := cotovelo.global_transform \
+			* Vector3(0, -0.38, 0.01)
+		saida["grip_mao"] = {"folga": origem.distance_to(mao),
+			"cruza": false, "cruza_fora_grip": false}
+	return saida
+
+
+var _esc_resultados := {}
+
+
+func _registar_pose(nome: String) -> void:
+	var med := _medir_escudo()
+	if not _esc_resultados.has(nome):
+		_esc_resultados[nome] = {}
+	var destino: Dictionary = _esc_resultados[nome]
+	for grupo in med:
+		var atual: Dictionary = destino.get(grupo,
+			{"folga": INF, "folga_max": 0.0, "cruza": false,
+				"cruza_fora_grip": false, "amostras": 0})
+		atual["folga"] = minf(float(atual["folga"]),
+			float(med[grupo]["folga"]))
+		atual["folga_max"] = maxf(float(atual["folga_max"]),
+			float(med[grupo]["folga"]))
+		atual["cruza"] = bool(atual["cruza"]) \
+			or bool(med[grupo]["cruza"])
+		atual["cruza_fora_grip"] = bool(atual["cruza_fora_grip"]) \
+			or bool(med[grupo]["cruza_fora_grip"])
+		atual["amostras"] = int(atual["amostras"]) + 1
+		destino[grupo] = atual
+
+
+func _passo_pose(vel: float, dir2: Vector2, correr: bool) -> void:
+	var v = vila
+	v.zona_jogador_pos += dir2 * vel / 60.0
+	v.zona_jogador_dir = dir2
+	v.zona_jogador.position = Vector3(v.zona_jogador_pos.x,
+		v._zona_altura_jogador(v.zona_jogador_pos),
+		v.zona_jogador_pos.y)
+	v.zona_jogador.rotation.y = atan2(dir2.x, dir2.y)
+	v.zona_jogador.set("move_direction",
+		Vector3(dir2.x, 0, dir2.y) * clampf(vel / 5.4, 0.0, 1.0)
+		if vel > 0.0 else Vector3.ZERO)
+	v.zona_jogador.set("is_running", correr)
+	v.zona_jogador.call("_animate", 1.0 / 60.0)
+	v._zona_atualizar_equipamento()
+
+
+func _capturas_escudo(sufixo: String, rotulo: String,
+		vistas: Array) -> void:
+	var v = vila
+	var frente := Vector3(v.zona_jogador_dir.x, 0,
+		v.zona_jogador_dir.y)
+	var direita := Vector3(-frente.z, 0, frente.x)
+	var alvo: Vector3 = v.zona_jogador.position \
+		+ Vector3(0, 1.25, 0)
+	var esc: Node3D = nos["kit_escudo"]
+	for vista in vistas:
+		var nome := "354-escudo-%s-%s-%s.png" % [
+			sufixo, rotulo, vista]
+		match vista:
+			"frente":
+				await v._capturar(nome,
+					alvo + frente * 9.0 + Vector3(0, 1.2, 0),
+					alvo, 4.4)
+			"perfil":
+				await v._capturar(nome,
+					alvo - direita * 9.0 + Vector3(0, 1.2, 0),
+					alvo, 4.4)
+			"costas":
+				await v._capturar(nome,
+					alvo - frente * 9.0 + Vector3(0, 1.2, 0),
+					alvo, 4.4)
+			"tresquartos":
+				await v._capturar(nome,
+					alvo + (-direita + frente * 0.35) * 7.0
+						+ Vector3(0, 3.5, 0), alvo, 4.8)
+			"close":
+				var alvo_c := esc.global_position
+				await v._capturar(nome,
+					alvo_c + (-direita + frente * 0.7) * 4.0
+						+ Vector3(0, 0.7, 0), alvo_c, 2.3)
+
+
+func auditar_escudo_empunhadura() -> void:
+	var v = vila
+	var sufixo := "antes" if "--antes" in \
+		OS.get_cmdline_user_args() else "depois"
+	v.zona_hud.visible = false
+	v._definir_noite(false)
+	v._zona_reiniciar_estado()
+	v.ciclo_dia = 1
+	v.ciclo_hora = 10.0
+	v._ciclo_aplicar_visual()
+	for id in ORDEM:
+		v.zona_inventario[id] = 1
+	equipar("kit_espada")
+	equipar("kit_escudo")
+	# Idle (respiracao) + capturas da mao (estrada aberta
+	# do portao sul, sem oclusao do campo de treino).
+	v._zona_teleportar(Vector2(0, 24), Vector2(0, -1))
+	for i in 60:
+		_passo_pose(0.0, Vector2(0, -1), false)
+		if i % 3 == 0:
+			_registar_pose("idle_espada")
+	await _capturas_escudo(sufixo, "mao",
+		["frente", "perfil", "costas", "tresquartos", "close"])
+	# Andar e correr (balanco dos bracos/pernas).
+	v._zona_teleportar(Vector2(0, 25), Vector2(0, -1))
+	for i in 150:
+		_passo_pose(3.2, Vector2(0, -1), false)
+		if i % 5 == 0:
+			_registar_pose("andar_espada")
+	v._zona_teleportar(Vector2(0, 25), Vector2(0, -1))
+	for i in 150:
+		_passo_pose(5.4, Vector2(0, -1), true)
+		if i % 5 == 0:
+			_registar_pose("correr_espada")
+	# Ataques: espada/machado/clava/machadinha, dois lados.
+	for arma in ["kit_espada", "kit_machado", "kit_clava",
+			"kit_machadinha"]:
+		equipar(arma)
+		v._zona_teleportar(Vector2(22, -5), Vector2(0, -1))
+		for lado in [1.0, -1.0]:
+			v.zona_ataque_lado = lado
+			v.zona_ataque_duracao = duracao_mao()
+			for i in 25:
+				v.zona_ataque_t = v.zona_ataque_duracao \
+					* (1.0 - float(i) / 24.0)
+				_passo_pose(0.0, Vector2(0, -1), false)
+				_registar_pose("ataque_" + arma.trim_prefix("kit_"))
+		v.zona_ataque_t = 0.0
+	# Bloqueio parado e a andar devagar.
+	equipar("kit_espada")
+	v._zona_teleportar(Vector2(0, 24), Vector2(0, -1))
+	v.zona_energia = 100.0
+	v._zona_bloqueio_comecar()
+	for i in 30:
+		_passo_pose(0.0, Vector2(0, -1), false)
+		if i % 3 == 0:
+			_registar_pose("bloqueio")
+	await _capturas_escudo(sufixo, "bloqueio",
+		["frente", "perfil", "close"])
+	v._zona_teleportar(Vector2(0, 25), Vector2(0, -1))
+	for i in 120:
+		_passo_pose(2.0, Vector2(0, -1), false)
+		if i % 3 == 0:
+			_registar_pose("bloqueio_andar")
+	v._zona_bloqueio_soltar()
+	# Esquiva (dash inclinado).
+	v._zona_teleportar(Vector2(0, 25), Vector2(0, -1))
+	v.zona_esquiva_t = 0.32
+	for i in 20:
+		v.zona_esquiva_t = maxf(0.0, 0.32 - float(i) / 60.0)
+		v.zona_jogador.rotation.x = -0.22
+		_passo_pose(11.0, Vector2(0, -1), true)
+		v.zona_jogador.rotation.x = -0.22
+		v._zona_atualizar_equipamento()
+		_registar_pose("esquiva")
+	v.zona_jogador.rotation.x = 0.0
+	v.zona_esquiva_t = 0.0
+	# Costas: arco (+aljava), picareta, pa; idle e andar.
+	for arma2 in ["kit_arco", "kit_picareta", "kit_pa"]:
+		equipar(arma2)
+		v._zona_teleportar(Vector2(0, 24), Vector2(0, -1))
+		for i in 30:
+			_passo_pose(0.0, Vector2(0, -1), false)
+			if i % 3 == 0:
+				_registar_pose("costas_" + arma2.trim_prefix("kit_"))
+		if arma2 == "kit_arco":
+			await _capturas_escudo(sufixo, "costas",
+				["costas", "tresquartos", "perfil", "close"])
+		v._zona_teleportar(Vector2(0, 25), Vector2(0, -1))
+		for i in 120:
+			_passo_pose(3.2, Vector2(0, -1), false)
+			if i % 5 == 0:
+				_registar_pose("costas_andar_"
+					+ arma2.trim_prefix("kit_"))
+	# Relatorio por pose/grupo + veredito.
+	var falhas := 0
+	for pose in _esc_resultados:
+		var grupos: Dictionary = _esc_resultados[pose]
+		for grupo in grupos:
+			var g: Dictionary = grupos[grupo]
+			var defeito := false
+			if grupo == "grip_mao":
+				defeito = not pose.begins_with("costas") \
+					and float(g["folga_max"]) > 0.45
+			elif grupo == "braco_lado_escudo" \
+					and not pose.begins_with("costas"):
+				defeito = bool(g["cruza_fora_grip"])
+			else:
+				defeito = bool(g["cruza"]) \
+					or float(g["folga"]) < 0.005
+			if defeito:
+				falhas += 1
+			print("ESCUDO_POSE %s %s folga_min=%.3f folga_max=%.3f cruza=%s fora_grip=%s amostras=%d %s" % [
+				pose, grupo, float(g["folga"]),
+				float(g["folga_max"]), str(bool(g["cruza"])),
+				str(bool(g["cruza_fora_grip"])),
+				int(g["amostras"]),
+				"DEFEITO" if defeito else "ok"])
+	print("ESCUDO_EMPUNHADURA sufixo=", sufixo,
+		" defeitos=", falhas)
 	v.get_tree().quit(1 if falhas > 0 else 0)
