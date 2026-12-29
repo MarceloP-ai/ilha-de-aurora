@@ -372,6 +372,12 @@ var zona_item_equipado := ""
 var zona_escudo_equipado := false
 var zona_bloqueando := false
 var zona_ataque_duracao := 0.48
+# Uso de ferramenta (2026-12-29): gesto acionavel sem
+# coleta/recurso/dano (botao Usar/tecla U, segurar
+# repete); a coleta entra quando os recursos entrarem.
+var zona_uso_t := 0.0
+var zona_uso_duracao := 0.8
+var zona_uso_item := ""
 # Pagina da loja/forja do kit nos botoes de dialogo (-1 =
 # opcoes principais do NPC).
 var kit_pagina := -1
@@ -411,6 +417,7 @@ var zona_botao_esquiva: Button
 var zona_botao_arco: Button
 var zona_botao_respirar: Button
 var zona_botao_bloquear: Button
+var zona_botao_usar: Button
 var zona_barra_vida: ProgressBar
 var zona_barra_energia: ProgressBar
 var zona_botao_arma_espada: Button
@@ -15396,6 +15403,25 @@ func _zona_hud_criar() -> void:
 		_zona_bloqueio_comecar)
 	zona_botao_bloquear.button_up.connect(
 		_zona_bloqueio_soltar)
+	# Usar ferramenta (picareta/machadinha/pa/machado):
+	# celula abaixo do Bloquear, icone coletar da familia
+	# limpa; so aparece com ferramenta equipada fora de
+	# dialogo/mira/pesca/interior. Segurar repete o gesto.
+	zona_botao_usar = _zona_botao_hud(raiz, "Usar",
+		_zona_usar_ferramenta)
+	zona_botao_usar.anchor_left = 0.588
+	zona_botao_usar.anchor_top = 0.717
+	zona_botao_usar.anchor_right = 0.708
+	zona_botao_usar.anchor_bottom = 0.811
+	zona_botao_usar.offset_left = 0
+	zona_botao_usar.offset_top = 0
+	zona_botao_usar.offset_right = 0
+	zona_botao_usar.offset_bottom = 0
+	zona_botao_usar.visible = false
+	zona_botao_usar.add_theme_font_size_override(
+		"font_size", 24)
+	zona_botao_usar.set_meta("fonte_base", 24)
+	_zona_icone_botao(zona_botao_usar, "coletar")
 	zona_botao_interagir = _zona_botao_hud(raiz,
 		"Falar com Rui", _zona_interagir_perto)
 	zona_botao_interagir.anchor_left = 0.39
@@ -15722,6 +15748,17 @@ func _zona_atualizar_hud() -> void:
 			if zona_bloqueando else "Bloquear"
 		zona_botao_bloquear.modulate.a = 0.55 \
 			if zona_energia <= 0.0 else 1.0
+	if zona_botao_usar != null:
+		zona_botao_usar.visible = zona_modo == "" \
+			and not zona_mirando and pesca_estado == "" \
+			and not cat_dentro and not tab_dentro \
+			and not fer_dentro and not zona_bloqueando \
+			and kit != null \
+			and kit.ferramenta_uso_equipada() != ""
+		zona_botao_usar.text = "Usando…" \
+			if zona_uso_t > 0.0 else "Usar"
+		zona_botao_usar.modulate.a = 0.55 \
+			if zona_uso_t > 0.0 else 1.0
 	zona_botao_ataque.modulate.a = 0.55 if zona_ataque_t > 0.0 else 1.0
 	zona_botao_esquiva.modulate.a = 0.55 if zona_esquiva_recarga > 0.0 else 1.0
 	# Pesca: prompt só no píer/margem (ou suporte sem vara),
@@ -22779,8 +22816,9 @@ func _zona_mover(delta: float) -> void:
 		alvo_vel = zona_esquiva_dir * 11.0
 	elif forca > 0.0:
 		alvo_vel = dir * (2.1 + 3.3 * forca)
-		if zona_bloqueando:
-			# Escudo erguido: anda, nao corre rapido.
+		if zona_bloqueando or zona_uso_t > 0.0:
+			# Escudo erguido / usando ferramenta: anda,
+			# nao corre rapido (gesto com peso).
 			alvo_vel = alvo_vel.limit_length(
 				BLOQUEIO_VELOCIDADE_MAX)
 	var taxa := 30.0 if alvo_vel != Vector2.ZERO else 24.0
@@ -23043,24 +23081,31 @@ func _zona_atualizar_equipamento() -> void:
 	var frente := Vector3(zona_jogador_dir.x, 0, zona_jogador_dir.y)
 	var direita := Vector3(-frente.z, 0, frente.x)
 	var base := zona_jogador.position
-	zona_espada.position = base + direita * 0.62 + frente * 0.18 \
-		+ Vector3(0, 1.28, 0)
-	zona_espada.rotation.y = atan2(zona_jogador_dir.x,
-		zona_jogador_dir.y)
-	# Antecipação (recua), golpe (varre) e recuperação.
-	var recuo := 0.0
-	var golpe := 0.0
-	if zona_ataque_t > 0.0:
-		var fase := 0.48 - zona_ataque_t
-		if fase < 0.13:
-			recuo = fase / 0.13
-		elif fase < 0.30:
-			golpe = sin((fase - 0.13) / 0.17 * PI * 0.5)
-			recuo = 1.0 - golpe
-		else:
-			golpe = 1.0 - (fase - 0.30) / 0.18 * 0.55
-	zona_espada.rotation.x = -0.35 + recuo * 0.75 - golpe * 1.85
-	zona_espada.rotation.z = (-0.18 + golpe * 0.85) * zona_ataque_lado
+	# Espada de treino usa a animacao dedicada da espada
+	# do kit (grip ancorado na mao, combo por lado); o
+	# modelo de treino tem o grip ~0,15 acima da origem.
+	var pose_treino: Dictionary = kit.pose_atual() \
+		if kit != null else {}
+	if pose_treino.is_empty() and kit != null:
+		pose_treino = kit._pose_repouso("kit_espada")
+	if not pose_treino.is_empty():
+		var cot_treino := zona_jogador.get_node_or_null(
+			"BracoEsquerdo/CotoveloEsquerdo") as Node3D
+		var mao_treino := base + direita * 0.62 \
+			+ frente * 0.55 + Vector3(0, 1.05, 0)
+		if cot_treino != null:
+			mao_treino = cot_treino.global_transform \
+				* Vector3(0, -0.38, 0.01)
+		zona_espada.position = mao_treino \
+			+ direita * float(pose_treino["item_lat"]) \
+			+ frente * float(pose_treino["item_frente"]) \
+			+ Vector3(0,
+				float(pose_treino["item_altura"]) - 0.15, 0)
+		zona_espada.rotation = Vector3(
+			float(pose_treino["item_rx"]),
+			atan2(zona_jogador_dir.x, zona_jogador_dir.y)
+				+ float(pose_treino["item_ry"]),
+			float(pose_treino["item_rz"]))
 	zona_escudo.position = base - direita * 0.62 + frente * 0.28 \
 		+ Vector3(0, 1.30, 0)
 	zona_escudo.rotation.y = atan2(zona_jogador_dir.x,
@@ -23151,6 +23196,7 @@ func _zona_pode_bloquear() -> bool:
 	return kit != null and kit.escudo_na_mao() \
 		and zona_modo == "" and not zona_mirando \
 		and pesca_estado == "" and zona_ataque_t <= 0.0 \
+		and zona_uso_t <= 0.0 \
 		and not cat_dentro and not tab_dentro \
 		and not fer_dentro and zona_energia > 0.0
 
@@ -23191,6 +23237,11 @@ func _zona_receber_dano(dano: float, origem: Vector2,
 			- BLOQUEIO_ENERGIA_IMPACTO)
 		zona_desgaste_equipamento = minf(100.0,
 			zona_desgaste_equipamento + 2.0)
+		# Reacao visual: escudo/braco recuam e o corpo
+		# absorve (kit, 0,38 s); numeros nao mudam.
+		if kit != null:
+			kit.registrar_impacto_escudo(
+				clampf(dano / 12.0, 0.6, 1.4))
 		if zona_energia <= 0.0:
 			_zona_bloqueio_soltar()
 	else:
@@ -23214,7 +23265,8 @@ func _zona_atacar() -> bool:
 	if fer_dentro:
 		_zona_aviso("Dentro da loja do ferreiro, sem combate.")
 		return false
-	if zona_modo != "" or zona_ataque_t > 0.0:
+	if zona_modo != "" or zona_ataque_t > 0.0 \
+			or zona_uso_t > 0.0:
 		return false
 	if zona_bloqueando:
 		_zona_aviso("Solte o escudo para atacar.")
@@ -23241,6 +23293,42 @@ func _zona_atacar() -> bool:
 	_zona_atualizar_hud()
 	_zona_atualizar_equipamento()
 	return true
+
+
+# --- Uso de ferramenta sem coleta (2026-12-29) ---
+# Botao Usar / tecla U (segurar repete): gesto proprio de
+# picareta/machadinha/pa/machado, sem dano a inimigo, sem
+# recurso coletado e sem custo de energia; a coleta entra
+# com os recursos. Nao aparece nem funciona em dialogo,
+# mira, pesca ou interior, e nao substitui o Falar (E).
+func _zona_pode_usar() -> bool:
+	return kit != null \
+		and kit.ferramenta_uso_equipada() != "" \
+		and zona_modo == "" and not zona_mirando \
+		and pesca_estado == "" and not cat_dentro \
+		and not tab_dentro and not fer_dentro \
+		and not zona_bloqueando and zona_ataque_t <= 0.0 \
+		and zona_uso_t <= 0.0 and zona_esquiva_t <= 0.0
+
+
+func _zona_usar_ferramenta() -> bool:
+	if not _zona_pode_usar():
+		return false
+	zona_uso_item = kit.ferramenta_uso_equipada()
+	zona_uso_duracao = kit.duracao_uso(zona_uso_item)
+	zona_uso_t = zona_uso_duracao
+	_zona_atualizar_hud()
+	_zona_atualizar_equipamento()
+	return true
+
+
+func _zona_uso_cancelar() -> void:
+	if zona_uso_t <= 0.0:
+		return
+	zona_uso_t = 0.0
+	zona_uso_item = ""
+	_zona_atualizar_hud()
+	_zona_atualizar_equipamento()
 
 
 func _zona_ataque_impacto() -> void:
@@ -23806,6 +23894,7 @@ func _zona_esquivar() -> bool:
 		_zona_aviso("Sem energia para esquivar.")
 		return false
 	_zona_bloqueio_soltar()
+	_zona_uso_cancelar()
 	zona_energia -= 14.0
 	zona_esquiva_t = 0.32
 	zona_esquiva_recarga = 0.62
@@ -23873,6 +23962,10 @@ func _zona_reiniciar_estado() -> void:
 	zona_item_equipado = ""
 	zona_escudo_equipado = false
 	zona_bloqueando = false
+	zona_uso_t = 0.0
+	zona_uso_item = ""
+	if kit != null:
+		kit.reiniciar_animacao()
 	zona_arma_selecionada = "espada"
 	kit_pagina = -1
 	zona_pesca_nivel = 1
@@ -23953,13 +24046,38 @@ func _zona_reiniciar_estado() -> void:
 func _zona_process(delta: float) -> void:
 	if zona_hud == null:
 		return
-	if zona_ataque_t > 0.0:
+	var anim_congelada: bool = kit != null \
+		and kit.congelar_animacao
+	if zona_ataque_t > 0.0 and not anim_congelada:
 		var fase_antes := zona_ataque_duracao - zona_ataque_t
 		zona_ataque_t = maxf(0.0, zona_ataque_t - delta)
 		var fase_agora := zona_ataque_duracao - zona_ataque_t
-		var instante := zona_ataque_duracao * 0.42
+		# Instante de dano alinhado ao impacto visual de
+		# cada item (kit.IMPACTO_FRACAO).
+		var instante: float = zona_ataque_duracao * (kit \
+			.fracao_impacto_mao() if kit != null else 0.42)
 		if fase_antes < instante and fase_agora >= instante:
 			_zona_ataque_impacto()
+	if zona_uso_t > 0.0 and not anim_congelada:
+		# Uso cancela se o contexto mudar (dialogo, mira,
+		# pesca, interior, troca de item); sem impacto/dano.
+		if zona_modo != "" or zona_mirando \
+				or pesca_estado != "" or cat_dentro \
+				or tab_dentro or fer_dentro or kit == null \
+				or kit.equipado() != zona_uso_item:
+			_zona_uso_cancelar()
+		else:
+			zona_uso_t = maxf(0.0, zona_uso_t - delta)
+			if zona_uso_t <= 0.0:
+				zona_uso_item = ""
+				_zona_atualizar_hud()
+	# Segurar Usar/U repete o gesto de ferramenta.
+	if zona_uso_t <= 0.0 and not anim_congelada \
+			and ((zona_botao_usar != null
+				and zona_botao_usar.button_pressed
+				and zona_botao_usar.visible)
+			or Input.is_key_pressed(KEY_U)):
+		_zona_usar_ferramenta()
 	zona_esquiva_t = maxf(0.0, zona_esquiva_t - delta)
 	zona_esquiva_recarga = maxf(0.0, zona_esquiva_recarga - delta)
 	# Sem regenerar mirando: segurar arco/respiro cansa de
@@ -24068,6 +24186,8 @@ func _input(evento: InputEvent) -> void:
 				_zona_interagir_perto()
 			KEY_SPACE, KEY_J:
 				_zona_atacar()
+			KEY_U:
+				_zona_usar_ferramenta()
 			KEY_SHIFT, KEY_K:
 				_zona_esquivar()
 			KEY_F, KEY_L:
@@ -29939,7 +30059,8 @@ func _ready() -> void:
 	for a in ["--auditar", "--capturar", "--rapido", "--rui-noite",
 			"--animacoes", "--vitrais", "--sinos", "--varredura", "--dono-taberna",
 			"--fonte", "--praca", "--casas", "--exterior", "--pesca", "--peixes", "--dono-mercado",
-		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico", "--dialogo-treino", "--banner", "--treino", "--hud", "--moinho-agua", "--guarda", "--mercador-viajante", "--corvo", "--otimizacao", "--cidadaos", "--ajustes-finos", "--lobo", "--kit-armas", "--escudo-empunhadura"]:
+		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico", "--dialogo-treino", "--banner", "--treino", "--hud", "--moinho-agua", "--guarda", "--mercador-viajante", "--corvo", "--otimizacao", "--cidadaos", "--ajustes-finos", "--lobo", "--kit-armas", "--escudo-empunhadura",
+			"--animacoes-kit"]:
 		if a in args:
 			auditoria = true
 	# --rapido do auditar_loading (CI) não é auditoria da vila:
@@ -30124,6 +30245,9 @@ func _ready() -> void:
 		return
 	if "--escudo-empunhadura" in OS.get_cmdline_user_args():
 		await kit.auditar_escudo_empunhadura()
+		return
+	if "--animacoes-kit" in OS.get_cmdline_user_args():
+		await kit.auditar_animacoes()
 		return
 	if "--otimizacao" in OS.get_cmdline_user_args():
 		zona_hud.visible = false

@@ -644,3 +644,86 @@ frente (pouca vida perdida, recuo curto) e de costas
 (mordida inteira), tentar atacar/correr bloqueando,
 soltar e atacar, fechar/reabrir e conferir posse/
 equipado; FPS/termal na praca e fora do portao.
+
+## Animacoes dedicadas por item (2026-12-29, ordem do Marcelo)
+
+Sai o balanco generico unico (item fixo a direita, longe da
+mao): cada item tem gesto proprio com preparacao/impacto/
+recuperacao legiveis e corpo participando (braco da arma e
+braco livre, torcao/inclinacao do tronco, passo/peso das
+pernas, cabeca compensando o tronco, tornozelo mantendo a
+bota plana), em pos-processamento do kit depois do
+`_animate` do Nino (process_priority 10), sem quebrar
+locomocao/idle/mira/pesca/interior. O grip do item fica
+ancorado na mao real (distancia grip-mao medida <=0,22 m);
+em repouso o braco segura o item erguido, picareta/pa com
+duas maos (escudo nas costas, como antes). Dano e energia
+iguais; duracoes de ataque ajustadas de leve para o gesto
+respirar e instante de dano alinhado ao impacto visual de
+cada item (`IMPACTO_FRACAO`): espada 0,48 s/impacto 42%
+(combo alternando lado, refinado), machado 0,64->0,72 s/
+50% (giro de ombro pesado, preparacao longa com torcao,
+varredura ampla, recuperacao lenta com peso), clava
+0,44->0,52 s/46% (de cima para baixo, impacto embaixo a
+frente), machadinha 0,42->0,40 s/38% (pulso rapido, arco
+curto), picareta 0,56->0,62 s/48% (duas maos sobre a
+cabeca), pa 0,58->0,66 s/52% (varredura larga e baixa com
+torcao). Arco/mira sem mudanca. Espada de treino usa o
+gesto da espada do kit.
+
+Uso de ferramenta acionavel SEM coleta: com picareta/
+machadinha/pa/machado equipados aparece o botao Usar no HUD
+(familia limpa, icone coletar, abaixo do Bloquear) e a
+tecla U; segurar repete. Gestos repetiveis sem dano, sem
+energia e sem recurso coletado: picareta 0,85 s arco sobre
+a cabeca batendo a frente/baixo (contato 52%, fica presa e
+puxa), machadinha 0,55 s corte lateral (48%), pa 1,05 s
+cavando (finca 25% com corpo inclinado, alavanca, levanta
+e despeja), machado 1,00 s corte de lenha vertical
+controlado (55%, dois bracos sem escudo na mao; com escudo
+na mao o gesto fica de uma mao), distinto do ataque. Usar
+so aparece com ferramenta equipada e fora de dialogo/mira/
+pesca/interior/bloqueio; esquiva e troca de contexto
+cancelam; nao quebra interagir/Falar. A coleta entra
+quando os recursos (mineracao/corte/cavar) entrarem; ate
+la o gesto e so animacao, sem objetivo/tutorial forcado.
+
+Escudo: levantar/baixar suave (quantidade interpolada
+0..1, sem salto de pose) e reacao de impacto ao bloquear
+dano frontal (escudo+braco recuam e voltam, tronco
+inclina para tras e quadril absorve, perna de tras firma),
+mantendo -70%, energia de impacto 10, manutencao 3/s,
+recuo e empunhadura auditada.
+
+Clipping medido triangulo a triangulo na varredura nova
+`--animacoes-kit` (25 amostras por gesto: ataques dos 6
+itens com espada nos 2 lados do combo, usos das 4
+ferramentas, escudo levantar/impacto/baixar; item x
+corpo/cabeca/bracos/pernas/escudo/mochila-alforje/aljava/
+arco/arma na mao): 140 linhas pose/grupo, 0 defeitos fora
+o contato intencional nomeado da haste/empunhadura
+(cabo/guarda/punho/corpo) apoiada no antebraco volumoso
+durante o gesto -- cabeca/lamina atravessando o braco
+continua defeito e nao ocorre. Pes plantados: vertice
+mais baixo das pernas entre -0,039 m e +0,011 m vs repouso
++0,001 m (sem afundar nem flutuar). Capturas locais
+355-anim-*-preparacao/impacto/recuperacao-frente/perfil e
+356-escudo-anim-levantar/impacto/baixar-frente/perfil,
+357-kit-usar-hud. Regressoes na mesma passada VM/Xvfb
+1280x720: `--animacoes-kit` 0 defeitos (140 linhas),
+`--kit-armas` 162/162 (inclui tempos/impacto, uso de
+ferramenta sem dano/coleta e transicao/impacto do
+escudo), `--escudo-empunhadura` 208 linhas/0 defeitos,
+`--rapido` 147/147, `--lobo` 162/162,
+`--mercador-viajante` 155/155, `--cidadaos` 157/157,
+`--corvo` 156/156, `--acesso-mapa` 4/4. VM/Xvfb nao e
+prova no S24; sem ZIP/APK nesta etapa.
+
+Roteiro S24 curto: equipar cada arma e atacar no ar e no
+lobo conferindo preparacao/impacto/recuperacao e pes no
+chao; segurar Usar/U com cada ferramenta (repete, sem
+coletar nada) e conferir que some em dialogo/mira/pesca/
+interior; segurar Bloquear e receber a investida do lobo
+de frente (escudo recua e volta, pouca vida perdida);
+andar/correr com item na mao e mirar o arco; FPS/termal
+na praca e fora do portao.
