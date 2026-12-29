@@ -358,11 +358,12 @@ func _ferir_nino() -> void:
 	if invuln_nino_t > 0.0:
 		return
 	invuln_nino_t = 0.9
-	vila.zona_vida = maxf(0.0, vila.zona_vida - DANO_AO_NINO)
-	vila.zona_energia = maxf(0.0, vila.zona_energia - 6.0)
-	var para: Vector2 = vila.zona_jogador_pos - pos
-	if para.length() > 0.05:
-		vila.zona_velocidade += para.normalized() * 5.0
+	# Escudo de carvalho: investida frontal bloqueavel
+	# (dano -70%, recuo menor) via _zona_receber_dano;
+	# costas/lado morde inteiro, como antes.
+	var res: Dictionary = vila._zona_receber_dano(
+		DANO_AO_NINO, pos, 5.0)
+	var bloqueado := bool(res.get("bloqueado", false))
 	vila.play_sound("hit")
 	vila.vibrate(80)
 	if vila.zona_vida <= 0.0:
@@ -376,6 +377,10 @@ func _ferir_nino() -> void:
 			+ "Os teus pertences estão intactos.")
 		vila.play_sound("faint")
 		_mudar_estado("retorno")
+	elif bloqueado:
+		vila._zona_aviso(
+			"O escudo aguenta a investida! Vida %d."
+			% int(vila.zona_vida))
 	else:
 		vila._zona_aviso(
 			"O lobo morde! Vida %d." % int(vila.zona_vida))

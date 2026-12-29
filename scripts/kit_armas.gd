@@ -1,7 +1,7 @@
 extends Node3D
 ## Kit de Armas e Ferramentas integrado (ordem do Marcelo,
 ## 2026-12-28: "Pode colocar no jogo base" + compra no
-## Mercador viajante e forja no Rui). 9 itens tier
+## Mercador viajante e forja no Rui). 10 itens tier
 ## basico/floresta da previa kit-armas-ferramentas
 ## (~8,7/10), GLB em modelos/kit_*.glb.b64.txt + atlas
 ## kit_atlas_armas.png.b64.txt (texto p/ push/CI, preset
@@ -27,9 +27,20 @@ extends Node3D
 ## ataque generico coerente, registado como tal.
 ## Dano: espada 34, flecha 40, machado 44 lento, clava 26
 ## com recuo maior, machadinha 22, picareta 18, pa 16.
+## Escudo de Carvalho (ordem do Marcelo, 2026-12-29:
+## "Adicionar escudo ao kit e ao jogo"): mao esquerda com
+## espada/machado/clava/machadinha; nas costas com arco ou
+## ferramenta de duas maos (picareta/pa). Bloqueio funcional
+## em vilarejo_medieval.gd (_zona_bloqueio_* /
+## _zona_receber_dano): segurar Bloquear/tecla Q levanta o
+## escudo a frente, dano frontal -70%, impacto custa 10 de
+## energia, manter custa 3/s sem regenerar, recuo 5,0->1,5;
+## costas/lado nao protege, bloquear impede atacar e correr
+## rapido (velocidade <=2,0). Preco 80 / forja 46 (~58%).
 
 const ORDEM: Array[String] = [
-	"kit_espada", "kit_machado", "kit_clava", "kit_arco",
+	"kit_espada", "kit_machado", "kit_clava", "kit_escudo",
+	"kit_arco",
 	"kit_aljava", "kit_flecha", "kit_picareta",
 	"kit_machadinha", "kit_pa"]
 const ITENS := {
@@ -48,6 +59,11 @@ const ITENS := {
 		"dano": 26.0, "energia": 7.0, "duracao": 0.44,
 		"preco": 55, "forja": 32,
 		"desc": "Dano 26 e empurra o alvo para tras."},
+	"kit_escudo": {"nome": "Escudo de carvalho",
+		"arquivo": "kit_escudo_carvalho", "tipo": "escudo",
+		"dano": 0.0, "energia": 0.0, "duracao": 0.48,
+		"preco": 80, "forja": 46,
+		"desc": "Segure Bloquear: dano frontal -70%."},
 	"kit_arco": {"nome": "Arco curto de madeira",
 		"arquivo": "kit_arco_curto_madeira", "tipo": "arco",
 		"dano": 40.0, "energia": 4.0, "duracao": 0.48,
@@ -185,6 +201,8 @@ func equipar(id: String) -> bool:
 	if not possui(id) or not ITENS.has(id):
 		return false
 	var tipo := String(ITENS[id]["tipo"])
+	if tipo == "escudo":
+		vila.zona_escudo_equipado = true
 	if tipo in ["mao", "arco"]:
 		vila.zona_item_equipado = id
 		vila.zona_arma_selecionada = \
@@ -201,7 +219,7 @@ func _entregar(id: String) -> void:
 	if id == "kit_flecha":
 		vila.zona_inventario["flechas_treino"] = int(
 			vila.zona_inventario.get("flechas_treino", 0)) + 12
-	if String(ITENS[id]["tipo"]) in ["mao", "arco"]:
+	if String(ITENS[id]["tipo"]) in ["mao", "arco", "escudo"]:
 		equipar(id)
 	else:
 		vila._zona_atualizar_equipamento()
@@ -252,6 +270,25 @@ func tem_mao() -> bool:
 	return (id != "" and String(ITENS[id]["tipo"]) == "mao") \
 		or int(vila.zona_inventario.get(
 			"espada_treino", 0)) > 0
+
+
+## Escudo equipado na mao esquerda (bloqueio possivel) ou
+## nas costas (arco/ferramenta de duas maos/mira).
+func escudo_equipado() -> bool:
+	return possui("kit_escudo") and vila != null \
+		and bool(vila.zona_escudo_equipado)
+
+
+func escudo_nas_costas() -> bool:
+	if not escudo_equipado():
+		return false
+	return equipado() in ["kit_arco", "kit_picareta", "kit_pa"] \
+		or vila.zona_arma_selecionada == "arco" \
+		or vila.zona_mirando
+
+
+func escudo_na_mao() -> bool:
+	return escudo_equipado() and not escudo_nas_costas()
 
 
 func nova_flecha() -> Node3D:
@@ -314,6 +351,29 @@ func atualizar_visual() -> void:
 					- golpe * 1.85
 				no.rotation.z = (-0.38 + golpe * 0.95) \
 					* vila.zona_ataque_lado
+		elif tipo == "escudo":
+			# Mao esquerda com arma de uma mao; costas com
+			# arco/ferramenta de duas maos; a frente ao
+			# bloquear. Escala 1,05 (1,08 m -> 1,14 m).
+			no.visible = escudo_equipado() and fora \
+				and not pescando
+			if no.visible:
+				no.scale = Vector3.ONE * 1.05
+				if escudo_nas_costas():
+					no.position = base - frente * 0.48 \
+						- direita * 0.30 \
+						+ Vector3(0, 1.52, 0)
+					no.rotation = Vector3(0, giro + PI, 0.38)
+				elif vila.zona_bloqueando:
+					no.position = base + frente * 0.58 \
+						- direita * 0.16 \
+						+ Vector3(0, 1.34, 0)
+					no.rotation = Vector3(-0.10, giro, 0)
+				else:
+					no.position = base - direita * 0.66 \
+						+ frente * 0.30 \
+						+ Vector3(0, 1.28, 0)
+					no.rotation = Vector3(0, giro - 0.18, 0.06)
 		elif tipo == "arco":
 			# Arco do kit substitui o de treino quando
 			# possuido: costas diagonal / erguido na mira.
@@ -347,8 +407,11 @@ func atualizar_visual() -> void:
 	# Substitui o equipamento de treino equivalente.
 	if mao_visivel and vila.zona_espada != null:
 		vila.zona_espada.visible = false
-		if eq != "kit_espada" and vila.zona_escudo != null:
-			vila.zona_escudo.visible = false
+	# Escudo do kit substitui o de treino em qualquer pose.
+	if escudo_equipado() and vila.zona_escudo != null \
+			and nos.get("kit_escudo") != null \
+			and (nos["kit_escudo"] as Node3D).visible:
+		vila.zona_escudo.visible = false
 	if possui("kit_arco") and vila.zona_arco != null:
 		vila.zona_arco.visible = false
 	if possui("kit_aljava") and vila.zona_aljava != null \
@@ -368,23 +431,23 @@ func auditar() -> void:
 	v.ciclo_dia = 1
 	v.ciclo_hora = 10.0
 	v._ciclo_aplicar_visual()
-	# Assets: 9 itens, tetos do kit, atlas, sem emissivo.
-	var assets_ok := atlas_ok and nos.size() == 9
+	# Assets: 10 itens, tetos do kit, atlas, sem emissivo.
+	var assets_ok := atlas_ok and nos.size() == 10
 	var detalhe := ""
 	for id in ORDEM:
 		var inf: Dictionary = info.get(id, {})
 		assets_ok = assets_ok \
 			and int(inf.get("superficies", 0)) >= 2 \
-			and int(inf.get("superficies", 0)) <= 3 \
+			and int(inf.get("superficies", 0)) <= 4 \
 			and int(inf.get("materiais", 0)) == 1 \
 			and int(inf.get("tris", 0)) >= 144 \
-			and int(inf.get("tris", 0)) <= 324 \
+			and int(inf.get("tris", 0)) <= 380 \
 			and not bool(inf.get("emissivo", true))
 		detalhe += "%s %d/%d " % [id,
 			int(inf.get("superficies", 0)),
 			int(inf.get("tris", 0))]
 	v._check("kit_assets_b64", assets_ok,
-		"9 GLB b64 + atlas 1024, 1 material, sem emissivo: "
+		"10 GLB b64 + atlas 1024, 1 material, sem emissivo: "
 		+ detalhe)
 	# Compra sem saldo / com saldo / repetido (Mercador).
 	v.zona_moedas = 50
@@ -416,6 +479,33 @@ func auditar() -> void:
 		and equipado() == "kit_picareta"
 	v._check("kit_forja_rui", forja_ok,
 		"sem moedas nao forja, 100-50=50 entrega+equipa")
+	# Escudo: compra 80 / forja 46, equipa ao obter.
+	equipar("kit_espada")
+	v.zona_moedas = 50
+	var esc_sem := adquirir("kit_escudo", false)
+	var esc_ok: bool = not bool(esc_sem["ok"]) \
+		and v.zona_moedas == 50 and not possui("kit_escudo")
+	v.zona_moedas = 200
+	var esc_compra := adquirir("kit_escudo", false)
+	esc_ok = esc_ok and bool(esc_compra["ok"]) \
+		and v.zona_moedas == 120 and escudo_na_mao()
+	v.zona_inventario["kit_escudo"] = 0
+	v.zona_escudo_equipado = false
+	v.zona_moedas = 30
+	var esc_forja_sem := adquirir("kit_escudo", true)
+	esc_ok = esc_ok and not bool(esc_forja_sem["ok"]) \
+		and v.zona_moedas == 30
+	v.zona_moedas = 100
+	var esc_forja := adquirir("kit_escudo", true)
+	esc_ok = esc_ok and bool(esc_forja["ok"]) \
+		and v.zona_moedas == 54 and escudo_na_mao()
+	var esc_rep := adquirir("kit_escudo", false)
+	esc_ok = esc_ok and not bool(esc_rep["ok"]) \
+		and String(esc_rep["motivo"]) == "ja_tem" \
+		and v.zona_moedas == 54
+	v._check("kit_escudo_compra_forja", esc_ok,
+		"compra 200-80=120 equipa na mao, forja 100-46=54, "
+		+ "sem saldo nao debita, repetido nao cobra")
 	# Obter o resto e equipar cada item de mao/arco.
 	v.zona_moedas = 5000
 	for id in ORDEM:
@@ -426,7 +516,7 @@ func auditar() -> void:
 		if String(ITENS[id]["tipo"]) in ["mao", "arco"]:
 			equipar_ok = equipar_ok and equipado() == id
 	v._check("kit_equipar_todos", equipar_ok,
-		"9 itens obtidos, mao/arco equipam, aljava/flecha "
+		"10 itens obtidos, mao/arco/escudo equipam, aljava/flecha "
 		+ "passivos; flechas=%d" % int(
 			v.zona_inventario.get("flechas_treino", 0)))
 	# Troca Espada/Arco existente + dano/energia por item.
@@ -459,6 +549,16 @@ func auditar() -> void:
 		v._zona_atualizar_equipamento()
 		var vv: Array = v._cam_jogo(Vector2(22, -5), 6.5)
 		await v._capturar(String(cap[1]), vv[0], vv[1], vv[2])
+	# Escudo na mao esquerda com espada (349).
+	equipar("kit_espada")
+	equipar("kit_escudo")
+	v._zona_atualizar_equipamento()
+	var escudo_mao_ok: bool = escudo_na_mao() \
+		and (nos["kit_escudo"] as Node3D).visible \
+		and not v.zona_escudo.visible
+	var ve: Array = v._cam_jogo(Vector2(22, -5), 6.5)
+	await v._capturar("349-kit-escudo-mao.png",
+		ve[0], ve[1], ve[2])
 	# Arco + aljava nas costas (Nino de costas p/ camera).
 	equipar("kit_arco")
 	v._zona_teleportar(Vector2(22, -5), Vector2(-0.7, -0.7))
@@ -495,7 +595,7 @@ func auditar() -> void:
 		va[0], va[1], va[2])
 	v.zona_ataque_t = 0.0
 	v._check("kit_visual_mira_ataque",
-		costas_ok and mira_ok and atacou,
+		costas_ok and mira_ok and atacou and escudo_mao_ok,
 		"arco+aljava costas substituem treino, flecha na "
 		+ "mira, ataque machado iniciou")
 	# Lobo: espada 34, clava 26+recuo, flecha 40.
@@ -528,6 +628,102 @@ func auditar() -> void:
 	v._check("kit_dano_lobo", lobo_ok,
 		"espada 100->66, clava 66->40 com recuo maior, "
 		+ "flecha 40 fecha")
+	# Bloqueio: frente -70%, costas/lado inteiro, energia,
+	# ataque impedido, velocidade limitada, manutencao.
+	equipar("kit_espada")
+	equipar("kit_escudo")
+	v._zona_teleportar(Vector2(22, -5), Vector2(0, -1))
+	v.zona_vida = 100.0
+	v.zona_energia = 100.0
+	v.zona_ataque_t = 0.0
+	v.zona_velocidade = Vector2.ZERO
+	var bloqueio_ok: bool = v._zona_bloqueio_comecar() \
+		and v.zona_bloqueando
+	var res_frente: Dictionary = v._zona_receber_dano(
+		12.0, v.zona_jogador_pos + Vector2(0, -2), 5.0)
+	bloqueio_ok = bloqueio_ok \
+		and bool(res_frente["bloqueado"]) \
+		and absf(v.zona_vida - 96.4) < 0.01 \
+		and absf(v.zona_energia - 90.0) < 0.01 \
+		and absf(v.zona_velocidade.length() - 1.5) < 0.01
+	v.zona_velocidade = Vector2.ZERO
+	var res_costas: Dictionary = v._zona_receber_dano(
+		12.0, v.zona_jogador_pos + Vector2(0, 2), 5.0)
+	bloqueio_ok = bloqueio_ok \
+		and not bool(res_costas["bloqueado"]) \
+		and absf(v.zona_vida - 84.4) < 0.01 \
+		and absf(v.zona_energia - 84.0) < 0.01
+	var res_lado: Dictionary = v._zona_receber_dano(
+		12.0, v.zona_jogador_pos + Vector2(2, 0), 5.0)
+	bloqueio_ok = bloqueio_ok \
+		and not bool(res_lado["bloqueado"]) \
+		and absf(v.zona_vida - 72.4) < 0.01
+	bloqueio_ok = bloqueio_ok and not v._zona_atacar()
+	v.zona_joystick = Vector2(0, -1)
+	v._zona_mover(0.5)
+	bloqueio_ok = bloqueio_ok \
+		and v.zona_velocidade.length() <= 2.01
+	v.zona_joystick = Vector2.ZERO
+	v.zona_velocidade = Vector2.ZERO
+	v._zona_teleportar(Vector2(22, -5), Vector2(0, -1))
+	var energia_antes: float = v.zona_energia
+	v._zona_process(0.5)
+	bloqueio_ok = bloqueio_ok and v.zona_bloqueando \
+		and absf(v.zona_energia
+			- (energia_antes - 1.5)) < 0.6
+	v._zona_bloqueio_soltar()
+	v.zona_energia = 100.0
+	bloqueio_ok = bloqueio_ok and not v.zona_bloqueando \
+		and v._zona_atacar()
+	v.zona_ataque_t = 0.0
+	v._check("kit_escudo_bloqueio", bloqueio_ok,
+		"frente 12->3,6 energia -10 recuo 1,5; costas/lado "
+		+ "12 inteiro; sem atacar; vel<=2,0; manutencao 3/s"
+		+ " [vida=%.1f energia=%.1f vel=%.2f bloq=%s]" % [
+			v.zona_vida, v.zona_energia,
+			v.zona_velocidade.length(), str(v.zona_bloqueando)])
+	# Lobo: investida frontal bloqueada (350) e escudo nas
+	# costas com arco (351).
+	var lobo_bloq_ok := false
+	if v.lobo != null:
+		v.lobo.reiniciar()
+		v.lobo.congelar = true
+		equipar("kit_espada")
+		v._zona_teleportar(v.lobo.pos + Vector2(2.4, 0.6),
+			Vector2(-1, -0.25))
+		v.zona_vida = 100.0
+		v.zona_energia = 100.0
+		lobo_bloq_ok = v._zona_bloqueio_comecar()
+		v._zona_atualizar_equipamento()
+		var vb: Array = v._cam_jogo(v.zona_jogador_pos
+			+ Vector2(-1.2, 0), 7.5)
+		await v._capturar("350-kit-bloqueio-lobo.png",
+			vb[0], vb[1], vb[2])
+		v.lobo.invuln_nino_t = 0.0
+		v.lobo._ferir_nino()
+		lobo_bloq_ok = lobo_bloq_ok \
+			and absf(v.zona_vida - 96.4) < 0.01
+		v._zona_bloqueio_soltar()
+		v.lobo.congelar = false
+		v.lobo.reiniciar()
+	equipar("kit_arco")
+	v._zona_teleportar(Vector2(22, -5), Vector2(-0.7, -0.7))
+	v._zona_atualizar_equipamento()
+	var escudo_costas_ok: bool = escudo_nas_costas() \
+		and (nos["kit_escudo"] as Node3D).visible \
+		and (nos["kit_aljava"] as Node3D).visible
+	var vk: Array = v._cam_jogo(Vector2(22, -5), 6.5)
+	await v._capturar("351-kit-escudo-costas-arco.png",
+		vk[0], vk[1], vk[2])
+	equipar("kit_picareta")
+	escudo_costas_ok = escudo_costas_ok \
+		and escudo_nas_costas()
+	equipar("kit_machadinha")
+	escudo_costas_ok = escudo_costas_ok and escudo_na_mao()
+	v._check("kit_escudo_lobo_costas",
+		lobo_bloq_ok and escudo_costas_ok,
+		"investida do lobo de frente 12->3,6; escudo nas "
+		+ "costas com arco/picareta, na mao com machadinha")
 	# Dialogo Mercador: loja do kit abre sem cobrar.
 	v.ciclo_dia = 1
 	v.ciclo_hora = 10.0
@@ -546,6 +742,8 @@ func auditar() -> void:
 		+ Vector2(0.8, 0.8), 12.5)
 	await v._capturar("347-kit-mercador-loja.png",
 		vl[0], vl[1], vl[2])
+	await v._capturar("352-kit-escudo-mercador-loja.png",
+		vl[0], vl[1], vl[2])
 	v._viaj_fechar_dialogo()
 	# Dialogo Rui: forja do kit abre sem cobrar.
 	v.rui_modo = "dia"
@@ -560,6 +758,8 @@ func auditar() -> void:
 	var vf: Array = v._cam_jogo(v.zona_jogador_pos, 12.5)
 	await v._capturar("348-kit-forja-rui.png",
 		vf[0], vf[1], vf[2])
+	await v._capturar("353-kit-escudo-forja-rui.png",
+		vf[0], vf[1], vf[2])
 	v._rui_fechar_dialogo()
 	v._check("kit_dialogos_loja_forja",
 		loja_ok and forja_dialogo_ok,
@@ -570,18 +770,23 @@ func auditar() -> void:
 		"res://scripts/vilarejo_sistemas.gd").new()
 	sis.vila = v
 	equipar("kit_machado")
+	equipar("kit_escudo")
 	v.zona_moedas = 123
 	var estado: Dictionary = sis._estado_vila()
 	v.zona_inventario["kit_machado"] = 0
+	v.zona_inventario["kit_escudo"] = 0
+	v.zona_escudo_equipado = false
 	v.zona_item_equipado = ""
 	v.zona_moedas = 30
 	sis._aplicar_estado(estado)
 	var save_ok: bool = possui("kit_machado") \
 		and equipado() == "kit_machado" \
+		and possui("kit_escudo") and escudo_equipado() \
 		and v.zona_moedas == 123 \
-		and sis._ordem_mochila.size() == 23
+		and sis._ordem_mochila.size() == 24
 	var antigo := estado.duplicate(true)
 	antigo.erase("item_equipado")
+	antigo.erase("escudo_equipado")
 	var inv_antigo: Dictionary = antigo["inventario"]
 	for id in ORDEM:
 		inv_antigo.erase(id)
@@ -590,12 +795,14 @@ func auditar() -> void:
 		"flechas_treino"]
 	sis._aplicar_estado(antigo)
 	save_ok = save_ok and not possui("kit_machado") \
+		and not possui("kit_escudo") \
+		and not escudo_equipado() \
 		and equipado() == "" \
-		and sis._ordem_mochila.size() == 23
+		and sis._ordem_mochila.size() == 24
 	sis.free()
 	v._check("kit_save_v4", save_ok,
 		"round-trip posse/equipado/moedas, save antigo sem "
-		+ "kit carrega sem item, mochila 14->23")
+		+ "kit carrega sem item, mochila 14->24")
 	var falhas := 0
 	for c in v.checks:
 		if not bool(c["ok"]):

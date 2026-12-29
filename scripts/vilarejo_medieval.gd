@@ -364,9 +364,13 @@ var zona_inventario := {"pao": 0, "maca": 0, "fruta": 0,
 	"peixe_truta": 0, "kit_espada": 0, "kit_machado": 0,
 	"kit_clava": 0, "kit_arco": 0, "kit_aljava": 0,
 	"kit_flecha": 0, "kit_picareta": 0,
-	"kit_machadinha": 0, "kit_pa": 0}
+	"kit_machadinha": 0, "kit_pa": 0, "kit_escudo": 0}
 # Item do kit equipado (opcional no save v4, "" = treino).
 var zona_item_equipado := ""
+# Escudo do kit equipado (opcional no save v4) e bloqueio
+# ativo ao segurar Bloquear/tecla Q (2026-12-29).
+var zona_escudo_equipado := false
+var zona_bloqueando := false
 var zona_ataque_duracao := 0.48
 # Pagina da loja/forja do kit nos botoes de dialogo (-1 =
 # opcoes principais do NPC).
@@ -406,6 +410,7 @@ var zona_botao_ataque: Button
 var zona_botao_esquiva: Button
 var zona_botao_arco: Button
 var zona_botao_respirar: Button
+var zona_botao_bloquear: Button
 var zona_barra_vida: ProgressBar
 var zona_barra_energia: ProgressBar
 var zona_botao_arma_espada: Button
@@ -15370,6 +15375,27 @@ func _zona_hud_criar() -> void:
 		_zona_respiro_comecar)
 	zona_botao_respirar.button_up.connect(
 		_zona_respiro_soltar)
+	# Bloquear (segurar): escudo de carvalho a frente; icone
+	# "escudo" da familia limpa. So com escudo na mao esquerda.
+	zona_botao_bloquear = _zona_botao_hud(raiz, "Bloquear",
+		_zona_bloqueio_comecar)
+	zona_botao_bloquear.anchor_left = 0.588
+	zona_botao_bloquear.anchor_top = 0.600
+	zona_botao_bloquear.anchor_right = 0.708
+	zona_botao_bloquear.anchor_bottom = 0.694
+	zona_botao_bloquear.offset_left = 0
+	zona_botao_bloquear.offset_top = 0
+	zona_botao_bloquear.offset_right = 0
+	zona_botao_bloquear.offset_bottom = 0
+	zona_botao_bloquear.visible = false
+	zona_botao_bloquear.add_theme_font_size_override(
+		"font_size", 24)
+	zona_botao_bloquear.set_meta("fonte_base", 24)
+	_zona_icone_botao(zona_botao_bloquear, "escudo")
+	zona_botao_bloquear.button_down.connect(
+		_zona_bloqueio_comecar)
+	zona_botao_bloquear.button_up.connect(
+		_zona_bloqueio_soltar)
 	zona_botao_interagir = _zona_botao_hud(raiz,
 		"Falar com Rui", _zona_interagir_perto)
 	zona_botao_interagir.anchor_left = 0.39
@@ -15688,6 +15714,14 @@ func _zona_atualizar_hud() -> void:
 			"atirar" if zona_mirando else "arco")
 		zona_botao_arco.modulate.a = 0.55 \
 			if zona_arco_recarga > 0.0 else 1.0
+	if zona_botao_bloquear != null:
+		zona_botao_bloquear.visible = botoes_ok \
+			and not zona_mirando and kit != null \
+			and kit.escudo_na_mao()
+		zona_botao_bloquear.text = "Bloqueando…" \
+			if zona_bloqueando else "Bloquear"
+		zona_botao_bloquear.modulate.a = 0.55 \
+			if zona_energia <= 0.0 else 1.0
 	zona_botao_ataque.modulate.a = 0.55 if zona_ataque_t > 0.0 else 1.0
 	zona_botao_esquiva.modulate.a = 0.55 if zona_esquiva_recarga > 0.0 else 1.0
 	# Pesca: prompt só no píer/margem (ou suporte sem vara),
@@ -19608,7 +19642,7 @@ func _viaj_process(delta: float) -> void:
 
 
 # Kit: loja do Mercador viajante e forja do Rui partilham
-# os 5 botoes de dialogo em paginas de 4 itens (9 itens);
+# os 5 botoes de dialogo em paginas de 4 itens (10 itens);
 # Fechar/Sair fecha sempre sem cobrar. So itens do kit,
 # sem comercio geral, objetivo ou marcador.
 func _kit_pagina_mostrar() -> void:
@@ -22745,6 +22779,10 @@ func _zona_mover(delta: float) -> void:
 		alvo_vel = zona_esquiva_dir * 11.0
 	elif forca > 0.0:
 		alvo_vel = dir * (2.1 + 3.3 * forca)
+		if zona_bloqueando:
+			# Escudo erguido: anda, nao corre rapido.
+			alvo_vel = alvo_vel.limit_length(
+				BLOQUEIO_VELOCIDADE_MAX)
 	var taxa := 30.0 if alvo_vel != Vector2.ZERO else 24.0
 	zona_velocidade = zona_velocidade.move_toward(alvo_vel, delta * taxa)
 	if zona_velocidade.length() > 0.03:
@@ -23095,6 +23133,77 @@ func _zona_atualizar_equipamento() -> void:
 		zona_mira_linha.look_at(alvo_3d, Vector3.UP)
 
 
+# --- Bloqueio com escudo de carvalho (2026-12-29) ---
+# Segurar Bloquear (HUD) ou tecla Q levanta o escudo a
+# frente: dano FRONTAL (cone de ~+-69 graus, dot > 0,35)
+# reduz 70%, impacto custa 10 de energia, manter custa
+# 3/s sem regenerar, recuo cai de 5,0 para 1,5. Costas/
+# lado nao protege. Bloquear impede atacar/mirar e correr
+# rapido (velocidade <= 2,0); esquiva cancela o bloqueio;
+# energia a zero solta. Sem objetivo/missao.
+const BLOQUEIO_REDUCAO := 0.70
+const BLOQUEIO_ENERGIA_IMPACTO := 10.0
+const BLOQUEIO_ENERGIA_MANUTENCAO := 3.0
+const BLOQUEIO_VELOCIDADE_MAX := 2.0
+
+
+func _zona_pode_bloquear() -> bool:
+	return kit != null and kit.escudo_na_mao() \
+		and zona_modo == "" and not zona_mirando \
+		and pesca_estado == "" and zona_ataque_t <= 0.0 \
+		and not cat_dentro and not tab_dentro \
+		and not fer_dentro and zona_energia > 0.0
+
+
+func _zona_bloqueio_comecar() -> bool:
+	if zona_bloqueando or not _zona_pode_bloquear():
+		return false
+	zona_bloqueando = true
+	_zona_atualizar_equipamento()
+	_zona_atualizar_hud()
+	return true
+
+
+func _zona_bloqueio_soltar() -> void:
+	if not zona_bloqueando:
+		return
+	zona_bloqueando = false
+	_zona_atualizar_equipamento()
+	_zona_atualizar_hud()
+
+
+## Dano ao Nino vindo de origem (posicao 2D do atacante).
+## Devolve {dano_final, bloqueado, frontal, recuo}.
+func _zona_receber_dano(dano: float, origem: Vector2,
+		recuo_base := 5.0) -> Dictionary:
+	var para_origem := origem - zona_jogador_pos
+	var frontal := para_origem.length() > 0.05 \
+		and para_origem.normalized().dot(
+			zona_jogador_dir) > 0.35
+	var bloqueado: bool = zona_bloqueando and frontal \
+		and kit != null and kit.escudo_na_mao()
+	var dano_final := dano
+	var recuo := recuo_base
+	if bloqueado:
+		dano_final = dano * (1.0 - BLOQUEIO_REDUCAO)
+		recuo = recuo_base * 0.30
+		zona_energia = maxf(0.0, zona_energia
+			- BLOQUEIO_ENERGIA_IMPACTO)
+		zona_desgaste_equipamento = minf(100.0,
+			zona_desgaste_equipamento + 2.0)
+		if zona_energia <= 0.0:
+			_zona_bloqueio_soltar()
+	else:
+		zona_energia = maxf(0.0, zona_energia - 6.0)
+	zona_vida = maxf(0.0, zona_vida - dano_final)
+	if para_origem.length() > 0.05:
+		zona_velocidade += -para_origem.normalized() * recuo
+	_zona_atualizar_hud()
+	return {"dano_final": dano_final,
+		"bloqueado": bloqueado, "frontal": frontal,
+		"recuo": recuo}
+
+
 func _zona_atacar() -> bool:
 	if cat_dentro:
 		_zona_aviso("Dentro da catedral, sem combate.")
@@ -23106,6 +23215,9 @@ func _zona_atacar() -> bool:
 		_zona_aviso("Dentro da loja do ferreiro, sem combate.")
 		return false
 	if zona_modo != "" or zona_ataque_t > 0.0:
+		return false
+	if zona_bloqueando:
+		_zona_aviso("Solte o escudo para atacar.")
 		return false
 	if kit == null or not kit.tem_mao():
 		_zona_aviso("Pegue espada e escudo no suporte do treino.")
@@ -23392,6 +23504,9 @@ func _zona_arco_botao() -> void:
 		_zona_aviso("Dentro de edifício, sem combate.")
 		return
 	if zona_modo != "" or zona_arco_recarga > 0.0:
+		return
+	if zona_bloqueando:
+		_zona_aviso("Solte o escudo para mirar o arco.")
 		return
 	if int(zona_inventario.get("arco_treino", 0)) <= 0 \
 			and (kit == null or not kit.possui("kit_arco")):
@@ -23690,6 +23805,7 @@ func _zona_esquivar() -> bool:
 	if zona_energia < 14.0:
 		_zona_aviso("Sem energia para esquivar.")
 		return false
+	_zona_bloqueio_soltar()
 	zona_energia -= 14.0
 	zona_esquiva_t = 0.32
 	zona_esquiva_recarga = 0.62
@@ -23753,8 +23869,10 @@ func _zona_reiniciar_estado() -> void:
 		"peixe_truta": 0, "kit_espada": 0, "kit_machado": 0,
 		"kit_clava": 0, "kit_arco": 0, "kit_aljava": 0,
 		"kit_flecha": 0, "kit_picareta": 0,
-		"kit_machadinha": 0, "kit_pa": 0}
+		"kit_machadinha": 0, "kit_pa": 0, "kit_escudo": 0}
 	zona_item_equipado = ""
+	zona_escudo_equipado = false
+	zona_bloqueando = false
 	zona_arma_selecionada = "espada"
 	kit_pagina = -1
 	zona_pesca_nivel = 1
@@ -23846,7 +23964,15 @@ func _zona_process(delta: float) -> void:
 	zona_esquiva_recarga = maxf(0.0, zona_esquiva_recarga - delta)
 	# Sem regenerar mirando: segurar arco/respiro cansa de
 	# verdade (dreno líquido), descansar recupera.
-	if not zona_mirando:
+	if zona_bloqueando:
+		if not _zona_pode_bloquear():
+			_zona_bloqueio_soltar()
+		else:
+			zona_energia = maxf(0.0, zona_energia
+				- delta * BLOQUEIO_ENERGIA_MANUTENCAO)
+			if zona_energia <= 0.0:
+				_zona_bloqueio_soltar()
+	elif not zona_mirando:
 		zona_energia = minf(100.0, zona_energia + delta * 9.0)
 	if zona_aviso_t > 0.0:
 		zona_aviso_t -= delta
@@ -23924,6 +24050,12 @@ func _zona_process(delta: float) -> void:
 func _input(evento: InputEvent) -> void:
 	if zona_hud == null or not zona_hud.visible:
 		return
+	if evento is InputEventKey and evento.keycode == KEY_Q:
+		# Segurar Q = bloquear com o escudo (teclado).
+		if evento.pressed and not evento.echo:
+			_zona_bloqueio_comecar()
+		elif not evento.pressed:
+			_zona_bloqueio_soltar()
 	if evento is InputEventKey and evento.keycode == KEY_R:
 		# Segurar R = segurar o respiro (teclado).
 		if evento.pressed and not evento.echo:
@@ -26769,7 +26901,7 @@ func _pesca_auditar() -> void:
 		and zona_pesca_nivel == 1 and zona_pesca_xp == 0 \
 		and int(zona_inventario.get("vara_pesca", -1)) == 0 \
 		and int(zona_inventario.get("pao", 0)) == 2 \
-		and sis_aud._ordem_mochila.size() == 23 \
+		and sis_aud._ordem_mochila.size() == 24 \
 		and "peixe_truta" in sis_aud._ordem_mochila
 	sis_aud._aplicar_estado(estado_aud)
 	var roundtrip_ok := zona_pesca_nivel == 4 \
@@ -26821,7 +26953,7 @@ func _pesca_auditar() -> void:
 		"5 espécies corpo escalonado+textura procedural+cauda/peitorais em pivô: "
 		+ detalhe_modelo)
 	_check("pesca_save_migracao", migracao_ok and roundtrip_ok,
-		"save antigo sem pesca -> Nv.1/0 XP, inventário novo a zero, ordem 7->23 itens (pesca+kit), roundtrip Nv.4/truta 1,25 kg")
+		"save antigo sem pesca -> Nv.1/0 XP, inventário novo a zero, ordem 7->24 itens (pesca+kit), roundtrip Nv.4/truta 1,25 kg")
 	_zona_reiniciar_estado()
 	zona_hud.visible = false
 

@@ -196,3 +196,10 @@ Resultado: ____ / ____ itens OK. Build testada: commit ________
 - [ ] Mochila: toque em cada item do kit equipa (marca de equipado); aljava nas costas com arco, flecha visivel na mira/voo
 - [ ] Troca Espada/Arco, ataque de machado lento/clava empurrando/ferramentas; botoes de combate perto do lobo fora do portao
 - [ ] Lobo: espada/machado/clava/flecha causam dano sem gore; fechar/reabrir mantem posse, equipado e moedas (save v4)
+
+## Escudo de carvalho + bloqueio (2026-12-29)
+- [ ] Comprar escudo no Mercador (80; sem saldo recusa, repetido nao cobra) ou forjar no Rui de dia (46); equipa logo na mao esquerda
+- [ ] Mao esquerda com espada/machado/clava/machadinha sem clipping idle/andar/ataque; costas com arco/picareta/pa (e aljava) sem atravessar o Nino
+- [ ] Segurar Bloquear (toque mantido): escudo a frente, nao ataca/mira, anda devagar sem correr; soltar volta ao normal; energia desce devagar ao manter
+- [ ] Lobo de frente bloqueado: perde pouca vida (12->3,6), recuo curto, aviso do escudo; de costas/lado morde inteiro
+- [ ] Mochila mostra escudo (marca de escudo) e toque equipa; fechar/reabrir mantem posse/equipado (save v4, save antigo sem escudo abre)

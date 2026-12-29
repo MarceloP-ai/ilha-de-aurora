@@ -44,7 +44,7 @@ var _ordem_mochila: Array = ["pao", "maca", "fruta",
 	# Kit armas/ferramentas (2026-12-28): toque equipa.
 	"kit_espada", "kit_machado", "kit_clava", "kit_arco",
 	"kit_aljava", "kit_flecha", "kit_picareta",
-	"kit_machadinha", "kit_pa"]
+	"kit_machadinha", "kit_pa", "kit_escudo"]
 var _selecionado := -1
 
 const NOMES := {
@@ -65,7 +65,8 @@ const NOMES := {
 	"kit_flecha": "Flechas de madeira",
 	"kit_picareta": "Picareta de ferro",
 	"kit_machadinha": "Machadinha de corte",
-	"kit_pa": "Pá de ferreiro"}
+	"kit_pa": "Pá de ferreiro",
+	"kit_escudo": "Escudo de carvalho"}
 
 
 func setup(vila_node: Node) -> void:
@@ -284,6 +285,10 @@ func _abrir(modo: String) -> void:
 			if id == String(vila.get("zona_item_equipado")) \
 					and qtd > 0:
 				marca = "⚔ "
+			if id == "kit_escudo" and qtd > 0 \
+					and bool(vila.get(
+						"zona_escudo_equipado")):
+				marca = "🛡 "
 			var peso_txt := ""
 			if id.begins_with("peixe_") and qtd > 0:
 				var pesos: Array = vila.zona_peixes_pesos.get(id, [])
@@ -551,6 +556,9 @@ func _estado_vila() -> Dictionary:
 		# Kit: opcional, save antigo sem ele = treino.
 		"item_equipado": String(
 			vila.get("zona_item_equipado")),
+		# Escudo do kit: opcional, save antigo sem ele.
+		"escudo_equipado": bool(
+			vila.get("zona_escudo_equipado")),
 		"ordem_mochila": _ordem_mochila.duplicate()}
 
 
@@ -585,7 +593,7 @@ func _aplicar_estado(d: Dictionary) -> void:
 			# Kit: save antigo entra sem itens do kit.
 			"kit_espada", "kit_machado", "kit_clava",
 			"kit_arco", "kit_aljava", "kit_flecha",
-			"kit_picareta", "kit_machadinha", "kit_pa"]:
+			"kit_picareta", "kit_machadinha", "kit_pa", "kit_escudo"]:
 		if not vila.zona_inventario.has(id_novo):
 			vila.zona_inventario[id_novo] = 0
 	vila.zona_desgaste_equipamento = clampf(
@@ -647,6 +655,14 @@ func _aplicar_estado(d: Dictionary) -> void:
 	vila.zona_item_equipado = equipado_guardado \
 		if int(vila.zona_inventario.get(
 			equipado_guardado, 0)) > 0 else ""
+	# Escudo: equipado so vale possuindo; save sem a chave
+	# mas com o item entra equipado (compatibilidade).
+	vila.zona_escudo_equipado = bool(d.get(
+		"escudo_equipado",
+		int(vila.zona_inventario.get("kit_escudo", 0)) > 0)) \
+		and int(vila.zona_inventario.get(
+			"kit_escudo", 0)) > 0
+	vila.zona_bloqueando = false
 	if d.get("ordem_mochila") is Array:
 		# Ordem antiga (sem vara/peixes) não se perde: mantém
 		# a ordem guardada e acrescenta os itens novos no fim.

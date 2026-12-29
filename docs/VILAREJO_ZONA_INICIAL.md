@@ -567,3 +567,60 @@ flecha visivel e atirar no alvo e no lobo, bater no lobo
 com espada/machado/clava vendo dano/recuo e botoes de
 combate perto dele, fechar/reabrir e conferir posse,
 equipado e moedas; FPS/termal na praca e no treino.
+
+## Escudo de carvalho + bloqueio (2026-12-29)
+
+Ordem expressa do Marcelo ("Adicionar escudo ao kit e ao
+jogo"): 10o item do kit, mesmo padrao (tabuas verticais de
+carvalho com veio e curva real, aro de ferro segmentado,
+umbo volumetrico com cravo de bronze, 6 rebites, borda
+inferior reforcada, alca interna de couro; 4 superficies,
+1 material/atlas 1024 inalterado, 360 tris, 0,837x1,084x
+0,297 m, pivo no centro da empunhadura interna, emissivo
+zero). Asset em `modelos/kit_escudo_carvalho.glb.b64.txt`
+(GLB local como fonte); kit isolado em
+`kit-armas-ferramentas/` (cartao atualizado, validacao
+local/uv 0 erros nos 10 itens, MCP bbmodel_validate nao
+executado).
+
+Obtencao igual ao kit: Mercador viajante 80 moedas ou
+forja no Rui de dia 46 (~58%); sem saldo nao debita, ja
+possuido nao cobra, comprar/forjar equipa. Mao esquerda
+com espada/machado/clava/machadinha; nas costas com arco
+ou ferramenta de duas maos (picareta/pa) e ao mirar;
+Mochila mostra (marca de escudo) e toque equipa; escudo
+do kit substitui o de treino. Save v4 opcional
+(`kit_escudo` no inventario + `escudo_equipado`), save
+antigo sem escudo carrega; mochila 23->24 itens.
+
+Bloqueio funcional sem objetivo/missao: segurar o botao
+Bloquear (HUD, icone escudo da familia limpa, celula do
+Respirar que so aparece mirando) ou tecla Q levanta o
+escudo a frente. Dano frontal (cone de ~+-69 graus)
+reduz 70% (investida do lobo 12 -> 3,6), impacto custa
+10 de energia, manter custa 3/s sem regenerar, recuo
+5,0 -> 1,5, desgaste +2 por impacto; costas/lado nao
+protege (dano inteiro, energia -6 como antes); bloquear
+impede atacar/mirar e correr rapido (velocidade <=2,0),
+esquiva cancela, energia a zero solta, soltar volta ao
+normal. Lobo usa `_zona_receber_dano` (investida frontal
+bloqueavel, aviso proprio). Capturas locais 349-353
+(escudo na mao, bloqueio frente ao lobo, costas com
+arco, loja Mercador, forja Rui). Auditoria VM/Xvfb
+1280x720 `--kit-armas` 159/159 (assets 10 itens, compra/
+forja escudo 80/46, equipar, bloqueio frente/costas/lado,
+energia, lobo bloqueado, costas arco/picareta, dialogos,
+save v4 e antigo) e regressoes `--rapido` 147/147,
+`--lobo` 162/162, `--mercador-viajante` 155/155,
+`--cidadaos` 157/157, `--corvo` 156/156, `--acesso-mapa`
+4/4 na mesma passada; VM nao
+e prova no S24, sem ZIP/APK nesta etapa.
+
+Roteiro S24 curto: comprar/forjar o escudo (sem saldo
+recusa, repetido nao cobra), conferir mao esquerda com
+cada arma de uma mao e costas com arco/picareta/pa,
+segurar Bloquear perto do lobo e receber a investida de
+frente (pouca vida perdida, recuo curto) e de costas
+(mordida inteira), tentar atacar/correr bloqueando,
+soltar e atacar, fechar/reabrir e conferir posse/
+equipado; FPS/termal na praca e fora do portao.
