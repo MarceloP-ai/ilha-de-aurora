@@ -7,6 +7,14 @@ Alpha: flood-fill a partir das bordas sobre pixels quase
 pretos (fundo conectado); partes escuras internas do icone
 (corvo, carvao) NAO viram transparentes. Borda com feather
 por distancia + despill (despremultiplica o preto do JPEG).
+Correcao 2026-12-30 (Marcelo: pedacos brancos no contorno):
+a folha traz pontinhos brancos de selecao a volta de cada
+icone e a quantizacao RGBA destruia o alpha, espalhando
+fragmentos. Removem-se os pontinhos (componentes quase
+brancos pequenos junto ao fundo, sem tocar brilhos internos
+grandes como lamina/olho), os buracos pretos internos
+grandes (arco, pa, tesoura) e quantiza-se so o RGB,
+preservando o alpha.
 Cada icone e normalizado para caber em 112 px numa celula de
 128, centrado. Saida: PNG + .b64.txt (export Android).
 """
@@ -62,6 +70,44 @@ def alpha_limpo(rgb):
     # Pixels claros sao solidos mesmo colados ao fundo.
     alpha = np.maximum(alpha, np.clip((lum - 0.10) / 0.18, 0, 1))
     alpha[fundo & (lum < 0.05)] = 0.0
+    dist_fundo = ndimage.distance_transform_edt(~fundo)
+    # Pontinhos brancos de selecao da folha: componentes
+    # quase brancos, pequenos e junto ao fundo. Brilhos
+    # internos legitimos sao grandes (lamina) ou longe do
+    # fundo (olho do corvo, olho furtivo) e ficam.
+    mn = rgb.min(axis=2)
+    branco = (mn > 0.58) & ((lum - mn) < 0.18)
+    rotulos, total = ndimage.label(branco)
+    remover = np.zeros_like(branco)
+    for j in range(1, total + 1):
+        comp = rotulos == j
+        if comp.sum() <= 70 and dist_fundo[comp].min() <= 6:
+            remover |= comp
+    # Dilata para levar o halo cinzento do JPEG a volta do
+    # pontinho, sem comer o interior do desenho.
+    remover = ndimage.binary_dilation(remover, iterations=3)
+    remover &= dist_fundo <= 7
+    alpha[remover] = 0.0
+    # Buracos pretos internos grandes sao fundo cercado
+    # (interior do arco, cabo em D da pa, pegas da tesoura,
+    # linha de pesca); facetas escuras pequenas do carvao
+    # (< 80 px) ficam.
+    preto = lum < 0.055
+    rotulos, total = ndimage.label(preto)
+    borda = set(np.unique(np.concatenate([
+        rotulos[0, :], rotulos[-1, :],
+        rotulos[:, 0], rotulos[:, -1]]))) - {0}
+    for j in range(1, total + 1):
+        if j not in borda:
+            comp = rotulos == j
+            if comp.sum() > 80:
+                alpha[comp] = 0.0
+    # Fragmentos soltos minusculos de alpha (poeira do JPEG).
+    rotulos, total = ndimage.label(alpha > 0.04)
+    for j in range(1, total + 1):
+        comp = rotulos == j
+        if comp.sum() <= 14:
+            alpha[comp] = 0.0
     return alpha
 
 
@@ -111,15 +157,26 @@ def main():
         cx, cy = i % COLUNAS, i // COLUNAS
         celula = folha.crop(
             (cx * cw, cy * ch, (cx + 1) * cw, (cy + 1) * ch))
-        icone = recortar(np.asarray(celula), 13 <= i <= 17)
+        # Minerios e corvo: fecha fendas escuras internas
+        # (corvo tinha entalhe transparente sob o bico).
+        icone = recortar(np.asarray(celula),
+                         13 <= i <= 17 or i == 47)
         atlas.alpha_composite(icone, (cx * CELULA, cy * CELULA))
         alfa = np.asarray(icone)[..., 3]
         print(f"{i:2d} {nome:18s} alpha>0 "
               f"{(alfa > 0).mean():.2%} solido {(alfa > 250).mean():.2%}")
-    # Quantizado 256 cores: 1,0 MB -> ~0,22 MB sem perda
-    # visivel a 44-64 px (tamanho real no HUD/mochila).
-    atlas = atlas.quantize(
+    # Quantiza SO o RGB e preserva o alpha: quantizar o
+    # RGBA inteiro (antes) espalhava alpha>0 em milhares
+    # de fragmentos pelo fundo -- os pedacos no contorno.
+    # Alpha em 32 niveis, suficiente para o feather.
+    arr = np.asarray(atlas).copy()
+    arr[..., 3] = (np.round(arr[..., 3] / 255.0 * 31)
+                   / 31 * 255).astype(np.uint8)
+    atlas = Image.fromarray(arr, "RGBA")
+    rgb_q = atlas.convert("RGB").quantize(
         colors=256, method=Image.Quantize.FASTOCTREE)
+    atlas = rgb_q.convert("RGBA")
+    atlas.putalpha(Image.fromarray(arr[..., 3], "L"))
     atlas.save(SAIDA_PNG, optimize=True)
     buf = io.BytesIO()
     atlas.save(buf, "PNG", optimize=True)
