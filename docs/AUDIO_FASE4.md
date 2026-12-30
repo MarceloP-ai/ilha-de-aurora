@@ -66,8 +66,11 @@ nomes antigos, agora nos barramentos SFX/Ambience.
   grasna ao pousar (vilarejo e zonas do pet, alcance 16 m,
   cooldown 8 s), ao ser alimentado (notas macias) e em
   alerta na reação ao ataque do Nino (cooldown 5 s);
-  cervos bramem ao alertar e bufam ao fugir (alcance
-  26 m, cooldown 10/8 s; os 2 grupos não duplicam).
+  cervos bramem ao alertar (bramido gravado CC0,
+  Sadiquecat/Freesound 826420+826419, aprovado por
+  Marcelo em 2026-12-30) e bufam ao fugir (síntese
+  própria CC0); alcance 26 m, cooldown 10/8 s, pitch
+  0,92–1,08; os 2 grupos não duplicam.
 - **Loops** (crossfade ~1,2 s na troca): mina =
   `loop_mina_eco` sempre; floresta à noite =
   `loop_floresta_noturna`; vilarejo/fazenda à noite

@@ -5,9 +5,10 @@ Licenças verificadas nos repositórios em 2026-12-30. Os 31 eventos (89 ficheir
 - **Robj1925/free-sfx-library** — catálogo CC0/Unlicense; usadas só subpastas `plinkfx` (LICENSE-SOUNDS.txt: CC0 1.0), `lavender-cc0-sounds` (CC0, packs Kenney) e `sfx-kit` (CC0).
 - **geegaz/AudioEventSystem** — MIT (LICENCE.md no addon copiado).
 - **yaotao3000/cozy-rpg-ui-sfx-free-50** — repositório retornou **404**; NÃO usado.
-- Síntese própria (grilos/eco dos loops; vozes do corvo e do cervo em `tools/gerar_sons_animais.py`, sem samples) dedicada a CC0 pelo projeto.
+- Síntese própria (grilos/eco dos loops; corvo_alimentado e cervo_fuga em `tools/gerar_sons_animais.py`, sem samples) dedicada a CC0 pelo projeto.
+- **Bramido de cervo gravado** — Sadiquecat, Freesound 826420/826419 (cervo berrando em Gergueil, França, 2025-09-10), licença CC0 indicada na página de cada arquivo; takes cortados do preview público (originais WAV 192 kHz exigem download no Freesound), mono 44,1 kHz, pico −2 dB. Aprovado por Marcelo em 2026-12-30; leve buzz elétrico ao fundo declarado pelo autor pode aparecer.
 - Repositórios AGPL ou sem licença arquivo a arquivo: ignorados.
-- **earshot 1.0.0** (Leonxlnx/earshot, commit `613c8674`, curadoria do Cérebro) — MIT, "every sound it makes is yours to use". Em 2026-12-30 substituiu os eventos fracos medidos (bloco_madeira, mineração pedra/metal, cristal, porta, espada/machado alvo, passos_terra, corvo pouso/alerta, ovelha), normalizados a pico −2 dB, mono 44,1 kHz. Cervo e corvo_alimentado mantêm síntese própria CC0; sons saudáveis não foram mexidos.
+- **earshot 1.0.0** (Leonxlnx/earshot, commit `613c8674`, curadoria do Cérebro) — MIT, "every sound it makes is yours to use". Em 2026-12-30 substituiu os eventos fracos medidos (bloco_madeira, mineração pedra/metal, cristal, porta, espada/machado alvo, passos_terra, corvo pouso/alerta, ovelha), normalizados a pico −2 dB, mono 44,1 kHz. cervo_fuga e corvo_alimentado mantêm síntese própria CC0; sons saudáveis não foram mexidos.
 
 | Arquivo | Origem no repo | Licença | Fonte |
 |---|---|---|---|
@@ -92,9 +93,9 @@ Licenças verificadas nos repositórios em 2026-12-30. Os 31 eventos (89 ficheir
 | corvo_alerta_1.wav | earshot `crow/caw` | MIT (earshot) | earshot 1.0.0 |
 | corvo_alerta_2.wav | earshot `crow/caw` | MIT (earshot) | earshot 1.0.0 |
 | corvo_alerta_3.wav | earshot `crow/caw` | MIT (earshot) | earshot 1.0.0 |
-| cervo_alerta_1.wav | síntese própria (`tools/gerar_sons_animais.py`), sem samples | CC0 1.0 declarada | projeto LUME |
-| cervo_alerta_2.wav | síntese própria (`tools/gerar_sons_animais.py`), sem samples | CC0 1.0 declarada | projeto LUME |
-| cervo_alerta_3.wav | síntese própria (`tools/gerar_sons_animais.py`), sem samples | CC0 1.0 declarada | projeto LUME |
+| cervo_alerta_1.wav | Freesound 826420, corte 10,2–12,0 s do preview | CC0 1.0 | Sadiquecat (Freesound) |
+| cervo_alerta_2.wav | Freesound 826419, corte 13,7–15,5 s do preview | CC0 1.0 | Sadiquecat (Freesound) |
+| cervo_alerta_3.wav | Freesound 826419, corte 38,7–40,5 s do preview | CC0 1.0 | Sadiquecat (Freesound) |
 | cervo_fuga_1.wav | síntese própria (`tools/gerar_sons_animais.py`), sem samples | CC0 1.0 declarada | projeto LUME |
 | cervo_fuga_2.wav | síntese própria (`tools/gerar_sons_animais.py`), sem samples | CC0 1.0 declarada | projeto LUME |
 | cervo_fuga_3.wav | síntese própria (`tools/gerar_sons_animais.py`), sem samples | CC0 1.0 declarada | projeto LUME |

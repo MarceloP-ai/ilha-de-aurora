@@ -3,8 +3,9 @@ extends Node
 ## pacote audio-sfx-teste ligados as acoes reais das zonas
 ## (vilarejo/floresta/mina/fazenda) + 6 eventos de animais
 ## (corvo pouso/alimentado/alerta, cervo alerta/fuga,
-## ovelha balido) por
-## sintese propria CC0 (tools/gerar_sons_animais.py), com
+## ovelha balido); cervo_alerta e bramido gravado CC0
+## (Sadiquecat/Freesound, ver CREDITS_AUDIO.md), o
+## resto sintese propria/earshot, com
 ## cooldown e atenuacao por distancia (tocar_distancia).
 ## Autoload leve.
 ##
