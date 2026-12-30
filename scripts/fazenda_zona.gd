@@ -1904,7 +1904,7 @@ func _montar_hud() -> void:
 	b_construir.icon = IconesHud.icone("construir")  # dedicado (HUD 1-3)
 	b_construir.pressed.connect(func() -> void: _definir_modo_construcao(true))
 	var b_cortar := _botao_hud("Cortar", Control.PRESET_BOTTOM_RIGHT, -504, -196, -284, -124)
-	b_cortar.icon = IconesHud.icone("espada")
+	b_cortar.icon = IconesHud.icone("cortar")
 	b_cortar.pressed.connect(func() -> void: _mostrar_resultado(cortar_lenha()))
 	var b_voltar := _botao_hud("Vilarejo", Control.PRESET_BOTTOM_RIGHT, -264, -112, -24, -40)
 	b_voltar.icon = IconesHud.icone("cancelar")

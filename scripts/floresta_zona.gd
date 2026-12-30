@@ -7142,12 +7142,12 @@ func _criar_hud_real() -> void:
 	_b_arco.pressed.connect(_ataque_arco)
 	_b_picareta = _botao_real("Coletar", "coletar")
 	_b_picareta.pressed.connect(_golpe_picareta)
-	_b_bloquear = _botao_real("Bloquear", "escudo")
+	_b_bloquear = _botao_real("Bloquear", "escudo_botao")
 	_b_bloquear.button_down.connect(func() -> void:
 		_bloqueando = true)
 	_b_bloquear.button_up.connect(func() -> void:
 		_bloqueando = false)
-	_b_tosquiar = _botao_real("Tosquiar", "coletar")
+	_b_tosquiar = _botao_real("Tosquiar", "tosquiar")
 	_b_tosquiar.pressed.connect(func() -> void:
 		if ovelhas != null:
 			ovelhas.tentar_tosquiar())

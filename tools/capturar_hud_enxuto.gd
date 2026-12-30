@@ -61,6 +61,12 @@ func _run() -> void:
 		await _foto("hud-itens123-dialogo-deslizando.png")
 		await _esperar(20)
 		await _foto("hud-enxuto-dialogo.png")
+		# Loja do Mercador: icones da folha nos itens a venda.
+		vila.call("_zona_fechar_dialogo")
+		await _esperar(20)
+		vila.call("_merc_abrir_dialogo")
+		await _esperar(20)
+		await _foto("hud-folha-loja.png")
 		vila.call("_zona_fechar_dialogo")
 		await _esperar(1)
 		await _foto("hud-itens123-dialogo-saindo.png")

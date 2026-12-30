@@ -15079,6 +15079,14 @@ func _zona_dialogo_atualizar() -> void:
 			botao.set_meta("dialogo_base", base)
 			botao.set_meta("dialogo_preco", "")
 		botao.text = "• " + base
+		# Loja: icone da folha nova do item a venda (2026-12-30).
+		var icone_loja := _zona_icone_loja(base) if preco != "" else ""
+		botao.icon = IconesHud.icone(icone_loja) \
+			if icone_loja != "" else null
+		botao.expand_icon = false
+		botao.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		botao.add_theme_constant_override("icon_max_width", 40)
+		botao.add_theme_constant_override("h_separation", 8)
 		botao.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		botao.clip_text = true
 		botao.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -15111,6 +15119,22 @@ func _zona_dialogo_atualizar() -> void:
 			else Color(1.0, 0.82, 0.35))
 	zona_botao_fechar_dialogo.text = "Fechar / Sair"
 	_zona_dialogo_layout()
+
+
+func _zona_icone_loja(base: String) -> String:
+	# Item real pelo nome na opcao de compra; sem inventar.
+	var t := base.to_lower()
+	for par in [["picareta de guerra", "picareta_lendaria"],
+			["machadinha", "machadinha"], ["picareta", "picareta"],
+			["espada", "espada"], ["escudo", "escudo"],
+			["aljava", "aljava"], ["flecha", "aljava"],
+			["arco", "arco"], ["clava", "clava"],
+			["machado", "machado"], ["tesoura", "tosquiar"],
+			["pão", "pao"], ["maçã", "maca"], ["fruta", "fruta"],
+			["vara", "pescar"], ["pá", "pa"]]:
+		if String(par[0]) in t:
+			return String(par[1])
+	return "moedas"
 
 
 func _zona_dialogo_avancar_pagina() -> void:
@@ -15461,7 +15485,7 @@ func _zona_hud_criar() -> void:
 	zona_botao_bloquear.add_theme_font_size_override(
 		"font_size", 24)
 	zona_botao_bloquear.set_meta("fonte_base", 24)
-	_zona_icone_botao(zona_botao_bloquear, "escudo")
+	_zona_icone_botao(zona_botao_bloquear, "escudo_botao")
 	zona_botao_bloquear.button_down.connect(
 		_zona_bloqueio_comecar)
 	zona_botao_bloquear.button_up.connect(
@@ -15491,7 +15515,7 @@ func _zona_hud_criar() -> void:
 				ovelhas.tentar_tosquiar()
 				_zona_atualizar_hud())
 	zona_botao_tosquiar.visible = false
-	_zona_icone_botao(zona_botao_tosquiar, "coletar")
+	_zona_icone_botao(zona_botao_tosquiar, "tosquiar")
 	zona_botao_interagir = _zona_botao_hud(raiz,
 		"Falar com Rui", _zona_interagir_perto)
 	zona_botao_interagir.anchor_left = 0.39
@@ -15503,7 +15527,7 @@ func _zona_hud_criar() -> void:
 	zona_botao_interagir.offset_right = 0
 	zona_botao_interagir.offset_bottom = 0
 	zona_botao_interagir.visible = false
-	_zona_icone_botao(zona_botao_interagir, "falar")
+	_zona_icone_botao(zona_botao_interagir, "interagir")
 	for botao in [zona_botao_ataque, zona_botao_esquiva,
 			zona_botao_arco]:
 		botao.offset_left = 0

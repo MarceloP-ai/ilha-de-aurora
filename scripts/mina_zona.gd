@@ -1167,12 +1167,12 @@ func _criar_hud() -> void:
 	_b_arco.pressed.connect(_ataque_arco)
 	_b_picareta = _botao_hud("Coletar", "coletar")
 	_b_picareta.pressed.connect(_golpe_picareta)
-	_b_bloquear = _botao_hud("Bloquear", "escudo")
+	_b_bloquear = _botao_hud("Bloquear", "escudo_botao")
 	_b_bloquear.button_down.connect(func() -> void:
 		_bloqueando = true)
 	_b_bloquear.button_up.connect(func() -> void:
 		_bloqueando = false)
-	_botao_interagir = _botao_hud("Interagir", "falar")
+	_botao_interagir = _botao_hud("Interagir", "interagir")
 	_botao_interagir.visible = false
 	_botao_interagir.pressed.connect(_interagir)
 	_atualizar_hud()

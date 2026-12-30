@@ -220,18 +220,34 @@ const NOMES_ITENS := {
 	"carne_cordeiro": "Carne de cordeiro", "tesoura": "Tesoura"}
 
 
+# Icone da folha nova por item real (2026-12-30); sem item
+# inventado: o que nao tem desenho cai no interagir.
+const ICONES_ITENS := {
+	"pao": "pao", "maca": "maca", "fruta": "fruta",
+	"bagas": "fruta", "espada_treino": "espada",
+	"escudo_treino": "escudo", "arco_treino": "arco",
+	"flechas_treino": "aljava", "vara_pesca": "pescar",
+	"isca": "pescar", "kit_espada": "espada",
+	"kit_machado": "machado", "kit_clava": "clava",
+	"kit_arco": "arco", "kit_aljava": "aljava",
+	"kit_flecha": "aljava", "kit_picareta": "picareta",
+	"kit_machadinha": "machadinha", "kit_pa": "pa",
+	"kit_escudo": "escudo",
+	"kit_picareta_lendaria": "picareta_lendaria",
+	"pedra_comum": "pedra", "carvao": "carvao",
+	"cobre": "cobre", "ferro": "ferro", "ouro": "ouro",
+	"ambar": "ambar", "madeira": "madeira",
+	"carne_cervo": "carne", "carne_cordeiro": "carne",
+	"couro": "couro", "la": "la", "tesoura": "tosquiar",
+	"semente": "trigo", "trigo": "trigo",
+	"cenoura": "cenoura", "abobora": "abobora",
+	"girassol": "trigo"}
+
+
 static func icone_item(id: String) -> String:
-	if id.begins_with("peixe_") or id in ["vara_pesca", "isca"]:
+	if id.begins_with("peixe_"):
 		return "pescar"
-	if id in ["pao", "maca", "fruta", "bagas"]:
-		return "loja"
-	if "espada" in id or "clava" in id:
-		return "espada"
-	if "arco" in id or "flecha" in id or "aljava" in id:
-		return "arco"
-	if "escudo" in id:
-		return "escudo"
-	return "coletar"
+	return String(ICONES_ITENS.get(id, "interagir"))
 
 
 # Grade da mochila a partir do inventario real (EstadoZona).
@@ -318,8 +334,9 @@ func estilizar_acao(b: Button, primario: bool) -> void:
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 	b.expand_icon = true
+	# Discos da folha nova leem melhor maiores (2026-12-30).
 	b.add_theme_constant_override("icon_max_width",
-		44 if primario else 34)
+		62 if primario else 46)
 	b.add_theme_constant_override("h_separation", 2)
 	b.clip_text = true
 	b.autowrap_mode = TextServer.AUTOWRAP_OFF

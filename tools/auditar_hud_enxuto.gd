@@ -266,6 +266,28 @@ func _run() -> void:
 		"agachar %s construir %s (celulas proprias)" % [
 			str(ic_ag.region.position),
 			str(ic_co.region.position)])
+	# Folha nova 48 icones (2026-12-30): atlas proprio,
+	# tesoura do item = botao, relogio = dia, itens reais.
+	var folha_ok := IconesHud.textura_folha() != null
+	var regioes := {}
+	for nome in IconesHud.FOLHA_ORDEM:
+		var tex := IconesHud.icone(nome) as AtlasTexture
+		folha_ok = folha_ok and tex != null \
+			and tex.atlas == IconesHud.textura_folha() \
+			and not regioes.has(tex.region)
+		regioes[tex.region] = nome
+	_ok("folha_48_icones_atlas", folha_ok
+		and regioes.size() == 48,
+		"48 celulas proprias 128 px")
+	_ok("folha_aliases_tesoura_relogio",
+		IconesHud.icone("tesoura") == IconesHud.icone("tosquiar")
+		and IconesHud.icone("dia") == IconesHud.icone("relogio")
+		and HudEnxuto.icone_item("tesoura") == "tosquiar"
+		and HudEnxuto.icone_item("kit_picareta_lendaria")
+			== "picareta_lendaria"
+		and HudEnxuto.icone_item("ambar") == "ambar"
+		and HudEnxuto.icone_item("la") == "la",
+		"tesoura botao, bussola hora, itens reais")
 	# Cooldown radial a meio + toque real atraves do overlay.
 	hud.set_cooldown(primaria, 0.30, 0.60)
 	await _frames(2)

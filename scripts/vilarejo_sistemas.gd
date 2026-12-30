@@ -475,20 +475,8 @@ func _tocar_item(idx: int) -> void:
 
 
 func _icone_item_hud(id: String) -> String:
-	# Familia limpa de icones; sem icone dedicado cai no coletar.
-	if id.begins_with("peixe_") or id in ["vara_pesca", "isca"]:
-		return "pescar"
-	if id in ["pao", "maca", "fruta", "bagas"]:
-		return "loja"
-	if "espada" in id or "clava" in id:
-		return "espada"
-	if "arco" in id or "flecha" in id or "aljava" in id:
-		return "arco"
-	if "escudo" in id:
-		return "escudo"
-	if id == "tesoura":
-		return "coletar"
-	return "coletar"
+	# Folha nova de icones (2026-12-30), mapa unico no HUD.
+	return HudEnxuto.icone_item(id)
 
 
 func _item_grade_tocado(id: String) -> void:
