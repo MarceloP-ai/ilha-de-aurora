@@ -371,7 +371,10 @@ var zona_inventario := {"pao": 0, "maca": 0, "fruta": 0,
 	"pedra_comum": 0, "carvao": 0, "cobre": 0, "ferro": 0,
 	"carne_cervo": 0, "couro": 0,
 	# Mina (Fase 2): recompensa do boss + ouro/ambar.
-	"kit_picareta_lendaria": 0, "ouro": 0, "ambar": 0}
+	"kit_picareta_lendaria": 0, "ouro": 0, "ambar": 0,
+	# Fazenda (Fase 3): madeira/sementes/produtos.
+	"madeira": 0, "semente": 0, "trigo": 0, "cenoura": 0,
+	"abobora": 0, "girassol": 0, "bagas": 0}
 # Item do kit equipado (opcional no save v4, "" = treino).
 var zona_item_equipado := ""
 # Escudo do kit equipado (opcional no save v4) e bloqueio
@@ -22938,6 +22941,32 @@ func _floresta_verificar_gatilho() -> void:
 			"floresta", "Floresta")
 
 
+var _fazenda_saindo := false
+
+
+func _fazenda_verificar_gatilho() -> void:
+	# Fazenda (Fase 3): zona separada via loading pela
+	# bifurcacao oeste do bolsao sul (placa FAZENDA).
+	# Gatilho x<=-5,4 na faixa z 30,8..34,4; retorno recente
+	# so rearma em x>-4,6 p/ nao ricochetear. Sem objetivo.
+	if not modo_jogo or _fazenda_saindo:
+		return
+	if _ez().retorno_fazenda:
+		if zona_jogador_pos.x > -4.6:
+			_ez().retorno_fazenda = false
+		return
+	if zona_jogador_pos.x <= -5.4 \
+			and zona_jogador_pos.y >= 30.8 \
+			and zona_jogador_pos.y <= 34.4:
+		_fazenda_saindo = true
+		_ez().sincronizar_do_vilarejo(self)
+		if sistemas != null:
+			sistemas.save_game(true)
+		_ez().gravar_no_save()
+		_ez().ir_para(_ez().CENA_FAZENDA,
+			"fazenda", "Fazenda")
+
+
 func _zona_equipamento_criar() -> void:
 	zona_espada = Node3D.new()
 	zona_espada.name = "EspadaTreinoJogador"
@@ -24010,7 +24039,12 @@ func _zona_reiniciar_estado() -> void:
 		"peixe_truta": 0, "kit_espada": 0, "kit_machado": 0,
 		"kit_clava": 0, "kit_arco": 0, "kit_aljava": 0,
 		"kit_flecha": 0, "kit_picareta": 0,
-		"kit_machadinha": 0, "kit_pa": 0, "kit_escudo": 0}
+		"kit_machadinha": 0, "kit_pa": 0, "kit_escudo": 0,
+		"pedra_comum": 0, "carvao": 0, "cobre": 0, "ferro": 0,
+		"carne_cervo": 0, "couro": 0, "kit_picareta_lendaria": 0,
+		"ouro": 0, "ambar": 0, "madeira": 0, "semente": 0,
+		"trigo": 0, "cenoura": 0, "abobora": 0, "girassol": 0,
+		"bagas": 0}
 	zona_item_equipado = ""
 	zona_escudo_equipado = false
 	zona_bloqueando = false
@@ -24157,6 +24191,7 @@ func _zona_process(delta: float) -> void:
 		_zona_atualizar_hud()
 	_zona_mover(delta)
 	_floresta_verificar_gatilho()
+	_fazenda_verificar_gatilho()
 	_cat_atualizar_visual(delta)
 	_tab_atualizar_visual(delta)
 	_fer_atualizar_visual(delta)
@@ -27074,7 +27109,7 @@ func _pesca_auditar() -> void:
 		and zona_pesca_nivel == 1 and zona_pesca_xp == 0 \
 		and int(zona_inventario.get("vara_pesca", -1)) == 0 \
 		and int(zona_inventario.get("pao", 0)) == 2 \
-		and sis_aud._ordem_mochila.size() == 33 \
+		and sis_aud._ordem_mochila.size() == 40 \
 		and int(zona_inventario.get("pedra_comum", -1)) == 0 \
 		and "peixe_truta" in sis_aud._ordem_mochila
 	sis_aud._aplicar_estado(estado_aud)
@@ -27127,7 +27162,7 @@ func _pesca_auditar() -> void:
 		"5 espécies corpo escalonado+textura procedural+cauda/peitorais em pivô: "
 		+ detalhe_modelo)
 	_check("pesca_save_migracao", migracao_ok and roundtrip_ok,
-		"save antigo sem pesca -> Nv.1/0 XP, inventário novo a zero, ordem 7->33 itens (pesca+kit+floresta+mina), roundtrip Nv.4/truta 1,25 kg")
+		"save antigo sem pesca -> Nv.1/0 XP, inventário novo a zero, ordem 7->40 itens (pesca+kit+floresta+mina+fazenda), roundtrip Nv.4/truta 1,25 kg")
 	_zona_reiniciar_estado()
 	zona_hud.visible = false
 
@@ -30259,6 +30294,11 @@ func _ready() -> void:
 	# encontro inicial; alcateia vive no covil da floresta.
 	_placa(Vector2(2.9, 33.6), -0.5)
 	_rotulo("FLORESTA", Vector2(0, 34.2), 4.5)
+	# Fazenda (Fase 3): bifurcacao oeste do bolsao sul, placa
+	# FAZENDA; gatilho x<=-5,4 (ver _fazenda_verificar_gatilho).
+	# Zona separada via loading, vilarejo/muros intactos.
+	_placa(Vector2(-3.2, 32.8), 0.9)
+	_rotulo("FAZENDA", Vector2(-5.2, 32.8), 4.5)
 	# Kit de armas/ferramentas (2026-12-28): sistema
 	# separavel em kit_armas.gd, compra Mercador/forja Rui.
 	kit = KitArmas.new()
@@ -30327,6 +30367,17 @@ func _ready() -> void:
 				zona_jogador.position = Vector3(0,
 					_zona_altura_jogador(zona_jogador_pos), 32.8)
 				zona_jogador.rotation.y = PI
+			_zona_atualizar_hud()
+		# Regresso da fazenda (Fase 3): renasce na bifurcacao
+		# oeste do bolsao virado p/ o portao (leste).
+		if _ez().retorno_fazenda:
+			_ez().aplicar_no_vilarejo(self)
+			zona_jogador_pos = Vector2(-4.0, 32.8)
+			zona_jogador_dir = Vector2(1, 0)
+			if zona_jogador != null:
+				zona_jogador.position = Vector3(-4.0,
+					_zona_altura_jogador(zona_jogador_pos), 32.8)
+				zona_jogador.rotation.y = PI / 2.0
 			_zona_atualizar_hud()
 		_zona_aviso("Bem-vindo ao vilarejo. Explore, treine, compre e pesque como quiser.")
 		play_sound("collect")

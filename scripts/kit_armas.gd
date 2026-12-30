@@ -1835,7 +1835,7 @@ func auditar() -> void:
 		and equipado() == "kit_machado" \
 		and possui("kit_escudo") and escudo_equipado() \
 		and v.zona_moedas == 123 \
-		and sis._ordem_mochila.size() == 33
+		and sis._ordem_mochila.size() == 40
 	var antigo := estado.duplicate(true)
 	antigo.erase("item_equipado")
 	antigo.erase("escudo_equipado")
@@ -1850,11 +1850,11 @@ func auditar() -> void:
 		and not possui("kit_escudo") \
 		and not escudo_equipado() \
 		and equipado() == "" \
-		and sis._ordem_mochila.size() == 33
+		and sis._ordem_mochila.size() == 40
 	sis.free()
 	v._check("kit_save_v4", save_ok,
 		"round-trip posse/equipado/moedas, save antigo sem "
-		+ "kit carrega sem item, mochila 7->33")
+		+ "kit carrega sem item, mochila 7->40 (fazenda)")
 	var falhas := 0
 	for c in v.checks:
 		if not bool(c["ok"]):

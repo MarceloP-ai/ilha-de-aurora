@@ -49,7 +49,10 @@ var _ordem_mochila: Array = ["pao", "maca", "fruta",
 	"kit_picareta_lendaria",
 	# Recursos da floresta (Fase 1) + mina (Fase 2).
 	"pedra_comum", "carvao", "cobre", "ferro",
-	"carne_cervo", "couro", "ouro", "ambar"]
+	"carne_cervo", "couro", "ouro", "ambar",
+	# Fazenda (Fase 3): madeira/sementes/produtos.
+	"madeira", "semente", "trigo", "cenoura", "abobora",
+	"girassol", "bagas"]
 var _selecionado := -1
 
 const NOMES := {
@@ -76,7 +79,11 @@ const NOMES := {
 	"pedra_comum": "Pedra comum", "carvao": "Carvão",
 	"cobre": "Minério de cobre", "ferro": "Minério de ferro",
 	"carne_cervo": "Carne de cervo", "couro": "Couro",
-	"ouro": "Minério de ouro", "ambar": "Âmbar"}
+	"ouro": "Minério de ouro", "ambar": "Âmbar",
+	"madeira": "Madeira", "semente": "Sementes",
+	"trigo": "Trigo", "cenoura": "Cenoura",
+	"abobora": "Abóbora", "girassol": "Girassol",
+	"bagas": "Bagas"}
 
 
 var _ez_cache: Node = null
@@ -591,7 +598,9 @@ func _estado_vila() -> Dictionary:
 		"zona_atual": _ez().zona_atual,
 		"floresta": _ez().floresta_estado.duplicate(true),
 		# Mina (Fase 2): opcional, save antigo = intacta.
-		"mina": _ez().mina_estado.duplicate(true)}
+		"mina": _ez().mina_estado.duplicate(true),
+		# Fazenda (Fase 3): opcional, save antigo = lote vazio.
+		"fazenda": _ez().fazenda_estado.duplicate(true)}
 
 
 func _aplicar_estado(d: Dictionary) -> void:
@@ -628,7 +637,9 @@ func _aplicar_estado(d: Dictionary) -> void:
 			"kit_picareta", "kit_machadinha", "kit_pa", "kit_escudo",
 			"kit_picareta_lendaria",
 			"pedra_comum", "carvao", "cobre", "ferro",
-			"carne_cervo", "couro", "ouro", "ambar"]:
+			"carne_cervo", "couro", "ouro", "ambar",
+			"madeira", "semente", "trigo", "cenoura",
+			"abobora", "girassol", "bagas"]:
 		if not vila.zona_inventario.has(id_novo):
 			vila.zona_inventario[id_novo] = 0
 	vila.zona_desgaste_equipamento = clampf(
@@ -701,6 +712,7 @@ func _aplicar_estado(d: Dictionary) -> void:
 	# Floresta (Fase 1): estado opcional; save antigo = intacta.
 	_ez().aplicar_floresta_estado(d.get("floresta", {}))
 	_ez().aplicar_mina_estado(d.get("mina", {}))
+	_ez().aplicar_fazenda_estado(d.get("fazenda", {}))
 	if d.get("ordem_mochila") is Array:
 		# Ordem antiga (sem vara/peixes) não se perde: mantém
 		# a ordem guardada e acrescenta os itens novos no fim.
