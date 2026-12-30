@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://floresta_zona_lume"]
+
+[ext_resource type="Script" path="res://scripts/floresta_zona.gd" id="1"]
+
+[node name="Floresta" type="Node3D"]
+script = ExtResource("1")

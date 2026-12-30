@@ -1,0 +1,182 @@
+extends Node
+## Estado que atravessa a troca de zona vilarejo <-> floresta
+## (Fase 1, ordem expressa do Marcelo 2026-12-30: integrar a
+## floresta 72x72 como zona separada via loading, saindo pelo
+## portao sul). Autoload leve: destino do loading + espelho do
+## jogador (vida/energia/moedas/inventario/equipado/hora/dia)
+## + estado persistente da floresta.
+##
+## Save v4 compativel: os campos novos vivem DENTRO do
+## dicionario "vilarejo/estado" existente como chaves OPCIONAIS
+## ("zona_atual", "floresta": {...} e itens novos do
+## inventario). Save antigo sem essas chaves carrega com
+## padroes seguros (vilarejo, floresta intacta, recursos a
+## zero) — sem migracao destrutiva, versao continua 4.
+## Quem grava o save completo continua sendo
+## vilarejo_sistemas.gd no vilarejo; na floresta este modulo
+## grava por cima do MESMO ficheiro preservando todas as
+## chaves que nao conhece (merge, nunca apaga).
+##
+## Decisao lobo do portao x alcateia (documentada): o lobo do
+## bolsao sul do vilarejo PERMANECE como encontro inicial fora
+## dos muros; a alcateia de 5 vive no covil da floresta. Sao o
+## mesmo GLB (md5 identico), comportamentos distintos, sem
+## duplicacao incoerente: um e o guardiao da estrada, a outra
+## e a alcateia do territorio dela.
+
+const SAVE_PATH := "user://ilha_save.cfg"
+const SAVE_BACKUP := "user://ilha_save.cfg.bak"
+const CENA_VILAREJO := "res://scenes/vilarejo_medieval.tscn"
+const CENA_FLORESTA := "res://scenes/floresta.tscn"
+const CENA_LOADING := "res://scenes/loading.tscn"
+
+# Destino do loading (ui/loading.gd le daqui; padrao vilarejo).
+var destino_cena := CENA_VILAREJO
+var destino_titulo := "Vilarejo"
+var zona_atual := "vilarejo"  # "vilarejo" | "floresta"
+# Retorno da floresta: renasce no bolsao sul virado p/ o
+# portao; o gatilho da floresta so rearma depois de o Nino
+# voltar para z < 33 (ver vilarejo_medieval.gd).
+var retorno_recente := false
+
+# Espelho do jogador (sincronizado com o vilarejo ao sair e
+# aplicado de volta ao regressar; a floresta le/escreve aqui).
+var vida := 100.0
+var energia := 100.0
+var moedas := 30
+var inventario: Dictionary = {}
+var item_equipado := ""
+var escudo_equipado := false
+var ciclo_hora := 9.0
+var ciclo_dia := 1
+var sincronizado := false  # true depois da 1a passagem
+
+# Estado persistente da floresta (opcional no save v4):
+# rochas_esgotadas: {id_str: dia} — renascem no dia seguinte;
+# acampamento_dia: dia da tomada (-1 nunca; bandidos voltam
+# no dia seguinte); alcateia_dia idem p/ o alfa disperso.
+var floresta_estado: Dictionary = {
+	"rochas_esgotadas": {},
+	"acampamento_dia": -1,
+	"alcateia_dia": -1,
+}
+
+
+func ir_para(cena: String, zona: String, titulo: String) -> void:
+	destino_cena = cena
+	destino_titulo = titulo
+	zona_atual = zona
+	get_tree().change_scene_to_file(CENA_LOADING)
+
+
+## O vilarejo chama antes de sair p/ a floresta.
+func sincronizar_do_vilarejo(vila: Node) -> void:
+	vida = float(vila.zona_vida)
+	energia = float(vila.zona_energia)
+	moedas = int(vila.zona_moedas)
+	inventario = (vila.zona_inventario as Dictionary).duplicate(true)
+	item_equipado = String(vila.zona_item_equipado)
+	escudo_equipado = bool(vila.zona_escudo_equipado)
+	ciclo_hora = float(vila.ciclo_hora)
+	ciclo_dia = int(vila.ciclo_dia)
+	sincronizado = true
+
+
+## O vilarejo chama ao regressar da floresta (depois do
+## load_game normal: os valores da floresta vencem porque sao
+## os mais recentes da sessao).
+func aplicar_no_vilarejo(vila: Node) -> void:
+	if not sincronizado:
+		return
+	vila.zona_vida = clampf(vida, 1.0, 100.0)
+	vila.zona_energia = clampf(energia, 0.0, 100.0)
+	vila.zona_moedas = maxi(0, moedas)
+	for id_item in inventario:
+		vila.zona_inventario[id_item] = int(inventario[id_item])
+	vila.zona_item_equipado = item_equipado \
+		if int(vila.zona_inventario.get(item_equipado, 0)) > 0 else ""
+	vila.zona_escudo_equipado = escudo_equipado \
+		and int(vila.zona_inventario.get("kit_escudo", 0)) > 0
+	vila.ciclo_hora = ciclo_hora
+	vila.ciclo_dia = maxi(1, ciclo_dia)
+
+
+## Le o save existente (se houver) p/ a floresta arrancar
+## coerente mesmo lancada direto (auditoria) sem passar pelo
+## vilarejo. Nao inventa save: sem ficheiro, ficam os padroes.
+func carregar_do_save() -> bool:
+	var cfg := ConfigFile.new()
+	if cfg.load(SAVE_PATH) != OK:
+		if cfg.load(SAVE_BACKUP) != OK:
+			return false
+	var estado = cfg.get_value("vilarejo", "estado", {})
+	if not (estado is Dictionary) or (estado as Dictionary).is_empty():
+		return false
+	var d: Dictionary = estado
+	if not sincronizado:
+		vida = clampf(float(d.get("vida", 100.0)), 1.0, 100.0)
+		energia = clampf(float(d.get("energia", 100.0)), 0.0, 100.0)
+		moedas = maxi(0, int(d.get("moedas", 30)))
+		if d.get("inventario") is Dictionary:
+			inventario = (d["inventario"] as Dictionary).duplicate(true)
+		item_equipado = String(d.get("item_equipado", ""))
+		escudo_equipado = bool(d.get("escudo_equipado", false))
+		ciclo_hora = fmod(float(d.get("hora", 9.0)), 24.0)
+		ciclo_dia = maxi(1, int(d.get("ciclo_dia", 1)))
+		sincronizado = true
+	aplicar_floresta_estado(d.get("floresta", {}))
+	return true
+
+
+func aplicar_floresta_estado(bruto: Variant) -> void:
+	# Save antigo sem a chave: floresta intacta (padrao).
+	if bruto is Dictionary:
+		var f: Dictionary = bruto
+		if f.get("rochas_esgotadas") is Dictionary:
+			floresta_estado["rochas_esgotadas"] = \
+				(f["rochas_esgotadas"] as Dictionary).duplicate(true)
+		floresta_estado["acampamento_dia"] = \
+			int(f.get("acampamento_dia", -1))
+		floresta_estado["alcateia_dia"] = \
+			int(f.get("alcateia_dia", -1))
+
+
+## Grava por merge no save v4 existente: atualiza so as
+## chaves do jogador/floresta dentro de "vilarejo/estado" e
+## preserva tudo o resto (NPCs, pesca, legado...). Sem save
+## previo nao cria um do zero (o vilarejo e quem estreia o
+## save; a floresta so entra depois de existir vilarejo).
+func gravar_no_save() -> bool:
+	var cfg := ConfigFile.new()
+	if cfg.load(SAVE_PATH) != OK:
+		return false
+	var estado = cfg.get_value("vilarejo", "estado", {})
+	if not (estado is Dictionary):
+		estado = {}
+	var d: Dictionary = (estado as Dictionary).duplicate(true)
+	d["vida"] = vida
+	d["energia"] = energia
+	d["moedas"] = moedas
+	d["hora"] = ciclo_hora
+	d["ciclo_dia"] = ciclo_dia
+	d["item_equipado"] = item_equipado
+	d["escudo_equipado"] = escudo_equipado
+	var inv_guardado: Dictionary = {}
+	if d.get("inventario") is Dictionary:
+		inv_guardado = (d["inventario"] as Dictionary).duplicate(true)
+	for id_item in inventario:
+		inv_guardado[id_item] = int(inventario[id_item])
+	d["inventario"] = inv_guardado
+	d["zona_atual"] = zona_atual
+	d["floresta"] = floresta_estado.duplicate(true)
+	cfg.set_value("meta", "version", 4)
+	cfg.set_value("vilarejo", "estado", d)
+	cfg.set_value("time", "hour", ciclo_hora)
+	if FileAccess.file_exists(SAVE_PATH):
+		var bytes := FileAccess.get_file_as_bytes(SAVE_PATH)
+		if not bytes.is_empty():
+			var bak := FileAccess.open(SAVE_BACKUP, FileAccess.WRITE)
+			if bak != null:
+				bak.store_buffer(bytes)
+				bak.close()
+	return cfg.save(SAVE_PATH) == OK

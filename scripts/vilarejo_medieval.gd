@@ -366,7 +366,10 @@ var zona_inventario := {"pao": 0, "maca": 0, "fruta": 0,
 	"peixe_truta": 0, "kit_espada": 0, "kit_machado": 0,
 	"kit_clava": 0, "kit_arco": 0, "kit_aljava": 0,
 	"kit_flecha": 0, "kit_picareta": 0,
-	"kit_machadinha": 0, "kit_pa": 0, "kit_escudo": 0}
+	"kit_machadinha": 0, "kit_pa": 0, "kit_escudo": 0,
+	# Recursos da floresta (Fase 1): rochas/veios + caca.
+	"pedra_comum": 0, "carvao": 0, "cobre": 0, "ferro": 0,
+	"carne_cervo": 0, "couro": 0}
 # Item do kit equipado (opcional no save v4, "" = treino).
 var zona_item_equipado := ""
 # Escudo do kit equipado (opcional no save v4) e bloqueio
@@ -22908,6 +22911,31 @@ func _zona_mover(delta: float) -> void:
 		cam.look_at(zona_camera_alvo, Vector3.UP)
 
 
+var _floresta_saindo := false
+
+
+func _floresta_verificar_gatilho() -> void:
+	# Floresta (Fase 1): zona separada via loading ao sair
+	# pelo portao sul. Gatilho no fim do bolsao do lobo
+	# (z>=34, |x|<2,2); retorno recente so rearma em z<33
+	# para nao ricochetear. Sem objetivo/marcador.
+	if not modo_jogo or _floresta_saindo:
+		return
+	if _ez().retorno_recente:
+		if zona_jogador_pos.y < 33.0:
+			_ez().retorno_recente = false
+		return
+	if zona_jogador_pos.y >= 34.0 \
+			and absf(zona_jogador_pos.x) < 2.2:
+		_floresta_saindo = true
+		_ez().sincronizar_do_vilarejo(self)
+		if sistemas != null:
+			sistemas.save_game(true)
+		_ez().gravar_no_save()
+		_ez().ir_para(_ez().CENA_FLORESTA,
+			"floresta", "Floresta")
+
+
 func _zona_equipamento_criar() -> void:
 	zona_espada = Node3D.new()
 	zona_espada.name = "EspadaTreinoJogador"
@@ -24126,6 +24154,7 @@ func _zona_process(delta: float) -> void:
 	if pesca_estado == "luta":
 		_zona_atualizar_hud()
 	_zona_mover(delta)
+	_floresta_verificar_gatilho()
 	_cat_atualizar_visual(delta)
 	_tab_atualizar_visual(delta)
 	_fer_atualizar_visual(delta)
@@ -27043,7 +27072,8 @@ func _pesca_auditar() -> void:
 		and zona_pesca_nivel == 1 and zona_pesca_xp == 0 \
 		and int(zona_inventario.get("vara_pesca", -1)) == 0 \
 		and int(zona_inventario.get("pao", 0)) == 2 \
-		and sis_aud._ordem_mochila.size() == 24 \
+		and sis_aud._ordem_mochila.size() == 30 \
+		and int(zona_inventario.get("pedra_comum", -1)) == 0 \
 		and "peixe_truta" in sis_aud._ordem_mochila
 	sis_aud._aplicar_estado(estado_aud)
 	var roundtrip_ok := zona_pesca_nivel == 4 \
@@ -27095,7 +27125,7 @@ func _pesca_auditar() -> void:
 		"5 espécies corpo escalonado+textura procedural+cauda/peitorais em pivô: "
 		+ detalhe_modelo)
 	_check("pesca_save_migracao", migracao_ok and roundtrip_ok,
-		"save antigo sem pesca -> Nv.1/0 XP, inventário novo a zero, ordem 7->24 itens (pesca+kit), roundtrip Nv.4/truta 1,25 kg")
+		"save antigo sem pesca -> Nv.1/0 XP, inventário novo a zero, ordem 7->30 itens (pesca+kit+floresta), roundtrip Nv.4/truta 1,25 kg")
 	_zona_reiniciar_estado()
 	zona_hud.visible = false
 
@@ -30130,6 +30160,22 @@ func _perf_aplicar_culling_distancia() -> void:
 	contagens["perf_culling_distancia"] = aplicadas
 
 
+var _ez_cache: Node = null
+
+
+func _ez() -> Node:
+	# Autoload EstadoZona sem depender do identificador global
+	# (auditorias --script nao carregam autoloads: fallback com
+	# instancia padrao, sem estado de sessao).
+	if _ez_cache != null:
+		return _ez_cache
+	if is_inside_tree():
+		_ez_cache = get_node_or_null("/root/EstadoZona")
+	if _ez_cache == null:
+		_ez_cache = preload("res://scripts/estado_zona.gd").new()
+	return _ez_cache
+
+
 func _ready() -> void:
 	rng.seed = 20261220
 	var args := OS.get_cmdline_user_args()
@@ -30205,6 +30251,12 @@ func _ready() -> void:
 	lobo.name = "LoboFloresta"
 	add_child(lobo)
 	lobo.setup(self)
+	# Floresta (Fase 1): placa no bolsao sul indicando a
+	# trilha; o gatilho de loading fica em z>=34 (ver
+	# _floresta_verificar_gatilho). Lobo do portao permanece
+	# encontro inicial; alcateia vive no covil da floresta.
+	_placa(Vector2(2.9, 33.6), -0.5)
+	_rotulo("FLORESTA", Vector2(0, 34.2), 4.5)
 	# Kit de armas/ferramentas (2026-12-28): sistema
 	# separavel em kit_armas.gd, compra Mercador/forja Rui.
 	kit = KitArmas.new()
@@ -30262,6 +30314,18 @@ func _ready() -> void:
 		sistemas.setup(self)
 		if sistemas.has_save():
 			save_carregado = sistemas.load_game()
+		# Regresso da floresta (Fase 1): espelho do EstadoZona
+		# vence (mais recente) e Nino renasce no bolsao sul
+		# virado p/ o portao; gatilho rearma em z<33.
+		if _ez().retorno_recente:
+			_ez().aplicar_no_vilarejo(self)
+			zona_jogador_pos = Vector2(0, 32.8)
+			zona_jogador_dir = Vector2(0, -1)
+			if zona_jogador != null:
+				zona_jogador.position = Vector3(0,
+					_zona_altura_jogador(zona_jogador_pos), 32.8)
+				zona_jogador.rotation.y = PI
+			_zona_atualizar_hud()
 		_zona_aviso("Bem-vindo ao vilarejo. Explore, treine, compre e pesque como quiser.")
 		play_sound("collect")
 	if modo_jogo:

@@ -752,3 +752,47 @@ inventado); sem chave nova de save. Capturas locais
 VM/Xvfb 1280x720: `--rapido` 147/147. VM/Xvfb nao e prova
 no S24: confirmar FRAGCOORD e custo no Mobile do aparelho;
 sem ZIP/APK nesta etapa.
+
+## Floresta 72×72 — zona separada (Fase 1, 2026-12-30)
+
+Ordem expressa do Marcelo (integrar tudo; esta fase é só a
+floresta). Zona separada via tela de loading: sair pelo
+portão sul, atravessar o bolsão do lobo (placa "Floresta")
+até ao gatilho z≥34/|x|<2,2 → loading → floresta; voltar
+pelo portal sul da floresta (botão/tecla E) → loading →
+vilarejo, renascendo no bolsão sul virado para o portão
+(gatilho rearma em z<33). Sem objetivos/missões/marcadores.
+
+Conteúdo (prévia mapa-floresta-dungeons integrada):
+covil da alcateia de 5 (NW), acampamento de 3 bandidos
+(NE, tomada HOSTIL→CONQUISTADO, baú +60 moedas), 2 grupos
+de cervos com variantes caçáveis (carne/couro), furtivo
+agachar com botão HUD real (ruído 4 m, visão frontal ainda
+alerta), combate completo com Nino/HUD reais (dano pelo
+item do kit equipado, flecha 40, escudo bloqueia −70%
+frontal), 17 nós de rochas/veios coletáveis com a picareta
+de ferro real (pedra/carvão/cobre/ferro para a Mochila,
+renascem no dia seguinte), encosta + portal da mina
+presente e fechado (entrada é fase 2), skybox/luz do
+vilarejo com relógio contínuo. XP placeholder da prévia
+removido (sem sistema de XP de combate no base).
+
+Decisão lobo do portão × alcateia: o lobo do bolsão sul
+permanece como encontro inicial fora dos muros; a alcateia
+de 5 vive no covil da floresta (mesmo GLB, comportamentos
+distintos, sem duplicação incoerente).
+
+Save v4 compatível: campos novos opcionais dentro de
+`vilarejo/estado` (`zona_atual`, `floresta`, itens de
+recurso no inventário); save antigo carrega com padrões.
+Estado que atravessa a zona em `scripts/estado_zona.gd`
+(autoload EstadoZona); cena em `scenes/floresta.tscn` +
+`scripts/floresta_zona.gd`; assets em
+`modelos/floresta/*.b64.txt` (include_filter já cobre).
+
+Performance: fusão/MultiMesh por setor 3×3 da prévia
+(42 desenhos estáticos medidos) + culling por distância
+dos setores (58 m). Auditoria VM/Xvfb (não S24):
+`godot --path . res://scenes/floresta.tscn -- --floresta`
+15/15, capturas `capturas/floresta-01..09`; vilarejo
+`--rapido` 147/147. Prova no S24 pendente.

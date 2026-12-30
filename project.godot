@@ -21,6 +21,7 @@ config/icon="res://icon.png"
 [autoload]
 
 GoRuntime="*res://addons/gohud/core/go_runtime.gd"
+EstadoZona="*res://scripts/estado_zona.gd"
 
 [display]
 

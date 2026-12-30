@@ -31,6 +31,9 @@ const IlhaGohud := preload("res://ui/ilha_gohud.gd")
 const NinoCorrendo := preload("res://ui/nino_correndo_dados.gd")
 const LoadingLume := preload("res://ui/loading_lume_dados.gd")
 const CENA_JOGO := "res://scenes/vilarejo_medieval.tscn"
+# Fase 1 floresta: destino vem do EstadoZona (vilarejo por
+# padrao; floresta ao sair pelo portao sul e vice-versa).
+var _cena_destino := CENA_JOGO
 const TEMPO_MINIMO := 0.9
 const TEMPO_FADE := 0.35
 # Fluidez da silhueta (2026-12-17): delta da animacao
@@ -228,31 +231,49 @@ func _ajustar_dica() -> void:
 	_dica.add_theme_font_size_override("font_size", tamanho)
 
 
+var _ez_cache: Node = null
+
+
+func _ez() -> Node:
+	# Autoload EstadoZona sem depender do identificador global
+	# (auditorias --script nao carregam autoloads: fallback com
+	# instancia padrao, sem estado de sessao).
+	if _ez_cache != null:
+		return _ez_cache
+	if is_inside_tree():
+		_ez_cache = get_node_or_null("/root/EstadoZona")
+	if _ez_cache == null:
+		_ez_cache = preload("res://scripts/estado_zona.gd").new()
+	return _ez_cache
+
+
 func _carregar() -> void:
+	_cena_destino = _ez().destino_cena \
+		if _ez().destino_cena != "" else CENA_JOGO
 	# 0 -> 0,26: carregar a cena em thread (preloads de
 	# texturas/GLB/scripts sem travar a animação).
-	var erro := ResourceLoader.load_threaded_request(CENA_JOGO)
+	var erro := ResourceLoader.load_threaded_request(_cena_destino)
 	if erro != OK:
 		push_error("loading: load_threaded_request falhou (%d)" % erro)
-		_montar_jogo(load(CENA_JOGO) as PackedScene)
+		_montar_jogo(load(_cena_destino) as PackedScene)
 		return
 	var progresso: Array = []
 	while true:
 		var estado := ResourceLoader.load_threaded_get_status(
-			CENA_JOGO, progresso)
+			_cena_destino, progresso)
 		if estado == ResourceLoader.THREAD_LOAD_LOADED:
 			break
 		if estado == ResourceLoader.THREAD_LOAD_FAILED \
 				or estado == ResourceLoader.THREAD_LOAD_INVALID_RESOURCE:
 			push_error("loading: cena do jogo não carregou")
-			_montar_jogo(load(CENA_JOGO) as PackedScene)
+			_montar_jogo(load(_cena_destino) as PackedScene)
 			return
 		if progresso.size() > 0:
 			_definir_progresso(0.26 * float(progresso[0]),
 				"A preparar a ilha…")
 		await get_tree().process_frame
 	_definir_progresso(0.26, "A montar a ilha…")
-	_montar_jogo(ResourceLoader.load_threaded_get(CENA_JOGO)
+	_montar_jogo(ResourceLoader.load_threaded_get(_cena_destino)
 		as PackedScene)
 
 

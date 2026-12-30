@@ -44,7 +44,10 @@ var _ordem_mochila: Array = ["pao", "maca", "fruta",
 	# Kit armas/ferramentas (2026-12-28): toque equipa.
 	"kit_espada", "kit_machado", "kit_clava", "kit_arco",
 	"kit_aljava", "kit_flecha", "kit_picareta",
-	"kit_machadinha", "kit_pa", "kit_escudo"]
+	"kit_machadinha", "kit_pa", "kit_escudo",
+	# Recursos da floresta (Fase 1).
+	"pedra_comum", "carvao", "cobre", "ferro",
+	"carne_cervo", "couro"]
 var _selecionado := -1
 
 const NOMES := {
@@ -66,7 +69,26 @@ const NOMES := {
 	"kit_picareta": "Picareta de ferro",
 	"kit_machadinha": "Machadinha de corte",
 	"kit_pa": "Pá de ferreiro",
-	"kit_escudo": "Escudo de carvalho"}
+	"kit_escudo": "Escudo de carvalho",
+	"pedra_comum": "Pedra comum", "carvao": "Carvão",
+	"cobre": "Minério de cobre", "ferro": "Minério de ferro",
+	"carne_cervo": "Carne de cervo", "couro": "Couro"}
+
+
+var _ez_cache: Node = null
+
+
+func _ez() -> Node:
+	# Autoload EstadoZona sem depender do identificador global
+	# (auditorias --script nao carregam autoloads: fallback com
+	# instancia padrao, sem estado de sessao).
+	if _ez_cache != null:
+		return _ez_cache
+	if is_inside_tree():
+		_ez_cache = get_node_or_null("/root/EstadoZona")
+	if _ez_cache == null:
+		_ez_cache = preload("res://scripts/estado_zona.gd").new()
+	return _ez_cache
 
 
 func setup(vila_node: Node) -> void:
@@ -559,7 +581,11 @@ func _estado_vila() -> Dictionary:
 		# Escudo do kit: opcional, save antigo sem ele.
 		"escudo_equipado": bool(
 			vila.get("zona_escudo_equipado")),
-		"ordem_mochila": _ordem_mochila.duplicate()}
+		"ordem_mochila": _ordem_mochila.duplicate(),
+		# Floresta (Fase 1): opcionais, save antigo sem eles
+		# carrega com padroes (vilarejo/floresta intacta).
+		"zona_atual": _ez().zona_atual,
+		"floresta": _ez().floresta_estado.duplicate(true)}
 
 
 func _aplicar_estado(d: Dictionary) -> void:
@@ -593,7 +619,9 @@ func _aplicar_estado(d: Dictionary) -> void:
 			# Kit: save antigo entra sem itens do kit.
 			"kit_espada", "kit_machado", "kit_clava",
 			"kit_arco", "kit_aljava", "kit_flecha",
-			"kit_picareta", "kit_machadinha", "kit_pa", "kit_escudo"]:
+			"kit_picareta", "kit_machadinha", "kit_pa", "kit_escudo",
+			"pedra_comum", "carvao", "cobre", "ferro",
+			"carne_cervo", "couro"]:
 		if not vila.zona_inventario.has(id_novo):
 			vila.zona_inventario[id_novo] = 0
 	vila.zona_desgaste_equipamento = clampf(
@@ -663,6 +691,8 @@ func _aplicar_estado(d: Dictionary) -> void:
 		and int(vila.zona_inventario.get(
 			"kit_escudo", 0)) > 0
 	vila.zona_bloqueando = false
+	# Floresta (Fase 1): estado opcional; save antigo = intacta.
+	_ez().aplicar_floresta_estado(d.get("floresta", {}))
 	if d.get("ordem_mochila") is Array:
 		# Ordem antiga (sem vara/peixes) não se perde: mantém
 		# a ordem guardada e acrescenta os itens novos no fim.
