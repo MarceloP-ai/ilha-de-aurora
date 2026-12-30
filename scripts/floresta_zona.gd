@@ -31,8 +31,9 @@ extends Node3D
 ##   save antigo carrega): vida/energia/moedas/inventario/
 ##   equipado/hora/dia atravessam; rochas esgotadas renascem
 ##   no dia seguinte, acampamento/alcateia idem.
-## - Portal da mina presente e fechado (entrada = fase 2):
-##   plano escuro + colisao, nao quebra nem teletransporta.
+## - Portal da mina ABERTO (Fase 2): E/botao no vao ou
+##   andando ate ao fundo do tunel -> loading -> mina
+##   36x36; retorno renasce em frente ao portal.
 ## - Skybox/luz coerentes com o vilarejo: mesmo shader
 ##   skybox_vilarejo + paleta do ciclo, hora continua do
 ##   relogio do jogo (nao mais dia/noite binario da previa;
@@ -235,10 +236,12 @@ var _hud_real: CanvasLayer
 var _rotulo_moedas: Label
 var _rotulo_relogio: Label
 var _botao_voltar: Button
+var _botao_mina: Button
 var _saindo := false
 const DANO_ITEM := {"kit_espada": 34.0, "kit_machado": 44.0,
 	"kit_clava": 26.0, "kit_machadinha": 22.0,
-	"kit_picareta": 18.0, "kit_pa": 16.0, "kit_arco": 34.0}    # chao/base/trilhas/disc os (malhas da cena)
+	"kit_picareta": 18.0, "kit_picareta_lendaria": 36.0,
+	"kit_pa": 16.0, "kit_arco": 34.0}    # chao/base/trilhas/disc os (malhas da cena)
 
 
 var _ez_cache: Node = null
@@ -266,6 +269,11 @@ func _ready() -> void:
 	etapa_carregamento.emit(0.35, "A entrar na floresta...")
 	await get_tree().process_frame
 	_montar()
+	if _ez().retorno_mina:
+		# Volta da mina: em frente ao portal, virado p/ sul.
+		_ez().retorno_mina = false
+		referencia.position = Vector3(0, 0, -25.0)
+		referencia.rotation_degrees.y = 0.0
 	_aplicar_estado_persistente()
 	_criar_hud_real()
 	_aplicar_hora_visual()
@@ -2046,9 +2054,9 @@ func _montar_mina() -> void:
 	# baixo c/ terraco + ombro leste alto + canto leste; entalhe
 	# oeste aberto (folga do covil)
 	_mina_inst("portal_mina", MINA_PORTAL)
-	# Fase 1: portal presente mas FECHADO (entrada da mina e
-	# fase 2) — colisor no vao, sem teleporte nem quebra.
-	_colisor(Vector3(0, 2.0, -29.2), Vector3(5.2, 4.0, 0.8))
+	# Fase 2: portal ABERTO — sem colisor no vao; E/botao
+	# junto ao portal ou fundo do tunel (z < -30,6) entra
+	# na mina via loading (ver _entrar_mina).
 	_mina_inst("encosta_baixa", Vector3(-5, 0, -29))
 	_mina_inst("encosta_alta", Vector3(5, 0, -29))
 	_mina_inst("canto_externo", Vector3(7, 0, -29), 0)
@@ -2553,15 +2561,20 @@ func _golpe_picareta() -> bool:
 	if combate_ativo and not _gastar_energia(6.0):
 		return false
 	_sair_furtivo("picareta")
-	jogador["picareta_cd"] = 0.55
+	# Lendaria (recompensa do boss da mina) minera ao
+	# dobro: 2/golpe, mesmo rendimento total do no.
+	var forca := 2 if bool(jogador.get("lendaria", false)) else 1
+	jogador["picareta_cd"] = 0.35 if forca == 2 else 0.55
 	_encarar_ref(melhor["pos"])
 	var def: Dictionary = ROCHA_DEF[melhor["tipo"]]
-	melhor["golpes"] = int(melhor["golpes"]) - 1
+	var ganho := mini(forca, int(melhor["golpes"]))
+	melhor["golpes"] = int(melhor["golpes"]) - ganho
 	var recurso: String = def["recurso"]
-	jogador[recurso] = int(jogador.get(recurso, 0)) + 1
+	jogador[recurso] = int(jogador.get(recurso, 0)) + ganho
 	rocha_flash_id = int(melhor["id"])
 	rocha_flash_t = 0.14
-	_popup_dano(melhor["pos"], "+1 " + str(def["rotulo"]),
+	_popup_dano(melhor["pos"],
+		"+%d %s" % [ganho, str(def["rotulo"])],
 		Color(0.95, 0.9, 0.72))
 	_rochas_log("golpe em %s (%s): restam %d, +%s=%d" % [
 		def["nome"], melhor["local"], int(melhor["golpes"]),
@@ -3821,6 +3834,20 @@ func _finalizar_colisoes() -> void:
 	relatorio["colisores"] = colisores.size()
 
 
+func _entrar_mina() -> void:
+	if _saindo:
+		return
+	_saindo = true
+	_sincronizar_estado_zona()
+	_ez().gravar_no_save()
+	_ez().ir_para(_ez().CENA_MINA, "mina", "Mina Aberta")
+
+
+func _perto_portal_mina() -> bool:
+	return absf(referencia.position.x) < 3.2 \
+		and referencia.position.z < -26.2
+
+
 func _voltar_vilarejo() -> void:
 	if _saindo:
 		return
@@ -3844,6 +3871,8 @@ func _unhandled_input(evento: InputEvent) -> void:
 			KEY_E:
 				if referencia.position.z > 29.0:
 					_voltar_vilarejo()
+				elif _perto_portal_mina():
+					_entrar_mina()
 			KEY_C:
 				_alternar_agachar()
 			KEY_SPACE, KEY_J:
@@ -3927,6 +3956,12 @@ func _process(delta: float) -> void:
 		Vector3.UP)
 	if _botao_voltar != null:
 		_botao_voltar.visible = referencia.position.z > 29.0
+	if _botao_mina != null:
+		_botao_mina.visible = _perto_portal_mina()
+	# Andar ate ao fundo do tunel tambem entra na mina.
+	if referencia.position.z < -30.6 \
+			and absf(referencia.position.x) < 2.6:
+		_entrar_mina()
 	# Culling por distancia dos setores fundidos (58 m).
 	_culling_t -= delta
 	if _culling_t <= 0.0:
@@ -4963,7 +4998,9 @@ func _criar_combate() -> void:
 		"moedas": _ez().moedas, "xp": 0,
 		"carne": int(inv.get("carne_cervo", 0)),
 		"couro": int(inv.get("couro", 0)),
-		"picareta": int(inv.get("kit_picareta", 0)) > 0,
+		"picareta": int(inv.get("kit_picareta", 0)) > 0
+			or int(inv.get("kit_picareta_lendaria", 0)) > 0,
+		"lendaria": int(inv.get("kit_picareta_lendaria", 0)) > 0,
 		"picareta_cd": 0.0,
 		"pedra": int(inv.get("pedra_comum", 0)),
 		"carvao": int(inv.get("carvao", 0)),
@@ -7003,6 +7040,10 @@ func _criar_hud_real() -> void:
 		Control.PRESET_CENTER_BOTTOM, -220, -76, 220, -16)
 	_botao_voltar.visible = false
 	_botao_voltar.pressed.connect(_voltar_vilarejo)
+	_botao_mina = _botao_real("Entrar na mina (E)",
+		Control.PRESET_CENTER_BOTTOM, -220, -76, 220, -16)
+	_botao_mina.visible = false
+	_botao_mina.pressed.connect(_entrar_mina)
 	_rotulo_moedas = Label.new()
 	_rotulo_moedas.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	_rotulo_moedas.offset_left = -340
@@ -7136,8 +7177,12 @@ func _auditoria_integracao() -> void:
 	jogador["picareta_cd"] = 0.0
 	var pedra_antes := int(jogador["pedra"])
 	var coletou := _golpe_picareta()
+	# +1 com picareta de ferro, +2 com a lendaria da mina.
+	var ganho_esperado := 2 if bool(
+		jogador.get("lendaria", false)) else 1
 	ok.call("coleta_picareta", coletou
-		and int(jogador["pedra"]) == pedra_antes + 1,
+		and int(jogador["pedra"])
+			== pedra_antes + ganho_esperado,
 		"pedra %d -> %d" % [pedra_antes, int(jogador["pedra"])])
 	jogador["picareta"] = tinha_picareta
 	# Auditoria idempotente: devolve a pedra e limpa o estado
@@ -7148,18 +7193,20 @@ func _auditoria_integracao() -> void:
 	esg.erase(str(int(rocha_alvo["id"])))
 	_sincronizar_estado_zona()
 	_ez().gravar_no_save()
-	# Portal da mina: bloqueado (fase 2), Nino nao atravessa.
-	ok.call("mina_portal_bloqueado",
-		_bloqueado(Vector2(0, -29.5), 0.45),
-		"vao do portal com colisao, entrada fase 2")
+	# Portal da mina ABERTO (Fase 2): vao livre ate ao
+	# fundo do tunel; laterais do macico seguem bloqueadas.
+	ok.call("mina_portal_aberto",
+		not _bloqueado(Vector2(0, -29.5), 0.45)
+		and _bloqueado(Vector2(5, -29.5), 0.45),
+		"vao livre p/ entrar na mina, ombro bloqueado")
 	# Rotas BFS da previa (entrada->covil/camp/mina).
 	var bfs := _auditar_bfs()
 	var rotas: Dictionary = bfs.get("rotas", {})
 	var rotas_ok := true
 	for nome_rota in rotas:
-		# portal_mina interior fechado na fase 1 (esperado);
-		# entrada_mina (frente do portal) tem de alcancar.
-		var esperado: bool = String(nome_rota) != "portal_mina"
+		# Fase 2: portal_mina aberto, todas as rotas
+		# alcancaveis incluindo o interior do tunel.
+		var esperado := true
 		if bool(rotas[nome_rota].get("alcancavel", false)) \
 				!= esperado:
 			rotas_ok = false

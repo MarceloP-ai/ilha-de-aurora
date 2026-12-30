@@ -103,6 +103,17 @@ const ITENS := {
 		"dano": 22.0, "energia": 7.0, "duracao": 0.40,
 		"preco": 60, "forja": 35,
 		"desc": "Usar (U) corta; sem coleta ainda. Dano 22."},
+	# Recompensa do Boss Minerador (Fase 2, mina): NAO
+	# entra na ORDEM (Mercador/Rui nao vendem/forjam);
+	# equipavel na Mochila, minera rapido e quebra
+	# ouro/ambar (regra nas zonas), nucleo de ambar
+	# emissivo isolado da previa lendaria.
+	"kit_picareta_lendaria": {
+		"nome": "Picareta de Guerra do Minerador",
+		"arquivo": "kit_picareta_lendaria", "tipo": "mao",
+		"dano": 36.0, "energia": 9.0, "duracao": 0.62,
+		"preco": 0, "forja": 0,
+		"desc": "Lendária: minera rápido, quebra ouro/âmbar. Dano 36."},
 	"kit_pa": {"nome": "Pa de ferreiro",
 		"arquivo": "kit_pa_ferreiro", "tipo": "mao",
 		"dano": 16.0, "energia": 9.0, "duracao": 0.66,
@@ -121,7 +132,7 @@ func setup(vila_ref: Node3D) -> void:
 	vila = vila_ref
 	process_priority = 10
 	atlas_ok = _validar_atlas()
-	for id in ORDEM:
+	for id in ITENS:
 		_criar_item(id)
 	print("KIT ARMAS ", info, " atlas=", atlas_ok)
 
@@ -262,6 +273,9 @@ func _entregar(id: String) -> void:
 func adquirir(id: String, via_forja: bool) -> Dictionary:
 	if not ITENS.has(id):
 		return {"ok": false, "motivo": "desconhecido"}
+	if id == "kit_picareta_lendaria":
+		# So recompensa do Boss Minerador (mina).
+		return {"ok": false, "motivo": "recompensa"}
 	if possui(id) and id != "kit_flecha":
 		return {"ok": false, "motivo": "ja_tem"}
 	var custo := int(ITENS[id]["forja" if via_forja
@@ -312,7 +326,8 @@ func escudo_equipado() -> bool:
 func escudo_nas_costas() -> bool:
 	if not escudo_equipado():
 		return false
-	return equipado() in ["kit_arco", "kit_picareta", "kit_pa"] \
+	return equipado() in ["kit_arco", "kit_picareta",
+			"kit_picareta_lendaria", "kit_pa"] \
 		or vila.zona_arma_selecionada == "arco" \
 		or vila.zona_mirando
 
@@ -345,12 +360,15 @@ func nova_flecha() -> Node3D:
 const IMPACTO_FRACAO := {
 	"kit_espada": 0.42, "kit_machado": 0.50,
 	"kit_clava": 0.46, "kit_machadinha": 0.38,
-	"kit_picareta": 0.48, "kit_pa": 0.52}
+	"kit_picareta": 0.48, "kit_picareta_lendaria": 0.48,
+	"kit_pa": 0.52}
 const USO_DURACAO := {
-	"kit_picareta": 0.85, "kit_machadinha": 0.55,
+	"kit_picareta": 0.85, "kit_picareta_lendaria": 0.70,
+	"kit_machadinha": 0.55,
 	"kit_pa": 1.05, "kit_machado": 1.00}
 const USO_CONTATO := {
-	"kit_picareta": 0.52, "kit_machadinha": 0.48,
+	"kit_picareta": 0.52, "kit_picareta_lendaria": 0.52,
+	"kit_machadinha": 0.48,
 	"kit_pa": 0.25, "kit_machado": 0.55}
 # Fases de captura/auditoria: [preparacao, impacto, recup.]
 const FASES_ANIM := {
@@ -361,6 +379,8 @@ const FASES_ANIM := {
 	"ataque_kit_picareta": [0.36, 0.48, 0.85],
 	"ataque_kit_pa": [0.40, 0.52, 0.85],
 	"uso_kit_picareta": [0.38, 0.52, 0.85],
+	"ataque_kit_picareta_lendaria": [0.36, 0.48, 0.85],
+	"uso_kit_picareta_lendaria": [0.38, 0.52, 0.85],
 	"uso_kit_machadinha": [0.30, 0.48, 0.85],
 	"uso_kit_pa": [0.12, 0.25, 0.70],
 	"uso_kit_machado": [0.40, 0.55, 0.85]}
@@ -465,7 +485,7 @@ func _pose_repouso(id: String) -> Dictionary:
 				"cotovelo_arma": -0.45,
 				"item_rx": 0.35, "item_rz": -0.55,
 				"item_altura": 0.02}, true)
-		"kit_picareta":
+		"kit_picareta", "kit_picareta_lendaria":
 			# Duas maos: escudo vai para as costas.
 			p.merge({"braco_arma_x": -0.95,
 				"braco_arma_z": -0.45,
@@ -495,7 +515,7 @@ func _pose_repouso(id: String) -> Dictionary:
 func _keyframes(id: String, tipo: String, s: float) -> Array:
 	if tipo == "uso":
 		match id:
-			"kit_picareta":
+			"kit_picareta", "kit_picareta_lendaria":
 				# Arco sobre a cabeca, bate a frente/baixo,
 				# fica presa um instante e puxa de volta.
 				return [
@@ -844,7 +864,7 @@ func _keyframes(id: String, tipo: String, s: float) -> Array:
 					"braco_arma_x": -0.75}, "suave"],
 				[0.80, {}, "linear"],
 				[1.0, {}, "linear"]]
-		"kit_picareta":
+		"kit_picareta", "kit_picareta_lendaria":
 			# Ataque de duas maos: arco sobre a cabeca e
 			# ponta cravada embaixo a frente.
 			return [
@@ -1166,7 +1186,7 @@ func atualizar_visual() -> void:
 		vila.zona_jogador_dir.y)
 	var eq := equipado()
 	var mao_visivel := false
-	for id in ORDEM:
+	for id in ITENS:
 		var no: Node3D = nos.get(id)
 		if no == null:
 			continue
@@ -1319,8 +1339,21 @@ func auditar() -> void:
 	v.ciclo_dia = 1
 	v.ciclo_hora = 10.0
 	v._ciclo_aplicar_visual()
-	# Assets: 10 itens, tetos do kit, atlas, sem emissivo.
-	var assets_ok := atlas_ok and nos.size() == 10
+	# Assets: 10 itens de loja/forja (tetos do kit, atlas,
+	# sem emissivo) + lendaria da mina (4 sup/540 tris,
+	# emissivo ambar isolado, fora da ORDEM de compra).
+	var inf_lend: Dictionary = info.get(
+		"kit_picareta_lendaria", {})
+	var assets_ok := atlas_ok and nos.size() == 11 \
+		and int(inf_lend.get("superficies", 0)) == 4 \
+		and int(inf_lend.get("materiais", 0)) == 1 \
+		and int(inf_lend.get("tris", 0)) == 540 \
+		and bool(inf_lend.get("emissivo", false)) \
+		and not ("kit_picareta_lendaria" in ORDEM) \
+		and not bool(adquirir(
+			"kit_picareta_lendaria", false)["ok"]) \
+		and not bool(adquirir(
+			"kit_picareta_lendaria", true)["ok"])
 	var detalhe := ""
 	for id in ORDEM:
 		var inf: Dictionary = info.get(id, {})
@@ -1335,7 +1368,8 @@ func auditar() -> void:
 			int(inf.get("superficies", 0)),
 			int(inf.get("tris", 0))]
 	v._check("kit_assets_b64", assets_ok,
-		"10 GLB b64 + atlas 1024, 1 material, sem emissivo: "
+		"10 GLB loja/forja sem emissivo + lendaria 4/540 " \
+		+ "emissivo isolado fora da loja: "
 		+ detalhe)
 	# Compra sem saldo / com saldo / repetido (Mercador).
 	v.zona_moedas = 50
@@ -1801,7 +1835,7 @@ func auditar() -> void:
 		and equipado() == "kit_machado" \
 		and possui("kit_escudo") and escudo_equipado() \
 		and v.zona_moedas == 123 \
-		and sis._ordem_mochila.size() == 24
+		and sis._ordem_mochila.size() == 33
 	var antigo := estado.duplicate(true)
 	antigo.erase("item_equipado")
 	antigo.erase("escudo_equipado")
@@ -1816,11 +1850,11 @@ func auditar() -> void:
 		and not possui("kit_escudo") \
 		and not escudo_equipado() \
 		and equipado() == "" \
-		and sis._ordem_mochila.size() == 24
+		and sis._ordem_mochila.size() == 33
 	sis.free()
 	v._check("kit_save_v4", save_ok,
 		"round-trip posse/equipado/moedas, save antigo sem "
-		+ "kit carrega sem item, mochila 14->24")
+		+ "kit carrega sem item, mochila 7->33")
 	var falhas := 0
 	for c in v.checks:
 		if not bool(c["ok"]):

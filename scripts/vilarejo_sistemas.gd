@@ -45,9 +45,11 @@ var _ordem_mochila: Array = ["pao", "maca", "fruta",
 	"kit_espada", "kit_machado", "kit_clava", "kit_arco",
 	"kit_aljava", "kit_flecha", "kit_picareta",
 	"kit_machadinha", "kit_pa", "kit_escudo",
-	# Recursos da floresta (Fase 1).
+	# Recompensa do Boss Minerador (Fase 2): toque equipa.
+	"kit_picareta_lendaria",
+	# Recursos da floresta (Fase 1) + mina (Fase 2).
 	"pedra_comum", "carvao", "cobre", "ferro",
-	"carne_cervo", "couro"]
+	"carne_cervo", "couro", "ouro", "ambar"]
 var _selecionado := -1
 
 const NOMES := {
@@ -70,9 +72,11 @@ const NOMES := {
 	"kit_machadinha": "Machadinha de corte",
 	"kit_pa": "Pá de ferreiro",
 	"kit_escudo": "Escudo de carvalho",
+	"kit_picareta_lendaria": "Picareta de Guerra do Minerador",
 	"pedra_comum": "Pedra comum", "carvao": "Carvão",
 	"cobre": "Minério de cobre", "ferro": "Minério de ferro",
-	"carne_cervo": "Carne de cervo", "couro": "Couro"}
+	"carne_cervo": "Carne de cervo", "couro": "Couro",
+	"ouro": "Minério de ouro", "ambar": "Âmbar"}
 
 
 var _ez_cache: Node = null
@@ -585,7 +589,9 @@ func _estado_vila() -> Dictionary:
 		# Floresta (Fase 1): opcionais, save antigo sem eles
 		# carrega com padroes (vilarejo/floresta intacta).
 		"zona_atual": _ez().zona_atual,
-		"floresta": _ez().floresta_estado.duplicate(true)}
+		"floresta": _ez().floresta_estado.duplicate(true),
+		# Mina (Fase 2): opcional, save antigo = intacta.
+		"mina": _ez().mina_estado.duplicate(true)}
 
 
 func _aplicar_estado(d: Dictionary) -> void:
@@ -620,8 +626,9 @@ func _aplicar_estado(d: Dictionary) -> void:
 			"kit_espada", "kit_machado", "kit_clava",
 			"kit_arco", "kit_aljava", "kit_flecha",
 			"kit_picareta", "kit_machadinha", "kit_pa", "kit_escudo",
+			"kit_picareta_lendaria",
 			"pedra_comum", "carvao", "cobre", "ferro",
-			"carne_cervo", "couro"]:
+			"carne_cervo", "couro", "ouro", "ambar"]:
 		if not vila.zona_inventario.has(id_novo):
 			vila.zona_inventario[id_novo] = 0
 	vila.zona_desgaste_equipamento = clampf(
@@ -693,6 +700,7 @@ func _aplicar_estado(d: Dictionary) -> void:
 	vila.zona_bloqueando = false
 	# Floresta (Fase 1): estado opcional; save antigo = intacta.
 	_ez().aplicar_floresta_estado(d.get("floresta", {}))
+	_ez().aplicar_mina_estado(d.get("mina", {}))
 	if d.get("ordem_mochila") is Array:
 		# Ordem antiga (sem vara/peixes) não se perde: mantém
 		# a ordem guardada e acrescenta os itens novos no fim.

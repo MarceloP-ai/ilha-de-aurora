@@ -28,6 +28,7 @@ const SAVE_PATH := "user://ilha_save.cfg"
 const SAVE_BACKUP := "user://ilha_save.cfg.bak"
 const CENA_VILAREJO := "res://scenes/vilarejo_medieval.tscn"
 const CENA_FLORESTA := "res://scenes/floresta.tscn"
+const CENA_MINA := "res://scenes/mina.tscn"
 const CENA_LOADING := "res://scenes/loading.tscn"
 
 # Destino do loading (ui/loading.gd le daqui; padrao vilarejo).
@@ -38,6 +39,9 @@ var zona_atual := "vilarejo"  # "vilarejo" | "floresta"
 # portao; o gatilho da floresta so rearma depois de o Nino
 # voltar para z < 33 (ver vilarejo_medieval.gd).
 var retorno_recente := false
+# Retorno da mina: renasce em frente ao portal na floresta
+# virado p/ sul; entrar de novo e E/botao ou fundo do tunel.
+var retorno_mina := false
 
 # Espelho do jogador (sincronizado com o vilarejo ao sair e
 # aplicado de volta ao regressar; a floresta le/escreve aqui).
@@ -59,6 +63,19 @@ var floresta_estado: Dictionary = {
 	"rochas_esgotadas": {},
 	"acampamento_dia": -1,
 	"alcateia_dia": -1,
+}
+
+# Estado persistente da mina (Fase 2, opcional no save v4):
+# nos_esgotados {id_str: dia} renascem no dia seguinte;
+# totem/alavanca = puzzle (portao aberto persiste);
+# boss_derrotado_dia: boss volta no dia seguinte;
+# recompensa: Picareta de Guerra concedida uma so vez.
+var mina_estado: Dictionary = {
+	"nos_esgotados": {},
+	"totem": false,
+	"alavanca": false,
+	"boss_derrotado_dia": -1,
+	"recompensa": false,
 }
 
 
@@ -125,6 +142,7 @@ func carregar_do_save() -> bool:
 		ciclo_dia = maxi(1, int(d.get("ciclo_dia", 1)))
 		sincronizado = true
 	aplicar_floresta_estado(d.get("floresta", {}))
+	aplicar_mina_estado(d.get("mina", {}))
 	return true
 
 
@@ -139,6 +157,21 @@ func aplicar_floresta_estado(bruto: Variant) -> void:
 			int(f.get("acampamento_dia", -1))
 		floresta_estado["alcateia_dia"] = \
 			int(f.get("alcateia_dia", -1))
+
+
+func aplicar_mina_estado(bruto: Variant) -> void:
+	# Save antigo sem a chave: mina intacta (padrao).
+	if bruto is Dictionary:
+		var m: Dictionary = bruto
+		if m.get("nos_esgotados") is Dictionary:
+			mina_estado["nos_esgotados"] = \
+				(m["nos_esgotados"] as Dictionary).duplicate(true)
+		mina_estado["totem"] = bool(m.get("totem", false))
+		mina_estado["alavanca"] = bool(m.get("alavanca", false))
+		mina_estado["boss_derrotado_dia"] = \
+			int(m.get("boss_derrotado_dia", -1))
+		mina_estado["recompensa"] = \
+			bool(m.get("recompensa", false))
 
 
 ## Grava por merge no save v4 existente: atualiza so as
@@ -169,6 +202,7 @@ func gravar_no_save() -> bool:
 	d["inventario"] = inv_guardado
 	d["zona_atual"] = zona_atual
 	d["floresta"] = floresta_estado.duplicate(true)
+	d["mina"] = mina_estado.duplicate(true)
 	cfg.set_value("meta", "version", 4)
 	cfg.set_value("vilarejo", "estado", d)
 	cfg.set_value("time", "hour", ciclo_hora)
