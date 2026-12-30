@@ -545,6 +545,7 @@ var zona_banner_fase := ""
 var zona_banner_t := 0.0
 var zona_banner_tempo := 0.0
 var zona_banner_eventos: Array[String] = []
+var zona_banner_retorno_pendente := false  # banner "Vilarejo" ao voltar de outra zona
 var zona_placas := {}
 var zona_velocidade := Vector2.ZERO
 var zona_ataque_fase := 0.0
@@ -9028,6 +9029,9 @@ const PLACA_FADE_S := 0.6
 
 func _banner_definir_locais() -> void:
 	zona_banner_locais = [
+		{"id": "vilarejo", "nome": "Vilarejo",
+			"tipo": "retorno", "pos": Vector2(0, 32.8),
+			"rotulos": []},
 		{"id": "taberna", "nome": "Taberna do Lume",
 			"tipo": "placa", "pos": TAB_CENTRO,
 			"placa_pos": Vector3(-5.0, 4.4, 18.0),
@@ -9304,7 +9308,8 @@ func _banner_ajustar_fonte() -> void:
 	var texto := zona_banner_rotulo.text
 	var largura := zona_banner.size.x
 	var fonte := int(round(40.0 * largura / 380.0))
-	var max_w := zona_banner_rotulo.size.x
+	# Largura-alvo fixa (o Label expande com o texto).
+	var max_w := largura * 0.72
 	# Largura medida na MedievalSharp: encolhe até caber.
 	while fonte > 20 and FontesLume.titulo().get_string_size(
 			texto, HORIZONTAL_ALIGNMENT_LEFT, -1,
@@ -9378,6 +9383,9 @@ func _banner_process(delta: float) -> void:
 	zona_banner_tempo += delta
 	_placas_atualizar(delta)
 	if modo_jogo and zona_hud.visible:
+		if zona_banner_retorno_pendente:
+			zona_banner_retorno_pendente = false
+			_banner_disparar("vilarejo", zona_banner_tempo)
 		_banner_topo_atualizar(zona_banner_tempo)
 	if zona_banner_mostrando == "":
 		return
@@ -29700,8 +29708,14 @@ func _auditar() -> Dictionary:
 	zona_jogador_pos = Vector2(15.2, -4.5)
 	_banner_topo_atualizar(130.0)
 	var topo_treino := zona_banner_mostrando == ""
+	# Retorno de outra zona: banner "Vilarejo" uma vez.
+	_banner_disparar("vilarejo", 200.0)
+	var topo_retorno := zona_banner_mostrando == "vilarejo" \
+		and zona_banner_rotulo.text == "Vilarejo"
+	_banner_terminar()
 	var banner_eventos_esperados: Array[String] = [
-		"show:catedral", "hide:catedral"]
+		"show:catedral", "hide:catedral",
+		"show:vilarejo", "hide:vilarejo"]
 	var banner_tex := zona_banner_imagem.texture \
 		if zona_banner_imagem != null else null
 	var placas_ok := zona_placas.size() == 6
@@ -29729,7 +29743,8 @@ func _auditar() -> Dictionary:
 		and banner_tex.get_width() == 760
 		and banner_tex.get_height() == 225
 		and topo_menor_px > 300.0 and topo_menor_px <= 420.0
-		and zona_banner_locais.size() == 7
+		and zona_banner_locais.size() == 8
+		and topo_retorno
 		and placas_ok
 		and placa_taberna_alfa > 0.95 and placa_sem_topo
 		and placa_histerese and placa_apagou
@@ -29738,7 +29753,7 @@ func _auditar() -> Dictionary:
 		and topo_treino and placa_treino_ok
 		and zona_banner_eventos == banner_eventos_esperados
 		and not zona_banner.visible,
-		"híbrido: 6 placas 5,2m fontes %s, fade/histerese ok, placa treino na cerca sem topo duplicado, topo menor %.0f px só catedral, eventos %s, sem duplicar %s, rótulo volta %s, toque livre" % [
+		"híbrido: 6 placas 5,2m fontes %s, fade/histerese ok, placa treino na cerca sem topo duplicado, topo menor %.0f px catedral+retorno vilarejo, eventos %s, sem duplicar %s, rótulo volta %s, toque livre" % [
 			fontes_placa, topo_menor_px,
 			str(zona_banner_eventos),
 			str(banner_sem_duplicar),
@@ -30811,6 +30826,7 @@ func _ready() -> void:
 		# vence (mais recente) e Nino renasce no bolsao sul
 		# virado p/ o portao; gatilho rearma em z<33.
 		if _ez().retorno_recente:
+			zona_banner_retorno_pendente = true
 			_ez().aplicar_no_vilarejo(self)
 			zona_jogador_pos = Vector2(0, 32.8)
 			zona_jogador_dir = Vector2(0, -1)
@@ -30822,6 +30838,7 @@ func _ready() -> void:
 		# Regresso da fazenda (Fase 3): renasce na bifurcacao
 		# oeste do bolsao virado p/ o portao (leste).
 		if _ez().retorno_fazenda:
+			zona_banner_retorno_pendente = true
 			_ez().aplicar_no_vilarejo(self)
 			zona_jogador_pos = Vector2(-4.0, 32.8)
 			zona_jogador_dir = Vector2(1, 0)

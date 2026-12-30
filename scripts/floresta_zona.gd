@@ -52,6 +52,7 @@ const FontesLume := preload("res://ui/fontes_lume.gd")
 const CorvoPet := preload("res://scripts/corvo_pet.gd")  # corvo pet (2026-12-30)
 const Ovelhas := preload("res://scripts/ovelhas.gd")  # ovelhas (2026-12-30)
 const HudEnxuto := preload("res://ui/hud_enxuto.gd")  # HUD enxuto (2026-12-30)
+const BannerZona := preload("res://ui/banner_zona.gd")  # banner nome zona (2026-12-30)
 const IconesHud := preload("res://ui/icones_hud_dados.gd")
 
 signal etapa_carregamento(fracao: float, texto: String)
@@ -245,6 +246,7 @@ var _rotulo_relogio: Label
 var _botao_voltar: Button
 var _botao_mina: Button
 var hud_enxuto: Control
+var banner_zona: Control  # banner de nome da zona/local
 var _b_atacar: Button
 var _b_esquiva: Button
 var _b_arco: Button
@@ -317,6 +319,8 @@ func _ready() -> void:
 	hud_furtivo.visible = true
 	hud_combate.visible = true
 	_hud_real.visible = true
+	if OS.get_cmdline_user_args().is_empty():
+		banner_zona.mostrar_zona("floresta", "Floresta")
 	etapa_carregamento.emit(0.95, "A abrir a trilha...")
 	carregamento_concluido.emit()
 	print("FLORESTA montada em %d ms (VM, nao S24); WASD/joystick, Espaco atacar, Shift esquiva, F arco, U picareta, Q bloquear, C agachar, E voltar no portal" % (Time.get_ticks_msec() - t0))
@@ -4061,6 +4065,15 @@ func _process(delta: float) -> void:
 		_sincronizar_estado_zona()
 		_ez().gravar_no_save()
 	_atualizar_hud_real()
+	# Descoberta de locais nomeados: banner so de perto,
+	# sem marcador (covil/acampamento nao se anunciam).
+	if banner_zona != null:
+		banner_zona.passo_descoberta("covil",
+			"Covil dos Lobos", referencia.position,
+			COVIL, 10.0, 14.0)
+		banner_zona.passo_descoberta("acampamento",
+			"Acampamento dos Bandidos",
+			referencia.position, ACAMP, 10.0, 14.0)
 
 
 func _posicionar_lobo(pos: Vector3, rot_y: float, clip: String,
@@ -7110,6 +7123,9 @@ func _criar_hud_real() -> void:
 	hud_enxuto.name = "HudEnxuto"
 	_hud_real.add_child(hud_enxuto)
 	hud_enxuto.setup("Floresta")
+	banner_zona = BannerZona.new()
+	banner_zona.name = "BannerZona"
+	_hud_real.add_child(banner_zona)
 	hud_enxuto.criar_joystick()
 	hud_enxuto.menu_mochila.connect(_abrir_mochila_hud)
 	hud_enxuto.menu_config.connect(func() -> void:

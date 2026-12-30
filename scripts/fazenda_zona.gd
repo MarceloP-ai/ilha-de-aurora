@@ -58,6 +58,7 @@ extends Node3D
 
 const FontesLume := preload("res://ui/fontes_lume.gd")
 const HudEnxuto := preload("res://ui/hud_enxuto.gd")  # HUD enxuto (2026-12-30)
+const BannerZona := preload("res://ui/banner_zona.gd")  # banner nome zona (2026-12-30)
 const IconesHud := preload("res://ui/icones_hud_dados.gd")
 const CorvoPet := preload("res://scripts/corvo_pet.gd")  # corvo pet (2026-12-30)
 const Ovelhas := preload("res://scripts/ovelhas.gd")  # ovelhas (2026-12-30)
@@ -205,6 +206,7 @@ var barra_construcao: HBoxContainer
 var botao_catalogo_ref: Button
 var botoes_andar: Array = []
 var hud_enxuto: Control
+var banner_zona: Control  # banner de nome da zona
 var _b_construir: Button
 var _b_cortar: Button
 var _b_voltar_hud: Button
@@ -264,6 +266,8 @@ func _ready() -> void:
 	_corvo_pet_criar()
 	_ovelhas_criar()
 	_definir_modo_construcao(false)
+	if not auditando:
+		banner_zona.mostrar_zona("fazenda", "Fazenda")
 	_atualizar_hud()
 	var audio := _audio()
 	if audio != null:
@@ -1977,6 +1981,9 @@ func _montar_hud() -> void:
 	hud_enxuto.name = "HudEnxuto"
 	camada.add_child(hud_enxuto)
 	hud_enxuto.setup("Fazenda")
+	banner_zona = BannerZona.new()
+	banner_zona.name = "BannerZona"
+	camada.add_child(banner_zona)
 	hud_enxuto.criar_joystick()
 	hud_enxuto.menu_mochila.connect(_abrir_mochila_hud)
 	hud_enxuto.menu_config.connect(func() -> void:

@@ -54,6 +54,7 @@ const FontesLume := preload("res://ui/fontes_lume.gd")
 const CorvoPet := preload("res://scripts/corvo_pet.gd")  # corvo pet (2026-12-30)
 const CameraContexto := preload("res://scripts/camera_contexto.gd")  # camera por contexto (2026-12-30)
 const HudEnxuto := preload("res://ui/hud_enxuto.gd")  # HUD enxuto (2026-12-30)
+const BannerZona := preload("res://ui/banner_zona.gd")  # banner nome zona (2026-12-30)
 const IconesHud := preload("res://ui/icones_hud_dados.gd")
 
 signal etapa_carregamento(fracao: float, texto: String)
@@ -222,6 +223,7 @@ var _rotulo_relogio: Label
 var _botao_interagir: Button
 var _botao_voltar: Button
 var hud_enxuto: Control
+var banner_zona: Control  # banner de nome da zona
 var _b_atacar: Button
 var _b_esquiva: Button
 var _b_arco: Button
@@ -275,6 +277,8 @@ func _ready() -> void:
 	if audio != null:
 		audio.definir_zona("mina", ciclo_hora)
 	_hud.visible = true
+	if OS.get_cmdline_user_args().is_empty():
+		banner_zona.mostrar_zona("mina", "Mina")
 	etapa_carregamento.emit(0.95, "A acender as lanternas...")
 	carregamento_concluido.emit()
 	print("MINA montada em %d ms (VM, nao S24); WASD/joystick, Espaco atacar, Shift esquiva, F arco, U picareta, Q bloquear, E interagir/voltar" % (Time.get_ticks_msec() - t0))
@@ -1144,6 +1148,9 @@ func _criar_hud() -> void:
 	hud_enxuto.name = "HudEnxuto"
 	_hud.add_child(hud_enxuto)
 	hud_enxuto.setup("Mina")
+	banner_zona = BannerZona.new()
+	banner_zona.name = "BannerZona"
+	_hud.add_child(banner_zona)
 	hud_enxuto.criar_joystick()
 	hud_enxuto.menu_mochila.connect(_abrir_mochila_hud)
 	hud_enxuto.menu_config.connect(func() -> void:
