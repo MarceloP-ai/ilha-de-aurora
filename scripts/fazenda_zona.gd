@@ -57,6 +57,8 @@ extends Node3D
 ## capturas/fazenda-*.png, checks no stdout).
 
 const FontesLume := preload("res://ui/fontes_lume.gd")
+const HudEnxuto := preload("res://ui/hud_enxuto.gd")  # HUD enxuto (2026-12-30)
+const IconesHud := preload("res://ui/icones_hud_dados.gd")
 const CorvoPet := preload("res://scripts/corvo_pet.gd")  # corvo pet (2026-12-30)
 const Ovelhas := preload("res://scripts/ovelhas.gd")  # ovelhas (2026-12-30)
 const CameraContexto := preload("res://scripts/camera_contexto.gd")  # camera por contexto (2026-12-30)
@@ -202,6 +204,11 @@ var banner_t := 0.0
 var barra_construcao: HBoxContainer
 var botao_catalogo_ref: Button
 var botoes_andar: Array = []
+var hud_enxuto: Control
+var _b_construir: Button
+var _b_cortar: Button
+var _b_voltar_hud: Button
+var prompt_texto := ""
 var base_joy_ref: Panel
 var _ez_cache: Node = null
 var dormindo_fase := ""  # "" | subindo | dormindo | acordando
@@ -1729,8 +1736,10 @@ func _banner(texto: String, duracao := 3.2) -> void:
 	if hud_banner_rotulo == null:
 		return
 	hud_banner_rotulo.text = texto
-	hud_banner.visible = true
+	hud_banner.visible = false
 	banner_t = duracao
+	if hud_enxuto != null:
+		hud_enxuto.banner(texto, duracao)
 
 
 func _definir_modo_construcao(ativo: bool) -> void:
@@ -1742,7 +1751,11 @@ func _definir_modo_construcao(ativo: bool) -> void:
 	if botao_catalogo_ref: botao_catalogo_ref.visible = ativo
 	for b in botoes_andar:
 		(b as Button).visible = not ativo
-	if base_joy_ref: base_joy_ref.visible = not ativo
+	if base_joy_ref: base_joy_ref.visible = false
+	if hud_enxuto != null:
+		hud_enxuto.joystick_visivel(not ativo)
+		hud_enxuto._placa.visible = not ativo
+		hud_enxuto._botao_menu.visible = not ativo
 	if ativo:
 		cam_alvo = Vector3(0, 0.6, 0)
 		cam.size = 23.0
@@ -1775,6 +1788,7 @@ func _montar_hud() -> void:
 	estilo.set_content_margin_all(14)
 	painel.add_theme_stylebox_override("panel", estilo)
 	camada.add_child(painel)
+	painel.visible = false  # HUD enxuto substitui o painel
 	var caixa := VBoxContainer.new()
 	caixa.add_theme_constant_override("separation", 6)
 	painel.add_child(caixa)
@@ -1803,7 +1817,7 @@ func _montar_hud() -> void:
 	hud_info_rotulo.add_theme_color_override("font_color", Color(0.92, 0.89, 0.78))
 	caixa.add_child(hud_info_rotulo)
 	var ajuda := Label.new()
-	ajuda.text = "E interagir · U cortar lenha\nB construir · placa sul volta ao vilarejo"
+	ajuda.text = ""  # sem dicas de teclado no HUD de toque
 	ajuda.custom_minimum_size = Vector2(360, 0)
 	ajuda.add_theme_font_override("font", FontesLume.texto())
 	ajuda.add_theme_font_size_override("font_size", 20)
@@ -1852,6 +1866,7 @@ func _montar_hud() -> void:
 	_rotulo_moedas.add_theme_font_override("font", FontesLume.texto())
 	_rotulo_moedas.add_theme_font_size_override("font_size", 26)
 	_rotulo_moedas.add_theme_color_override("font_color", Color(0.98, 0.90, 0.66))
+	_rotulo_moedas.visible = false
 	camada.add_child(_rotulo_moedas)
 	_rotulo_relogio = Label.new()
 	_rotulo_relogio.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -1863,6 +1878,7 @@ func _montar_hud() -> void:
 	_rotulo_relogio.add_theme_font_override("font", FontesLume.texto())
 	_rotulo_relogio.add_theme_font_size_override("font_size", 24)
 	_rotulo_relogio.add_theme_color_override("font_color", Color(0.92, 0.94, 0.96))
+	_rotulo_relogio.visible = false
 	camada.add_child(_rotulo_relogio)
 	# joystick + botoes do modo andar
 	base_joy_ref = Panel.new()
@@ -1878,14 +1894,21 @@ func _montar_hud() -> void:
 	estilo_joy.set_corner_radius_all(80)
 	base_joy_ref.add_theme_stylebox_override("panel", estilo_joy)
 	base_joy_ref.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	base_joy_ref.visible = false  # joystick do hud_enxuto
 	camada.add_child(base_joy_ref)
-	var b_construir := _botao_hud("Construir (B)", Control.PRESET_BOTTOM_RIGHT, -264, -196, -24, -124)
+	var b_construir := _botao_hud("Construir", Control.PRESET_BOTTOM_RIGHT, -264, -196, -24, -124)
+	b_construir.icon = IconesHud.icone("coletar")
 	b_construir.pressed.connect(func() -> void: _definir_modo_construcao(true))
-	var b_cortar := _botao_hud("Cortar (U)", Control.PRESET_BOTTOM_RIGHT, -504, -196, -284, -124)
+	var b_cortar := _botao_hud("Cortar", Control.PRESET_BOTTOM_RIGHT, -504, -196, -284, -124)
+	b_cortar.icon = IconesHud.icone("espada")
 	b_cortar.pressed.connect(func() -> void: _mostrar_resultado(cortar_lenha()))
 	var b_voltar := _botao_hud("Vilarejo", Control.PRESET_BOTTOM_RIGHT, -264, -112, -24, -40)
+	b_voltar.icon = IconesHud.icone("cancelar")
 	b_voltar.pressed.connect(func() -> void: _voltar_vilarejo())
 	botoes_andar = [b_construir, b_cortar, b_voltar]
+	_b_construir = b_construir
+	_b_cortar = b_cortar
+	_b_voltar_hud = b_voltar
 	# catalogo + barra do modo construir (previa)
 	var botao_catalogo := Button.new()
 	botao_catalogo_ref = botao_catalogo
@@ -1931,14 +1954,14 @@ func _montar_hud() -> void:
 	barra.offset_top = -84
 	barra.alignment = BoxContainer.ALIGNMENT_CENTER
 	camada.add_child(barra)
-	for acao in [["Girar (R)", func() -> void: girar()],
+	for acao in [["Girar", func() -> void: girar()],
 			["Colocar", func() -> void:
 				_mostrar_resultado(colocar(selecionada, cursor, rotacao))],
-			["Demolir (Del)", func() -> void:
+			["Demolir", func() -> void:
 				_mostrar_resultado(demolir_em(cursor))],
-			["Desfazer (Z)", func() -> void:
+			["Desfazer", func() -> void:
 				_mostrar_resultado(desfazer())],
-			["Fechar (B)", func() -> void:
+			["Fechar", func() -> void:
 				_definir_modo_construcao(false)]]:
 		var b := Button.new()
 		b.text = acao[0]
@@ -1947,6 +1970,18 @@ func _montar_hud() -> void:
 		b.pressed.connect(acao[1])
 		barra.add_child(b)
 	_montar_hud_interacao(camada)
+	# HUD enxuto por cima (placa/menu/transitorios/joystick);
+	# paineis de interacao e catalogo ficam por baixo do menu
+	# mas acima do mundo, como antes.
+	hud_enxuto = HudEnxuto.new()
+	hud_enxuto.name = "HudEnxuto"
+	camada.add_child(hud_enxuto)
+	hud_enxuto.setup("Fazenda")
+	hud_enxuto.criar_joystick()
+	hud_enxuto.menu_mochila.connect(_abrir_mochila_hud)
+	hud_enxuto.menu_config.connect(func() -> void:
+		hud_enxuto.abrir_config())
+	hud_enxuto.item_tocado.connect(_item_hud_tocado)
 	_atualizar_hud()
 
 
@@ -1977,7 +2012,70 @@ func _atualizar_hud() -> void:
 	if rotulo_estado:
 		rotulo_estado.visible = modo_construcao
 	if hud_painel_vida:
-		hud_painel_vida.visible = not modo_construcao
+		hud_painel_vida.visible = false
+	_atualizar_slots_hud()
+
+
+func _abrir_mochila_hud() -> void:
+	_sincronizar_estado_zona()
+	hud_enxuto.abrir_mochila_grade(HudEnxuto.itens_grade(
+		inventario, String(_ez().item_equipado),
+		bool(_ez().escudo_equipado)),
+		"Moedas %d · Vida %d · Energia %d\nToque: equipar/comer." % [
+			moedas, int(ceil(vida)), int(energia)])
+
+
+func _item_hud_tocado(id: String) -> void:
+	if int(inventario.get(id, 0)) <= 0:
+		return
+	if id.begins_with("kit_"):
+		if id == "kit_escudo":
+			_ez().escudo_equipado = not bool(_ez().escudo_equipado)
+		else:
+			_ez().item_equipado = "" \
+				if String(_ez().item_equipado) == id else id
+		_gravar()
+	elif id in ["pao", "maca", "fruta"]:
+		inventario[id] = int(inventario[id]) - 1
+		vida = minf(100.0, vida + 25.0)
+		energia = mini(100, int(energia) + 25)
+		_gravar()
+	elif id in ["trigo", "tesoura"]:
+		_ez().item_equipado = "" \
+			if String(_ez().item_equipado) == id else id
+		_gravar()
+	_abrir_mochila_hud()
+	_atualizar_hud()
+
+
+func _atualizar_slots_hud() -> void:
+	# Primaria contextual (prompt/construir) + ate 2
+	# secundarias; prompt nunca sobrepoe Cortar (slots fixos).
+	if hud_enxuto == null or _b_construir == null:
+		return
+	hud_enxuto.atualizar_estado(vida, float(energia), moedas,
+		dia, hora_dia)
+	hud_enxuto.set_joystick(_joystick, _joystick_ativo)
+	if modo_construcao:
+		for b in botoes_andar:
+			(b as Button).visible = false
+		if botao_prompt != null:
+			botao_prompt.visible = false
+		hud_enxuto.set_nome_contexto("")
+		return
+	var primaria: Button = _b_construir
+	var secundarias: Array = [_b_cortar]
+	if botao_prompt != null and botao_prompt.visible:
+		primaria = botao_prompt
+		secundarias = [_b_construir, _b_cortar]
+	elif jogador != null and jogador.position.z > 9.0:
+		secundarias.append(_b_voltar_hud)
+	for b in [_b_construir, _b_cortar, _b_voltar_hud, botao_prompt]:
+		if b != null:
+			b.visible = b == primaria or b in secundarias
+	hud_enxuto.definir_slot(primaria, 0)
+	for i in secundarias.size():
+		hud_enxuto.definir_slot(secundarias[i], i + 1)
 
 
 func girar() -> void:
@@ -2547,27 +2645,37 @@ func _atualizar_prompt() -> void:
 		botao_prompt.visible = true
 		icone = ICONES_ACOES["levantar"]
 	elif estado_interacao == "sentado":
-		botao_prompt.text = "E — Levantar"
+		botao_prompt.text = "Levantar"
+		prompt_texto = "Levantar da cadeira"
 		botao_prompt.visible = true
 		icone = ICONES_ACOES["levantar"]
 	elif estado_interacao == "deitado" or dormindo_fase == "dormindo":
-		botao_prompt.text = "E — Acordar"
+		botao_prompt.text = "Acordar"
+		prompt_texto = "Acordar"
 		botao_prompt.visible = true
 		icone = ICONES_ACOES["acordar"]
 	elif painel_aberto != "":
-		botao_prompt.text = "E — Fechar"
+		botao_prompt.text = "Fechar"
+		prompt_texto = "Fechar painel"
 		botao_prompt.visible = true
 		icone = ICONES_ACOES["fechar"]
 	else:
 		alvo_interacao = _alvo_proximo()
 		if alvo_interacao.is_empty():
 			botao_prompt.visible = false
+			prompt_texto = ""
 		else:
-			botao_prompt.text = _texto_prompt(alvo_interacao)
+			prompt_texto = _texto_prompt(alvo_interacao) \
+				.trim_prefix("E — ")
+			botao_prompt.text = prompt_texto.split(" ")[0]
 			botao_prompt.visible = true
 			icone = int(ICONES_ACOES.get(String(alvo_interacao.get("acao", alvo_interacao.get("peca", ""))), -1))
 	if icone >= 0:
 		botao_prompt.icon = _icone(icone)
+	if hud_enxuto != null:
+		hud_enxuto.set_nome_contexto(
+			prompt_texto if botao_prompt.visible else "")
+		_atualizar_slots_hud()
 
 
 func interagir() -> Dictionary:

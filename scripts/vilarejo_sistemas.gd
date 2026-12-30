@@ -8,6 +8,7 @@ extends Node
 ## nenhum dado antigo ficar escondido com a virada medieval.
 
 const FontesLume := preload("res://ui/fontes_lume.gd")
+const HudEnxuto := preload("res://ui/hud_enxuto.gd")
 const SAVE_PATH := "user://ilha_save.cfg"
 const SAVE_BACKUP := "user://ilha_save.cfg.bak"
 const SETTINGS_PATH := "user://ilha_settings.cfg"
@@ -28,6 +29,9 @@ var _volume_ui := 0.85
 var _volume_ambience := 0.70
 var _vibracao_on := true
 var _texto_escala := 1.0
+var _alto_contraste := false
+var _manter_rotulos := false
+var _mostrar_numeros := false
 var _reduzir_movimento := false
 var _limite_fps := 60
 var _economia_30 := false
@@ -88,7 +92,8 @@ const NOMES := {
 	"madeira": "Madeira", "semente": "Sementes",
 	"trigo": "Trigo", "cenoura": "Cenoura",
 	"abobora": "Abóbora", "girassol": "Girassol",
-	"bagas": "Bagas"}
+	"bagas": "Bagas", "la": "Lã",
+	"carne_cordeiro": "Carne de cordeiro", "tesoura": "Tesoura"}
 
 
 var _ez_cache: Node = null
@@ -127,7 +132,7 @@ func setup(vila_node: Node) -> void:
 	_foto.setup(vila, _camada, vila.cam, vila.zona_jogador,
 		self, self)
 	if _foto.has_method("set_acessibilidade"):
-		_foto.set_acessibilidade(_texto_escala, false, _reduzir_movimento)
+		_foto.set_acessibilidade(_texto_escala, _alto_contraste, _reduzir_movimento)
 	_prova = preload("res://scripts/prova_aparelho.gd").new()
 	_prova.name = "ProvaAparelho"
 	add_child(_prova)
@@ -216,28 +221,9 @@ func _process(delta: float) -> void:
 
 
 func _criar_botoes() -> void:
-	var mochila := Button.new()
-	mochila.add_theme_font_override("font", FontesLume.texto_negrito())
-	mochila.text = "Mochila"
-	mochila.custom_minimum_size = Vector2(150, 54)
-	mochila.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	mochila.offset_left = -330
-	mochila.offset_right = -180
-	mochila.offset_top = 96
-	mochila.offset_bottom = 150
-	mochila.pressed.connect(func() -> void: _abrir("mochila"))
-	_camada.add_child(mochila)
-	var config := Button.new()
-	config.add_theme_font_override("font", FontesLume.texto_negrito())
-	config.text = "Configurações"
-	config.custom_minimum_size = Vector2(170, 54)
-	config.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	config.offset_left = -170
-	config.offset_right = -16
-	config.offset_top = 96
-	config.offset_bottom = 150
-	config.pressed.connect(func() -> void: _abrir("config"))
-	_camada.add_child(config)
+	# HUD enxuto: Mochila/Configuracoes vivem no UNICO botao
+	# de menu (ui/hud_enxuto.gd, ligado em vilarejo_medieval).
+	pass
 
 
 func _criar_painel() -> void:
@@ -249,7 +235,7 @@ func _criar_painel() -> void:
 	_painel.offset_bottom = 300
 	_painel.visible = false
 	var estilo_painel := StyleBoxFlat.new()
-	estilo_painel.bg_color = Color(0.10, 0.16, 0.17, 0.96)
+	estilo_painel.bg_color = Color(0.16, 0.11, 0.07, 0.97)
 	estilo_painel.border_color = Color(0.98, 0.80, 0.45)
 	estilo_painel.set_border_width_all(3)
 	estilo_painel.set_corner_radius_all(16)
@@ -279,7 +265,7 @@ func _criar_painel() -> void:
 	var fechar := Button.new()
 	fechar.add_theme_font_override("font", FontesLume.texto_negrito())
 	fechar.text = "Fechar"
-	fechar.custom_minimum_size = Vector2(0, 56)
+	fechar.custom_minimum_size = Vector2(0, 58)
 	fechar.pressed.connect(_fechar)
 	caixa.add_child(fechar)
 
@@ -304,7 +290,7 @@ func _linha(texto: String) -> Label:
 func _botao(texto: String, acao: Callable) -> Button:
 	var b := Button.new()
 	b.text = texto
-	b.custom_minimum_size = Vector2(0, 54)
+	b.custom_minimum_size = Vector2(0, 58)
 	b.add_theme_font_override("font", FontesLume.texto_negrito())
 	b.add_theme_font_size_override("font_size",
 		int(24.0 * _texto_escala))
@@ -319,44 +305,30 @@ func _abrir(modo: String) -> void:
 	_limpar_corpo()
 	if modo == "mochila":
 		play_sound("inventario_abrir")
-		_titulo.text = "Mochila do Nino"
-		_linha("Moedas: %d   Vida: %d   Energia: %d" % [
-			int(vila.zona_moedas), int(vila.zona_vida),
-			int(vila.zona_energia)])
-		_linha("Toque num item para selecionar e noutro "
-			+ "para trocar de lugar. Comida e peixe podem ser comidos. "
-			+ "Arma/ferramenta do kit: toque para equipar.")
-		if vila.get("zona_pesca_nivel") != null:
-			var maior_txt := ""
-			if float(vila.zona_pesca_maior_peso) > 0.0:
-				maior_txt = " · maior: %s %.2f kg" % [
-					String(vila.zona_pesca_maior_especie),
-					float(vila.zona_pesca_maior_peso)]
-			_linha("🎣 Pesca Nv.%d · %d captura(s)%s" % [
-				int(vila.zona_pesca_nivel),
-				int(vila.zona_pesca_capturas), maior_txt])
+		_painel.visible = false
+		var itens: Array = []
 		for i in _ordem_mochila.size():
 			var id := String(_ordem_mochila[i])
 			var qtd := int(vila.zona_inventario.get(id, 0))
-			var marca := "▶ " if i == _selecionado else ""
-			if id == String(vila.get("zona_item_equipado")) \
-					and qtd > 0:
-				marca = "⚔ "
-			if id == "kit_escudo" and qtd > 0 \
-					and bool(vila.get(
-						"zona_escudo_equipado")):
-				marca = "🛡 "
-			var peso_txt := ""
-			if id.begins_with("peixe_") and qtd > 0:
-				var pesos: Array = vila.zona_peixes_pesos.get(id, [])
-				var soma_peso := 0.0
-				for peso_item in pesos:
-					soma_peso += float(peso_item)
-				if soma_peso > 0.0:
-					peso_txt = " · %.2f kg" % soma_peso
-			_botao("%s%s × %d%s" % [marca,
-				String(NOMES.get(id, id)), qtd, peso_txt],
-				func(idx := i) -> void: _tocar_item(idx))
+			var equipado := qtd > 0 and (id == String(
+				vila.get("zona_item_equipado")) or (id == "kit_escudo"
+				and bool(vila.get("zona_escudo_equipado"))))
+			itens.append({"id": id,
+				"nome": String(NOMES.get(id, id)), "qtd": qtd,
+				"icone": _icone_item_hud(id), "equipado": equipado})
+		var extra := "Moedas %d · Vida %d · Energia %d" % [
+			int(vila.zona_moedas), int(vila.zona_vida),
+			int(vila.zona_energia)]
+		if vila.get("zona_pesca_nivel") != null:
+			extra += " · Pesca Nv.%d" % int(vila.zona_pesca_nivel)
+		extra += "\nToque: comer/equipar; toque noutro item troca de lugar."
+		if vila.hud_enxuto != null:
+			if not vila.hud_enxuto.item_tocado.is_connected(
+					_item_grade_tocado):
+				vila.hud_enxuto.item_tocado.connect(
+					_item_grade_tocado)
+			vila.hud_enxuto.abrir_mochila_grade(itens, extra)
+		return
 	else:
 		_titulo.text = "Configurações"
 		_botao("Som: %s" % ("ligado" if _som_on else "desligado"),
@@ -389,6 +361,24 @@ func _abrir(modo: String) -> void:
 			func() -> void:
 				_texto_escala = 1.15 if _texto_escala < 1.1 \
 					else (1.30 if _texto_escala < 1.2 else 1.0)
+				_aplicar_settings()
+				_abrir("config"))
+		_botao("Alto contraste: %s" % ("ligado"
+			if _alto_contraste else "desligado"),
+			func() -> void:
+				_alto_contraste = not _alto_contraste
+				_aplicar_settings()
+				_abrir("config"))
+		_botao("Manter rótulos dos botões: %s" % ("ligado"
+			if _manter_rotulos else "desligado"),
+			func() -> void:
+				_manter_rotulos = not _manter_rotulos
+				_aplicar_settings()
+				_abrir("config"))
+		_botao("Números de vida/energia: %s" % ("ligados"
+			if _mostrar_numeros else "só ao mudar"),
+			func() -> void:
+				_mostrar_numeros = not _mostrar_numeros
 				_aplicar_settings()
 				_abrir("config"))
 		_botao("Reduzir movimento: %s" % ("ligado"
@@ -484,14 +474,42 @@ func _tocar_item(idx: int) -> void:
 	_abrir("mochila")
 
 
+func _icone_item_hud(id: String) -> String:
+	# Familia limpa de icones; sem icone dedicado cai no coletar.
+	if id.begins_with("peixe_") or id in ["vara_pesca", "isca"]:
+		return "pescar"
+	if id in ["pao", "maca", "fruta", "bagas"]:
+		return "loja"
+	if "espada" in id or "clava" in id:
+		return "espada"
+	if "arco" in id or "flecha" in id or "aljava" in id:
+		return "arco"
+	if "escudo" in id:
+		return "escudo"
+	if id == "tesoura":
+		return "coletar"
+	return "coletar"
+
+
+func _item_grade_tocado(id: String) -> void:
+	var idx := _ordem_mochila.find(id)
+	if idx >= 0:
+		_tocar_item(idx)
+
+
 func _fechar() -> void:
 	_painel.visible = false
 	_modo = ""
 	_selecionado = -1
+	if vila != null and vila.hud_enxuto != null:
+		vila.hud_enxuto.fechar_paineis()
 
 
 func painel_aberto() -> bool:
-	return _painel != null and _painel.visible
+	if _painel != null and _painel.visible:
+		return true
+	return vila != null and vila.hud_enxuto != null \
+		and vila.hud_enxuto.painel_aberto()
 
 
 func _carregar_settings() -> void:
@@ -507,6 +525,12 @@ func _carregar_settings() -> void:
 		_vibracao_on = bool(cfg.get_value("hud", "vibracao", true))
 		_texto_escala = clampf(float(cfg.get_value(
 			"hud", "texto_escala", 1.0)), 1.0, 1.30)
+		_alto_contraste = bool(cfg.get_value(
+			"hud", "alto_contraste", false))
+		_manter_rotulos = bool(cfg.get_value(
+			"hud", "manter_rotulos", false))
+		_mostrar_numeros = bool(cfg.get_value(
+			"hud", "mostrar_numeros", false))
 		_reduzir_movimento = bool(cfg.get_value(
 			"hud", "reduzir_movimento", false))
 		_limite_fps = 120 if int(cfg.get_value(
@@ -604,8 +628,14 @@ func _aplicar_settings() -> void:
 	if vila != null and vila.has_method("_zona_aplicar_escala_texto"):
 		vila._zona_aplicar_escala_texto(_texto_escala)
 	if _foto != null and _foto.has_method("set_acessibilidade"):
-		_foto.set_acessibilidade(_texto_escala, false,
+		_foto.set_acessibilidade(_texto_escala, _alto_contraste,
 			_reduzir_movimento)
+	if vila != null and vila.hud_enxuto != null:
+		vila.hud_enxuto.aplicar_prefs({
+			"texto_escala": _texto_escala,
+			"alto_contraste": _alto_contraste,
+			"manter_rotulos": _manter_rotulos,
+			"mostrar_numeros": _mostrar_numeros})
 	var cfg := ConfigFile.new()
 	cfg.load(SETTINGS_PATH)
 	cfg.set_value("hud", "som", _som_on)
@@ -614,6 +644,9 @@ func _aplicar_settings() -> void:
 	cfg.set_value("hud", "volume_ambience", _volume_ambience)
 	cfg.set_value("hud", "vibracao", _vibracao_on)
 	cfg.set_value("hud", "texto_escala", _texto_escala)
+	cfg.set_value("hud", "alto_contraste", _alto_contraste)
+	cfg.set_value("hud", "manter_rotulos", _manter_rotulos)
+	cfg.set_value("hud", "mostrar_numeros", _mostrar_numeros)
 	cfg.set_value("hud", "reduzir_movimento", _reduzir_movimento)
 	cfg.set_value("hud", "limite_fps", _limite_fps)
 	cfg.set_value("hud", "economia_30_fps", _economia_30)

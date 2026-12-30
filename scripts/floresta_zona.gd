@@ -51,6 +51,8 @@ extends Node3D
 const FontesLume := preload("res://ui/fontes_lume.gd")
 const CorvoPet := preload("res://scripts/corvo_pet.gd")  # corvo pet (2026-12-30)
 const Ovelhas := preload("res://scripts/ovelhas.gd")  # ovelhas (2026-12-30)
+const HudEnxuto := preload("res://ui/hud_enxuto.gd")  # HUD enxuto (2026-12-30)
+const IconesHud := preload("res://ui/icones_hud_dados.gd")
 
 signal etapa_carregamento(fracao: float, texto: String)
 signal carregamento_concluido
@@ -242,6 +244,13 @@ var _rotulo_moedas: Label
 var _rotulo_relogio: Label
 var _botao_voltar: Button
 var _botao_mina: Button
+var hud_enxuto: Control
+var _b_atacar: Button
+var _b_esquiva: Button
+var _b_arco: Button
+var _b_picareta: Button
+var _b_bloquear: Button
+var _b_tosquiar: Button
 var _saindo := false
 const DANO_ITEM := {"kit_espada": 34.0, "kit_machado": 44.0,
 	"kit_clava": 26.0, "kit_machadinha": 22.0,
@@ -3414,7 +3423,8 @@ func _criar_furtivo() -> void:
 	add_child(hud_furtivo)
 	var fonte := FontesLume.texto()
 	hud_botao = Button.new()
-	hud_botao.text = "Agachar (C)"
+	hud_botao.text = "Agachar"
+	hud_botao.icon = IconesHud.icone("esquiva")
 	hud_botao.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	hud_botao.offset_left = -244
 	hud_botao.offset_top = -300
@@ -3488,10 +3498,13 @@ func _no_cone(no: Node3D, alvo: Vector3, raio: float,
 
 func _atualizar_hud_furtivo() -> void:
 	if hud_botao:
-		hud_botao.text = "Levantar (C)" \
-			if ref_modo == "agachado" else "Agachar (C)"
+		hud_botao.text = "Levantar" \
+			if ref_modo == "agachado" else "Agachar"
 	if hud_estado:
-		hud_estado.visible = ref_modo == "agachado"
+		hud_estado.visible = false  # badge vive no hud_enxuto
+	if hud_enxuto != null:
+		hud_enxuto.set_furtivo(ref_modo == "agachado",
+			float(FURTIVO_RUIDO["agachado"]))
 
 
 func _restaurar_pose_ref() -> void:
@@ -5167,6 +5180,7 @@ func _criar_hud_combate() -> void:
 	estilo.set_content_margin_all(14)
 	painel.add_theme_stylebox_override("panel", estilo)
 	hud_combate.add_child(painel)
+	painel.visible = false  # HUD enxuto substitui o painel
 	var caixa := VBoxContainer.new()
 	caixa.add_theme_constant_override("separation", 6)
 	painel.add_child(caixa)
@@ -5200,7 +5214,7 @@ func _criar_hud_combate() -> void:
 		Color(0.92, 0.89, 0.78))
 	caixa.add_child(hud_info_rotulo)
 	var ajuda := Label.new()
-	ajuda.text = "Espaço atacar · Shift esquiva · F arco · U picareta · Q bloquear · C agachar"
+	ajuda.text = ""  # sem dicas de teclado no HUD de toque
 	ajuda.add_theme_font_override("font", fonte)
 	ajuda.add_theme_font_size_override("font_size", 20)
 	ajuda.add_theme_color_override("font_color",
@@ -5252,8 +5266,10 @@ func _atualizar_hud_combate() -> void:
 
 func _banner(texto: String, duracao := 3.2) -> void:
 	hud_banner_rotulo.text = texto
-	hud_banner.visible = true
+	hud_banner.visible = false
 	banner_t = duracao
+	if hud_enxuto != null:
+		hud_enxuto.banner(texto, duracao)
 	_comb_log("banner: " + texto)
 
 
@@ -7071,113 +7087,136 @@ func _aplicar_hora_visual() -> void:
 		fmod(Time.get_ticks_msec() / 1000.0, 3600.0))
 
 
-func _botao_real(texto: String, ancora: int, esq: float,
-		topo: float, dir: float, baixo: float) -> Button:
+func _botao_real(texto: String, icone_nome: String) -> Button:
 	var b := Button.new()
 	b.text = texto
-	b.set_anchors_preset(ancora)
-	b.offset_left = esq
-	b.offset_top = topo
-	b.offset_right = dir
-	b.offset_bottom = baixo
-	b.add_theme_font_override("font", FontesLume.texto())
-	b.add_theme_font_size_override("font_size", 24)
-	b.add_theme_color_override("font_color",
-		Color(0.96, 0.93, 0.84))
-	var estilo := StyleBoxFlat.new()
-	estilo.bg_color = Color(0.13, 0.18, 0.14, 0.82)
-	estilo.border_color = Color(0.85, 0.68, 0.38, 0.9)
-	estilo.set_border_width_all(2)
-	estilo.set_corner_radius_all(14)
-	b.add_theme_stylebox_override("normal", estilo)
-	b.add_theme_stylebox_override("hover", estilo)
-	b.add_theme_stylebox_override("pressed", estilo)
+	b.icon = IconesHud.icone(icone_nome)
 	_hud_real.add_child(b)
 	return b
 
 
 func _criar_hud_real() -> void:
-	# HUD real de gameplay (familia visual do vilarejo):
-	# joystick toque inf. esq. (area em _unhandled_input),
-	# botoes de acao inf. dir., moedas/relogio sup. dir.,
-	# Voltar so perto do portal sul. Agachar ja existe em
-	# hud_furtivo (botao real da previa, reposicionado).
+	# HUD enxuto profissional (2026-12-30): placa segmentada,
+	# menu unico (mochila/config), moedas/relogio transitorios,
+	# primaria + 2 secundarias contextuais, joystick menor
+	# semitransparente. Sem painel de texto/dicas de teclado.
 	_hud_real = CanvasLayer.new()
 	_hud_real.layer = 12
 	_hud_real.visible = false
 	add_child(_hud_real)
-	var base_joy := Panel.new()
-	base_joy.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	base_joy.offset_left = 36
-	base_joy.offset_top = -196
-	base_joy.offset_right = 196
-	base_joy.offset_bottom = -36
-	var estilo_joy := StyleBoxFlat.new()
-	estilo_joy.bg_color = Color(0.10, 0.14, 0.11, 0.45)
-	estilo_joy.border_color = Color(0.85, 0.68, 0.38, 0.55)
-	estilo_joy.set_border_width_all(2)
-	estilo_joy.set_corner_radius_all(80)
-	base_joy.add_theme_stylebox_override("panel", estilo_joy)
-	base_joy.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hud_real.add_child(base_joy)
-	var b_atacar := _botao_real("Atacar",
-		Control.PRESET_BOTTOM_RIGHT, -244, -196, -24, -124)
-	b_atacar.pressed.connect(_ataque_espada)
-	var b_esquiva := _botao_real("Esquiva",
-		Control.PRESET_BOTTOM_RIGHT, -464, -124, -256, -52)
-	b_esquiva.pressed.connect(func() -> void:
+	hud_enxuto = HudEnxuto.new()
+	hud_enxuto.name = "HudEnxuto"
+	_hud_real.add_child(hud_enxuto)
+	hud_enxuto.setup("Floresta")
+	hud_enxuto.criar_joystick()
+	hud_enxuto.menu_mochila.connect(_abrir_mochila_hud)
+	hud_enxuto.menu_config.connect(func() -> void:
+		hud_enxuto.abrir_config())
+	hud_enxuto.item_tocado.connect(_item_hud_tocado)
+	_b_atacar = _botao_real("Atacar", "atacar")
+	_b_atacar.pressed.connect(_ataque_espada)
+	_b_esquiva = _botao_real("Esquiva", "esquiva")
+	_b_esquiva.pressed.connect(func() -> void:
 		_esquiva(Vector2(sin(deg_to_rad(
 			referencia.rotation_degrees.y)),
 			cos(deg_to_rad(referencia.rotation_degrees.y)))))
-	var b_arco := _botao_real("Arco",
-		Control.PRESET_BOTTOM_RIGHT, -244, -112, -24, -40)
-	b_arco.pressed.connect(_ataque_arco)
-	var b_picareta := _botao_real("Picareta",
-		Control.PRESET_BOTTOM_RIGHT, -464, -196, -256, -124)
-	b_picareta.pressed.connect(_golpe_picareta)
-	var b_bloquear := _botao_real("Bloquear",
-		Control.PRESET_BOTTOM_RIGHT, -464, -300, -256, -236)
-	b_bloquear.button_down.connect(func() -> void:
+	_b_arco = _botao_real("Arco", "arco")
+	_b_arco.pressed.connect(_ataque_arco)
+	_b_picareta = _botao_real("Coletar", "coletar")
+	_b_picareta.pressed.connect(_golpe_picareta)
+	_b_bloquear = _botao_real("Bloquear", "escudo")
+	_b_bloquear.button_down.connect(func() -> void:
 		_bloqueando = true)
-	b_bloquear.button_up.connect(func() -> void:
+	_b_bloquear.button_up.connect(func() -> void:
 		_bloqueando = false)
-	_botao_voltar = _botao_real("Voltar ao vilarejo (E)",
-		Control.PRESET_CENTER_BOTTOM, -220, -76, 220, -16)
+	_b_tosquiar = _botao_real("Tosquiar", "coletar")
+	_b_tosquiar.pressed.connect(func() -> void:
+		if ovelhas != null:
+			ovelhas.tentar_tosquiar())
+	_botao_voltar = _botao_real("Voltar", "cancelar")
 	_botao_voltar.visible = false
 	_botao_voltar.pressed.connect(_voltar_vilarejo)
-	_botao_mina = _botao_real("Entrar na mina (E)",
-		Control.PRESET_CENTER_BOTTOM, -220, -76, 220, -16)
+	_botao_mina = _botao_real("Entrar", "falar")
 	_botao_mina.visible = false
 	_botao_mina.pressed.connect(_entrar_mina)
+	# Rotulos antigos ficam escondidos (texto p/ auditorias);
+	# moedas/relogio vivem nas pilulas transitorias do enxuto.
 	_rotulo_moedas = Label.new()
-	_rotulo_moedas.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_rotulo_moedas.offset_left = -340
-	_rotulo_moedas.offset_top = 20
-	_rotulo_moedas.offset_right = -24
-	_rotulo_moedas.offset_bottom = 56
-	_rotulo_moedas.horizontal_alignment = \
-		HORIZONTAL_ALIGNMENT_RIGHT
-	_rotulo_moedas.add_theme_font_override("font",
-		FontesLume.texto())
-	_rotulo_moedas.add_theme_font_size_override("font_size", 26)
-	_rotulo_moedas.add_theme_color_override("font_color",
-		Color(0.98, 0.90, 0.66))
+	_rotulo_moedas.visible = false
 	_hud_real.add_child(_rotulo_moedas)
 	_rotulo_relogio = Label.new()
-	_rotulo_relogio.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_rotulo_relogio.offset_left = -340
-	_rotulo_relogio.offset_top = 58
-	_rotulo_relogio.offset_right = -24
-	_rotulo_relogio.offset_bottom = 92
-	_rotulo_relogio.horizontal_alignment = \
-		HORIZONTAL_ALIGNMENT_RIGHT
-	_rotulo_relogio.add_theme_font_override("font",
-		FontesLume.texto())
-	_rotulo_relogio.add_theme_font_size_override("font_size", 24)
-	_rotulo_relogio.add_theme_color_override("font_color",
-		Color(0.92, 0.94, 0.96))
+	_rotulo_relogio.visible = false
 	_hud_real.add_child(_rotulo_relogio)
+	_atualizar_hud_furtivo()
 	_atualizar_hud_real()
+
+
+func _abrir_mochila_hud() -> void:
+	_sincronizar_estado_zona()
+	hud_enxuto.abrir_mochila_grade(HudEnxuto.itens_grade(
+		_ez().inventario, String(_ez().item_equipado),
+		bool(_ez().escudo_equipado)),
+		"Moedas %d · Vida %d · Energia %d\nToque: equipar/comer." % [
+			int(jogador.get("moedas", 0)),
+			int(ceil(float(jogador.get("vida", 0.0)))),
+			int(ceil(float(jogador.get("energia", 0.0))))])
+
+
+func _item_hud_tocado(id: String) -> void:
+	var inv: Dictionary = _ez().inventario
+	if int(inv.get(id, 0)) <= 0:
+		return
+	if id.begins_with("kit_"):
+		if id == "kit_escudo":
+			_ez().escudo_equipado = not bool(_ez().escudo_equipado)
+		else:
+			_ez().item_equipado = "" \
+				if String(_ez().item_equipado) == id else id
+		_sincronizar_estado_zona()
+		_ez().gravar_no_save()
+	elif id in ["pao", "maca", "fruta"]:
+		inv[id] = int(inv[id]) - 1
+		_ez().inventario = inv
+		jogador["vida"] = minf(100.0, float(jogador["vida"]) + 25.0)
+		jogador["energia"] = minf(100.0,
+			float(jogador["energia"]) + 25.0)
+		_sincronizar_estado_zona()
+		_ez().gravar_no_save()
+	elif id in ["trigo", "tesoura"]:
+		_ez().item_equipado = "" \
+			if String(_ez().item_equipado) == id else id
+		_sincronizar_estado_zona()
+		_ez().gravar_no_save()
+	_abrir_mochila_hud()
+	_atualizar_hud_real()
+
+
+func _inimigo_perto(raio := 14.0) -> bool:
+	if referencia == null:
+		return false
+	for ent in _alvos_vivos():
+		if String(ent["tipo"]) == "cervo" \
+				or String(ent["tipo"]) == "ovelha":
+			continue
+		var no := ent["ent"]["no"] as Node3D
+		if no != null and referencia.position.distance_to(
+				no.position) <= raio:
+			return true
+	return false
+
+
+func _rocha_perto() -> bool:
+	if referencia == null:
+		return false
+	for r in rochas:
+		if str(r["estado"]) != "intacto":
+			continue
+		var rp: Vector3 = r["pos"]
+		if Vector2(referencia.position.x - rp.x,
+				referencia.position.z - rp.z).length() \
+				< ROCHA_ALCANCE:
+			return true
+	return false
 
 
 func _atualizar_hud_real() -> void:
@@ -7188,6 +7227,46 @@ func _atualizar_hud_real() -> void:
 	var m := int(floor(fmod(ciclo_hora, 1.0) * 60.0))
 	_rotulo_relogio.text = "Floresta · Dia %d · %02d:%02d" \
 		% [ciclo_dia, h, m]
+	if hud_enxuto == null:
+		return
+	hud_enxuto.atualizar_estado(float(jogador["vida"]),
+		float(jogador["energia"]), int(jogador["moedas"]),
+		ciclo_dia, ciclo_hora)
+	hud_enxuto.set_joystick(_joystick, _joystick_ativo)
+	# Primaria contextual substitui (nao soma): portal/tosquia/
+	# coleta perto; senao Atacar. Secundarias: Agachar sempre
+	# na floresta + Bloquear/Esquiva com inimigo perto ou arma
+	# equipada, senao Arco.
+	var primaria: Button = _b_atacar
+	var nome_ctx := ""
+	if _botao_voltar.visible:
+		primaria = _botao_voltar
+		nome_ctx = "Voltar ao vilarejo"
+	elif _botao_mina.visible:
+		primaria = _botao_mina
+		nome_ctx = "Entrar na mina"
+	elif ovelhas != null and not ovelhas.tosquiavel_perto().is_empty():
+		primaria = _b_tosquiar
+		nome_ctx = "Tosquiar a ovelha"
+	elif _rocha_perto():
+		primaria = _b_picareta
+		nome_ctx = "Coletar da rocha"
+	hud_enxuto.set_nome_contexto(nome_ctx)
+	var secundarias: Array = [hud_botao]
+	if _inimigo_perto() and bool(_ez().escudo_equipado):
+		secundarias.append(_b_bloquear)
+	elif _inimigo_perto() or String(_ez().item_equipado) != "":
+		secundarias.append(_b_esquiva)
+	else:
+		secundarias.append(_b_arco)
+	for b in [_b_atacar, _b_esquiva, _b_arco, _b_picareta,
+			_b_bloquear, _b_tosquiar, _botao_voltar, _botao_mina,
+			hud_botao]:
+		if b != null:
+			b.visible = b == primaria or b in secundarias
+	hud_enxuto.definir_slot(primaria, 0)
+	for i in secundarias.size():
+		hud_enxuto.definir_slot(secundarias[i], i + 1)
 
 
 func _capturar(nome: String) -> void:

@@ -983,7 +983,7 @@ func _criar_prompt() -> void:
 	add_child(camada)
 	_prompt = Button.new()
 	_prompt.name = "PromptTosquiar"
-	_prompt.text = "E — Tosquiar ovelha (+1 lã)"
+	_prompt.text = "Tosquiar"  # HUD enxuto: primaria da zona
 	_prompt.anchor_left = 0.39
 	_prompt.anchor_top = 0.815
 	_prompt.anchor_right = 0.61
@@ -997,5 +997,7 @@ func _criar_prompt() -> void:
 
 
 func _atualizar_prompt() -> void:
+	# HUD enxuto: tosquia e a acao principal contextual da
+	# zona (floresta/fazenda); este prompt nao duplica.
 	if _prompt != null:
-		_prompt.visible = not tosquiavel_perto().is_empty()
+		_prompt.visible = false

@@ -53,6 +53,8 @@ extends Node3D
 const FontesLume := preload("res://ui/fontes_lume.gd")
 const CorvoPet := preload("res://scripts/corvo_pet.gd")  # corvo pet (2026-12-30)
 const CameraContexto := preload("res://scripts/camera_contexto.gd")  # camera por contexto (2026-12-30)
+const HudEnxuto := preload("res://ui/hud_enxuto.gd")  # HUD enxuto (2026-12-30)
+const IconesHud := preload("res://ui/icones_hud_dados.gd")
 
 signal etapa_carregamento(fracao: float, texto: String)
 signal carregamento_concluido
@@ -219,6 +221,12 @@ var _rotulo_moedas: Label
 var _rotulo_relogio: Label
 var _botao_interagir: Button
 var _botao_voltar: Button
+var hud_enxuto: Control
+var _b_atacar: Button
+var _b_esquiva: Button
+var _b_arco: Button
+var _b_picareta: Button
+var _b_bloquear: Button
 
 var _ez_cache: Node = null
 
@@ -1075,127 +1083,48 @@ func _popup(pos: Vector3, texto: String, cor: Color) -> void:
 
 
 # ----------------------------------------------------------------- HUD --
-func _botao_hud(texto: String, ancora: int, esq: float,
-		topo: float, dir: float, baixo: float) -> Button:
+func _botao_hud(texto: String, icone_nome: String) -> Button:
 	var b := Button.new()
 	b.text = texto
-	b.set_anchors_preset(ancora)
-	b.offset_left = esq
-	b.offset_top = topo
-	b.offset_right = dir
-	b.offset_bottom = baixo
-	b.add_theme_font_override("font", FontesLume.texto())
-	b.add_theme_font_size_override("font_size", 24)
-	b.add_theme_color_override("font_color",
-		Color(0.96, 0.93, 0.84))
-	var estilo := StyleBoxFlat.new()
-	estilo.bg_color = Color(0.15, 0.13, 0.11, 0.82)
-	estilo.border_color = Color(0.85, 0.68, 0.38, 0.9)
-	estilo.set_border_width_all(2)
-	estilo.set_corner_radius_all(14)
-	b.add_theme_stylebox_override("normal", estilo)
-	b.add_theme_stylebox_override("hover", estilo)
-	b.add_theme_stylebox_override("pressed", estilo)
+	b.icon = IconesHud.icone(icone_nome)
 	_hud.add_child(b)
 	return b
 
 
 func _criar_hud() -> void:
+	# HUD enxuto profissional (2026-12-30), igual as outras
+	# zonas: placa segmentada, menu unico, transitorios,
+	# primaria + 2 secundarias, joystick menor translucido.
 	_hud = CanvasLayer.new()
 	_hud.layer = 12
 	_hud.visible = false
 	add_child(_hud)
-	var fonte := FontesLume.texto()
 	hud_flash = ColorRect.new()
 	hud_flash.color = Color(0.75, 0.12, 0.08, 0.0)
 	hud_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hud_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hud.add_child(hud_flash)
-	var painel := PanelContainer.new()
-	painel.position = Vector2(24, 24)
-	var estilo := StyleBoxFlat.new()
-	estilo.bg_color = Color(0.14, 0.12, 0.10, 0.85)
-	estilo.border_color = Color(0.85, 0.68, 0.38, 0.9)
-	estilo.set_border_width_all(2)
-	estilo.set_corner_radius_all(14)
-	estilo.set_content_margin_all(14)
-	painel.add_theme_stylebox_override("panel", estilo)
-	_hud.add_child(painel)
-	var caixa := VBoxContainer.new()
-	caixa.add_theme_constant_override("separation", 6)
-	painel.add_child(caixa)
+	# Nodes antigos escondidos (texto p/ auditorias); o
+	# painel de texto/dicas de teclado saiu do HUD de toque.
 	hud_vida_rotulo = Label.new()
-	hud_vida_rotulo.add_theme_font_override("font", fonte)
-	hud_vida_rotulo.add_theme_font_size_override("font_size", 26)
-	hud_vida_rotulo.add_theme_color_override("font_color",
-		Color(0.98, 0.94, 0.84))
-	caixa.add_child(hud_vida_rotulo)
-	for par in [["vida", Color(0.72, 0.2, 0.16)],
-			["energia", Color(0.35, 0.62, 0.38)]]:
-		var fundo := Control.new()
-		fundo.custom_minimum_size = Vector2(280, 16)
-		var bg := ColorRect.new()
-		bg.color = Color(0.05, 0.06, 0.05, 0.85)
-		bg.size = Vector2(280, 16)
-		fundo.add_child(bg)
-		var fill := ColorRect.new()
-		fill.color = par[1]
-		fill.size = Vector2(280, 16)
-		fundo.add_child(fill)
-		caixa.add_child(fundo)
-		if par[0] == "vida":
-			hud_vida_fill = fill
-		else:
-			hud_energia_fill = fill
+	hud_vida_rotulo.visible = false
+	_hud.add_child(hud_vida_rotulo)
 	hud_info_rotulo = Label.new()
-	hud_info_rotulo.add_theme_font_override("font", fonte)
-	hud_info_rotulo.add_theme_font_size_override("font_size", 22)
-	hud_info_rotulo.add_theme_color_override("font_color",
-		Color(0.92, 0.89, 0.78))
-	caixa.add_child(hud_info_rotulo)
-	var ajuda := Label.new()
-	ajuda.text = "Espaço atacar · Shift esquiva · F arco\nU picareta · Q bloquear · E interagir"
-	ajuda.custom_minimum_size = Vector2(360, 0)
-	ajuda.add_theme_font_override("font", fonte)
-	ajuda.add_theme_font_size_override("font_size", 20)
-	ajuda.add_theme_color_override("font_color",
-		Color(0.85, 0.84, 0.74, 0.9))
-	caixa.add_child(ajuda)
+	hud_info_rotulo.visible = false
+	_hud.add_child(hud_info_rotulo)
+	hud_vida_fill = ColorRect.new()
+	hud_vida_fill.visible = false
+	_hud.add_child(hud_vida_fill)
+	hud_energia_fill = ColorRect.new()
+	hud_energia_fill.visible = false
+	_hud.add_child(hud_energia_fill)
 	hud_banner = PanelContainer.new()
-	hud_banner.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	hud_banner.offset_left = -340
-	hud_banner.offset_right = 340
-	hud_banner.offset_top = 96
-	hud_banner.offset_bottom = 164
-	var estilo_b := StyleBoxFlat.new()
-	estilo_b.bg_color = Color(0.35, 0.28, 0.12, 0.9)
-	estilo_b.border_color = Color(0.98, 0.76, 0.36, 0.95)
-	estilo_b.set_border_width_all(2)
-	estilo_b.set_corner_radius_all(14)
-	hud_banner.add_theme_stylebox_override("panel", estilo_b)
-	hud_banner_rotulo = Label.new()
-	hud_banner_rotulo.horizontal_alignment = \
-		HORIZONTAL_ALIGNMENT_CENTER
-	hud_banner_rotulo.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	hud_banner_rotulo.add_theme_font_override("font", fonte)
-	hud_banner_rotulo.add_theme_font_size_override("font_size", 30)
-	hud_banner_rotulo.add_theme_color_override("font_color",
-		Color(1.0, 0.95, 0.82))
-	hud_banner.add_child(hud_banner_rotulo)
 	hud_banner.visible = false
 	_hud.add_child(hud_banner)
+	hud_banner_rotulo = Label.new()
+	hud_banner.add_child(hud_banner_rotulo)
 	rotulo_boss = Label.new()
 	rotulo_boss.text = "MINERADOR"
-	rotulo_boss.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	rotulo_boss.offset_left = -150
-	rotulo_boss.offset_right = 150
-	rotulo_boss.offset_top = 18
-	rotulo_boss.offset_bottom = 52
-	rotulo_boss.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	rotulo_boss.add_theme_font_override("font", fonte)
-	rotulo_boss.add_theme_font_size_override("font_size", 26)
-	rotulo_boss.add_theme_color_override("font_color",
-		Color(0.98, 0.90, 0.72))
 	rotulo_boss.visible = false
 	_hud.add_child(rotulo_boss)
 	barra_boss = ProgressBar.new()
@@ -1203,93 +1132,101 @@ func _criar_hud() -> void:
 	barra_boss.max_value = VIDA_BOSS
 	barra_boss.value = VIDA_BOSS
 	barra_boss.show_percentage = false
-	barra_boss.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	barra_boss.offset_left = -300
-	barra_boss.offset_right = 300
-	barra_boss.offset_top = 54
-	barra_boss.offset_bottom = 74
-	var fundo_b := StyleBoxFlat.new()
-	fundo_b.bg_color = Color(0.08, 0.07, 0.08, 0.85)
-	barra_boss.add_theme_stylebox_override("background", fundo_b)
-	var cheio_b := StyleBoxFlat.new()
-	cheio_b.bg_color = Color(0.92, 0.55, 0.16)
-	barra_boss.add_theme_stylebox_override("fill", cheio_b)
 	barra_boss.visible = false
 	_hud.add_child(barra_boss)
-	var base_joy := Panel.new()
-	base_joy.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	base_joy.offset_left = 36
-	base_joy.offset_top = -196
-	base_joy.offset_right = 196
-	base_joy.offset_bottom = -36
-	var estilo_joy := StyleBoxFlat.new()
-	estilo_joy.bg_color = Color(0.12, 0.10, 0.09, 0.45)
-	estilo_joy.border_color = Color(0.85, 0.68, 0.38, 0.55)
-	estilo_joy.set_border_width_all(2)
-	estilo_joy.set_corner_radius_all(80)
-	base_joy.add_theme_stylebox_override("panel", estilo_joy)
-	base_joy.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hud.add_child(base_joy)
-	var b_atacar := _botao_hud("Atacar",
-		Control.PRESET_BOTTOM_RIGHT, -244, -196, -24, -124)
-	b_atacar.pressed.connect(_ataque)
-	var b_esquiva := _botao_hud("Esquiva",
-		Control.PRESET_BOTTOM_RIGHT, -464, -124, -256, -52)
-	b_esquiva.pressed.connect(func() -> void:
+	_rotulo_moedas = Label.new()
+	_rotulo_moedas.visible = false
+	_hud.add_child(_rotulo_moedas)
+	_rotulo_relogio = Label.new()
+	_rotulo_relogio.visible = false
+	_hud.add_child(_rotulo_relogio)
+	hud_enxuto = HudEnxuto.new()
+	hud_enxuto.name = "HudEnxuto"
+	_hud.add_child(hud_enxuto)
+	hud_enxuto.setup("Mina")
+	hud_enxuto.criar_joystick()
+	hud_enxuto.menu_mochila.connect(_abrir_mochila_hud)
+	hud_enxuto.menu_config.connect(func() -> void:
+		hud_enxuto.abrir_config())
+	hud_enxuto.item_tocado.connect(_item_hud_tocado)
+	_b_atacar = _botao_hud("Atacar", "atacar")
+	_b_atacar.pressed.connect(_ataque)
+	_b_esquiva = _botao_hud("Esquiva", "esquiva")
+	_b_esquiva.pressed.connect(func() -> void:
 		_esquiva(Vector2(sin(deg_to_rad(
 			referencia.rotation_degrees.y)),
 			cos(deg_to_rad(referencia.rotation_degrees.y)))))
-	var b_arco := _botao_hud("Arco",
-		Control.PRESET_BOTTOM_RIGHT, -244, -112, -24, -40)
-	b_arco.pressed.connect(_ataque_arco)
-	var b_picareta := _botao_hud("Picareta",
-		Control.PRESET_BOTTOM_RIGHT, -464, -196, -256, -124)
-	b_picareta.pressed.connect(_golpe_picareta)
-	var b_bloquear := _botao_hud("Bloquear",
-		Control.PRESET_BOTTOM_RIGHT, -464, -300, -256, -236)
-	b_bloquear.button_down.connect(func() -> void:
+	_b_arco = _botao_hud("Arco", "arco")
+	_b_arco.pressed.connect(_ataque_arco)
+	_b_picareta = _botao_hud("Coletar", "coletar")
+	_b_picareta.pressed.connect(_golpe_picareta)
+	_b_bloquear = _botao_hud("Bloquear", "escudo")
+	_b_bloquear.button_down.connect(func() -> void:
 		_bloqueando = true)
-	b_bloquear.button_up.connect(func() -> void:
+	_b_bloquear.button_up.connect(func() -> void:
 		_bloqueando = false)
-	_botao_interagir = _botao_hud("Interagir (E)",
-		Control.PRESET_CENTER_BOTTOM, -220, -76, 220, -16)
+	_botao_interagir = _botao_hud("Interagir", "falar")
 	_botao_interagir.visible = false
 	_botao_interagir.pressed.connect(_interagir)
-	_rotulo_moedas = Label.new()
-	_rotulo_moedas.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_rotulo_moedas.offset_left = -340
-	_rotulo_moedas.offset_top = 20
-	_rotulo_moedas.offset_right = -24
-	_rotulo_moedas.offset_bottom = 56
-	_rotulo_moedas.horizontal_alignment = \
-		HORIZONTAL_ALIGNMENT_RIGHT
-	_rotulo_moedas.add_theme_font_override("font", fonte)
-	_rotulo_moedas.add_theme_font_size_override("font_size", 26)
-	_rotulo_moedas.add_theme_color_override("font_color",
-		Color(0.98, 0.90, 0.66))
-	_hud.add_child(_rotulo_moedas)
-	_rotulo_relogio = Label.new()
-	_rotulo_relogio.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_rotulo_relogio.offset_left = -340
-	_rotulo_relogio.offset_top = 58
-	_rotulo_relogio.offset_right = -24
-	_rotulo_relogio.offset_bottom = 92
-	_rotulo_relogio.horizontal_alignment = \
-		HORIZONTAL_ALIGNMENT_RIGHT
-	_rotulo_relogio.add_theme_font_override("font", fonte)
-	_rotulo_relogio.add_theme_font_size_override("font_size", 24)
-	_rotulo_relogio.add_theme_color_override("font_color",
-		Color(0.92, 0.94, 0.96))
-	_hud.add_child(_rotulo_relogio)
 	_atualizar_hud()
+
+
+func _abrir_mochila_hud() -> void:
+	_sincronizar_estado_zona()
+	hud_enxuto.abrir_mochila_grade(HudEnxuto.itens_grade(
+		_ez().inventario, String(_ez().item_equipado),
+		bool(_ez().escudo_equipado)),
+		"Moedas %d · Vida %d · Energia %d\nToque: equipar/comer." % [
+			int(jogador.get("moedas", 0)),
+			int(ceil(float(jogador.get("vida", 0.0)))),
+			int(ceil(float(jogador.get("energia", 0.0))))])
+
+
+func _item_hud_tocado(id: String) -> void:
+	var inv: Dictionary = _ez().inventario
+	if int(inv.get(id, 0)) <= 0:
+		return
+	if id.begins_with("kit_"):
+		if id == "kit_escudo":
+			_ez().escudo_equipado = not bool(_ez().escudo_equipado)
+		else:
+			_ez().item_equipado = "" \
+				if String(_ez().item_equipado) == id else id
+		_sincronizar_estado_zona()
+		_ez().gravar_no_save()
+	elif id in ["pao", "maca", "fruta"]:
+		inv[id] = int(inv[id]) - 1
+		_ez().inventario = inv
+		jogador["vida"] = minf(100.0, float(jogador["vida"]) + 25.0)
+		jogador["energia"] = minf(100.0,
+			float(jogador["energia"]) + 25.0)
+		_sincronizar_estado_zona()
+		_ez().gravar_no_save()
+	_abrir_mochila_hud()
+	_atualizar_hud()
+
+
+func _no_mineral_perto() -> bool:
+	if referencia == null:
+		return false
+	for no_m in nos_minerais:
+		if str(no_m["estado"]) != "intacto":
+			continue
+		var pp: Vector3 = no_m["pos"]
+		if Vector2(referencia.position.x - pp.x,
+				referencia.position.z - pp.z).length() < 2.9:
+			return true
+	return false
 
 
 func _banner(texto: String, duracao := 3.2) -> void:
 	if hud_banner_rotulo == null:
 		return
 	hud_banner_rotulo.text = texto
-	hud_banner.visible = true
+	hud_banner.visible = false
 	banner_t = duracao
+	if hud_enxuto != null:
+		hud_enxuto.banner(texto, duracao)
 
 
 func _atualizar_hud() -> void:
@@ -1311,19 +1248,48 @@ func _atualizar_hud() -> void:
 	var m := int(floor(fmod(ciclo_hora, 1.0) * 60.0))
 	_rotulo_relogio.text = "Mina · Dia %d · %02d:%02d" \
 		% [ciclo_dia, h, m]
+	var boss_ativo := estado != "dormindo" and estado != "morto"
 	if barra_boss != null:
 		barra_boss.value = maxf(vida_boss, 0.0)
-		var ativo := estado != "dormindo" and estado != "morto"
-		barra_boss.visible = ativo
-		rotulo_boss.visible = ativo
-	if _botao_interagir != null and not auditando:
-		var inter := _interacao_perto()
-		_botao_interagir.visible = inter != ""
-		_botao_interagir.text = {
-			"totem": "Acender o totem (E)",
-			"alavanca": "Acionar a alavanca (E)",
-			"sair": "Voltar à floresta (E)",
-			"": ""}[inter]
+		barra_boss.visible = false
+		rotulo_boss.visible = false
+	if hud_enxuto == null:
+		return
+	hud_enxuto.atualizar_estado(float(jogador["vida"]),
+		float(jogador["energia"]), int(jogador["moedas"]),
+		ciclo_dia, ciclo_hora)
+	hud_enxuto.set_joystick(_joystick, _joystick_ativo)
+	hud_enxuto.set_boss("MINERADOR",
+		clampf(vida_boss / VIDA_BOSS, 0.0, 1.0), boss_ativo)
+	# Primaria contextual: interagir (totem/alavanca/sair) ou
+	# coletar perto de no substituem Atacar; secundarias
+	# Esquiva + Bloquear (escudo+inimigo) ou Arco.
+	var inter := _interacao_perto() if not auditando else ""
+	var primaria: Button = _b_atacar
+	var nome_ctx := ""
+	if inter != "":
+		primaria = _botao_interagir
+		nome_ctx = {"totem": "Acender o totem",
+			"alavanca": "Acionar a alavanca",
+			"sair": "Voltar à floresta"}[inter]
+		_botao_interagir.text = "Interagir" if inter != "sair" \
+			else "Voltar"
+	elif _no_mineral_perto():
+		primaria = _b_picareta
+		nome_ctx = "Coletar do veio"
+	hud_enxuto.set_nome_contexto(nome_ctx)
+	var secundarias: Array = [_b_esquiva]
+	if boss_ativo and bool(_ez().escudo_equipado):
+		secundarias.append(_b_bloquear)
+	else:
+		secundarias.append(_b_arco)
+	for b in [_b_atacar, _b_esquiva, _b_arco, _b_picareta,
+			_b_bloquear, _botao_interagir]:
+		if b != null:
+			b.visible = b == primaria or b in secundarias
+	hud_enxuto.definir_slot(primaria, 0)
+	for i in secundarias.size():
+		hud_enxuto.definir_slot(secundarias[i], i + 1)
 
 
 # --------------------------------------------------------------- mundo --

@@ -79,6 +79,7 @@ const KitArmas := preload("res://scripts/kit_armas.gd")  # Kit armas/ferramentas
 const CorvoPet := preload("res://scripts/corvo_pet.gd")  # Corvo pet conquistavel (2026-12-30): regra + zonas
 const Ovelhas := preload("res://scripts/ovelhas.gd")  # Ovelhas (2026-12-30): seguindo atravessa o vilarejo
 const CameraContexto := preload("res://scripts/camera_contexto.gd")  # Camera por contexto (2026-12-30)
+const HudEnxuto := preload("res://ui/hud_enxuto.gd")  # HUD enxuto profissional (2026-12-30)
 
 # NPCs voltam um a um. O código/dados antigos dos demais ficam
 # dormentes e guardados por NPCS_ATIVOS=false; só Rui (nº 1),
@@ -397,6 +398,8 @@ var zona_uso_item := ""
 # opcoes principais do NPC).
 var kit_pagina := -1
 var zona_hud: CanvasLayer
+var hud_enxuto: Control
+var zona_prompt_texto := ""
 var zona_rotulo_objetivo: Label
 var zona_rotulo_recursos: Label
 var zona_rotulo_energia: Label
@@ -433,6 +436,7 @@ var zona_botao_arco: Button
 var zona_botao_respirar: Button
 var zona_botao_bloquear: Button
 var zona_botao_usar: Button
+var zona_botao_tosquiar: Button
 var zona_barra_vida: ProgressBar
 var zona_barra_energia: ProgressBar
 var zona_botao_arma_espada: Button
@@ -14698,6 +14702,10 @@ func _zona_aplicar_escala_texto(escala: float) -> void:
 			controlo.add_theme_font_size_override("font_size",
 				int(round(float(controlo.get_meta("fonte_base"))
 					* zona_texto_escala)))
+	if hud_enxuto != null:
+		var p: Dictionary = hud_enxuto.prefs.duplicate()
+		p["texto_escala"] = zona_texto_escala
+		hud_enxuto.aplicar_prefs(p)
 	_zona_dialogo_atualizar()
 
 
@@ -14983,11 +14991,12 @@ func _zona_dialogo_atualizar() -> void:
 	elif not aberto:
 		zona_dialogo_joystick_cancelado = false
 	if zona_joystick_base != null:
-		# Acima da faixa (irmao posterior), ~55% de brilho e
-		# dessaturado durante a conversa; posicao/raio/deadzone
-		# intactos e volta ao normal ao fechar.
+		# HUD enxuto: semitransparente em repouso, opaco ao
+		# tocar; durante a conversa esmaece mais. Posicao/
+		# raio/deadzone intactos.
 		zona_joystick_base.modulate = \
-			Color(0.62, 0.60, 0.57, 0.82) if aberto else Color.WHITE
+			Color(0.62, 0.60, 0.57, 0.82) if aberto else \
+			Color(1, 1, 1, 0.95 if zona_joystick_ativo else 0.55)
 	if not aberto:
 		return
 	var nome_mapa := _zona_dialogo_nome_subtitulo(
@@ -15113,6 +15122,7 @@ func _zona_hud_criar() -> void:
 	zona_rotulo_objetivo = Label.new()
 	zona_rotulo_objetivo.visible = false
 	var painel_res := _zona_painel_hud(0.012, 0.012, 0.354, 0.079)
+	painel_res.visible = false  # HUD enxuto: placa segmentada
 	var estilo_res := _zona_estilo(Color(0.10, 0.16, 0.17, 0.92))
 	estilo_res.content_margin_left = 12
 	estilo_res.content_margin_right = 12
@@ -15145,6 +15155,7 @@ func _zona_hud_criar() -> void:
 	zona_barra_energia = _zona_barra_hud(caixa_barras,
 		Color(0.98, 0.78, 0.28))
 	var painel_relogio := _zona_painel_hud(0.788, 0.012, 0.988, 0.094)
+	painel_relogio.visible = false  # HUD enxuto: relogio transitorio
 	var caixa_relogio := HBoxContainer.new()
 	caixa_relogio.add_theme_constant_override("separation", 8)
 	caixa_relogio.alignment = BoxContainer.ALIGNMENT_CENTER
@@ -15463,6 +15474,13 @@ func _zona_hud_criar() -> void:
 		"font_size", 24)
 	zona_botao_usar.set_meta("fonte_base", 24)
 	_zona_icone_botao(zona_botao_usar, "coletar")
+	zona_botao_tosquiar = _zona_botao_hud(raiz, "Tosquiar",
+		func() -> void:
+			if ovelhas != null:
+				ovelhas.tentar_tosquiar()
+				_zona_atualizar_hud())
+	zona_botao_tosquiar.visible = false
+	_zona_icone_botao(zona_botao_tosquiar, "coletar")
 	zona_botao_interagir = _zona_botao_hud(raiz,
 		"Falar com Rui", _zona_interagir_perto)
 	zona_botao_interagir.anchor_left = 0.39
@@ -15579,6 +15597,20 @@ func _zona_hud_criar() -> void:
 	zona_joystick_botao.offset_top = -32
 	zona_joystick_botao.offset_right = 32
 	zona_joystick_botao.offset_bottom = 32
+	# HUD enxuto profissional: placa segmentada, menu unico,
+	# moedas/relogio transitorios, rotulos que somem. Os
+	# botoes de acao da zona ocupam os slots 0/1/2 em
+	# _zona_atualizar_hud (primaria + ate 2 secundarias).
+	hud_enxuto = HudEnxuto.new()
+	hud_enxuto.name = "HudEnxuto"
+	zona_hud.add_child(hud_enxuto)
+	hud_enxuto.setup("Vilarejo")
+	hud_enxuto.menu_mochila.connect(func() -> void:
+		if sistemas != null:
+			sistemas._abrir("mochila"))
+	hud_enxuto.menu_config.connect(func() -> void:
+		if sistemas != null:
+			sistemas._abrir("config"))
 	_zona_arma_selecionar("espada")
 	_zona_aplicar_escala_texto(zona_texto_escala)
 
@@ -15874,6 +15906,91 @@ func _zona_atualizar_hud() -> void:
 			pesca_barra_fundo.visible = pesca_estado == "luta"
 			pesca_barra_zona.visible = pesca_estado == "luta"
 			pesca_barra_marcador.visible = pesca_estado == "luta"
+	# HUD enxuto: primaria grande + ate 2 secundarias
+	# contextuais; o resto some (contexto troca, nao empilha).
+	if hud_enxuto != null:
+		var primaria: Button = null
+		var secundarias: Array = []
+		var tosquiavel: bool = ovelhas != null \
+			and not ovelhas.tosquiavel_perto().is_empty()
+		zona_botao_tosquiar.visible = tosquiavel \
+			and zona_modo == ""
+		if zona_modo != "":
+			pass  # dialogo/loja: acoes somem, folha manda
+		elif zona_mirando and zona_botao_arco.visible:
+			primaria = zona_botao_arco
+			secundarias = [zona_botao_cancelar_mira,
+				zona_botao_respirar]
+		elif zona_botao_ataque.visible or zona_botao_arco.visible:
+			# Combate/treino/lobo: atacar primaria; interagir
+			# perto vira secundaria (nao tapa o combate).
+			primaria = zona_botao_ataque \
+				if zona_botao_ataque.visible else zona_botao_arco
+			if zona_botao_esquiva.visible:
+				secundarias.append(zona_botao_esquiva)
+			# Contexto perto (tosquiar/usar/interagir) ganha
+			# a 2a secundaria; bloquear/troca so sem contexto.
+			if tosquiavel:
+				secundarias.append(zona_botao_tosquiar)
+			elif zona_botao_usar.visible:
+				secundarias.append(zona_botao_usar)
+			elif zona_botao_interagir.visible:
+				secundarias.append(zona_botao_interagir)
+			elif zona_botao_bloquear.visible:
+				secundarias.append(zona_botao_bloquear)
+			elif zona_arma_selecionada == "arco":
+				secundarias.append(zona_botao_arma_espada)
+			else:
+				secundarias.append(zona_botao_arma_arco)
+		elif zona_botao_pescar.visible:
+			primaria = zona_botao_pescar
+			if zona_botao_cancelar_pesca.visible:
+				secundarias.append(zona_botao_cancelar_pesca)
+			if zona_botao_interagir.visible \
+					and secundarias.size() < 2:
+				secundarias.append(zona_botao_interagir)
+		elif zona_botao_interagir.visible:
+			primaria = zona_botao_interagir
+			if tosquiavel:
+				secundarias.append(zona_botao_tosquiar)
+			elif zona_botao_usar.visible:
+				secundarias.append(zona_botao_usar)
+		elif tosquiavel:
+			primaria = zona_botao_tosquiar
+			hud_enxuto.set_nome_contexto("Tosquiar a ovelha")
+		elif zona_botao_usar.visible:
+			primaria = zona_botao_usar
+		for b in [zona_botao_interagir, zona_botao_ataque,
+				zona_botao_arco, zona_botao_esquiva,
+				zona_botao_bloquear, zona_botao_respirar,
+				zona_botao_cancelar_mira, zona_botao_usar,
+				zona_botao_pescar, zona_botao_cancelar_pesca,
+				zona_botao_tosquiar,
+				zona_botao_arma_espada, zona_botao_arma_arco]:
+			if b != null and b != primaria \
+					and b not in secundarias:
+				b.visible = false
+		if primaria != null:
+			primaria.visible = true
+			hud_enxuto.definir_slot(primaria, 0)
+		for i in mini(secundarias.size(), 2):
+			var sec := secundarias[i] as Button
+			sec.visible = true
+			hud_enxuto.definir_slot(sec, i + 1)
+		var periodo_txt := "Dia"
+		var hc := fmod(ciclo_hora, 24.0)
+		if hc >= 21.0 or hc < 5.5:
+			periodo_txt = "Noite"
+		elif hc >= 17.5:
+			periodo_txt = "Entardecer"
+		elif hc < 6.5:
+			periodo_txt = "Amanhecer"
+		hud_enxuto.atualizar_estado(zona_vida, zona_energia,
+			zona_moedas, ciclo_dia, ciclo_hora, periodo_txt)
+		hud_enxuto._botao_menu.visible = zona_modo == ""
+		if zona_joystick_base != null and zona_modo != "dialogo":
+			zona_joystick_base.modulate = Color(1, 1, 1,
+				0.95 if zona_joystick_ativo else 0.55)
 	_zona_dialogo_atualizar()
 	# Marcador/anel/feixe de objetivo removidos da leitura:
 	# ficam sempre invisíveis se uma captura antiga os criar.
@@ -15892,10 +16009,9 @@ func _zona_aviso(texto: String) -> void:
 	zona_aviso_t = 2.6
 	if zona_painel_aviso != null:
 		zona_rotulo_aviso.text = texto
-		# Com banner de local no topo, o aviso não sobrepõe
-		# o nome do lugar (ex.: equipamento ao entrar no
-		# campo de treino).
-		zona_painel_aviso.visible = zona_banner_mostrando == ""
+		zona_painel_aviso.visible = false
+	if hud_enxuto != null and zona_banner_mostrando == "":
+		hud_enxuto.aviso(texto)
 
 
 func _zona_falas(id: String) -> Array:
@@ -20754,7 +20870,7 @@ func _zona_atualizar_interacao() -> void:
 			"tipo": "alimentar"}
 	if zona_botao_interagir != null:
 		zona_botao_interagir.visible = perto
-		var texto_prompt := zona_botao_interagir.text
+		var texto_prompt := zona_prompt_texto
 		if String(zona_interacao_perto.get("id", "")) == "corvo":
 			texto_prompt = "Oferecer %s ao corvo" % String(
 				CorvoPet.NOMES_ITENS.get(
@@ -20813,8 +20929,17 @@ func _zona_atualizar_interacao() -> void:
 			texto_prompt = "Rui está abrindo"
 		else:
 			texto_prompt = "Falar com Rui"
-		if zona_botao_interagir.text != texto_prompt:
-			zona_botao_interagir.text = texto_prompt
+		zona_prompt_texto = texto_prompt if perto else ""
+		# HUD enxuto: botao curto (verbo) como acao principal;
+		# nome completo surge breve acima, sem pilula duplicada.
+		var verbo := "Interagir"
+		for v in ["Falar", "Chamar", "Bater", "Oferecer"]:
+			if texto_prompt.begins_with(v):
+				verbo = v
+		zona_botao_interagir.text = verbo
+		if hud_enxuto != null:
+			hud_enxuto.set_nome_contexto(
+				texto_prompt if perto else "")
 	if zona_interacao_anel != null:
 		zona_interacao_anel.visible = perto
 		if perto:
@@ -20847,6 +20972,9 @@ func _zona_atualizar_interacao() -> void:
 				var pos_rui := _rui_pos_mundo()
 				zona_interacao_anel.position = Vector3(pos_rui.x,
 					FER_BASE_Y + rui_pos_y + 0.05, pos_rui.y)
+	# Slot da acao principal acompanha o prompt de imediato.
+	if hud_enxuto != null:
+		_zona_atualizar_hud()
 
 
 func _zona_interagir_perto() -> void:
@@ -24651,7 +24779,7 @@ func _zona_teste_toque_real() -> void:
 	_zona_atualizar_interacao()
 	await get_tree().process_frame
 	var prompt_ok := zona_botao_interagir.visible \
-		and zona_botao_interagir.text.contains("Rui")
+		and zona_prompt_texto.contains("Rui")
 	await _zona_tocar_ponto(
 		zona_botao_interagir.get_global_rect().get_center())
 	var dialogo_toque_ok := zona_modo == "dialogo" \
@@ -24681,7 +24809,7 @@ func _zona_teste_toque_real() -> void:
 	_zona_atualizar_interacao()
 	await get_tree().process_frame
 	var prompt_noite_toque_ok := zona_botao_interagir.visible \
-		and zona_botao_interagir.text.contains("dormindo")
+		and zona_prompt_texto.contains("dormindo")
 	await _zona_tocar_ponto(
 		zona_botao_interagir.get_global_rect().get_center())
 	var dialogo_noite_toque_ok := zona_modo == "dialogo" \
@@ -24721,7 +24849,7 @@ func _zona_teste_toque_real() -> void:
 	_zona_atualizar_interacao()
 	await get_tree().process_frame
 	var prompt_dono_ok := zona_botao_interagir.visible \
-		and zona_botao_interagir.text.contains("Dono da Taberna")
+		and zona_prompt_texto.contains("Dono da Taberna")
 	await _zona_tocar_ponto(
 		zona_botao_interagir.get_global_rect().get_center())
 	var dialogo_dono_ok := zona_modo == "dialogo" \
@@ -24748,7 +24876,7 @@ func _zona_teste_toque_real() -> void:
 	_zona_atualizar_interacao()
 	await get_tree().process_frame
 	var prompt_merc_ok := zona_botao_interagir.visible \
-		and zona_botao_interagir.text.contains("Dono do Mercado")
+		and zona_prompt_texto.contains("Dono do Mercado")
 	await _zona_tocar_ponto(
 		zona_botao_interagir.get_global_rect().get_center())
 	var dialogo_merc_ok := zona_modo == "dialogo" \
@@ -24902,15 +25030,19 @@ func _zona_teste_toque_real() -> void:
 	zona_acertos_arco = acertos_arco_toque
 	zona_pontos_arco = pontos_arco_toque
 	zona_inventario["flechas_treino"] = flechas_toque
-	zona_toque_detalhe = "Rui prompt/diálogo/forja/reparo/sair + noite cama/insistir %s (prompt %s diálogo %s insistir %s sair %s fechar %s/%s), Dono prompt/diálogo/refeição/sair %s (prompt %s diálogo %s refeição %s sair %s), Mercado prompt/diálogo/pão/sair %s, joystick %s, atacar %s, esquivar %s, mirar %s, atirar/acertar %s, pesca vara/lançar/fisgada/luta/captura %s (acertos %d, pontos %d, flechas %d, lista %d)" % [
+	zona_toque_detalhe = "Rui oculto %s prompt %s dialogo %s forja %s reparo %s sair %s + noite cama/insistir %s (prompt %s diálogo %s insistir %s sair %s fechar %s/%s), Dono prompt/diálogo/refeição/sair %s (prompt %s diálogo %s refeição %s sair %s), Mercado %s (prompt %s diálogo %s pão %s sair %s), joystick %s, atacar %s, esquivar %s, mirar %s, atirar/acertar %s, pesca vara/lançar/fisgada/luta/captura %s (acertos %d, pontos %d, flechas %d, lista %d)" % [
+		str(prompt_oculto_ok), str(prompt_ok),
+		str(dialogo_toque_ok), str(forja_toque_ok),
+		str(reparo_toque_ok), str(sair_toque_ok),
 		str(rui_toque_ok), str(prompt_noite_toque_ok),
 		str(dialogo_noite_toque_ok), str(insistir_toque_ok),
 		str(sair_noite_toque_ok), str(fechar_visivel_ok),
 		str(fechar_x_ok), str(dono_toque_ok),
 		str(prompt_dono_ok), str(dialogo_dono_ok),
 		str(refeicao_toque_ok), str(sair_dono_ok),
-		str(merc_toque_ok),
-		str(joystick_ok),
+		str(merc_toque_ok), str(prompt_merc_ok),
+		str(dialogo_merc_ok), str(pao_toque_ok),
+		str(sair_merc_ok), str(joystick_ok),
 		str(ataque_ok), str(esquiva_ok), str(mira_ok), str(tiro_ok),
 		str(pesca_toque_ok),
 		zona_acertos_arco, zona_pontos_arco,
@@ -25775,7 +25907,7 @@ func _rui_auditar() -> void:
 	_zona_atualizar_interacao()
 	_rui_process(0.016)
 	var prompt_ok := zona_botao_interagir.visible \
-		and zona_botao_interagir.text.contains("Rui") \
+		and zona_prompt_texto.contains("Rui") \
 		and rui_rotulo.visible
 	_zona_interagir_perto()
 	var dialogo_ok := zona_modo == "dialogo" \
@@ -25922,7 +26054,7 @@ func _rui_rotina_noturna_auditar() -> void:
 	_fer_teleportar_local(Vector2(0.62, 2.35), "superior")
 	_zona_atualizar_interacao()
 	var prompt_noite_ok := zona_botao_interagir.visible \
-		and zona_botao_interagir.text.contains("dormindo")
+		and zona_prompt_texto.contains("dormindo")
 	_zona_interagir_perto()
 	var dialogo_noite_ok := zona_modo == "dialogo" \
 		and zona_rotulo_dialogo_subtitulo.text.contains("Dormindo") \
@@ -26356,7 +26488,7 @@ func _dono_auditar() -> void:
 	_tab_teleportar_local(Vector2(2.95, -0.95), "terreo")
 	_zona_atualizar_interacao()
 	var prompt_ok := zona_botao_interagir.visible \
-		and zona_botao_interagir.text.contains("Dono da Taberna") \
+		and zona_prompt_texto.contains("Dono da Taberna") \
 		and String(zona_interacao_perto.get("id", "")) == "dono_taberna"
 	_dono_abrir_dialogo()
 	var objetivo_ok := zona_objetivo == 7 and dono_conhecido
@@ -26420,7 +26552,7 @@ func _dono_auditar() -> void:
 	_tab_teleportar_local(Vector2(1.75, 2.45), "superior")
 	_zona_atualizar_interacao()
 	var cama_ok := zona_botao_interagir.visible \
-		and zona_botao_interagir.text.contains("dormindo")
+		and zona_prompt_texto.contains("dormindo")
 	_dono_abrir_dialogo()
 	_dono_opcao_dialogo("quarto")
 	var sono_ok := dono_estado == "reacao_sono" \
@@ -26509,7 +26641,7 @@ func _inst_auditar() -> void:
 		Vector2(0, -1))
 	_zona_atualizar_interacao()
 	var prompt_ok := zona_botao_interagir.visible \
-		and zona_botao_interagir.text.contains("Instrutor")
+		and zona_prompt_texto.contains("Instrutor")
 	_zona_interagir_perto()
 	var dialogo_ok := zona_modo == "dialogo" \
 		and zona_dialogo_id == "instrutor" \
@@ -26578,7 +26710,7 @@ func _inst_auditar() -> void:
 		Vector2(1, 0))
 	_zona_atualizar_interacao()
 	var porta_ok := zona_botao_interagir.visible \
-		and zona_botao_interagir.text.contains("dormindo")
+		and zona_prompt_texto.contains("dormindo")
 	_zona_teleportar(INST_POS_CAMA + Vector2(2.2, 0),
 		Vector2(-1, 0))
 	_zona_atualizar_interacao()
@@ -26742,7 +26874,7 @@ func _guarda_auditar() -> void:
 		_zona_atualizar_interacao()
 		dialogo_ok = dialogo_ok \
 			and zona_botao_interagir.visible \
-			and zona_botao_interagir.text.contains(
+			and zona_prompt_texto.contains(
 				String(guardas[idx]["def"]["turno"]))
 		_zona_interagir_perto()
 		dialogo_ok = dialogo_ok and zona_modo == "dialogo" \
@@ -26808,7 +26940,7 @@ func _guarda_auditar() -> void:
 			-frente)
 		_zona_atualizar_interacao()
 		porta_ok = porta_ok and zona_botao_interagir.visible \
-			and zona_botao_interagir.text.contains("dormindo") \
+			and zona_prompt_texto.contains("dormindo") \
 			and guarda_prompt_idx == idx
 		_zona_teleportar(def["cama"] - frente * 2.2, frente)
 		_zona_atualizar_interacao()
@@ -27080,7 +27212,7 @@ func _merc_auditar() -> void:
 	_zona_teleportar(MERC_POS_FRENTE, Vector2(0.95, -0.32))
 	_zona_atualizar_interacao()
 	var prompt_ok := zona_botao_interagir.visible \
-		and zona_botao_interagir.text.contains("Dono do Mercado") \
+		and zona_prompt_texto.contains("Dono do Mercado") \
 		and String(zona_interacao_perto.get("id", "")) == "dono_mercado"
 	_merc_abrir_dialogo()
 	var objetivo_ok := zona_objetivo == 7 and merc_conhecido
@@ -27145,7 +27277,7 @@ func _merc_auditar() -> void:
 	_zona_teleportar(Vector2(6.55, -8.85), Vector2(1, 0))
 	_zona_atualizar_interacao()
 	var porta_ok := zona_botao_interagir.visible \
-		and zona_botao_interagir.text.contains("dormindo")
+		and zona_prompt_texto.contains("dormindo")
 	_merc_abrir_dialogo()
 	_merc_opcao_dialogo("fruta")
 	var sono_ok := merc_estado == "reacao_sono" \
@@ -27932,7 +28064,7 @@ func _zona_auditar() -> void:
 	_check("zona_jogador_colisao", bloqueado and livre,
 		"corpo da barraca bloqueia; rua do portão livre")
 	var fonte_ok := not zona_rotulo_objetivo.visible \
-		and zona_botao_ataque.get_theme_font_size("font_size") >= 26
+		and zona_botao_ataque.get_theme_font_size("font_size") >= 22
 	_check("zona_hud_toque", zona_toque_real_ok and fonte_ok,
 		"toque real: " + zona_toque_detalhe)
 	_pesca_auditar()
@@ -29684,12 +29816,18 @@ func _auditar() -> Dictionary:
 		"panel") as StyleBoxFlat
 	var hud_chanfro_ok := estilo_painel != null \
 		and estilo_painel.corner_radius_top_left <= 6
-	var hud_botoes_ok := zona_botao_arma_espada.visible \
-		and zona_botao_arma_arco.visible \
+	# HUD enxuto: primaria Atacar + Esquiva + troca p/ Arco
+	# (um so botao de troca); Espada/Respirar escondidos.
+	# Perto do instrutor, Interagir e a 2a secundaria e a
+	# troca de arma some (contexto troca, nao empilha).
+	var hud_botoes_ok := not zona_botao_arma_espada.visible \
+		and zona_botao_interagir.visible \
 		and zona_botao_ataque.visible \
 		and not zona_botao_arco.visible \
 		and zona_botao_esquiva.visible \
-		and not zona_botao_respirar.visible
+		and not zona_botao_respirar.visible \
+		and zona_botao_ataque.size.x >= 100.0 \
+		and zona_botao_esquiva.size.x >= 58.0
 	var botoes_visiveis: Array = []
 	for botao_h in [zona_botao_arma_espada, zona_botao_arma_arco,
 			zona_botao_ataque, zona_botao_esquiva, zona_botao_arco,
@@ -29833,8 +29971,8 @@ func _auditar() -> Dictionary:
 		layout_130.get("altura_opcao", 0.0)) >= 68.0
 	_zona_aplicar_escala_texto(1.0)
 	_zona_fechar_dialogo()
-	var joystick_volta_ok := zona_joystick_base.modulate \
-		== Color.WHITE and zona_moedas == moedas_antes_dialogo
+	var joystick_volta_ok := zona_joystick_base.modulate.a < 0.60 \
+		and zona_moedas == moedas_antes_dialogo
 	_merc_definir_tempo(0.35, true, 0.0)
 	zona_moedas = 0
 	_merc_abrir_dialogo()
@@ -33123,11 +33261,11 @@ func _ready() -> void:
 		zona_inventario["maca"] = 1
 		_zona_atualizar_interacao()
 		var prompt_com_item := zona_botao_interagir.visible \
-			and zona_botao_interagir.text.contains("corvo")
+			and zona_prompt_texto.contains("corvo")
 		_check("corvo_pet_prompt",
 			prompt_sem_item and prompt_com_item,
 			"sem_item_oculto=%s com_item='%s'" % [
-				prompt_sem_item, zona_botao_interagir.text])
+				prompt_sem_item, zona_prompt_texto])
 		# Dia 1: pao conta e consome 1; corvo desce a comer.
 		var r1 := _corvo_alimentar()
 		for i in 16:
@@ -33944,8 +34082,9 @@ func _auditoria_ovelhas() -> void:
 		_zona_altura_jogador(zona_jogador_pos),
 		zona_jogador_pos.y)
 	ovelhas.passo(0.1)
-	var prompt_ok: bool = ovelhas._prompt != null \
-		and ovelhas._prompt.visible
+	_zona_atualizar_hud()
+	var prompt_ok: bool = zona_botao_tosquiar != null \
+		and zona_botao_tosquiar.visible
 	var tosquiou: bool = ovelhas.tentar_tosquiar()
 	ok.call("tosquia_vilarejo", prompt_ok and tosquiou
 		and int(zona_inventario.get("la", 0)) == 1,
