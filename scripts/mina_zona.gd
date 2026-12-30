@@ -228,6 +228,23 @@ func _ez() -> Node:
 	return _ez_cache
 
 
+func _audio() -> Node:
+	# Autoload AudioLume (Fase 4) sem identificador global.
+	return get_node_or_null("/root/AudioLume")
+
+
+func _som(nome: String) -> void:
+	var audio := _audio()
+	if audio != null:
+		audio.tocar(nome)
+
+
+func _som_arma(sufixo: String) -> String:
+	var id := String(_ez().item_equipado)
+	return ("machado_" if id in ["kit_machado",
+		"kit_machadinha"] else "espada_") + sufixo
+
+
 func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
 	_ez().carregar_do_save()
@@ -240,6 +257,9 @@ func _ready() -> void:
 	_aplicar_estado_persistente()
 	_criar_hud()
 	_aplicar_hora_visual(true)
+	var audio := _audio()
+	if audio != null:
+		audio.definir_zona("mina", ciclo_hora)
 	_hud.visible = true
 	etapa_carregamento.emit(0.95, "A acender as lanternas...")
 	carregamento_concluido.emit()
@@ -688,6 +708,8 @@ func ativar_totem() -> void:
 	if totem_ativo:
 		return
 	totem_ativo = true
+	_som("cristal_ambar_quebra")
+	_som("ui_confirmacao")
 	_banner("O totem de âmbar acendeu")
 	_atualizar_puzzle()
 	_sincronizar_estado_zona()
@@ -698,6 +720,7 @@ func acionar_alavanca() -> void:
 	if alavanca_acionada:
 		return
 	alavanca_acionada = true
+	_som("porteira")
 	_banner("A alavanca do trilho rangeu")
 	_atualizar_puzzle()
 	_sincronizar_estado_zona()
@@ -726,6 +749,7 @@ func _atualizar_puzzle() -> void:
 	if alavanca_omni:
 		alavanca_omni.visible = alavanca_acionada
 	if portao_aberto and not estava and _hud != null:
+		_som("porta_abrir")
 		_banner("O portão da arena se abriu", 3.6)
 
 
@@ -1437,6 +1461,12 @@ func _passo_jogador(delta: float, dir: Vector2,
 		* clampf(vel.length() / 5.4, 0.0, 1.0)
 		if andando else Vector3.ZERO)
 	referencia.set("is_running", quer_correr and andando)
+	var audio := _audio()
+	if audio != null and andando:
+		audio.registrar_movimento(
+			Vector2(referencia.position.x - antes.x,
+				referencia.position.z - antes.z).length(),
+			"pedra", quer_correr)
 
 
 func _atualizar_camera(delta: float) -> void:
@@ -1511,6 +1541,9 @@ func _process(delta: float) -> void:
 		ciclo_dia += 1
 		_aplicar_estado_persistente()
 	_aplicar_hora_visual()
+	var audio := _audio()
+	if audio != null:
+		audio.definir_zona("mina", ciclo_hora)
 	var dir := Vector2.ZERO
 	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
 		dir.y -= 1.0
@@ -1550,6 +1583,7 @@ func _ataque() -> bool:
 	jogador["ataque_cd"] = 0.48
 	jogador["ataque_t"] = 0.0
 	jogador["ataque_acertou"] = false
+	_som(_som_arma("ar"))
 	if referencia.has_method("play_swing"):
 		referencia.play_swing("espada")
 	return true
@@ -1650,6 +1684,9 @@ func _golpe_picareta() -> bool:
 	var ganho := mini(forca, int(melhor["golpes"]))
 	melhor["golpes"] = int(melhor["golpes"]) - ganho
 	var def: Dictionary = VEIO_DEF[tipo]
+	_som("cristal_ambar_quebra" if tipo == "ambar" else
+		"mineracao_metal" if tipo in ["cobre", "ferro",
+			"ouro"] else "mineracao_pedra")
 	jogador[def["recurso"]] = int(jogador[def["recurso"]]) + ganho
 	poeira_mineracao.position = melhor["pos"] + Vector3(0, 0.8, 0)
 	poeira_mineracao.restart()
@@ -1657,6 +1694,7 @@ func _golpe_picareta() -> bool:
 		Color(0.95, 0.9, 0.72))
 	if int(melhor["golpes"]) <= 0:
 		melhor["estado"] = "esgotado"
+		_som("coleta_pickup")
 		_banner(str(def["nome"]) + " esgotado")
 		_reconstruir_grupo_veios(str(melhor["chave"]))
 		var esgotados: Dictionary = \
@@ -1724,6 +1762,7 @@ func aplicar_dano_boss(qtd: float) -> float:
 		return 0.0
 	var efetivo := qtd * (1.5 if atordoado_vulneravel else 1.0)
 	vida_boss -= efetivo
+	_som("boss_derrota" if vida_boss <= 0.0 else "boss_dano")
 	flash_t = 0.18
 	flash_base = lanterna_boss.light_energy
 	boss.scale = Vector3.ONE * 1.025
@@ -1769,6 +1808,8 @@ func _conceder_recompensa() -> void:
 		inv["kit_picareta_lendaria"] = 1
 		_ez().inventario = inv
 		_ez().item_equipado = "kit_picareta_lendaria"
+		_som("coleta_pickup")
+		_som("ui_confirmacao")
 		_banner("Picareta de Guerra do Minerador!", 4.5)
 	_sincronizar_estado_zona()
 	_ez().gravar_no_save()

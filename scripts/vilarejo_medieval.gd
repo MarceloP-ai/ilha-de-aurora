@@ -6145,6 +6145,9 @@ func _animacoes_atualizar(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	tempo_anim += delta
+	var audio := _audio()
+	if audio != null:
+		audio.definir_zona("vilarejo", ciclo_hora)
 	# Deriva das nuvens do SkyBox a 2 Hz (sem TIME no shader).
 	if ceu_shader_mat != null:
 		var t_ceu := floorf(tempo_anim * 2.0) * 0.5
@@ -22852,6 +22855,7 @@ func _zona_mover(delta: float) -> void:
 			alvo_vel = alvo_vel.limit_length(
 				BLOQUEIO_VELOCIDADE_MAX)
 	var taxa := 30.0 if alvo_vel != Vector2.ZERO else 24.0
+	var pos_antes := zona_jogador_pos
 	zona_velocidade = zona_velocidade.move_toward(alvo_vel, delta * taxa)
 	if zona_velocidade.length() > 0.03:
 		var passo := zona_velocidade * delta
@@ -22878,6 +22882,19 @@ func _zona_mover(delta: float) -> void:
 			if not deslizou:
 				zona_velocidade *= 0.35
 	var andando := zona_velocidade.length() > 0.45
+	var audio_passos := _audio()
+	if audio_passos != null and andando:
+		var superficie := "grama"
+		if cat_dentro or tab_dentro or fer_dentro:
+			superficie = "pedra"
+		elif _zona_dentro_treino(zona_jogador_pos) \
+				or zona_jogador_pos.y > 30.0:
+			superficie = "terra"
+		elif zona_jogador_pos.length() < 16.0:
+			superficie = "pedra"
+		audio_passos.registrar_movimento(
+			pos_antes.distance_to(zona_jogador_pos),
+			superficie, zona_velocidade.length() > 4.2)
 	zona_jogador.position = Vector3(zona_jogador_pos.x,
 		_zona_altura_jogador(zona_jogador_pos),
 		zona_jogador_pos.y)
@@ -23368,6 +23385,7 @@ func _zona_atacar() -> bool:
 	_guarda_reagir_ataque()
 	zona_ataque_acertou = false
 	zona_combo += 1
+	play_sound(_som_arma_ar())
 	zona_ataque_lado = 1.0 if zona_combo % 2 == 1 else -1.0
 	# Passo curto para a frente: o golpe tem peso e alcance.
 	zona_velocidade += zona_jogador_dir * 2.4
@@ -23396,6 +23414,8 @@ func _zona_usar_ferramenta() -> bool:
 	if not _zona_pode_usar():
 		return false
 	zona_uso_item = kit.ferramenta_uso_equipada()
+	play_sound("machado_ar" if zona_uso_item in
+		["kit_machado", "kit_machadinha"] else "espada_ar")
 	zona_uso_duracao = kit.duracao_uso(zona_uso_item)
 	zona_uso_t = zona_uso_duracao
 	_zona_atualizar_hud()
@@ -23442,6 +23462,7 @@ func _zona_ataque_impacto() -> void:
 		return
 	zona_desgaste_equipamento = minf(100.0,
 		zona_desgaste_equipamento + 3.0)
+	play_sound(_som_arma_alvo())
 	alvo_boneco["shake"] = 0.55
 	alvo_boneco["giro_alvo"] = float(alvo_boneco["giro_alvo"]) \
 		+ PI * 0.85 * zona_ataque_lado
@@ -23911,6 +23932,7 @@ func _zona_flecha_impacto(alvo: Dictionary, destino: Vector3) -> void:
 		return
 	var ref: Dictionary = alvo["ref"]
 	if String(alvo["tipo"]) == "boneco":
+		play_sound("espada_alvo")
 		ref["shake"] = 0.55
 		ref["giro_alvo"] = float(ref["giro_alvo"]) + PI * 0.7
 		(ref["palha"] as Node3D).visible = true
@@ -28363,6 +28385,23 @@ func avisar_modo_foto(texto: String) -> void:
 func play_sound(nome: String) -> void:
 	if sistemas != null:
 		sistemas.play_sound(nome)
+
+
+func _audio() -> Node:
+	# Autoload AudioLume (Fase 4) sem identificador global.
+	return get_node_or_null("/root/AudioLume")
+
+
+func _som_arma_ar() -> String:
+	var id: String = kit.equipado() if kit != null else ""
+	return "machado_ar" if id in ["kit_machado",
+		"kit_machadinha"] else "espada_ar"
+
+
+func _som_arma_alvo() -> String:
+	var id: String = kit.equipado() if kit != null else ""
+	return "machado_alvo" if id in ["kit_machado",
+		"kit_machadinha"] else "espada_alvo"
 
 
 func vibrate(ms: int = 60) -> void:

@@ -260,6 +260,23 @@ func _ez() -> Node:
 	return _ez_cache
 
 
+func _audio() -> Node:
+	# Autoload AudioLume (Fase 4) sem identificador global.
+	return get_node_or_null("/root/AudioLume")
+
+
+func _som(nome: String) -> void:
+	var audio := _audio()
+	if audio != null:
+		audio.tocar(nome)
+
+
+func _som_arma(sufixo: String) -> String:
+	var id := String(_ez().item_equipado)
+	return ("machado_" if id in ["kit_machado",
+		"kit_machadinha"] else "espada_") + sufixo
+
+
 func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
 	rng.seed = 20261228
@@ -277,6 +294,9 @@ func _ready() -> void:
 	_aplicar_estado_persistente()
 	_criar_hud_real()
 	_aplicar_hora_visual()
+	var audio := _audio()
+	if audio != null:
+		audio.definir_zona("floresta", ciclo_hora)
 	combate_ativo = true
 	hud_furtivo.visible = true
 	hud_combate.visible = true
@@ -2567,6 +2587,8 @@ func _golpe_picareta() -> bool:
 	jogador["picareta_cd"] = 0.35 if forca == 2 else 0.55
 	_encarar_ref(melhor["pos"])
 	var def: Dictionary = ROCHA_DEF[melhor["tipo"]]
+	_som("mineracao_metal" if String(melhor["tipo"])
+		in ["cobre", "ferro"] else "mineracao_pedra")
 	var ganho := mini(forca, int(melhor["golpes"]))
 	melhor["golpes"] = int(melhor["golpes"]) - ganho
 	var recurso: String = def["recurso"]
@@ -2581,6 +2603,7 @@ func _golpe_picareta() -> bool:
 		recurso, int(jogador[recurso])])
 	if int(melhor["golpes"]) <= 0:
 		melhor["estado"] = "esgotado"
+		_som("coleta_pickup")
 		melhor["respawn_t"] = ROCHA_RESPAWN_S
 		rocha_flash_id = -1
 		_banner(str(def["nome"]) + " esgotado")
@@ -3536,6 +3559,19 @@ func _passo_referencia(delta: float, dir: Vector2,
 		referencia.set("move_direction",
 			Vector3(dir.x, 0, dir.y) * clampf(vel / 5.4, 0.0, 1.0))
 		referencia.set("is_running", ref_modo == "correndo")
+	var audio := _audio()
+	if audio != null and andado > 0.0:
+		var p2 := Vector2(referencia.position.x,
+			referencia.position.z)
+		var superficie := "grama"
+		if p2.distance_to(Vector2(COVIL.x, COVIL.z)) < 8.0 \
+				or p2.distance_to(Vector2(ACAMP.x,
+					ACAMP.z)) < 8.2:
+			superficie = "pedra"
+		elif _dist_trilha(p2) < 1.7:
+			superficie = "terra"
+		audio.registrar_movimento(andado, superficie,
+			ref_modo == "correndo", ref_modo == "agachado")
 	return andado
 
 
@@ -3926,6 +3962,9 @@ func _process(delta: float) -> void:
 		ciclo_dia += 1
 		_aplicar_estado_persistente()
 	_aplicar_hora_visual()
+	var audio := _audio()
+	if audio != null:
+		audio.definir_zona("floresta", ciclo_hora)
 	var dir := Vector2.ZERO
 	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
 		dir.y -= 1.0
@@ -5276,6 +5315,7 @@ func _ataque_espada() -> bool:
 		jogador["silencio_t"] = 0.8
 	_sair_furtivo("atacar")
 	jogador["espada_cd"] = float(COMB["espada_cooldown"])
+	_som(_som_arma("ar"))
 	ref_clip = ""
 	_ref_clip("ataque", 1.6)
 	var frente := _frente_ref()
@@ -5505,13 +5545,17 @@ func _aplicar_dano_alvo(tipo: String, ent: Dictionary, dano: float,
 		"lobo":
 			_dano_lobo(ent, fonte)
 		"cervo":
+			_som(_som_arma("alvo"))
 			_dano_cervo(ent)
 		"bandido":
+			_som(_som_arma("alvo"))
 			_dano_bandido(ent, bonus)
 	_atualizar_hud_combate()
 
 
 func _dano_lobo(w: Dictionary, fonte: String) -> void:
+	_som("lobo_derrota" if float(w["vida"]) <= 0.0
+		else "lobo_dano")
 	if float(w["vida"]) <= 0.0:
 		w["morto_t"] = 1.4
 		_clip_entidade("lobo", w, "morte", 0.5)
@@ -5553,6 +5597,7 @@ func _dano_cervo(c: Dictionary) -> void:
 		c["morto_t"] = 1.6
 		_clip_entidade("cervo", c, "morte", 0.5)
 		var def: Dictionary = COMB_CERVO[c["papel"]]
+		_som("coleta_pickup")
 		jogador["carne"] = int(jogador["carne"]) + int(def["carne"])
 		jogador["couro"] = int(jogador["couro"]) + int(def["couro"])
 		jogador["xp"] = int(jogador["xp"]) + int(def["xp"])
@@ -5625,6 +5670,8 @@ func _verificar_tomada() -> void:
 		if b["estado"] not in ["fugindo_derrotado", "fora"]:
 			return
 	acamp_estado = "CONQUISTADO"
+	_som("inventario_abrir")
+	_som("ui_confirmacao")
 	jogador["moedas"] = int(jogador["moedas"]) + 60
 	_comb_log("tomada do acampamento: HOSTIL -> CONQUISTADO; "
 		+ "bau +60 moedas contadas (sem economia "

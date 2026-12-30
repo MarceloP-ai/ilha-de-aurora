@@ -23,6 +23,9 @@ var _titulo: Label
 var _corpo: VBoxContainer
 var _modo := ""
 var _som_on := true
+var _volume_sfx := 0.85
+var _volume_ui := 0.85
+var _volume_ambience := 0.70
 var _vibracao_on := true
 var _texto_escala := 1.0
 var _reduzir_movimento := false
@@ -169,7 +172,19 @@ func get_estado_nome() -> String:
 	return "Céu limpo"
 
 
+func _audio() -> Node:
+	# Autoload AudioLume sem identificador global
+	# (auditorias --script nao carregam autoloads).
+	return get_node_or_null("/root/AudioLume")
+
+
 func play_sound(nome: String) -> void:
+	# Fase 4: eventos CC0 (audio_lume.gd) primeiro; os
+	# nomes antigos seguem no sintetizador (sound.gd).
+	var audio := _audio()
+	if audio != null and audio.tem_evento(nome):
+		audio.tocar(nome)
+		return
 	if _som != null and _som.has_method("play"):
 		_som.play(nome)
 
@@ -295,6 +310,7 @@ func _abrir(modo: String) -> void:
 	_painel.visible = true
 	_limpar_corpo()
 	if modo == "mochila":
+		play_sound("inventario_abrir")
 		_titulo.text = "Mochila do Nino"
 		_linha("Moedas: %d   Vida: %d   Energia: %d" % [
 			int(vila.zona_moedas), int(vila.zona_vida),
@@ -340,6 +356,21 @@ func _abrir(modo: String) -> void:
 				_som_on = not _som_on
 				_aplicar_settings()
 				_abrir("config"))
+		for vol in [["Volume efeitos", "_volume_sfx"],
+				["Volume interface", "_volume_ui"],
+				["Volume ambiente", "_volume_ambience"]]:
+			var chave_vol: String = vol[1]
+			_botao("%s: %d%%" % [vol[0],
+					int(round(float(get(chave_vol)) * 100.0))],
+				func() -> void:
+					var atual := float(get(chave_vol))
+					set(chave_vol, 0.0 if atual >= 0.99 else
+						0.25 if atual < 0.2 else
+						0.5 if atual < 0.45 else
+						0.75 if atual < 0.7 else 1.0)
+					_aplicar_settings()
+					play_sound("ui_confirmacao")
+					_abrir("config"))
 		_botao("Vibração: %s" % ("ligada" if _vibracao_on
 			else "desligada"),
 			func() -> void:
@@ -375,7 +406,10 @@ func _abrir(modo: String) -> void:
 			PacoteTermico.sombra_para(_perfil_termico),
 			PacoteTermico.sombra_dist_para(_perfil_termico)])
 		_botao("Guardar progresso", func() -> void:
-			_aviso("Progresso guardado." if save_game()
+			var guardado := save_game()
+			if guardado:
+				play_sound("ui_confirmacao")
+			_aviso("Progresso guardado." if guardado
 				else "Não consegui guardar."))
 		_botao("Carregar progresso", func() -> void:
 			_aviso("Progresso carregado." if load_game()
@@ -400,6 +434,7 @@ func _tocar_item(idx: int) -> void:
 				and int(vila.zona_inventario.get(id, 0)) > 0 \
 				and vila.get("kit") != null:
 			if vila.kit.equipar(id):
+				play_sound("ui_confirmacao")
 				_aviso("%s equipado." % String(
 					NOMES.get(id, id)))
 			_abrir("mochila")
@@ -419,6 +454,7 @@ func _tocar_item(idx: int) -> void:
 				vila.zona_energia + 25.0)
 			_selecionado = -1
 			vila._zona_atualizar_hud()
+			play_sound("ui_confirmacao")
 			_aviso("Comeu %s." % String(NOMES.get(id, id)))
 	else:
 		var tmp = _ordem_mochila[_selecionado]
@@ -442,6 +478,12 @@ func _carregar_settings() -> void:
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS_PATH) == OK:
 		_som_on = bool(cfg.get_value("hud", "som", true))
+		_volume_sfx = clampf(float(cfg.get_value(
+			"hud", "volume_sfx", 0.85)), 0.0, 1.0)
+		_volume_ui = clampf(float(cfg.get_value(
+			"hud", "volume_ui", 0.85)), 0.0, 1.0)
+		_volume_ambience = clampf(float(cfg.get_value(
+			"hud", "volume_ambience", 0.70)), 0.0, 1.0)
 		_vibracao_on = bool(cfg.get_value("hud", "vibracao", true))
 		_texto_escala = clampf(float(cfg.get_value(
 			"hud", "texto_escala", 1.0)), 1.0, 1.30)
@@ -531,6 +573,11 @@ func _aplicar_settings() -> void:
 	if _som != null:
 		_som.set_enabled(_som_on)
 		_som.set_vibration_enabled(_vibracao_on)
+	var audio := _audio()
+	if audio != null:
+		audio.set_enabled(_som_on)
+		audio.set_volumes(_volume_sfx, _volume_ui,
+			_volume_ambience)
 	if vila != null and vila.zona_jogador != null \
 			and vila.zona_jogador.has_method("set_reduzir_movimento"):
 		vila.zona_jogador.set_reduzir_movimento(_reduzir_movimento)
@@ -542,6 +589,9 @@ func _aplicar_settings() -> void:
 	var cfg := ConfigFile.new()
 	cfg.load(SETTINGS_PATH)
 	cfg.set_value("hud", "som", _som_on)
+	cfg.set_value("hud", "volume_sfx", _volume_sfx)
+	cfg.set_value("hud", "volume_ui", _volume_ui)
+	cfg.set_value("hud", "volume_ambience", _volume_ambience)
 	cfg.set_value("hud", "vibracao", _vibracao_on)
 	cfg.set_value("hud", "texto_escala", _texto_escala)
 	cfg.set_value("hud", "reduzir_movimento", _reduzir_movimento)

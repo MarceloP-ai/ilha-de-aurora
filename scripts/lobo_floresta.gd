@@ -343,12 +343,12 @@ func receber_dano(dano: float, fonte: String) -> bool:
 		_tocar("morte")
 		vila._zona_aviso(
 			"O lobo cai na relva e fica imóvel.")
-		vila.play_sound("empurrar")
+		vila.play_sound("lobo_derrota")
 		_aplicar_pos()
 		return true
 	_mudar_estado("dano")
 	_tocar("dano")
-	vila.play_sound("hit")
+	vila.play_sound("lobo_dano")
 	vila._zona_aviso("O lobo recua, ferido (%s)." % fonte)
 	_aplicar_pos()
 	return true

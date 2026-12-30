@@ -221,6 +221,17 @@ func _exit_tree() -> void:
 		(cache_glb[k] as Node).free()
 	cache_glb.clear()
 
+func _audio() -> Node:
+	# Autoload AudioLume (Fase 4) sem identificador global.
+	return get_node_or_null("/root/AudioLume")
+
+
+func _som_evento(nome: String, extra_db := 0.0) -> void:
+	var audio := _audio()
+	if audio != null:
+		audio.tocar(nome, extra_db)
+
+
 func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
 	auditando = "--fazenda" in OS.get_cmdline_user_args()
@@ -236,6 +247,9 @@ func _ready() -> void:
 		_reconstruir_visuais()
 	_definir_modo_construcao(false)
 	_atualizar_hud()
+	var audio := _audio()
+	if audio != null:
+		audio.definir_zona("fazenda", hora_dia)
 	etapa_carregamento.emit(0.95, "A pendurar a placa...")
 	carregamento_concluido.emit()
 	print("FAZENDA montada em %d ms (VM, nao S24); WASD/joystick andar, E interagir, U cortar lenha, B construir" % (Time.get_ticks_msec() - t0))
@@ -460,7 +474,13 @@ func colocar(peca: String, celula: Vector2i, rot: int,
 		animacoes.append({"id": dados["id"], "t": 0.0, "dur": 0.45})
 		_poeira(posicao_peca(peca, celula, rot) +
 			Vector3(0, 0.25, 0), Color(0.82, 0.72, 0.55, 0.85))
-		_tocar_som("pedra" if custo[1] > custo[0] else "madeira")
+		if peca == "parede_porta":
+			_som_evento("porta_abrir")
+		elif peca == "porteira":
+			_som_evento("porteira")
+		else:
+			_tocar_som("pedra" if custo[1] > custo[0]
+				else "madeira")
 	if registrar:
 		historico.append({"acao": "colocar", "dados": _serial(dados)})
 	if jogador and jogador.has_method("play_place") and feedback_ativo:
@@ -1130,12 +1150,26 @@ func _gerar_sons() -> void:
 		tocadores.append(tocador)
 
 func _tocar_som(nome: String) -> void:
+	# Fase 4: madeira/pedra/demolir sao os eventos CC0
+	# bloco_madeira/bloco_pedra; "invalido" fica no
+	# sintetizador legado (sem evento equivalente).
+	ultimo_som = nome
+	match nome:
+		"madeira":
+			_som_evento("bloco_madeira")
+			return
+		"pedra":
+			_som_evento("bloco_pedra")
+			return
+		"demolir":
+			_som_evento("bloco_pedra", -3.0)
+			return
 	if sons.is_empty():
 		_gerar_sons()
-	ultimo_som = nome
 	for tocador in tocadores:
 		if not tocador.playing:
 			tocador.stream = sons[nome]["stream"]
+			tocador.bus = "SFX"
 			tocador.play()
 			return
 
@@ -1152,6 +1186,9 @@ func _process(delta: float) -> void:
 			dia += 1
 			_virar_dia()
 		_aplicar_horario_visual()
+		var audio := _audio()
+		if audio != null:
+			audio.definir_zona("fazenda", hora_dia)
 		_autosave_t += delta
 		if _autosave_t >= 60.0:
 			_autosave_t = 0.0
@@ -2154,6 +2191,17 @@ func _physics_process(delta: float) -> void:
 	jogador.position.y = lerpf(jogador.position.y,
 		_altura_chao(jogador.position), 0.35)
 	var andando := vel.length() > 0.1
+	var audio := _audio()
+	if audio != null and andando:
+		var chao := peca_na_celula(_celula_jogador(), "chao")
+		var superficie := "grama"
+		if not chao.is_empty():
+			if String(chao["peca"]) == "fundacao_piso_pedra":
+				superficie = "pedra"
+			elif String(chao["peca"]) != "":
+				superficie = "terra"
+		audio.registrar_movimento(
+			vel.length() * delta, superficie, quer_correr)
 	jogador.set("move_direction",
 		Vector3(vel.x, 0, vel.z).normalized() * clampf(vel.length() / 5.4, 0.0, 1.0)
 		if andando else Vector3.ZERO)
@@ -2515,6 +2563,7 @@ func plantar(celula: Vector2i, cultura: String) -> Dictionary:
 		return r
 	plantacoes[chave] = {"cultura": cultura, "estagio": 1,
 		"regado_dia": -1}
+	_som_evento("passos_terra", -6.0)
 	_poeira(centro(celula) + Vector3(0, 0.3, 0), Color(0.45, 0.65, 0.30, 0.9), 10)
 	_gravar()
 	_atualizar_hud()
@@ -2538,6 +2587,7 @@ func regar(alvo: Dictionary) -> Dictionary:
 		_reconstruir_visuais()
 	pl["regado_dia"] = dia
 	plantacoes[chave] = pl
+	_som_evento("agua_regador")
 	energia = maxi(0, energia - 2)
 	_poeira(centro(celula) + Vector3(0, 0.4, 0), Color(0.35, 0.55, 0.85, 0.9), 12)
 	_gravar()
@@ -2562,6 +2612,8 @@ func colher(alvo: Dictionary) -> Dictionary:
 		_reconstruir_visuais()
 	_somar_item(cultura, 3)
 	_somar_item("semente", 1)
+	_som_evento("colheita")
+	_som_evento("coleta_pickup")
 	if jogador.has_method("play_pickup"):
 		jogador.play_pickup()
 	_gravar()
@@ -2631,7 +2683,7 @@ func cortar_lenha() -> Dictionary:
 	_somar_item("madeira", 2)
 	energia = maxi(0, energia - 3)
 	_poeira(melhor["pos"] + Vector3(0, 1.2, 0), Color(0.62, 0.45, 0.28, 0.9), 10)
-	_tocar_som("madeira")
+	_som_evento("machado_alvo")
 	var caiu := int(melhor["golpes"]) <= 0
 	if caiu:
 		(melhor["no"] as Node3D).visible = false
@@ -2656,6 +2708,7 @@ func coletar_inicial(r: Dictionary) -> Dictionary:
 		_somar_item("pedra", 6)
 	if jogador.has_method("play_pickup"):
 		jogador.play_pickup()
+	_som_evento("coleta_pickup")
 	_gravar()
 	_atualizar_hud()
 	return {"ok": true, "acao": "coletar",
@@ -2942,6 +2995,7 @@ func depositar(p: Dictionary, item: String, qtd: int) -> Dictionary:
 			conteudo.size() >= BAU_CAPACIDADE_PILHAS:
 		return {"ok": false, "motivo": "bau cheio (12 pilhas)"}
 	_somar_item(item, -qtd)
+	_som_evento("coleta_pickup")
 	conteudo[item] = int(conteudo.get(item, 0)) + qtd
 	_gravar()
 	_atualizar_hud()
@@ -2959,6 +3013,7 @@ func retirar(p: Dictionary, item: String, qtd: int) -> Dictionary:
 	if conteudo[item] <= 0:
 		conteudo.erase(item)
 	_somar_item(item, qtd)
+	_som_evento("coleta_pickup")
 	_gravar()
 	_atualizar_hud()
 	if painel_aberto == "bau":
@@ -2983,7 +3038,9 @@ func fabricar(estacao: String, receita_id: String) -> Dictionary:
 			fumaca_forja_intensidade = 1.0
 		_poeira(jogador.position + Vector3(0, 1.2, 0),
 			Color(1.0, 0.72, 0.35, 0.9), 10)
-		_tocar_som("pedra" if estacao == "forja" else "madeira")
+		_som_evento("mineracao_metal" if estacao == "forja"
+			else "bloco_madeira")
+		_som_evento("ui_confirmacao")
 		_gravar()
 		_atualizar_hud()
 		if painel_aberto == estacao:
@@ -3161,7 +3218,9 @@ func _abrir_painel(tipo: String, alvo: Dictionary) -> void:
 	if tipo == "bau":
 		bau_aberto_id = int(alvo["id"])
 		tampa_alvo = deg_to_rad(-104.0)
-		_tocar_som("madeira")
+		_som_evento("inventario_abrir")
+	else:
+		_som_evento("ui_clique")
 	_montar_painel()
 	_atualizar_prompt()
 

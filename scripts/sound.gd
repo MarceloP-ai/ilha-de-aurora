@@ -1,6 +1,7 @@
 extends Node
-## Som — Ilha de Aurora (nativo, sem plugin nem ficheiros).
-## Não há sons de nenhum pacote: cada efeito é um AudioStreamWAV
+## Som — Ilha de Aurora (sintetizador legado; Fase 4 os
+## eventos CC0 vivem em audio_lume.gd e estes tons ficam
+## p/ os nomes antigos). Cada efeito aqui é um AudioStreamWAV
 ## gerado aqui em código (seno com decaimento, 22050 Hz, 16 bits),
 ## por isso o som pesa 0 KB no zip e não copia nada de outro jogo.
 ## O interruptor "Som" das Configurações (main.gd) liga/desliga
@@ -41,10 +42,12 @@ func _ready() -> void:
 	_rain_player.name = "SomChuva"
 	_rain_player.stream = _make_rain_loop()
 	_rain_player.volume_db = -60.0
+	_rain_player.bus = "Ambience"
 	add_child(_rain_player)
 	for i in 6:
 		var p := AudioStreamPlayer.new()
 		p.name = "SomPlayer%d" % i
+		p.bus = "SFX"
 		add_child(p)
 		_players.append(p)
 
