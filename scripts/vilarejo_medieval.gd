@@ -369,7 +369,9 @@ var zona_inventario := {"pao": 0, "maca": 0, "fruta": 0,
 	"kit_machadinha": 0, "kit_pa": 0, "kit_escudo": 0,
 	# Recursos da floresta (Fase 1): rochas/veios + caca.
 	"pedra_comum": 0, "carvao": 0, "cobre": 0, "ferro": 0,
-	"carne_cervo": 0, "couro": 0}
+	"carne_cervo": 0, "couro": 0,
+	# Mina (Fase 2): recompensa do boss + ouro/ambar.
+	"kit_picareta_lendaria": 0, "ouro": 0, "ambar": 0}
 # Item do kit equipado (opcional no save v4, "" = treino).
 var zona_item_equipado := ""
 # Escudo do kit equipado (opcional no save v4) e bloqueio
@@ -27072,7 +27074,7 @@ func _pesca_auditar() -> void:
 		and zona_pesca_nivel == 1 and zona_pesca_xp == 0 \
 		and int(zona_inventario.get("vara_pesca", -1)) == 0 \
 		and int(zona_inventario.get("pao", 0)) == 2 \
-		and sis_aud._ordem_mochila.size() == 30 \
+		and sis_aud._ordem_mochila.size() == 33 \
 		and int(zona_inventario.get("pedra_comum", -1)) == 0 \
 		and "peixe_truta" in sis_aud._ordem_mochila
 	sis_aud._aplicar_estado(estado_aud)
@@ -27125,7 +27127,7 @@ func _pesca_auditar() -> void:
 		"5 espécies corpo escalonado+textura procedural+cauda/peitorais em pivô: "
 		+ detalhe_modelo)
 	_check("pesca_save_migracao", migracao_ok and roundtrip_ok,
-		"save antigo sem pesca -> Nv.1/0 XP, inventário novo a zero, ordem 7->30 itens (pesca+kit+floresta), roundtrip Nv.4/truta 1,25 kg")
+		"save antigo sem pesca -> Nv.1/0 XP, inventário novo a zero, ordem 7->33 itens (pesca+kit+floresta+mina), roundtrip Nv.4/truta 1,25 kg")
 	_zona_reiniciar_estado()
 	zona_hud.visible = false
 
