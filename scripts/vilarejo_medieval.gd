@@ -134,6 +134,8 @@ var arvores_registro: Array = []
 var arvores_multimesh_info := {}
 var ambiente: Environment
 var ceu_mat: ProceduralSkyMaterial
+var ceu_shader_mat: ShaderMaterial
+var _ceu_tempo_aplicado := -1.0
 var cam: Camera3D
 var luzes_noite: Array = []
 var luzes_noite_alcance_base: Array = []
@@ -4345,8 +4347,16 @@ func _ambiente_e_luz() -> void:
 	ceu_mat.sky_horizon_color = Color(0.78, 0.88, 0.94)
 	ceu_mat.ground_bottom_color = Color(0.24, 0.34, 0.26)
 	ceu_mat.ground_horizon_color = Color(0.70, 0.80, 0.82)
+	# SkyBox v3 aprovado (2026-12-29): shader diorama sem
+	# textura; ceu_mat fica só como detentor da paleta que o
+	# ciclo interpola, uniformes derivados dos mesmos fatores.
+	ceu_shader_mat = ShaderMaterial.new()
+	ceu_shader_mat.shader = load(
+			"res://shaders/skybox_vilarejo.gdshader")
 	var ceu := Sky.new()
-	ceu.sky_material = ceu_mat
+	ceu.sky_material = ceu_shader_mat
+	ceu.radiance_size = Sky.RADIANCE_SIZE_64
+	ceu.process_mode = Sky.PROCESS_MODE_INCREMENTAL
 	ambiente = Environment.new()
 	ambiente.background_mode = Environment.BG_SKY
 	ambiente.sky = ceu
@@ -4359,6 +4369,12 @@ func _ambiente_e_luz() -> void:
 	ambiente.adjustment_saturation = 1.10
 	ambiente.tonemap_mode = Environment.TONE_MAPPER_AGX
 	_nevoa_aplicar(0.0, 0.0)
+	if not get_viewport().size_changed.is_connected(
+			_ceu_aplicar_resolucao):
+		get_viewport().size_changed.connect(
+				_ceu_aplicar_resolucao)
+	_ceu_aplicar_resolucao()
+	_ceu_aplicar_uniformes(0.0, 0.0)
 	var mundo := WorldEnvironment.new()
 	mundo.environment = ambiente
 	add_child(mundo)
@@ -6121,6 +6137,12 @@ func _animacoes_atualizar(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	tempo_anim += delta
+	# Deriva das nuvens do SkyBox a 2 Hz (sem TIME no shader).
+	if ceu_shader_mat != null:
+		var t_ceu := floorf(tempo_anim * 2.0) * 0.5
+		if t_ceu != _ceu_tempo_aplicado:
+			_ceu_tempo_aplicado = t_ceu
+			ceu_shader_mat.set_shader_parameter("tempo", t_ceu)
 	if roda_moinho != null:
 		roda_moinho.rotation.z -= delta * (0.42 + 0.28 * _anim_rajada(2.1))
 	for dados in aldeoes:
@@ -28281,6 +28303,60 @@ func vibrate(ms: int = 60) -> void:
 		sistemas.vibrate(ms)
 
 
+func _ceu_aplicar_resolucao() -> void:
+	if ceu_shader_mat == null:
+		return
+	var tam := get_viewport().get_visible_rect().size
+	if tam.x < 1.0 or tam.y < 1.0:
+		return
+	ceu_shader_mat.set_shader_parameter("inv_resolucao",
+			Vector2(1.0 / tam.x, 1.0 / tam.y))
+	ceu_shader_mat.set_shader_parameter("aspeto", tam.x / tam.y)
+
+
+func _ceu_aplicar_uniformes(f: float, quente: float) -> void:
+	# Uniformes do SkyBox v3 derivados dos mesmos fatores e
+	# cores que o ciclo acabou de interpolar (receita da
+	# prévia aprovada). nublado fica 0: vilarejo sem clima.
+	if ceu_shader_mat == null or ceu_mat == null \
+			or ambiente == null:
+		return
+	var h := fmod(ciclo_hora, 24.0)
+	var topo := ceu_mat.sky_top_color
+	var horizonte := ceu_mat.sky_horizon_color
+	ceu_shader_mat.set_shader_parameter("cor_topo", topo)
+	ceu_shader_mat.set_shader_parameter("cor_meio",
+			topo.lerp(horizonte, 0.55))
+	ceu_shader_mat.set_shader_parameter("cor_horizonte",
+			horizonte)
+	ceu_shader_mat.set_shader_parameter("cor_chao",
+			ceu_mat.ground_horizon_color.lerp(
+			ceu_mat.ground_bottom_color, 0.55))
+	ceu_shader_mat.set_shader_parameter("cor_nevoa",
+			ambiente.fog_light_color)
+	ceu_shader_mat.set_shader_parameter("cor_sol",
+			Color(1.0, 0.86, 0.56).lerp(
+			Color(1.0, 0.50, 0.24), quente))
+	ceu_shader_mat.set_shader_parameter("fator_noite", f)
+	ceu_shader_mat.set_shader_parameter("fator_quente", quente)
+	ceu_shader_mat.set_shader_parameter("nublado", 0.0)
+	ceu_shader_mat.set_shader_parameter("cobertura_nuvem",
+			lerpf(0.48, 0.22, f))
+	var t_sol := clampf((h - 6.0) / 12.0, 0.0, 1.0)
+	ceu_shader_mat.set_shader_parameter("pos_sol", Vector2(
+			lerpf(0.21, 0.12, t_sol),
+			0.09 + t_sol * t_sol * 0.15))
+	ceu_shader_mat.set_shader_parameter("sol_visivel",
+			clampf(1.0 - f * 1.7, 0.0, 1.0)
+			* clampf((18.9 - h) / 0.9, 0.0, 1.0))
+	var t_lua := clampf((h - 18.0) / 12.0, 0.0, 1.0)
+	ceu_shader_mat.set_shader_parameter("pos_lua", Vector2(
+			lerpf(0.74, 0.88, t_lua),
+			0.17 - sin(t_lua * PI) * 0.07))
+	ceu_shader_mat.set_shader_parameter("lua_visivel",
+			smoothstep(0.15, 0.65, f))
+
+
 func _ciclo_fator_noite() -> float:
 	var h := fmod(ciclo_hora, 24.0)
 	if h >= 18.6 or h < 5.8:
@@ -28404,6 +28480,7 @@ func _ciclo_aplicar_visual() -> void:
 		mat_nuvem.albedo_color = Color(0.97, 0.99, 1.0, 0.82) \
 			.lerp(Color(0.16, 0.22, 0.36, 0.82), f) \
 			.srgb_to_linear()
+	_ceu_aplicar_uniformes(f, quente)
 	_rui_aplicar_ambiente()
 
 
@@ -28493,6 +28570,7 @@ func _definir_noite(noite: bool) -> void:
 		_tab_aplicar_estado(tab_estado_visual)
 	if fer_no != null:
 		_fer_aplicar_estado(fer_estado_visual)
+	_ceu_aplicar_uniformes(1.0 if noite else 0.0, 0.0)
 	_rui_aplicar_ambiente()
 
 

@@ -727,3 +727,28 @@ interior; segurar Bloquear e receber a investida do lobo
 de frente (escudo recua e volta, pouca vida perdida);
 andar/correr com item na mao e mirar o arco; FPS/termal
 na praca e fora do portao.
+
+## SkyBox do vilarejo (2026-12-29)
+
+Integrado por ordem expressa do Marcelo apos previa aprovada
+v3 (~9,2/10): `shaders/skybox_vilarejo.gdshader`, shader
+diorama sem textura (gradiente de maquete, nuvens toy em
+2 camadas com deriva lenta a 2 Hz, colinas distantes nas
+bordas, sol toy com halo/raios curtos coerente com a luz,
+lua crescente e estrelas so com noite fechada, horizonte
+fundido na cor da nevoa). `ceu_mat` (ProceduralSkyMaterial)
+fica so como detentor da paleta que o ciclo interpola;
+uniformes derivados dos mesmos fatores em
+`_ceu_aplicar_uniformes(f, quente)`, chamado no fim de
+`_ciclo_aplicar_visual()` e de `_definir_noite()`;
+`inv_resolucao`/`aspeto` no arranque e no resize. Sky com
+radiance 64 + incremental; ambiente continua
+AMBIENT_SOURCE_COLOR; fog/luz/horarios intactos; uniforme
+`nublado` fixo em 0 (vilarejo sem sistema de clima, nada
+inventado); sem chave nova de save. Capturas locais
+358-skybox-panoramica-dia/entardecer/noite e
+359-skybox-jogo-dia/entardecer/noite: panoramica draw calls
+365/365/367 identicos a previa aprovada (+0). Regressao
+VM/Xvfb 1280x720: `--rapido` 147/147. VM/Xvfb nao e prova
+no S24: confirmar FRAGCOORD e custo no Mobile do aparelho;
+sem ZIP/APK nesta etapa.
