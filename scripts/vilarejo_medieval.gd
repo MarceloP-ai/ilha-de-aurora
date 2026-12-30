@@ -78,6 +78,7 @@ const Lobo := preload("res://scripts/lobo_floresta.gd")  # Lobo: inimigo inicial
 const KitArmas := preload("res://scripts/kit_armas.gd")  # Kit armas/ferramentas (2026-12-28)
 const CorvoPet := preload("res://scripts/corvo_pet.gd")  # Corvo pet conquistavel (2026-12-30): regra + zonas
 const Ovelhas := preload("res://scripts/ovelhas.gd")  # Ovelhas (2026-12-30): seguindo atravessa o vilarejo
+const CameraContexto := preload("res://scripts/camera_contexto.gd")  # Camera por contexto (2026-12-30)
 
 # NPCs voltam um a um. O código/dados antigos dos demais ficam
 # dormentes e guardados por NPCS_ATIVOS=false; só Rui (nº 1),
@@ -548,6 +549,7 @@ var zona_ataque_lado := 1.0
 var zona_esquiva_recarga := 0.0
 var zona_interacao_anel: MeshInstance3D
 var zona_camera_alvo := Vector3.ZERO
+var zona_camera_contexto := "aberto"  # camera_contexto.gd
 var zona_combo := 0
 var noite_atual := false
 # Praça central: listas fundidas por destino + água animada.
@@ -22992,6 +22994,42 @@ func _zona_posicao_livre(p: Vector2) -> bool:
 	return true
 
 
+func _camera_contexto_atual() -> String:
+	# Câmera por contexto (2026-12-30): reusa a deteção de
+	# interior que já escondia tetos (cat/tab/fer_dentro +
+	# nível); fora de qualquer interior é "aberto" (15,2).
+	if cat_dentro:
+		if cat_nivel == "cripta":
+			return "catedral_cripta"
+		if cat_nivel == "galeria":
+			return "catedral_galeria"
+		return "catedral"
+	if tab_dentro:
+		if tab_nivel == "adega":
+			return "taberna_adega"
+		if tab_nivel == "superior":
+			return "taberna_superior"
+		return "taberna"
+	if fer_dentro:
+		return "forja_superior" if fer_nivel == "superior" \
+			else "forja"
+	return "aberto"
+
+
+func _camera_foto_ativa() -> bool:
+	# Modo foto manda na câmera: o contexto não mexe no size
+	# enquanto ele estiver ativo (a árvore também pausa; a
+	# guarda explícita mantém a regra se isso mudar). Ao
+	# sair, o modo foto restaura o size de entrada e o passo
+	# retoma daí para o alvo do contexto.
+	return sistemas != null and sistemas.modo_foto_ativo()
+
+
+func _camera_reduzir_movimento() -> bool:
+	return sistemas != null \
+		and bool(sistemas.get("_reduzir_movimento"))
+
+
 func _zona_mover(delta: float) -> void:
 	if zona_jogador == null:
 		return
@@ -23139,15 +23177,15 @@ func _zona_mover(delta: float) -> void:
 		zona_camera_alvo = zona_camera_alvo.lerp(alvo,
 			minf(1.0, delta * 5.5))
 		cam.position = zona_camera_alvo + Vector3(17, 16, 17)
-		var tamanho_cam := 15.2
-		if cat_nivel == "cripta":
-			tamanho_cam = 13.4
-		elif tab_nivel == "adega":
-			tamanho_cam = 12.8
-		elif cat_dentro or tab_dentro or fer_dentro:
-			tamanho_cam = 13.6 if fer_dentro else \
-				(13.8 if tab_dentro else 14.4)
-		cam.size = lerpf(cam.size, tamanho_cam, minf(1.0, delta * 4.0))
+		# Câmera por contexto: aberto 15,2; interiores
+		# ~10,4–11,6 com ease-out lento, sem corte
+		# (camera_contexto.gd). Modo foto congela o size.
+		zona_camera_contexto = _camera_contexto_atual()
+		if not _camera_foto_ativa():
+			cam.size = CameraContexto.passo(cam.size,
+				CameraContexto.tamanho_alvo(
+					zona_camera_contexto),
+				delta, _camera_reduzir_movimento())
 		cam.look_at(zona_camera_alvo, Vector3.UP)
 
 
@@ -30478,7 +30516,7 @@ func _ready() -> void:
 	for a in ["--auditar", "--capturar", "--rapido", "--rui-noite",
 			"--animacoes", "--vitrais", "--sinos", "--varredura", "--dono-taberna",
 			"--fonte", "--praca", "--casas", "--exterior", "--pesca", "--peixes", "--dono-mercado",
-		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico", "--dialogo-treino", "--banner", "--treino", "--hud", "--moinho-agua", "--guarda", "--mercador-viajante", "--corvo", "--corvo-pet", "--ovelhas", "--otimizacao", "--cidadaos", "--ajustes-finos", "--lobo", "--kit-armas", "--escudo-empunhadura",
+		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico", "--dialogo-treino", "--banner", "--treino", "--hud", "--moinho-agua", "--guarda", "--mercador-viajante", "--corvo", "--corvo-pet", "--ovelhas", "--otimizacao", "--cidadaos", "--ajustes-finos", "--lobo", "--kit-armas", "--escudo-empunhadura", "--camera-contexto",
 			"--animacoes-kit"]:
 		if a in args:
 			auditoria = true
@@ -30661,6 +30699,9 @@ func _ready() -> void:
 		return
 	if "--integracao" in OS.get_cmdline_user_args():
 		await _auditoria_integracao()
+		return
+	if "--camera-contexto" in OS.get_cmdline_user_args():
+		await _auditoria_camera_contexto()
 		return
 	if modo_jogo or "--jogar" in OS.get_cmdline_user_args():
 		zona_hud.visible = true
@@ -33921,5 +33962,144 @@ func _auditoria_ovelhas() -> void:
 	_ovelhas_criar()
 	_ovelhas_auditando = false
 	print("OVELHAS VILAREJO checks=5 falhas=", contagem[0],
+		" (VM/Xvfb, nao S24)")
+	get_tree().quit(1 if contagem[0] > 0 else 0)
+
+
+
+# ------------------------------------------------ camera contexto --
+func _auditoria_camera_contexto() -> void:
+	# VM/Xvfb, nao S24: aberto mantem 15,2; interiores
+	# aproximam ~10,4-11,6 com ease-out lento medido; sair
+	# restaura 15,2 exato. Capturas antes/depois no mesmo
+	# enquadramento de jogo (alvo Nino + 17/16/17): "antes"
+	# usa o size anterior a esta mudanca (aberto 15,2,
+	# catedral 14,4), "depois" o size assentado do contexto.
+	# Os checks gerais de _auditar() ja correram no _ready.
+	var contagem := [0]  # [falhas] (lambda captura)
+	for c in checks:
+		if not bool(c["ok"]):
+			contagem[0] += 1
+	var ok := func(nome: String, cond: bool,
+			detalhe: String) -> void:
+		if not cond:
+			contagem[0] += 1
+		print(("OK  " if cond else "FALHA  "), nome, " | ",
+			detalhe)
+	_definir_noite(false)
+	zona_hud.visible = true
+	_zona_reiniciar_estado()
+	# --- aberto: praca, contexto e size intactos ---
+	_zona_teleportar(Vector2(0, 9.0), Vector2(0.4, 1))
+	for i in 10:
+		_cat_atualizar_visual(0.20)
+		_tab_atualizar_visual(0.20)
+		_fer_atualizar_visual(0.20)
+	var ctx_aberto := _camera_contexto_atual()
+	var alvo_aberto := zona_jogador.position + Vector3(0, 0.9, 0)
+	await _capturar("camera-contexto-vilarejo-aberto-antes.png",
+		alvo_aberto + Vector3(17, 16, 17), alvo_aberto, 15.2)
+	cam.size = 15.2
+	for i in 180:
+		cam.size = CameraContexto.passo(cam.size,
+			CameraContexto.tamanho_alvo(ctx_aberto), 1.0 / 60.0)
+	await _capturar("camera-contexto-vilarejo-aberto-depois.png",
+		alvo_aberto + Vector3(17, 16, 17), alvo_aberto, cam.size)
+	ok.call("camera_aberto_15_2",
+		ctx_aberto == "aberto" and absf(cam.size - 15.2) < 0.001,
+		"contexto=%s size=%.2f" % [ctx_aberto, cam.size])
+	# --- catedral: antes 14,4 -> depois 11,6 medido ---
+	_cat_teleportar_local(Vector2(0, 3.40), "terreo")
+	for i in 10:
+		_cat_atualizar_visual(0.20)
+	var ctx_cat := _camera_contexto_atual()
+	var alvo_cat := zona_jogador.position + Vector3(0, 0.9, 0)
+	await _capturar("camera-contexto-catedral-antes.png",
+		alvo_cat + Vector3(17, 16, 17), alvo_cat, 14.4)
+	var med_cat := CameraContexto.medir_transicao(14.4,
+		CameraContexto.tamanho_alvo(ctx_cat))
+	cam.size = float(med_cat["final"])
+	await _capturar("camera-contexto-catedral-depois.png",
+		alvo_cat + Vector3(17, 16, 17), alvo_cat, cam.size)
+	ok.call("camera_catedral_aproxima",
+		ctx_cat == "catedral" and absf(cam.size - 11.6) < 0.001
+			and bool(med_cat["monotono"])
+			and float(med_cat["t90"]) > 1.0
+			and float(med_cat["t90"]) < 2.5
+			and float(med_cat["max_passo"]) < 0.10,
+		"contexto=%s 14.4->%.2f t90=%.2fs max_passo=%.3f"
+			% [ctx_cat, cam.size, float(med_cat["t90"]),
+				float(med_cat["max_passo"])])
+	# --- restantes interiores: contexto -> alvo na faixa ---
+	var casos: Array = []
+	_cat_teleportar_local(Vector2(0, -3.80), "cripta")
+	for i in 10:
+		_cat_atualizar_visual(0.20)
+	casos.append(["cripta", _camera_contexto_atual(),
+		"catedral_cripta", 10.6])
+	_tab_teleportar_local(Vector2(-0.75, -1.35), "terreo")
+	for i in 10:
+		_tab_atualizar_visual(0.20)
+	casos.append(["taberna", _camera_contexto_atual(),
+		"taberna", 11.0])
+	_tab_teleportar_local(Vector2(0.40, 0.25), "adega")
+	for i in 10:
+		_tab_atualizar_visual(0.20)
+	casos.append(["adega", _camera_contexto_atual(),
+		"taberna_adega", 10.4])
+	# _fer_teleportar_local nao passa por _zona_teleportar
+	# (que repoe cat/tab_nivel fora dos precintos): sair
+	# primeiro p/ o tab_nivel=adega nao ficar stale, como
+	# aconteceria a andar da taberna ate a forja.
+	_zona_teleportar(Vector2(0, 9.0), Vector2(0.4, 1))
+	_fer_teleportar_local(Vector2(-0.78, -0.35), "terreo")
+	for i in 10:
+		_cat_atualizar_visual(0.20)
+		_tab_atualizar_visual(0.20)
+		_fer_atualizar_visual(0.20)
+	casos.append(["forja", _camera_contexto_atual(),
+		"forja", 10.8])
+	for caso in casos:
+		var alvo_caso := CameraContexto.tamanho_alvo(
+			String(caso[1]))
+		ok.call("camera_" + String(caso[0]),
+			String(caso[1]) == String(caso[2])
+				and alvo_caso == float(caso[3])
+				and alvo_caso >= 10.0 and alvo_caso <= 12.0,
+			"contexto=%s alvo=%.2f" % [String(caso[1]),
+				alvo_caso])
+	# --- sair restaura 15,2 exato, sem corte ---
+	_zona_teleportar(Vector2(0, 9.0), Vector2(0.4, 1))
+	for i in 10:
+		_cat_atualizar_visual(0.20)
+		_tab_atualizar_visual(0.20)
+		_fer_atualizar_visual(0.20)
+	var med_sair := CameraContexto.medir_transicao(10.8,
+		CameraContexto.tamanho_alvo(_camera_contexto_atual()))
+	ok.call("camera_sair_restaura",
+		_camera_contexto_atual() == "aberto"
+			and float(med_sair["final"]) == 15.2
+			and bool(med_sair["monotono"])
+			and float(med_sair["max_passo"]) < 0.10,
+		"10.8->%.2f t90=%.2fs max_passo=%.3f"
+			% [float(med_sair["final"]),
+				float(med_sair["t90"]),
+				float(med_sair["max_passo"])])
+	# --- modulo puro: futuro registado nao aproxima;
+	# delta 0 congela (modo foto/captura); reduzir
+	# movimento encurta sem saltar ---
+	ok.call("camera_modulo_puro",
+		CameraContexto.tamanho_alvo("cemiterio") == 15.2
+			and CameraContexto.CONTEXTOS_FUTUROS.has(
+				"cemiterio")
+			and CameraContexto.passo(11.0, 15.2, 0.0) == 11.0
+			and float(CameraContexto.medir_transicao(
+				15.2, 11.0, true)["t90"]) < 0.8
+			and float(CameraContexto.medir_transicao(
+				15.2, 11.0, true)["max_passo"]) < 0.40,
+		"cemiterio futuro=%.1f registado, delta0 congela"
+			% CameraContexto.tamanho_alvo("cemiterio"))
+	print("CAMERA CONTEXTO VILAREJO checks_gerais=",
+		checks.size(), " falhas=", contagem[0],
 		" (VM/Xvfb, nao S24)")
 	get_tree().quit(1 if contagem[0] > 0 else 0)

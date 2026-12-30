@@ -59,6 +59,7 @@ extends Node3D
 const FontesLume := preload("res://ui/fontes_lume.gd")
 const CorvoPet := preload("res://scripts/corvo_pet.gd")  # corvo pet (2026-12-30)
 const Ovelhas := preload("res://scripts/ovelhas.gd")  # ovelhas (2026-12-30)
+const CameraContexto := preload("res://scripts/camera_contexto.gd")  # camera por contexto (2026-12-30)
 
 signal etapa_carregamento(fracao: float, texto: String)
 signal carregamento_concluido
@@ -158,6 +159,7 @@ var rolagem_catalogo: ScrollContainer
 var pinca_dist := 0.0
 var cam_alvo := Vector3(0, 0.6, -0.5)
 var cam_desloc := Vector3(17, 16, 17)  # mesma direcao vilarejo/mina
+var camera_contexto := "aberto"  # camera_contexto.gd
 # feedback
 var animacoes: Array = []  # {id, t, dur}
 var poeiras_geradas := 0
@@ -240,7 +242,8 @@ func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
 	auditando = "--fazenda" in OS.get_cmdline_user_args() \
 		or "--corvo-pet" in OS.get_cmdline_user_args() \
-		or "--ovelhas" in OS.get_cmdline_user_args()
+		or "--ovelhas" in OS.get_cmdline_user_args() \
+		or "--camera-contexto" in OS.get_cmdline_user_args()
 	_ez().carregar_do_save()
 	etapa_carregamento.emit(0.35, "A abrir o lote...")
 	await get_tree().process_frame
@@ -261,7 +264,10 @@ func _ready() -> void:
 	etapa_carregamento.emit(0.95, "A pendurar a placa...")
 	carregamento_concluido.emit()
 	print("FAZENDA montada em %d ms (VM, nao S24); WASD/joystick andar, E interagir, U cortar lenha, B construir" % (Time.get_ticks_msec() - t0))
-	if "--ovelhas" in OS.get_cmdline_user_args():
+	if "--camera-contexto" in OS.get_cmdline_user_args():
+		await _auditoria_fazenda()
+		await _auditoria_camera_contexto()
+	elif "--ovelhas" in OS.get_cmdline_user_args():
 		await _auditoria_ovelhas()
 	elif "--corvo-pet" in OS.get_cmdline_user_args():
 		await _auditoria_corvo_pet()
@@ -1225,6 +1231,8 @@ func _process(delta: float) -> void:
 			_atualizar_prompt()
 	if cam and jogador and not modo_construcao:
 		cam_alvo = cam_alvo.lerp(jogador.position + Vector3(0, 0.9, 0), minf(1.0, delta * 5.5))
+		if not auditando:
+			_camera_contexto_passo(delta)
 		_aplicar_camera()
 	if _sombra_blob and jogador:
 		_sombra_blob.position = jogador.position + Vector3(0, 0.04, 0)
@@ -1672,6 +1680,27 @@ func _aplicar_camera() -> void:
 	cam.position = cam_alvo + cam_desloc
 	cam.look_at(cam_alvo, Vector3.UP)
 
+
+func _camera_contexto_atual() -> String:
+	# Interior da casa construida = mesma deteccao do
+	# telhado que some (celulas_internas); lote aberto 15,2.
+	if jogador != null:
+		dentro_de_casa = celulas_internas.has(
+			_celula_jogador())
+	return "casa_construida" if dentro_de_casa else "aberto"
+
+
+func _camera_contexto_passo(delta: float) -> void:
+	# No modo construcao quem manda no size e o jogador
+	# (pinca 11-30 m): o contexto nao mexe. Fora dele,
+	# aproxima/restaura com ease-out lento, sem corte —
+	# incluindo o regresso do zoom da construcao.
+	if cam == null or modo_construcao:
+		return
+	camera_contexto = _camera_contexto_atual()
+	cam.size = CameraContexto.passo(cam.size,
+		CameraContexto.tamanho_alvo(camera_contexto), delta)
+
 func _botao_hud(texto: String, ancora: int, esq: float,
 		topo: float, dir: float, baixo: float) -> Button:
 	var b := Button.new()
@@ -1721,7 +1750,9 @@ func _definir_modo_construcao(ativo: bool) -> void:
 		_atualizar_fantasma()
 	else:
 		if fantasma: fantasma.visible = false
-		cam.size = 15.2
+		# Sem salto de size: _camera_contexto_passo devolve
+		# o zoom da construcao ao contexto (aberto/interior)
+		# com easing, em vez do corte antigo p/ 15,2.
 		_joystick = Vector2.ZERO
 	_atualizar_hud()
 	_atualizar_prompt()
@@ -4196,3 +4227,68 @@ func _auditoria_ovelhas() -> void:
 	print("OVELHAS FAZENDA checks=", relatorio["checks"].size(),
 		" falhas=", relatorio["falhas"], " (VM/Xvfb, nao S24)")
 	get_tree().quit(1 if int(relatorio["falhas"]) > 0 else 0)
+
+
+
+# ------------------------------------------------ camera contexto --
+func _auditoria_camera_contexto() -> void:
+	# VM/Xvfb, nao S24: corre depois da auditoria --fazenda
+	# (regressao; a casa 3x2 dela fica montada) e mede o
+	# interior: antes 15,2 -> depois 10,8 com ease-out
+	# lento; zoom da construcao respeitado e regresso sem
+	# corte ate 15,2 exato no lote aberto.
+	var contagem := [int(relatorio.get("falhas", 0))]
+	var ok := func(nome: String, cond: bool,
+			detalhe: String) -> void:
+		if not cond:
+			contagem[0] += 1
+		print(("OK  " if cond else "FALHA  "), nome, " | ",
+			detalhe)
+	hora_dia = 10.0
+	_aplicar_horario_visual(true)
+	jogador.position = Vector3(-3, 0.3, -2)
+	cam_alvo = jogador.position + Vector3(0, 0.9, 0)
+	await get_tree().create_timer(0.8).timeout
+	var ctx := _camera_contexto_atual()
+	cam.size = 15.2
+	_aplicar_camera()
+	await _foto("camera-contexto-interior-antes.png")
+	var med := CameraContexto.medir_transicao(15.2,
+		CameraContexto.tamanho_alvo(ctx))
+	var max_passo := 0.0
+	var monotono := true
+	for i in 360:
+		var antes := cam.size
+		_camera_contexto_passo(1.0 / 60.0)
+		max_passo = maxf(max_passo, absf(cam.size - antes))
+		if cam.size > antes:
+			monotono = false
+	_aplicar_camera()
+	await _foto("camera-contexto-interior-depois.png")
+	ok.call("camera_casa_construida_aproxima",
+		ctx == "casa_construida" and absf(cam.size - 10.8) < 0.001
+			and monotono and max_passo < 0.10
+			and float(med["t90"]) > 1.0
+			and float(med["t90"]) < 2.5,
+		"contexto=%s 15.2->%.2f t90=%.2fs max_passo=%.3f"
+			% [ctx, cam.size, float(med["t90"]), max_passo])
+	# Zoom do jogador na construcao manda: passo nao mexe;
+	# sair nao salta, devolve por easing ate ao aberto.
+	jogador.position = Vector3(1, 0, 7)
+	_definir_modo_construcao(true)
+	cam.size = 20.0  # pinca do jogador simulada
+	_camera_contexto_passo(1.0)
+	var zoom_respeitado := absf(cam.size - 20.0) < 0.001
+	_definir_modo_construcao(false)
+	var sem_salto := absf(cam.size - 20.0) < 0.001
+	for i in 360:
+		_camera_contexto_passo(1.0 / 60.0)
+	ok.call("camera_construcao_zoom_respeitado",
+		zoom_respeitado and sem_salto
+			and camera_contexto == "aberto"
+			and absf(cam.size - 15.2) < 0.001,
+		"pinca 20.0 intacta, regresso -> %.2f contexto=%s"
+			% [cam.size, camera_contexto])
+	print("CAMERA CONTEXTO FAZENDA falhas=", contagem[0],
+		" (VM/Xvfb, nao S24)")
+	get_tree().quit(1 if contagem[0] > 0 else 0)

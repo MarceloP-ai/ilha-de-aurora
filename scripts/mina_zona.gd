@@ -52,6 +52,7 @@ extends Node3D
 
 const FontesLume := preload("res://ui/fontes_lume.gd")
 const CorvoPet := preload("res://scripts/corvo_pet.gd")  # corvo pet (2026-12-30)
+const CameraContexto := preload("res://scripts/camera_contexto.gd")  # camera por contexto (2026-12-30)
 
 signal etapa_carregamento(fracao: float, texto: String)
 signal carregamento_concluido
@@ -143,6 +144,8 @@ var _joystick_indice := -1
 var _bloqueando := false
 var _saindo := false
 var _autosave_t := 0.0
+var _camera_contexto := "aberto"  # camera_contexto.gd
+var _na_arena := false  # histerese do portao (z=1)
 var auditando := false
 var relatorio := {}
 # boss (maquina de estados da previa, tick deterministico)
@@ -271,6 +274,10 @@ func _ready() -> void:
 	if "--corvo-pet" in args:
 		auditando = true
 		await _auditoria_corvo_pet()
+	elif "--camera-contexto" in args:
+		auditando = true
+		await _auditoria_integracao()
+		await _auditoria_camera_contexto()
 	elif "--mina" in args:
 		auditando = true
 		await _auditoria_integracao()
@@ -1475,10 +1482,28 @@ func _passo_jogador(delta: float, dir: Vector2,
 			"pedra", quer_correr)
 
 
+func _camera_contexto_atual() -> String:
+	# Arena do Boss Minerador = depois do portao (z=1) e
+	# escada; salao/puzzle ficam no aberto (15,2). Histerese
+	# entra z<0,5 / sai z>1,5 para nao oscilar no portao;
+	# recuar para o puzzle restaura o aberto pelo mesmo
+	# passo suave, mesmo com o boss acordado.
+	if referencia != null:
+		if _na_arena and referencia.position.z > 1.5:
+			_na_arena = false
+		elif not _na_arena and referencia.position.z < 0.5:
+			_na_arena = true
+	return "arena_mina" if _na_arena else "aberto"
+
+
 func _atualizar_camera(delta: float) -> void:
 	if cam == null or referencia == null:
 		return
-	cam.size = 15.2
+	# Camera por contexto: arena aproxima p/ 11,4 com
+	# ease-out lento, sem corte; delta 0 (capturas) congela.
+	_camera_contexto = _camera_contexto_atual()
+	cam.size = CameraContexto.passo(cam.size,
+		CameraContexto.tamanho_alvo(_camera_contexto), delta)
 	cam.position = referencia.position + Vector3(17, 16, 17) \
 		+ deslocamento_shake()
 	cam.look_at(referencia.position + Vector3(0, 0.9, 0),
@@ -3018,3 +3043,79 @@ func _auditoria_corvo_pet() -> void:
 	await _foto_jogo("corvo-pet-espera.png", ENTRADA, 180.0, 10.0)
 	print("CORVO PET MINA checks=3 falhas=", falhas)
 	get_tree().quit(1 if falhas > 0 else 0)
+
+
+
+# ------------------------------------------------ camera contexto --
+func _auditoria_camera_contexto() -> void:
+	# VM/Xvfb, nao S24: corre depois da auditoria --mina
+	# (regressao) e mede a arena: antes 15,2 -> depois 11,4
+	# com ease-out lento, histerese do portao e regresso ao
+	# salao a restaurar 15,2 exato. Capturas no mesmo
+	# enquadramento de jogo (Nino + 17/16/17).
+	var contagem := [int(relatorio.get("falhas", 0))]
+	var ok := func(nome: String, cond: bool,
+			detalhe: String) -> void:
+		if not cond:
+			contagem[0] += 1
+		print(("OK  " if cond else "FALHA  "), nome, " | ",
+			detalhe)
+	_preparar_cenario()  # portao aberto, Nino no terraco
+	_jogador_para(Vector3(-1.5, 1, -4.6), 180.0)
+	_passos(40)  # boss acorda e persegue p/ dentro do quadro
+	ciclo_hora = 11.0
+	_periodo_atual = ""
+	_aplicar_hora_visual(true)
+	_atualizar_hud()
+	if hud_banner != null:
+		hud_banner.visible = false
+	_na_arena = false
+	cam.size = 15.2
+	_atualizar_camera(0.0)
+	var ctx_arena := _camera_contexto
+	await _capturar("camera-contexto-arena-antes.png")
+	var med := CameraContexto.medir_transicao(15.2,
+		CameraContexto.tamanho_alvo(ctx_arena))
+	var max_passo := 0.0
+	var monotono := true
+	for i in 360:
+		var antes := cam.size
+		_atualizar_camera(1.0 / 60.0)
+		max_passo = maxf(max_passo, absf(cam.size - antes))
+		if cam.size > antes:
+			monotono = false
+	await _capturar("camera-contexto-arena-depois.png")
+	ok.call("camera_arena_aproxima",
+		ctx_arena == "arena_mina" and absf(cam.size - 11.4) < 0.001
+			and monotono and max_passo < 0.10
+			and float(med["t90"]) > 1.0
+			and float(med["t90"]) < 2.5,
+		"contexto=%s 15.2->%.2f t90=%.2fs max_passo=%.3f"
+			% [ctx_arena, cam.size, float(med["t90"]),
+				max_passo])
+	# Histerese: z=1,0 mantem o lado anterior dos dois lados.
+	_jogador_para(Vector3(0, 1, 1.0), 180.0)
+	var fica_arena := _camera_contexto_atual()
+	_jogador_para(Vector3(0, 1, 2.0), 180.0)
+	var sai_arena := _camera_contexto_atual()
+	_jogador_para(Vector3(0, 1, 1.0), 180.0)
+	var fica_fora := _camera_contexto_atual()
+	_jogador_para(Vector3(0, 1, 0.0), 180.0)
+	var volta_arena := _camera_contexto_atual()
+	ok.call("camera_arena_histerese",
+		fica_arena == "arena_mina" and sai_arena == "aberto"
+			and fica_fora == "aberto"
+			and volta_arena == "arena_mina",
+		"z1=%s z2=%s z1=%s z0=%s" % [fica_arena, sai_arena,
+			fica_fora, volta_arena])
+	# Regresso ao salao restaura 15,2 exato, sem corte.
+	_jogador_para(ENTRADA, 180.0)
+	for i in 360:
+		_atualizar_camera(1.0 / 60.0)
+	ok.call("camera_mina_sair_restaura",
+		_camera_contexto == "aberto" and absf(cam.size - 15.2) < 0.001,
+		"contexto=%s size=%.2f" % [_camera_contexto,
+			cam.size])
+	print("CAMERA CONTEXTO MINA falhas=", contagem[0],
+		" (VM/Xvfb, nao S24)")
+	get_tree().quit(1 if contagem[0] > 0 else 0)

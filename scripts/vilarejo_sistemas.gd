@@ -143,6 +143,12 @@ func setup(vila_node: Node) -> void:
 			_aviso("Save antigo migrado: bem-vindo ao vilarejo!")
 
 
+func modo_foto_ativo() -> bool:
+	# Câmera por contexto (2026-12-30): com o modo foto ativo
+	# quem manda no size/zoom é o jogador a fotografar.
+	return _foto != null and _foto.is_active()
+
+
 func get_hour() -> float:
 	return float(vila.ciclo_hora)
 
