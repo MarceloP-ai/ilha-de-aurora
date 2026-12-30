@@ -29,6 +29,7 @@ const SAVE_BACKUP := "user://ilha_save.cfg.bak"
 const CENA_VILAREJO := "res://scenes/vilarejo_medieval.tscn"
 const CENA_FLORESTA := "res://scenes/floresta.tscn"
 const CENA_MINA := "res://scenes/mina.tscn"
+const CENA_FAZENDA := "res://scenes/fazenda.tscn"
 const CENA_LOADING := "res://scenes/loading.tscn"
 
 # Destino do loading (ui/loading.gd le daqui; padrao vilarejo).
@@ -42,6 +43,9 @@ var retorno_recente := false
 # Retorno da mina: renasce em frente ao portal na floresta
 # virado p/ sul; entrar de novo e E/botao ou fundo do tunel.
 var retorno_mina := false
+# Retorno da fazenda: renasce no bolsao sul virado p/ leste
+# (portao); gatilho oeste so rearma depois de x > -4,6.
+var retorno_fazenda := false
 
 # Espelho do jogador (sincronizado com o vilarejo ao sair e
 # aplicado de volta ao regressar; a floresta le/escreve aqui).
@@ -76,6 +80,18 @@ var mina_estado: Dictionary = {
 	"alavanca": false,
 	"boss_derrotado_dia": -1,
 	"recompensa": false,
+}
+
+# Estado persistente da fazenda (Fase 3, opcional no save
+# v4): pecas colocadas, baus, plantacoes, arvores de lenha
+# cortadas {id_str: dia} e recursos iniciais coletados.
+# Save antigo sem a chave carrega com o lote vazio.
+var fazenda_estado: Dictionary = {
+	"pecas": [],
+	"baus": {},
+	"plantacoes": {},
+	"arvores_cortadas": {},
+	"recursos_coletados": [],
 }
 
 
@@ -143,6 +159,7 @@ func carregar_do_save() -> bool:
 		sincronizado = true
 	aplicar_floresta_estado(d.get("floresta", {}))
 	aplicar_mina_estado(d.get("mina", {}))
+	aplicar_fazenda_estado(d.get("fazenda", {}))
 	return true
 
 
@@ -179,6 +196,22 @@ func aplicar_mina_estado(bruto: Variant) -> void:
 ## preserva tudo o resto (NPCs, pesca, legado...). Sem save
 ## previo nao cria um do zero (o vilarejo e quem estreia o
 ## save; a floresta so entra depois de existir vilarejo).
+func aplicar_fazenda_estado(bruto: Variant) -> void:
+	# Save antigo sem a chave: lote vazio (padrao).
+	if bruto is Dictionary:
+		var f: Dictionary = bruto
+		if f.get("pecas") is Array:
+			fazenda_estado["pecas"] = (f["pecas"] as Array).duplicate(true)
+		if f.get("baus") is Dictionary:
+			fazenda_estado["baus"] = (f["baus"] as Dictionary).duplicate(true)
+		if f.get("plantacoes") is Dictionary:
+			fazenda_estado["plantacoes"] = (f["plantacoes"] as Dictionary).duplicate(true)
+		if f.get("arvores_cortadas") is Dictionary:
+			fazenda_estado["arvores_cortadas"] = (f["arvores_cortadas"] as Dictionary).duplicate(true)
+		if f.get("recursos_coletados") is Array:
+			fazenda_estado["recursos_coletados"] = (f["recursos_coletados"] as Array).duplicate(true)
+
+
 func gravar_no_save() -> bool:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) != OK:
@@ -203,6 +236,7 @@ func gravar_no_save() -> bool:
 	d["zona_atual"] = zona_atual
 	d["floresta"] = floresta_estado.duplicate(true)
 	d["mina"] = mina_estado.duplicate(true)
+	d["fazenda"] = fazenda_estado.duplicate(true)
 	cfg.set_value("meta", "version", 4)
 	cfg.set_value("vilarejo", "estado", d)
 	cfg.set_value("time", "hour", ciclo_hora)
