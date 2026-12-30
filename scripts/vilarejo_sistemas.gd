@@ -635,7 +635,8 @@ func _aplicar_settings() -> void:
 			"texto_escala": _texto_escala,
 			"alto_contraste": _alto_contraste,
 			"manter_rotulos": _manter_rotulos,
-			"mostrar_numeros": _mostrar_numeros})
+			"mostrar_numeros": _mostrar_numeros,
+			"reduzir_movimento": _reduzir_movimento})
 	var cfg := ConfigFile.new()
 	cfg.load(SETTINGS_PATH)
 	cfg.set_value("hud", "som", _som_on)

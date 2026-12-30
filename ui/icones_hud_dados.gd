@@ -8,6 +8,11 @@ extends RefCounted
 ## arcos de golpe) e Cancelar (seta de voltar) sao derivados
 ## para nao confundir com Espada (troca de arma) e Fechar (X).
 ## Direcional do joystick separado em base + miolo movel.
+## Agachar (figura agachada + divisas p/ baixo) e Construir
+## (casa em obra + martelo) dedicados desde 2026-12-30
+## (itens HUD 1-3), desenho proprio em codigo na mesma
+## familia, celulas livres da grade 8x4; antes reutilizavam
+## esquiva/coletar.
 ## Gerador: tools/gerar_atlas_icones_hud.py.
 
 const COLUNAS := 8
@@ -16,7 +21,7 @@ const ORDEM := ["vida", "energia", "moedas", "dia", "noite",
 	"espada", "arco", "atirar", "atacar", "escudo", "esquiva",
 	"pescar", "respirar", "fechar", "cancelar", "falar", "alvo",
 	"nivel", "mochila", "config", "foto", "coletar", "loja",
-	"direcional", "direcional_miolo"]
+	"direcional", "direcional_miolo", "agachar", "construir"]
 
 static var _atlas: Texture2D
 static var _cache: Dictionary = {}

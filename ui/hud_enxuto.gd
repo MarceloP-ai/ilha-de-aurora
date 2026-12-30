@@ -21,6 +21,17 @@ extends Control
 ## opcionais (alto_contraste, manter_rotulos,
 ## mostrar_numeros) — save v4 intacto, settings antigos
 ## carregam com padroes seguros.
+##
+## Itens 1-3 (ordem do Marcelo, 2026-12-30): icones dedicados
+## agachar/construir no atlas; estados vivos (cooldown com
+## varredura radial nos botoes, vida a piscar ao sofrer dano,
+## energia a tremer/piscar quando falta, cor da primaria por
+## contexto interagir/combate/coleta/construir); microanimacao
+## (contextuais nascem com escala suave, moedas sobem ao
+## ganhar, dialogo/paineis deslizam). Tudo respeita reduzir
+## movimento (chave existente hud/reduzir_movimento: sem
+## escala/deslize/subida/tremer; fica so o sinal de cor),
+## alto contraste e texto 130%.
 
 signal menu_mochila
 signal menu_config
@@ -43,10 +54,19 @@ const AMBAR := Color(0.98, 0.72, 0.22)
 const COR_VIDA := Color(0.92, 0.30, 0.28)
 const COR_ENERGIA := Color(0.99, 0.78, 0.25)
 const SEG_VAZIO := Color(1, 1, 1, 0.16)
+# Cor da primaria por contexto (item 2): leitura de relance sem
+# poluir; alto contraste mantem preto/branco (legibilidade).
+const CORES_CONTEXTO := {
+	"neutro": ACAO_PRIMARIA,
+	"interagir": Color(0.13, 0.42, 0.46, 0.97),
+	"combate": Color(0.52, 0.20, 0.14, 0.97),
+	"coleta": Color(0.20, 0.44, 0.20, 0.97),
+	"construir": Color(0.55, 0.36, 0.12, 0.97)}
 
 var zona_nome := ""
 var prefs := {"texto_escala": 1.0, "alto_contraste": false,
-	"manter_rotulos": false, "mostrar_numeros": false}
+	"manter_rotulos": false, "mostrar_numeros": false,
+	"reduzir_movimento": false}
 
 var _placa: PanelContainer
 var _segs_vida: Array = []
@@ -91,12 +111,53 @@ var _ultimo := {"vida": -1.0, "energia": -1.0, "moedas": -999999,
 	"periodo": "", "dia": -1}
 var _nome_atual := ""
 var _rotulos := {}  # Button -> {texto, t, visivel}
+var _slots := {}  # slot -> Button (nascimento contextual)
+var _primaria: Button
+var _contexto := "neutro"
+var _vida_atual := 100.0
+var _energia_atual := 100.0
+var _t_dano := 0.0
+var _t_energia_falta := 0.0
+var _tempo := 0.0
+var _moedas_flutuantes: Array = []  # Labels "+N" a subir
+var _dialogo_raiz: Control
+var _dialogo_aberto := false
+
+
+func reduzir_movimento() -> bool:
+	return bool(prefs.get("reduzir_movimento", false))
+
+
+# Varredura radial de cooldown sobre o botao (item 2): cunha
+# escura = tempo que falta, anel dourado = parte ja recuperada.
+class VarreduraCooldown:
+	extends Control
+	var fracao_restante := 0.0
+
+	func _draw() -> void:
+		if fracao_restante <= 0.001 or size.x < 8.0:
+			return
+		var centro := size * 0.5
+		var raio := minf(size.x, size.y) * 0.5 - 3.0
+		var inicio := -PI * 0.5
+		var fim := inicio + TAU * fracao_restante
+		var pontos := PackedVector2Array([centro])
+		var passos := maxi(3, int(40.0 * fracao_restante))
+		for i in passos + 1:
+			var a := lerpf(inicio, fim, float(i) / float(passos))
+			pontos.append(centro + Vector2(cos(a), sin(a)) * raio)
+		draw_colored_polygon(pontos, Color(0.02, 0.03, 0.03, 0.42))
+		draw_arc(centro, raio, fim, inicio + TAU, 40,
+			Color(0.98, 0.78, 0.32, 0.95), 5.0, true)
+		draw_arc(centro, raio, inicio, fim, 40,
+			Color(1, 1, 1, 0.25), 5.0, true)
 
 
 # ------------------------------------------------------ preferencias --
 static func carregar_prefs() -> Dictionary:
 	var p := {"texto_escala": 1.0, "alto_contraste": false,
-		"manter_rotulos": false, "mostrar_numeros": false}
+		"manter_rotulos": false, "mostrar_numeros": false,
+		"reduzir_movimento": false}
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS_PATH) == OK:
 		p["texto_escala"] = clampf(float(cfg.get_value(
@@ -107,6 +168,8 @@ static func carregar_prefs() -> Dictionary:
 			"hud", "manter_rotulos", false))
 		p["mostrar_numeros"] = bool(cfg.get_value(
 			"hud", "mostrar_numeros", false))
+		p["reduzir_movimento"] = bool(cfg.get_value(
+			"hud", "reduzir_movimento", false))
 	return p
 
 
@@ -122,6 +185,8 @@ static func guardar_prefs(p: Dictionary) -> void:
 		bool(p.get("manter_rotulos", false)))
 	cfg.set_value("hud", "mostrar_numeros",
 		bool(p.get("mostrar_numeros", false)))
+	cfg.set_value("hud", "reduzir_movimento",
+		bool(p.get("reduzir_movimento", false)))
 	cfg.save(SETTINGS_PATH)
 
 
@@ -263,6 +328,8 @@ func estilizar_acao(b: Button, primario: bool) -> void:
 	# para cima das secundarias.
 	b.custom_minimum_size = Vector2(58, 58)
 	var fundo := ACAO_PRIMARIA if primario else ACAO
+	if primario and b == _primaria:
+		fundo = CORES_CONTEXTO.get(_contexto, ACAO_PRIMARIA)
 	var raio := 56 if primario else 42
 	b.add_theme_stylebox_override("normal",
 		_estilo(fundo, OURO, raio, 3 if primario else 2))
@@ -285,11 +352,28 @@ func estilizar_acao(b: Button, primario: bool) -> void:
 # Slot 0 = principal grande canto inf. direito; 1/2 = secundarias
 # (esquerda e acima). Toque 112/84 px a 1280x720 (>= 58 exigidos).
 func definir_slot(b: Button, slot: int) -> void:
+	# Nascimento contextual (item 3): botao novo no slot nasce
+	# com escala suave; mesmo ocupante nao repete a animacao.
+	var ocupante_anterior: Button = _slots.get(slot)
+	if ocupante_anterior != b:
+		_slots[slot] = b
+		if slot == 0:
+			_primaria = b
+			_contexto = _contexto_do_botao(b)
+		_nascer(b, slot)
+	elif slot == 0 and _primaria == b:
+		# Mesmo botao, verbo mudou (ex.: Mirar -> Atirar):
+		# a cor acompanha o contexto novo.
+		var ctx := _contexto_do_botao(b)
+		if ctx != _contexto:
+			_contexto = ctx
+			b.remove_meta("hud_slot")
 	# Chamado a cada atualizar das zonas: so reposiciona/
 	# reestiliza quando o slot ou as preferencias mudam
 	# (senao o fade dos rotulos reiniciava sem parar).
-	var assinatura := "%d|%s|%s" % [slot,
-		str(prefs["alto_contraste"]), str(prefs["texto_escala"])]
+	var assinatura := "%d|%s|%s|%s" % [slot,
+		str(prefs["alto_contraste"]), str(prefs["texto_escala"]),
+		_contexto if slot == 0 else ""]
 	if String(b.get_meta("hud_slot", "")) == assinatura:
 		return
 	b.set_meta("hud_slot", assinatura)
@@ -313,6 +397,89 @@ func definir_slot(b: Button, slot: int) -> void:
 			b.offset_right = -40
 			b.offset_bottom = -156
 			estilizar_acao(b, false)
+
+
+func _nascer(b: Button, slot: int) -> void:
+	# Escala suave 0,62 -> 1 (item 3); reduzir movimento: nasce
+	# ja no tamanho final. Pivo no centro do slot.
+	var lado := 116.0 if slot == 0 else 84.0
+	b.pivot_offset = Vector2(lado, lado) * 0.5
+	if b.has_meta("hud_tween_nascer"):
+		var antigo: Tween = b.get_meta("hud_tween_nascer")
+		if antigo != null and antigo.is_valid():
+			antigo.kill()
+	if reduzir_movimento() or not is_inside_tree():
+		b.scale = Vector2.ONE
+		return
+	b.scale = Vector2.ONE * 0.62
+	var tw := create_tween()
+	b.set_meta("hud_tween_nascer", tw)
+	tw.tween_property(b, "scale", Vector2.ONE, 0.24) \
+		.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
+
+# Contexto da primaria pelo verbo do botao (item 2); as zonas
+# podem forcar com set_contexto_primaria().
+func _contexto_do_botao(b: Button) -> String:
+	var t := b.text.to_lower()
+	for verbo in ["atacar", "atirar", "mirar", "bloquear",
+			"esquiva", "respirar"]:
+		if t.begins_with(verbo):
+			return "combate"
+	for verbo in ["coletar", "tosquiar", "cortar", "pescar",
+			"puxar", "usar", "plantar", "colher"]:
+		if t.begins_with(verbo):
+			return "coleta"
+	if t.begins_with("construir"):
+		return "construir"
+	return "interagir"
+
+
+func set_contexto_primaria(ctx: String) -> void:
+	if ctx == _contexto or not CORES_CONTEXTO.has(ctx):
+		return
+	_contexto = ctx
+	if _primaria != null and is_instance_valid(_primaria):
+		_primaria.remove_meta("hud_slot")
+		definir_slot(_primaria, 0)
+
+
+func contexto_primaria() -> String:
+	return _contexto
+
+
+# Cooldown real -> varredura radial (item 2). restante/total em
+# segundos das zonas (ataque/esquiva/bloqueio onde existirem).
+func set_cooldown(b: Button, restante: float, total: float) -> void:
+	if b == null or not is_instance_valid(b):
+		return
+	var fracao := 0.0
+	if total > 0.001 and restante > 0.0:
+		fracao = clampf(restante / total, 0.0, 1.0)
+	var overlay: Control = b.get_meta("hud_cooldown") \
+		if b.has_meta("hud_cooldown") else null
+	if fracao <= 0.001:
+		if overlay != null:
+			overlay.visible = false
+		return
+	if overlay == null:
+		overlay = VarreduraCooldown.new()
+		overlay.name = "VarreduraCooldown"
+		overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		overlay.set_anchors_preset(Control.PRESET_FULL_RECT)
+		b.add_child(overlay)
+		b.set_meta("hud_cooldown", overlay)
+	overlay.visible = true
+	overlay.fracao_restante = fracao
+	overlay.queue_redraw()
+
+
+func cooldown_fracao(b: Button) -> float:
+	var overlay: Control = b.get_meta("hud_cooldown") \
+		if b.has_meta("hud_cooldown") else null
+	if overlay == null or not overlay.visible:
+		return 0.0
+	return float(overlay.fracao_restante)
 
 
 func registrar_rotulo(b: Button) -> void:
@@ -747,6 +914,13 @@ func mostrar_transitorios(duracao := 3.5) -> void:
 
 func atualizar_estado(vida: float, energia: float, moedas: int,
 		dia: int, hora: float, extra_relogio := "") -> void:
+	# Dano real: vida caiu -> segmentos piscam (item 2).
+	if float(_ultimo["vida"]) >= 0.0 \
+			and vida < float(_ultimo["vida"]) - 0.5:
+		_t_dano = 0.9
+		flash_dano()
+	_vida_atual = vida
+	_energia_atual = energia
 	_pintar_segmentos(_segs_vida, vida, COR_VIDA)
 	_pintar_segmentos(_segs_energia, energia, COR_ENERGIA)
 	_num_vida.text = "%d" % int(ceil(maxf(vida, 0.0)))
@@ -761,6 +935,8 @@ func atualizar_estado(vida: float, energia: float, moedas: int,
 	if int(_ultimo["moedas"]) != moedas:
 		if int(_ultimo["moedas"]) != -999999:
 			_t_moedas = 3.5
+			# Moedas sobem/flutuam ao ganhar (item 3).
+			_flutuar_moedas(moedas - int(_ultimo["moedas"]))
 		_ultimo["moedas"] = moedas
 	var per := periodo_de(hora)
 	var h := int(floor(fmod(hora, 24.0)))
@@ -817,6 +993,30 @@ func flash_dano() -> void:
 	_flash.color.a = 0.26
 
 
+# Energia insuficiente p/ esquiva/acao (item 2): segmentos
+# tremem e piscam; reduzir movimento: so cor fixa + numeros.
+func avisar_energia_insuficiente() -> void:
+	_t_energia_falta = 0.8
+	_t_numeros = maxf(_t_numeros, 1.2)
+
+
+func _flutuar_moedas(delta_moedas: int) -> void:
+	if delta_moedas == 0 or _pilula_moedas == null:
+		return
+	var l := _rotulo(self, "%+d" % delta_moedas, 26,
+		Color(1.0, 0.85, 0.40) if delta_moedas > 0
+		else Color(0.95, 0.80, 0.70))
+	l.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	l.offset_left = -570
+	l.offset_right = -460
+	l.offset_top = 64
+	l.offset_bottom = 100
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.set_meta("t", 0.0)
+	l.set_meta("y0", 64.0)
+	_moedas_flutuantes.append(l)
+
+
 func set_boss(nome: String, fracao: float, visivel: bool) -> void:
 	_boss_caixa.visible = visivel
 	if visivel:
@@ -839,22 +1039,131 @@ func set_nome_contexto(texto: String) -> void:
 
 
 # ---------------------------------------------------------------- menu --
+# Deslize suave dos paineis pergaminho (item 3); reduzir
+# movimento: aparece/some direto. Fechar liberta o toque ja
+# (overlay some de imediato; o painel so desce a esmaecer).
+func _deslizar_painel(p: PanelContainer, abrir: bool) -> void:
+	if p == null:
+		return
+	if not p.has_meta("base_top"):
+		p.set_meta("base_top", p.offset_top)
+		p.set_meta("base_bottom", p.offset_bottom)
+	var base_top := float(p.get_meta("base_top"))
+	var base_bottom := float(p.get_meta("base_bottom"))
+	if p.has_meta("tween_deslize"):
+		var antigo: Tween = p.get_meta("tween_deslize")
+		if antigo != null and antigo.is_valid():
+			antigo.kill()
+	if reduzir_movimento() or not is_inside_tree():
+		p.offset_top = base_top
+		p.offset_bottom = base_bottom
+		p.modulate.a = 1.0
+		p.visible = abrir
+		return
+	if abrir:
+		p.visible = true
+		p.offset_top = base_top + 42.0
+		p.offset_bottom = base_bottom + 42.0
+		p.modulate.a = 0.0
+		var tw := create_tween().set_parallel(true)
+		p.set_meta("tween_deslize", tw)
+		tw.tween_property(p, "offset_top", base_top, 0.26) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(p, "offset_bottom", base_bottom, 0.26) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(p, "modulate:a", 1.0, 0.20)
+	else:
+		if not p.visible:
+			return
+		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var tw := create_tween().set_parallel(true)
+		p.set_meta("tween_deslize", tw)
+		tw.tween_property(p, "offset_top", base_top + 42.0, 0.20) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		tw.tween_property(p, "offset_bottom",
+			base_bottom + 42.0, 0.20) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		tw.tween_property(p, "modulate:a", 0.0, 0.18)
+		tw.chain().tween_callback(func() -> void:
+			p.visible = false
+			p.offset_top = base_top
+			p.offset_bottom = base_bottom
+			p.modulate.a = 1.0
+			p.mouse_filter = Control.MOUSE_FILTER_STOP)
+
+
+# Dialogo da zona (folha inferior do vilarejo) desliza ao
+# abrir/fechar (item 3). A zona chama a cada atualizar com o
+# estado real; a transicao dispara a animacao uma vez.
+func sincronizar_dialogo(raiz: Control, aberto: bool) -> void:
+	if raiz == null:
+		return
+	_dialogo_raiz = raiz
+	if aberto == _dialogo_aberto:
+		return
+	_dialogo_aberto = aberto
+	if raiz.has_meta("tween_dialogo"):
+		var antigo: Tween = raiz.get_meta("tween_dialogo")
+		if antigo != null and antigo.is_valid():
+			antigo.kill()
+	if reduzir_movimento() or not is_inside_tree():
+		raiz.position.y = 0.0
+		raiz.modulate.a = 1.0
+		return
+	if not aberto:
+		var fantasma := raiz.duplicate() as Control
+		fantasma.name = "DialogoSaida"
+		fantasma.position = raiz.position
+		fantasma.modulate = raiz.modulate
+		if fantasma.has_meta("tween_dialogo"):
+			fantasma.remove_meta("tween_dialogo")
+		for no in fantasma.find_children("*", "Control", true, false):
+			(no as Control).mouse_filter = \
+				Control.MOUSE_FILTER_IGNORE
+			if no is Button:
+				(no as Button).disabled = true
+		add_child(fantasma)
+		raiz.position.y = 0.0
+		raiz.modulate.a = 1.0
+		var tw_f := create_tween().set_parallel(true)
+		tw_f.tween_property(fantasma, "position:y", 96.0, 0.22) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		tw_f.tween_property(fantasma, "modulate:a", 0.0, 0.20)
+		tw_f.chain().tween_callback(fantasma.queue_free)
+		return
+	if aberto:
+		raiz.position.y = 96.0
+		raiz.modulate.a = 0.0
+		var tw := create_tween().set_parallel(true)
+		raiz.set_meta("tween_dialogo", tw)
+		tw.tween_property(raiz, "position:y", 0.0, 0.30) \
+			.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		tw.tween_property(raiz, "modulate:a", 1.0, 0.22)
+
+
+func dialogo_deslizando() -> bool:
+	if _dialogo_raiz != null and is_instance_valid(_dialogo_raiz) \
+			and _dialogo_raiz.position.y > 1.0:
+		return true
+	return get_node_or_null("DialogoSaida") != null
+
+
 func abrir_menu() -> void:
 	_overlay.visible = true
-	_painel_menu.visible = true
+	_deslizar_painel(_painel_menu, true)
 	mostrar_transitorios(4.0)
 
 
 func fechar_menu() -> void:
-	_painel_menu.visible = false
+	_deslizar_painel(_painel_menu, false)
 	if not _painel_grade.visible and not _painel_config.visible:
 		_overlay.visible = false
 
 
 func fechar_paineis() -> void:
-	_painel_menu.visible = false
-	_painel_grade.visible = false
-	_painel_config.visible = false
+	_deslizar_painel(_painel_menu, false)
+	_deslizar_painel(_painel_grade, false)
+	_deslizar_painel(_painel_config, false)
 	_overlay.visible = false
 
 
@@ -868,7 +1177,7 @@ func abrir_mochila_grade(itens: Array, extra := "") -> void:
 	_overlay.visible = true
 	_painel_menu.visible = false
 	_painel_config.visible = false
-	_painel_grade.visible = true
+	_deslizar_painel(_painel_grade, true)
 	_grade_extra.text = extra
 	for filho in _grade.get_children():
 		_grade.remove_child(filho)
@@ -914,7 +1223,7 @@ func abrir_config() -> void:
 	_overlay.visible = true
 	_painel_menu.visible = false
 	_painel_grade.visible = false
-	_painel_config.visible = true
+	_deslizar_painel(_painel_config, true)
 	_reconstruir_config()
 	mostrar_transitorios(4.0)
 
@@ -933,7 +1242,8 @@ func _reconstruir_config() -> void:
 			_reconstruir_config())
 	for def in [["alto_contraste", "Alto contraste"],
 			["manter_rotulos", "Manter rótulos dos botões"],
-			["mostrar_numeros", "Mostrar números de vida/energia"]]:
+			["mostrar_numeros", "Mostrar números de vida/energia"],
+			["reduzir_movimento", "Reduzir movimento"]]:
 		var chave := String(def[0])
 		_botao_painel(_config_caixa, "%s: %s" % [def[1],
 			"ligado" if bool(prefs[chave]) else "desligado"],
@@ -950,7 +1260,19 @@ func _guardar_e_aplicar() -> void:
 
 
 func aplicar_prefs(p: Dictionary) -> void:
-	prefs = p.duplicate()
+	var completas := {"texto_escala": 1.0, "alto_contraste": false,
+		"manter_rotulos": false, "mostrar_numeros": false,
+		"reduzir_movimento": reduzir_movimento()}
+	completas.merge(p, true)
+	prefs = completas
+	if reduzir_movimento():
+		# Sem animacao residual ao ligar a opcao.
+		for slot in _slots:
+			var b: Button = _slots[slot]
+			if is_instance_valid(b):
+				b.scale = Vector2.ONE
+		if _placa != null:
+			_placa.position = Vector2(18, 16)
 	var escala := float(prefs["texto_escala"])
 	for no in find_children("*", "Control", true, false):
 		var c := no as Control
@@ -975,8 +1297,51 @@ func aplicar_prefs(p: Dictionary) -> void:
 
 
 func _process(delta: float) -> void:
+	_tempo += delta
 	if _flash != null and _flash.color.a > 0.0:
 		_flash.color.a = maxf(_flash.color.a - delta * 0.9, 0.0)
+	# Vida a piscar apos dano / energia a tremer+piscar quando
+	# falta (item 2). Reduzir movimento: cor fixa, sem tremer
+	# nem oscilar.
+	if _t_dano > 0.0 or _t_energia_falta > 0.0:
+		_t_dano = maxf(_t_dano - delta, 0.0)
+		_t_energia_falta = maxf(_t_energia_falta - delta, 0.0)
+		var fase := 0.5 + 0.5 * sin(_tempo * 26.0)
+		if _t_dano > 0.0:
+			_pintar_segmentos(_segs_vida, _vida_atual,
+				COR_VIDA.lerp(Color.WHITE,
+					0.55 if reduzir_movimento() else fase * 0.55))
+		elif _segs_vida.size() > 0:
+			_pintar_segmentos(_segs_vida, _vida_atual, COR_VIDA)
+		if _t_energia_falta > 0.0:
+			_pintar_segmentos(_segs_energia, _energia_atual,
+				COR_ENERGIA.lerp(Color(0.95, 0.30, 0.18),
+					0.85 if reduzir_movimento() else fase))
+			if _placa != null:
+				_placa.position = Vector2(18, 16) \
+					if reduzir_movimento() else Vector2(
+						18.0 + sin(_tempo * 55.0) * 3.0, 16)
+		elif _segs_energia.size() > 0:
+			_pintar_segmentos(_segs_energia, _energia_atual,
+				COR_ENERGIA)
+			if _placa != null:
+				_placa.position = Vector2(18, 16)
+	# Moedas "+N" sobem e esmaecem (item 3); reduzir
+	# movimento: ficam paradas, so esmaecem.
+	for l in _moedas_flutuantes.duplicate():
+		if not is_instance_valid(l):
+			_moedas_flutuantes.erase(l)
+			continue
+		var t := float(l.get_meta("t")) + delta
+		l.set_meta("t", t)
+		var f := clampf(t / 1.15, 0.0, 1.0)
+		var sobe := 0.0 if reduzir_movimento() else 48.0 * f
+		l.offset_top = float(l.get_meta("y0")) - sobe
+		l.offset_bottom = l.offset_top + 36.0
+		l.modulate.a = 1.0 - f * f
+		if f >= 1.0:
+			_moedas_flutuantes.erase(l)
+			l.queue_free()
 	_t_numeros = maxf(_t_numeros - delta, 0.0)
 	_t_moedas = maxf(_t_moedas - delta, 0.0)
 	_t_relogio = maxf(_t_relogio - delta, 0.0)

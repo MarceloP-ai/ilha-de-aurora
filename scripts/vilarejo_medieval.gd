@@ -14978,6 +14978,9 @@ func _zona_dialogo_atualizar() -> void:
 	zona_painel_dialogo.offset_bottom = 0.0
 	var aberto := zona_painel_dialogo.visible \
 		and zona_modo == "dialogo"
+	if hud_enxuto != null and zona_painel_dialogo.get_child_count() > 0:
+		hud_enxuto.sincronizar_dialogo(
+			zona_painel_dialogo.get_child(0), aberto)
 	if aberto and not zona_dialogo_joystick_cancelado:
 		zona_joystick = Vector2.ZERO
 		zona_joystick_ativo = false
@@ -15801,9 +15804,7 @@ func _zona_atualizar_hud() -> void:
 		zona_botao_respirar.visible = botoes_ok and zona_mirando
 		zona_botao_respirar.text = "Solte…" \
 			if zona_respiro_ativo else "Respirar"
-		zona_botao_respirar.modulate.a = 0.55 \
-			if zona_respiro_recarga > 0.0 \
-			and not zona_respiro_ativo else 1.0
+		zona_botao_respirar.modulate.a = 1.0  # cooldown: varredura
 	if zona_botao_arco != null:
 		zona_botao_arco.visible = botoes_ok \
 			and (zona_mirando \
@@ -15811,8 +15812,7 @@ func _zona_atualizar_hud() -> void:
 		zona_botao_arco.text = "Atirar" if zona_mirando else "Mirar"
 		_zona_icone_botao(zona_botao_arco,
 			"atirar" if zona_mirando else "arco")
-		zona_botao_arco.modulate.a = 0.55 \
-			if zona_arco_recarga > 0.0 else 1.0
+		zona_botao_arco.modulate.a = 1.0  # cooldown: varredura
 	if zona_botao_bloquear != null:
 		zona_botao_bloquear.visible = botoes_ok \
 			and not zona_mirando and kit != null \
@@ -15830,10 +15830,9 @@ func _zona_atualizar_hud() -> void:
 			and kit.ferramenta_uso_equipada() != ""
 		zona_botao_usar.text = "Usando…" \
 			if zona_uso_t > 0.0 else "Usar"
-		zona_botao_usar.modulate.a = 0.55 \
-			if zona_uso_t > 0.0 else 1.0
-	zona_botao_ataque.modulate.a = 0.55 if zona_ataque_t > 0.0 else 1.0
-	zona_botao_esquiva.modulate.a = 0.55 if zona_esquiva_recarga > 0.0 else 1.0
+		zona_botao_usar.modulate.a = 1.0  # cooldown: varredura
+	zona_botao_ataque.modulate.a = 1.0  # cooldown: varredura radial
+	zona_botao_esquiva.modulate.a = 1.0  # cooldown: varredura radial
 	# Pesca: prompt só no píer/margem (ou suporte sem vara),
 	# painel com nível quando perto do lago ou pescando.
 	if zona_botao_pescar != null:
@@ -15987,6 +15986,18 @@ func _zona_atualizar_hud() -> void:
 			periodo_txt = "Amanhecer"
 		hud_enxuto.atualizar_estado(zona_vida, zona_energia,
 			zona_moedas, ciclo_dia, ciclo_hora, periodo_txt)
+		# Cooldowns reais -> varredura radial (HUD itens 1-3).
+		hud_enxuto.set_cooldown(zona_botao_ataque, zona_ataque_t,
+			maxf(zona_ataque_duracao, 0.01))
+		hud_enxuto.set_cooldown(zona_botao_esquiva,
+			zona_esquiva_recarga, 0.62)
+		hud_enxuto.set_cooldown(zona_botao_arco,
+			zona_arco_recarga, 0.55)
+		hud_enxuto.set_cooldown(zona_botao_respirar,
+			zona_respiro_recarga,
+			_zona_respiro_cooldown(zona_arco_nivel))
+		hud_enxuto.set_cooldown(zona_botao_usar, zona_uso_t,
+			maxf(zona_uso_duracao, 0.01))
 		hud_enxuto._botao_menu.visible = zona_modo == ""
 		if zona_joystick_base != null and zona_modo != "dialogo":
 			zona_joystick_base.modulate = Color(1, 1, 1,
@@ -23685,6 +23696,8 @@ func _zona_pode_bloquear() -> bool:
 
 func _zona_bloqueio_comecar() -> bool:
 	if zona_bloqueando or not _zona_pode_bloquear():
+		if zona_energia <= 0.0 and hud_enxuto != null:
+			hud_enxuto.avisar_energia_insuficiente()
 		return false
 	zona_bloqueando = true
 	_zona_atualizar_equipamento()
@@ -23759,6 +23772,8 @@ func _zona_atacar() -> bool:
 	var energia_golpe: float = kit.energia_mao()
 	if zona_energia < energia_golpe:
 		_zona_aviso("Sem energia — descanse um pouco.")
+		if hud_enxuto != null:
+			hud_enxuto.avisar_energia_insuficiente()
 		return false
 	zona_energia -= energia_golpe
 	zona_desgaste_equipamento = minf(100.0,
@@ -24379,6 +24394,8 @@ func _zona_esquivar() -> bool:
 		return false
 	if zona_energia < 14.0:
 		_zona_aviso("Sem energia para esquivar.")
+		if hud_enxuto != null:
+			hud_enxuto.avisar_energia_insuficiente()
 		return false
 	_zona_bloqueio_soltar()
 	_zona_uso_cancelar()

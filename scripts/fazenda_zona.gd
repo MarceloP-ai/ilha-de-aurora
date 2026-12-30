@@ -1897,7 +1897,7 @@ func _montar_hud() -> void:
 	base_joy_ref.visible = false  # joystick do hud_enxuto
 	camada.add_child(base_joy_ref)
 	var b_construir := _botao_hud("Construir", Control.PRESET_BOTTOM_RIGHT, -264, -196, -24, -124)
-	b_construir.icon = IconesHud.icone("coletar")
+	b_construir.icon = IconesHud.icone("construir")  # dedicado (HUD 1-3)
 	b_construir.pressed.connect(func() -> void: _definir_modo_construcao(true))
 	var b_cortar := _botao_hud("Cortar", Control.PRESET_BOTTOM_RIGHT, -504, -196, -284, -124)
 	b_cortar.icon = IconesHud.icone("espada")

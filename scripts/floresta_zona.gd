@@ -3424,7 +3424,7 @@ func _criar_furtivo() -> void:
 	var fonte := FontesLume.texto()
 	hud_botao = Button.new()
 	hud_botao.text = "Agachar"
-	hud_botao.icon = IconesHud.icone("esquiva")
+	hud_botao.icon = IconesHud.icone("agachar")  # dedicado (HUD 1-3)
 	hud_botao.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	hud_botao.offset_left = -244
 	hud_botao.offset_top = -300
@@ -5354,6 +5354,8 @@ func _gastar_energia(custo: float) -> bool:
 			jogador["log_energia_t"] = combate_tempo
 			_comb_log("sem energia (%.0f < %.0f)" % [
 				float(jogador["energia"]), custo])
+		if hud_enxuto != null:
+			hud_enxuto.avisar_energia_insuficiente()
 		return false
 	jogador["energia"] = float(jogador["energia"]) - custo
 	jogador["sem_gasto_t"] = 0.0
@@ -7267,6 +7269,19 @@ func _atualizar_hud_real() -> void:
 	hud_enxuto.definir_slot(primaria, 0)
 	for i in secundarias.size():
 		hud_enxuto.definir_slot(secundarias[i], i + 1)
+	# Cooldowns reais -> varredura radial (HUD itens 1-3);
+	# bloquear e segurar (sem cooldown, custa energia).
+	hud_enxuto.set_cooldown(_b_atacar,
+		float(jogador.get("espada_cd", 0.0)),
+		float(COMB["espada_cooldown"]))
+	hud_enxuto.set_cooldown(_b_arco,
+		float(jogador.get("arco_cd", 0.0)),
+		float(COMB["arco_cooldown"]))
+	hud_enxuto.set_cooldown(_b_esquiva,
+		float(jogador.get("esquiva_cd", 0.0)),
+		float(COMB["esquiva_cooldown"]))
+	hud_enxuto.set_cooldown(_b_picareta,
+		float(jogador.get("picareta_cd", 0.0)), 0.55)
 
 
 func _capturar(nome: String) -> void:

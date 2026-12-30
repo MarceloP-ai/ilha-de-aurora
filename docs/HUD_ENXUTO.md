@@ -98,16 +98,54 @@ godot --path . --resolution 1280x720 \
   --script res://tools/capturar_hud_enxuto.gd
 ```
 
-Resultados desta entrega (VM, não S24): HUD enxuto 26/26,
-vilarejo 147/147, mina 20/20, fazenda 21/21; regressões e
-capturas no relatório da entrega. Capturas em
-`capturas/hud-enxuto-*.png`.
+Resultados HUD enxuto (VM, não S24): 26/26; vilarejo 147/147,
+mina 20/20, fazenda 21/21. Itens 1–3: auditoria HUD 43/43
+(inclui toque real sobre a varredura e reduzir movimento
+ligado/desligado); regressões de zona e capturas
+`capturas/hud-itens123-*.png` no relatório da entrega.
+
+## Itens 1–3 (2026-12-30, ordem do Marcelo)
+
+1. **Ícones dedicados** no atlas limpo existente (células
+   livres da grade 8×4, mesmo `.b64.txt` + `include_filter`):
+   **agachar** = figura agachada de perfil + divisas douradas
+   para baixo (distinto de Esquiva, botas+seta) e **construir**
+   = casa de estrutura de madeira em obra + martelo (distinto
+   de Coletar, mão+planta). Desenho próprio em código
+   (`tools/gerar_atlas_icones_hud.py`, modo remendo sem os
+   recortes da folha), contorno castanho/dourado/creme da
+   família, legíveis a 34 px sem rótulo. Cortar continua com
+   a espada (margem).
+2. **Estados vivos:** cooldown com **varredura radial** no
+   botão (cunha escura = falta, anel dourado = recuperado),
+   ligado aos cooldowns reais — vilarejo ataque/esquiva/
+   arco/respirar/usar; floresta e mina espada/arco/esquiva/
+   picareta; bloquear é segurar (sem cooldown, custa energia)
+   e a fazenda não tem cooldown. **Vida pisca** ao cair (dano
+   real detetado em `atualizar_estado`); **energia treme e
+   pisca** quando uma ação falha por falta de energia
+   (ataque/esquiva/bloqueio na vila; `_gastar_energia` na
+   floresta/mina; na fazenda a energia nunca bloqueia).
+   **Primária muda de cor por contexto:** interagir
+   azul-petróleo, combate vermelho, coleta verde, construir
+   âmbar (alto contraste mantém preto/branco).
+3. **Microanimação:** botões contextuais **nascem com escala
+   suave** (0,62→1) ao trocar o ocupante do slot; **moedas
+   sobem** (`+N` dourado) ao ganhar; **diálogo e painéis
+   deslizam** ao abrir/fechar (a saída do diálogo é um
+   fantasma visual sem toque — o painel real liberta de
+   imediato, Fechar/Sair nunca cobra nem espera).
+   **Reduzir movimento** (chave existente
+   `hud/reduzir_movimento`, agora também no painel de
+   configurações do HUD): sem escala/deslize/subida/tremer/
+   oscilação; fica só o sinal de cor fixa. Texto 130% e alto
+   contraste intactos; save v4 intacto; sem objetivo/marcador.
 
 ## Margem conhecida
 
-- Sem ícone dedicado de agachar/construir/cortar no atlas
-  limpo: reutilizados esquiva/coletar/espada da mesma família.
+- Sem ícone dedicado de cortar no atlas limpo: reutilizada a
+  espada da mesma família.
 - Joystick da vila mantém o tamanho auditado (âncoras
   provadas); só ganhou a semitransparência.
-- Estados pressionado/cooldown, vida baixa e leitura noturna
-  precisam de julgamento no S24 (toque real, 60 FPS/thermal).
+- Estados vivos/microanimação e leitura noturna precisam de
+  julgamento no S24 (toque real, 60 FPS/thermal).

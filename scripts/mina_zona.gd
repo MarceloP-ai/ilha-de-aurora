@@ -1290,6 +1290,16 @@ func _atualizar_hud() -> void:
 	hud_enxuto.definir_slot(primaria, 0)
 	for i in secundarias.size():
 		hud_enxuto.definir_slot(secundarias[i], i + 1)
+	# Cooldowns reais -> varredura radial (HUD itens 1-3);
+	# bloquear e segurar (sem cooldown, custa energia).
+	hud_enxuto.set_cooldown(_b_atacar,
+		float(jogador.get("ataque_cd", 0.0)), 0.48)
+	hud_enxuto.set_cooldown(_b_arco,
+		float(jogador.get("arco_cd", 0.0)), 0.55)
+	hud_enxuto.set_cooldown(_b_esquiva,
+		float(jogador.get("esquiva_cd", 0.0)), 0.55)
+	hud_enxuto.set_cooldown(_b_picareta,
+		float(jogador.get("picareta_cd", 0.0)), 0.55)
 
 
 # --------------------------------------------------------------- mundo --
@@ -1360,6 +1370,8 @@ func _dano_equipado() -> float:
 
 func _gastar_energia(custo: float) -> bool:
 	if float(jogador["energia"]) < custo:
+		if hud_enxuto != null:
+			hud_enxuto.avisar_energia_insuficiente()
 		return false
 	jogador["energia"] = float(jogador["energia"]) - custo
 	return true

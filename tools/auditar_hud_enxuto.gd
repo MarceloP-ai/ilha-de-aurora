@@ -3,6 +3,11 @@ extends SceneTree
 ## estados contextuais, transitorios (moedas/hora/numeros),
 ## menu unico, rotulos somem/manter, texto 130% + alto
 ## contraste, toque REAL InputEventScreenTouch/Drag.
+## Itens 1-3 (2026-12-30): icones dedicados agachar/
+## construir, cooldown radial, vida a piscar no dano, energia
+## a tremer/piscar quando falta, cor da primaria por contexto,
+## nascimento com escala, moedas a subir, dialogo a deslizar,
+## tudo com reduzir movimento ligado/desligado.
 ## Uso: HOME=/tmp/... xvfb-run godot --path . \
 ##   --resolution 1280x720 \
 ##   --script res://tools/auditar_hud_enxuto.gd
@@ -71,7 +76,7 @@ func _run() -> void:
 	camada.add_child(primaria)
 	var sec1 := Button.new()
 	sec1.text = "Agachar"
-	sec1.icon = IconesHud.icone("esquiva")
+	sec1.icon = IconesHud.icone("agachar")
 	camada.add_child(sec1)
 	var sec2 := Button.new()
 	sec2.text = "Esquiva"
@@ -200,8 +205,8 @@ func _run() -> void:
 	await _tocar(botoes_menu[1])
 	_ok("config_acessibilidade", bool(abriu["config"])
 		and hud._painel_config.visible
-		and hud._config_caixa.get_child_count() == 4,
-		"texto/contraste/rotulos/numeros")
+		and hud._config_caixa.get_child_count() == 5,
+		"texto/contraste/rotulos/numeros/reduzir movimento")
 	hud.fechar_paineis()
 	# Arrasto real (drag) sobre a primaria nao quebra estado.
 	var centro := primaria.get_global_rect().get_center()
@@ -238,6 +243,184 @@ func _run() -> void:
 		and hud._painel_grade.size.y <= 720.0,
 		str(hud._painel_grade.size))
 	hud.fechar_paineis()
+
+	# ---- Itens 1-3: icones, estados vivos, microanimacao ----
+	p = hud.prefs.duplicate()
+	p["texto_escala"] = 1.0
+	p["alto_contraste"] = false
+	p["reduzir_movimento"] = false
+	hud.aplicar_prefs(p)
+	hud.definir_slot(primaria, 0)
+	hud.definir_slot(sec1, 1)
+	hud.definir_slot(sec2, 2)
+	await _frames(3)
+	var ic_ag := IconesHud.icone("agachar") as AtlasTexture
+	var ic_co := IconesHud.icone("construir") as AtlasTexture
+	var ic_es := IconesHud.icone("esquiva") as AtlasTexture
+	var ic_cl := IconesHud.icone("coletar") as AtlasTexture
+	_ok("icones_dedicados_agachar_construir",
+		ic_ag != null and ic_co != null
+		and ic_ag.region != ic_es.region
+		and ic_co.region != ic_cl.region
+		and sec1.icon == ic_ag,
+		"agachar %s construir %s (celulas proprias)" % [
+			str(ic_ag.region.position),
+			str(ic_co.region.position)])
+	# Cooldown radial a meio + toque real atraves do overlay.
+	hud.set_cooldown(primaria, 0.30, 0.60)
+	await _frames(2)
+	_ok("cooldown_radial_meio",
+		absf(hud.cooldown_fracao(primaria) - 0.5) < 0.01
+		and primaria.get_node_or_null("VarreduraCooldown") != null,
+		"fracao %.2f" % hud.cooldown_fracao(primaria))
+	var toques := {"n": 0}
+	primaria.pressed.connect(func() -> void: toques["n"] += 1)
+	await _tocar(primaria)
+	_ok("toque_real_com_cooldown", int(toques["n"]) == 1,
+		"overlay nao bloqueia o toque")
+	hud.set_cooldown(primaria, 0.0, 0.60)
+	_ok("cooldown_some_no_fim", hud.cooldown_fracao(primaria) == 0.0,
+		"recuperado")
+	# Cor da primaria por contexto (verbo do botao).
+	var cores_ok := true
+	var detalhe_cores := ""
+	for caso in [["Atacar", "combate"], ["Interagir", "interagir"],
+			["Coletar", "coleta"], ["Construir", "construir"]]:
+		primaria.text = caso[0]
+		hud.definir_slot(primaria, 0)
+		var estilo := primaria.get_theme_stylebox("normal") \
+			as StyleBoxFlat
+		var esperado: Color = hud.CORES_CONTEXTO[caso[1]]
+		cores_ok = cores_ok and hud.contexto_primaria() == caso[1] \
+			and estilo.bg_color == esperado
+		detalhe_cores += "%s=%s " % [caso[0], caso[1]]
+	primaria.text = "Atacar"
+	hud.definir_slot(primaria, 0)
+	_ok("primaria_cor_contexto", cores_ok, detalhe_cores)
+	# Nascimento contextual com escala suave.
+	var sec_nova := Button.new()
+	sec_nova.text = "Construir"
+	sec_nova.icon = IconesHud.icone("construir")
+	camada.add_child(sec_nova)
+	hud.definir_slot(sec_nova, 1)
+	var escala_nascimento: float = sec_nova.scale.x
+	await create_timer(0.45).timeout
+	_ok("contextual_nasce_escala", escala_nascimento < 0.9
+		and absf(sec_nova.scale.x - 1.0) < 0.01,
+		"%.2f -> %.2f" % [escala_nascimento, sec_nova.scale.x])
+	hud.definir_slot(sec1, 1)
+	sec_nova.queue_free()
+	# Vida pisca ao tomar dano.
+	hud.atualizar_estado(100.0, 80.0, 55, 1, 9.0)
+	hud.atualizar_estado(64.0, 80.0, 55, 1, 9.0)
+	hud._tempo = 0.0604  # fase alta do piscar
+	hud._process(0.001)
+	var seg_vida := hud._segs_vida[0] as ColorRect
+	_ok("vida_pisca_dano", hud._t_dano > 0.0
+		and seg_vida.color != hud.COR_VIDA,
+		"t_dano %.2f cor %s" % [hud._t_dano, str(seg_vida.color)])
+	hud._process(1.2)
+	_ok("vida_para_de_piscar", hud._t_dano == 0.0
+		and seg_vida.color == hud.COR_VIDA, "repouso")
+	# Energia treme/pisca quando falta.
+	hud.avisar_energia_insuficiente()
+	var tremeu := false
+	var piscou := false
+	for i in 12:
+		hud._process(0.03)
+		if absf(hud._placa.position.x - 18.0) > 0.5:
+			tremeu = true
+		if (hud._segs_energia[0] as ColorRect).color \
+				!= hud.COR_ENERGIA:
+			piscou = true
+	_ok("energia_falta_treme_pisca", tremeu and piscou
+		and hud._num_energia.visible, "placa treme + segmentos")
+	hud._process(1.2)
+	_ok("energia_falta_para", hud._placa.position.x == 18.0
+		and (hud._segs_energia[0] as ColorRect).color
+		== hud.COR_ENERGIA, "repouso")
+	# Moedas sobem ao ganhar.
+	hud.atualizar_estado(64.0, 80.0, 80, 1, 9.0)
+	var flutuante: Label = hud._moedas_flutuantes.back() \
+		if hud._moedas_flutuantes.size() > 0 else null
+	var y_antes := flutuante.offset_top if flutuante != null else 0.0
+	hud._process(0.35)
+	_ok("moedas_sobem_ao_ganhar", flutuante != null
+		and flutuante.text == "+25"
+		and flutuante.offset_top < y_antes - 5.0,
+		"+25 y %.0f -> %.0f" % [y_antes,
+			flutuante.offset_top if flutuante != null else -1.0])
+	hud._process(1.2)
+	# Dialogo desliza ao abrir e ao fechar (fantasma de saida).
+	var raiz_dialogo := Control.new()
+	camada.add_child(raiz_dialogo)
+	var rotulo_dialogo := Label.new()
+	rotulo_dialogo.text = "Rui · ferreiro"
+	raiz_dialogo.add_child(rotulo_dialogo)
+	hud.sincronizar_dialogo(raiz_dialogo, true)
+	var y_abrindo: float = raiz_dialogo.position.y
+	await create_timer(0.45).timeout
+	_ok("dialogo_desliza_abrir", y_abrindo > 40.0
+		and absf(raiz_dialogo.position.y) < 1.0,
+		"y %.0f -> %.0f" % [y_abrindo, raiz_dialogo.position.y])
+	hud.sincronizar_dialogo(raiz_dialogo, false)
+	await _frames(3)
+	var fantasma := hud.get_node_or_null("DialogoSaida") as Control
+	_ok("dialogo_desliza_fechar", fantasma != null
+		and fantasma.position.y > 1.0,
+		"saida a deslizar, painel real livre")
+	await create_timer(0.4).timeout
+	_ok("dialogo_saida_liberta",
+		hud.get_node_or_null("DialogoSaida") == null, "fantasma fora")
+	raiz_dialogo.queue_free()
+	# Paineis deslizam (menu) e libertam o toque ao fechar.
+	hud.abrir_menu()
+	var y_menu: float = hud._painel_menu.offset_top
+	await create_timer(0.45).timeout
+	_ok("painel_desliza_abrir",
+		y_menu > float(hud._painel_menu.get_meta("base_top")) + 20.0
+		and absf(hud._painel_menu.offset_top
+			- float(hud._painel_menu.get_meta("base_top"))) < 1.0,
+		"offset %.0f -> %.0f" % [y_menu, hud._painel_menu.offset_top])
+	hud.fechar_paineis()
+	_ok("painel_fechar_liberta_toque", not hud.painel_aberto(),
+		"overlay fora de imediato")
+	await create_timer(0.4).timeout
+	# Reduzir movimento: sem escala/deslize/subida/tremer.
+	p = hud.prefs.duplicate()
+	p["reduzir_movimento"] = true
+	hud.aplicar_prefs(p)
+	var sec_rm := Button.new()
+	sec_rm.text = "Agachar"
+	sec_rm.icon = IconesHud.icone("agachar")
+	camada.add_child(sec_rm)
+	hud.definir_slot(sec_rm, 2)
+	var raiz_rm := Control.new()
+	camada.add_child(raiz_rm)
+	hud.sincronizar_dialogo(raiz_rm, true)
+	hud.atualizar_estado(64.0, 80.0, 105, 1, 9.0)
+	var flut_rm: Label = hud._moedas_flutuantes.back() \
+		if hud._moedas_flutuantes.size() > 0 else null
+	var y_rm := flut_rm.offset_top if flut_rm != null else -1.0
+	hud.avisar_energia_insuficiente()
+	hud._process(0.35)
+	_ok("reduzir_movimento_sem_animacao",
+		sec_rm.scale == Vector2.ONE
+		and raiz_rm.position.y == 0.0
+		and flut_rm != null and flut_rm.offset_top == y_rm
+		and hud._placa.position.x == 18.0
+		and (hud._segs_energia[0] as ColorRect).color
+			!= hud.COR_ENERGIA,
+		"escala/deslize/subida/tremer parados; cor avisa")
+	hud.sincronizar_dialogo(raiz_rm, false)
+	hud._process(1.4)
+	sec_rm.queue_free()
+	raiz_rm.queue_free()
+	hud.definir_slot(sec2, 2)
+	p["reduzir_movimento"] = false
+	p["texto_escala"] = 1.30
+	p["alto_contraste"] = true
+	hud.aplicar_prefs(p)
 	# Preferencias persistem (chaves opcionais, merge).
 	HudEnxuto.guardar_prefs(p)
 	var lidas := HudEnxuto.carregar_prefs()
