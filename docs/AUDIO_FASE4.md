@@ -2,10 +2,14 @@
 
 Integração dos 26 eventos CC0 do pacote de teste
 (`audio-sfx-teste`) às ações reais, sem mudar mecânicas.
+Em 2026-12-30 somaram-se 5 eventos de animais por síntese
+própria CC0 (`tools/gerar_sons_animais.py`, sem samples):
+corvo pouso/alimentado/alerta e cervo alerta/fuga —
+31 eventos, 89 ficheiros no total.
 
 ## Assets e licenças
 
-- 74 ficheiros (24 one-shots × 3 takes + 2 loops OGG) em
+- 89 ficheiros (29 one-shots × 3 takes + 2 loops OGG) em
   `audio/<categoria>/<ficheiro>.b64.txt`: base64 do
   WAV/OGG, padrão do projeto para push/CI sem binário
   solto; o preset Android já tem
@@ -57,6 +61,13 @@ nomes antigos, agora nos barramentos SFX/Ambience.
   de ação de jogo e meta `sem_clique_audio`),
   confirmação em equipar/comer/guardar/fabricar/
   recompensas, inventário ao abrir Mochila/baú.
+- **Animais** (`tocar_distancia`: alcance, atenuação até
+  −14 dB na borda e cooldown por evento, sem spam): corvo
+  grasna ao pousar (vilarejo e zonas do pet, alcance 16 m,
+  cooldown 8 s), ao ser alimentado (notas macias) e em
+  alerta na reação ao ataque do Nino (cooldown 5 s);
+  cervos bramem ao alertar e bufam ao fugir (alcance
+  26 m, cooldown 10/8 s; os 2 grupos não duplicam).
 - **Loops** (crossfade ~1,2 s na troca): mina =
   `loop_mina_eco` sempre; floresta à noite =
   `loop_floresta_noturna`; vilarejo/fazenda à noite
@@ -66,8 +77,9 @@ nomes antigos, agora nos barramentos SFX/Ambience.
 
 ## Auditoria
 
-`godot --headless --path . -- --auditar-audio` — 26
-eventos existem/descodificam/tocam, 74 ficheiros,
+`godot --headless --path . -- --auditar-audio` — 31
+eventos existem/descodificam/tocam, 89 ficheiros,
+alcance/cooldown das vozes de animais,
 variação na faixa, barramentos, loops trocam de zona e
 calam de dia, volumes/desligar refletem nos
 barramentos, `include_filter` no preset. Passo igual

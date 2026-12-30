@@ -1,7 +1,11 @@
 extends Node
 ## AudioLume — Fase 4 (2026-12-30): os 26 eventos CC0 do
 ## pacote audio-sfx-teste ligados as acoes reais das zonas
-## (vilarejo/floresta/mina/fazenda). Autoload leve.
+## (vilarejo/floresta/mina/fazenda) + 5 eventos de animais
+## (corvo pouso/alimentado/alerta, cervo alerta/fuga) por
+## sintese propria CC0 (tools/gerar_sons_animais.py), com
+## cooldown e atenuacao por distancia (tocar_distancia).
+## Autoload leve.
 ##
 ## - Assets em audio/<categoria>/*.b64.txt (padrao do
 ##   projeto: texto p/ push/CI, include_filter *.b64.txt no
@@ -65,12 +69,18 @@ const EVENTOS := {
 	"ui_confirmacao": {"bus": "UI", "db": -10.0, "takes": ["res://audio/ui/ui_confirmacao_1.wav.b64.txt", "res://audio/ui/ui_confirmacao_2.wav.b64.txt", "res://audio/ui/ui_confirmacao_3.wav.b64.txt"]},
 	"inventario_abrir": {"bus": "UI", "db": -9.0, "takes": ["res://audio/ui/inventario_abrir_1.wav.b64.txt", "res://audio/ui/inventario_abrir_2.wav.b64.txt", "res://audio/ui/inventario_abrir_3.wav.b64.txt"]},
 	"loop_floresta_noturna": {"bus": "Ambience", "db": -13.0, "takes": ["res://audio/ambience/loop_floresta_noturna.ogg.b64.txt"]},
-	"loop_mina_eco": {"bus": "Ambience", "db": -12.0, "takes": ["res://audio/ambience/loop_mina_eco.ogg.b64.txt"]},}
+	"loop_mina_eco": {"bus": "Ambience", "db": -12.0, "takes": ["res://audio/ambience/loop_mina_eco.ogg.b64.txt"]},
+	"corvo_pouso": {"bus": "SFX", "db": -11.0, "takes": ["res://audio/animais/corvo_pouso_1.wav.b64.txt", "res://audio/animais/corvo_pouso_2.wav.b64.txt", "res://audio/animais/corvo_pouso_3.wav.b64.txt"]},
+	"corvo_alimentado": {"bus": "SFX", "db": -10.0, "takes": ["res://audio/animais/corvo_alimentado_1.wav.b64.txt", "res://audio/animais/corvo_alimentado_2.wav.b64.txt", "res://audio/animais/corvo_alimentado_3.wav.b64.txt"]},
+	"corvo_alerta": {"bus": "SFX", "db": -8.0, "takes": ["res://audio/animais/corvo_alerta_1.wav.b64.txt", "res://audio/animais/corvo_alerta_2.wav.b64.txt", "res://audio/animais/corvo_alerta_3.wav.b64.txt"]},
+	"cervo_alerta": {"bus": "SFX", "db": -8.0, "takes": ["res://audio/animais/cervo_alerta_1.wav.b64.txt", "res://audio/animais/cervo_alerta_2.wav.b64.txt", "res://audio/animais/cervo_alerta_3.wav.b64.txt"]},
+	"cervo_fuga": {"bus": "SFX", "db": -8.0, "takes": ["res://audio/animais/cervo_fuga_1.wav.b64.txt", "res://audio/animais/cervo_fuga_2.wav.b64.txt", "res://audio/animais/cervo_fuga_3.wav.b64.txt"]},}
 
 var _enabled := true
 var _volumes := {"SFX": 0.85, "UI": 0.85, "Ambience": 0.70}
 var _eventos_cache := {}  # nome -> AudioEvent
 var _ultimo_toque := {}  # nome -> msec (anti-metralhadora)
+var _ultimo_animal := {}  # nome -> msec (cooldown animais)
 var _zona := ""
 var _loop_atual := ""
 var _loop_fator := 1.0
@@ -226,6 +236,26 @@ func tocar(nome: String, extra_db := 0.0) -> bool:
 	return instancia != null
 
 
+## Voz de animal (corvo/cervo): so dentro do alcance, com
+## atenuacao linear ate -14 dB na borda e cooldown por
+## evento (sem spam quando o pet pousa a toda a hora ou os
+## dois grupos de cervos alertam juntos). Longe ou em
+## cooldown nao consome nada.
+func tocar_distancia(nome: String, distancia: float,
+		alcance := 22.0, cooldown_s := 8.0) -> bool:
+	if distancia > alcance or not EVENTOS.has(nome):
+		return false
+	var agora := Time.get_ticks_msec()
+	if agora - int(_ultimo_animal.get(nome, -1000000)) \
+			< int(cooldown_s * 1000.0):
+		return false
+	var extra := -14.0 * clampf(distancia / alcance, 0.0, 1.0)
+	if not tocar(nome, extra):
+		return false
+	_ultimo_animal[nome] = agora
+	return true
+
+
 ## Passos: as zonas chamam com a distancia andada no
 ## passo; toca a cada passada (2,2 m andar / 3,0 m correr).
 func registrar_movimento(distancia: float, superficie: String,
@@ -307,7 +337,7 @@ func _ao_adicionar_no(no: Node) -> void:
 			func() -> void: tocar("ui_clique"))
 
 
-## Auditoria headless (--auditar-audio): 26 eventos
+## Auditoria headless (--auditar-audio): 31 eventos
 ## existem/descodificam/tocam, barramentos, variacao,
 ## loops trocam de zona e calam de dia. Sem escuta/S24.
 func _auditar() -> void:
@@ -319,7 +349,7 @@ func _auditar() -> void:
 		else:
 			contagem[1] += 1
 			printerr("ERRO audio ", nome)
-	ok.call(EVENTOS.size() == 26, "26 eventos (%d)" % EVENTOS.size())
+	ok.call(EVENTOS.size() == 31, "31 eventos (%d)" % EVENTOS.size())
 	for nome in BARRAMENTOS:
 		ok.call(AudioServer.get_bus_index(nome) >= 0,
 			"barramento " + nome)
@@ -351,7 +381,21 @@ func _auditar() -> void:
 		ok.call(var_ok, nome + ": pitch/volume na faixa")
 		_ultimo_toque.erase(nome)
 		ok.call(tocar(nome), nome + ": toca headless")
-	ok.call(total_takes == 74, "74 ficheiros (%d)" % total_takes)
+	ok.call(total_takes == 89, "89 ficheiros (%d)" % total_takes)
+	# Vozes de animais: alcance + cooldown sem spam.
+	_ultimo_animal.clear()
+	ok.call(not tocar_distancia("cervo_alerta", 30.0, 26.0, 10.0),
+		"cervo longe nao toca nem consome cooldown")
+	_ultimo_toque.erase("cervo_alerta")
+	ok.call(tocar_distancia("cervo_alerta", 6.0, 26.0, 10.0),
+		"cervo perto toca")
+	_ultimo_toque.erase("cervo_alerta")
+	ok.call(not tocar_distancia("cervo_alerta", 6.0, 26.0, 10.0),
+		"cooldown bloqueia repeticao (sem spam)")
+	_ultimo_toque.erase("corvo_pouso")
+	ok.call(tocar_distancia("corvo_pouso", 3.0, 16.0, 8.0),
+		"cooldown e por evento (corvo toca)")
+	_ultimo_animal.clear()
 	# Loops: troca de zona + noite/dia.
 	definir_zona("mina", 12.0)
 	ok.call(_loop_atual == "loop_mina_eco"

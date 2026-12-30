@@ -20167,6 +20167,18 @@ func _corvo_chao_perto() -> Vector2:
 	return zona_jogador_pos + Vector2(2.5, 0)
 
 
+func _corvo_som(nome: String, alcance: float,
+		cooldown_s: float) -> void:
+	# Voz do corvo (sintese propria CC0): alcance/cooldown
+	# no AudioLume, sem spam de pouso do pet.
+	var audio := _audio()
+	if audio != null:
+		audio.tocar_distancia(nome,
+			Vector2(corvo_pos.x, corvo_pos.z)
+				.distance_to(zona_jogador_pos),
+			alcance, cooldown_s)
+
+
 func _corvo_process(delta: float) -> void:
 	if corvo_no == null or corvo_congelar or delta <= 0.0:
 		return
@@ -20191,6 +20203,7 @@ func _corvo_process(delta: float) -> void:
 	if zona_ataque_t > 0.0 and corvo_ataque_antes <= 0.0 \
 			and dist_nino < 9.0 and corvo_estado != "voando":
 		corvo_reacao_t = 0.9
+		_corvo_som("corvo_alerta", 16.0, 5.0)
 	corvo_ataque_antes = zona_ataque_t
 	if corvo_reacao_t > 0.0:
 		corvo_reacao_t = maxf(0.0, corvo_reacao_t - delta)
@@ -20225,6 +20238,7 @@ func _corvo_process(delta: float) -> void:
 					else "pousado"
 				corvo_pouso_t = corvo_rng.randf_range(
 					6.0, 11.0)
+				_corvo_som("corvo_pouso", 16.0, 8.0)
 		"chao":
 			# Caminha devagar perto do Nino; se ele se
 			# afasta ou entra, levanta voo atrás. Pet:
@@ -20399,6 +20413,7 @@ func _corvo_alimentar() -> Dictionary:
 			# ganhou; na terceira vez fica ao lado dele.
 			corvo_comendo_t = 2.4
 			corvo_pouso_t = 2.6
+			_corvo_som("corvo_alimentado", 16.0, 3.0)
 			corvo_chao_alvo = zona_jogador_pos \
 				+ zona_jogador_dir * 1.7
 			if corvo_estado != "chao":

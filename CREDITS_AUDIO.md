@@ -1,11 +1,11 @@
 # CREDITS_AUDIO — LUME (Fase 4: áudio integrado 2026-12-30)
 
-Licenças verificadas nos repositórios em 2026-12-30. Os 26 eventos (74 ficheiros) vivem em `audio/<categoria>/<ficheiro>.b64.txt` (base64 do WAV/OGG, padrão do projeto para push/CI e `include_filter="*.b64.txt"` no export Android; descodificados em runtime por `scripts/audio_lume.gd`). Fontes:
+Licenças verificadas nos repositórios em 2026-12-30. Os 31 eventos (89 ficheiros) vivem em `audio/<categoria>/<ficheiro>.b64.txt` (base64 do WAV/OGG, padrão do projeto para push/CI e `include_filter="*.b64.txt"` no export Android; descodificados em runtime por `scripts/audio_lume.gd`). Fontes:
 
 - **Robj1925/free-sfx-library** — catálogo CC0/Unlicense; usadas só subpastas `plinkfx` (LICENSE-SOUNDS.txt: CC0 1.0), `lavender-cc0-sounds` (CC0, packs Kenney) e `sfx-kit` (CC0).
 - **geegaz/AudioEventSystem** — MIT (LICENCE.md no addon copiado).
 - **yaotao3000/cozy-rpg-ui-sfx-free-50** — repositório retornou **404**; NÃO usado.
-- Síntese própria (grilos/eco dos loops) dedicada a CC0 pelo projeto.
+- Síntese própria (grilos/eco dos loops; vozes do corvo e do cervo em `tools/gerar_sons_animais.py`, sem samples) dedicada a CC0 pelo projeto.
 - Repositórios AGPL ou sem licença arquivo a arquivo: ignorados.
 
 | Arquivo | Origem no repo | Licença | Fonte |
@@ -82,6 +82,21 @@ Licenças verificadas nos repositórios em 2026-12-30. Os 26 eventos (74 ficheir
 | inventario_abrir_1.wav | `sounds/plinkfx/mechanic/chest-open-1.wav` | CC0 1.0 | plinkfx (Maximilian Feix) via Robj1925/free-sfx-library |
 | inventario_abrir_2.wav | `sounds/plinkfx/mechanic/chest-open-2.wav` | CC0 1.0 | plinkfx (Maximilian Feix) via Robj1925/free-sfx-library |
 | inventario_abrir_3.wav | `sounds/plinkfx/mechanic/chest-open-3.wav` | CC0 1.0 | plinkfx (Maximilian Feix) via Robj1925/free-sfx-library |
+| corvo_pouso_1.wav | síntese própria (`tools/gerar_sons_animais.py`), sem samples | CC0 1.0 declarada | projeto LUME |
+| corvo_pouso_2.wav | síntese própria (`tools/gerar_sons_animais.py`), sem samples | CC0 1.0 declarada | projeto LUME |
+| corvo_pouso_3.wav | síntese própria (`tools/gerar_sons_animais.py`), sem samples | CC0 1.0 declarada | projeto LUME |
+| corvo_alimentado_1.wav | síntese própria (`tools/gerar_sons_animais.py`), sem samples | CC0 1.0 declarada | projeto LUME |
+| corvo_alimentado_2.wav | síntese própria (`tools/gerar_sons_animais.py`), sem samples | CC0 1.0 declarada | projeto LUME |
+| corvo_alimentado_3.wav | síntese própria (`tools/gerar_sons_animais.py`), sem samples | CC0 1.0 declarada | projeto LUME |
+| corvo_alerta_1.wav | síntese própria (`tools/gerar_sons_animais.py`), sem samples | CC0 1.0 declarada | projeto LUME |
+| corvo_alerta_2.wav | síntese própria (`tools/gerar_sons_animais.py`), sem samples | CC0 1.0 declarada | projeto LUME |
+| corvo_alerta_3.wav | síntese própria (`tools/gerar_sons_animais.py`), sem samples | CC0 1.0 declarada | projeto LUME |
+| cervo_alerta_1.wav | síntese própria (`tools/gerar_sons_animais.py`), sem samples | CC0 1.0 declarada | projeto LUME |
+| cervo_alerta_2.wav | síntese própria (`tools/gerar_sons_animais.py`), sem samples | CC0 1.0 declarada | projeto LUME |
+| cervo_alerta_3.wav | síntese própria (`tools/gerar_sons_animais.py`), sem samples | CC0 1.0 declarada | projeto LUME |
+| cervo_fuga_1.wav | síntese própria (`tools/gerar_sons_animais.py`), sem samples | CC0 1.0 declarada | projeto LUME |
+| cervo_fuga_2.wav | síntese própria (`tools/gerar_sons_animais.py`), sem samples | CC0 1.0 declarada | projeto LUME |
+| cervo_fuga_3.wav | síntese própria (`tools/gerar_sons_animais.py`), sem samples | CC0 1.0 declarada | projeto LUME |
 | loop_floresta_noturna.ogg | `sounds/plinkfx/nature/wind-loop-1.wav` | CC0 1.0 + síntese própria CC0 | vento plinkfx em crossfade + grilos sintetizados próprios (CC0) |
 | loop_mina_eco.ogg | `sounds/plinkfx/nature/wind-loop-2.wav + sounds/sfx-kit/everyday-props/props-drip.wav` | CC0 1.0 + processamento próprio | vento plinkfx filtrado + gotejamento sfx-kit CC0 + eco próprio |
 

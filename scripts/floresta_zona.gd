@@ -3251,6 +3251,13 @@ func _cervos_passo(delta: float) -> void:
 				if detectou:
 					g["estado"] = "alerta"
 					g["tempo"] = 0.0
+					# Bramido de alerta (cooldown/distancia
+					# no AudioLume; 2 grupos nao fazem spam).
+					var audio_c := _audio()
+					if audio_c != null:
+						audio_c.tocar_distancia(
+							"cervo_alerta", dist_ref,
+							26.0, 10.0)
 					_cervo_log(g["nome"],
 						"detectou referencia (%s, ruido %.0f m) a %.1f m"
 						% [ref_modo, ruido, dist_ref])
@@ -3276,6 +3283,11 @@ func _cervos_passo(delta: float) -> void:
 					g["estado"] = "fuga"
 					g["tempo"] = 0.0
 					g["calma"] = 0.0
+					var audio_f := _audio()
+					if audio_f != null:
+						audio_f.tocar_distancia(
+							"cervo_fuga", dist_ref,
+							26.0, 8.0)
 					_cervo_log(g["nome"], "fuga em grupo")
 				elif float(g["tempo"]) > 2.0 and (dist_ref > 13.0
 						or not detectou):

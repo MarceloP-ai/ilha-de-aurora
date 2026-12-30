@@ -291,6 +291,12 @@ func passo(delta: float, dentro_interior := false,
 				and absf(pos.y - destino.y) < 0.25:
 			pos = destino
 			estado = "pousado" if espera else "chao"
+			# Grasnido curto ao pousar (cooldown/distancia
+			# no AudioLume; espera na mina tambem pousa).
+			var audio := get_node_or_null("/root/AudioLume")
+			if audio != null:
+				audio.tocar_distancia("corvo_pouso",
+					dist, 16.0, 8.0)
 	elif espera:
 		# Espera pousado (entrada da mina / fora de casa),
 		# olhando para onde o Nino está.
