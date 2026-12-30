@@ -104,6 +104,19 @@ var corvo_estado: Dictionary = {
 	"pet": false,
 }
 
+# Ovelhas (2026-12-30, opcional no save v4): rebanho
+# selvagem da floresta (ausentes/tosquias por lugar, renasce/
+# cresce por dia), residentes do curral da fazenda e a que
+# segue o Nino com trigo entre zonas. Save antigo sem a
+# chave "ovelhas" carrega rebanho intacto, sem residentes;
+# regra em ovelhas.gd.
+var ovelhas_estado: Dictionary = {
+	"ausentes_dia": {},
+	"tosquias_dia": {},
+	"residentes": [],
+	"seguindo": {},
+}
+
 
 func ir_para(cena: String, zona: String, titulo: String) -> void:
 	destino_cena = cena
@@ -181,6 +194,7 @@ func carregar_do_save() -> bool:
 	aplicar_mina_estado(d.get("mina", {}))
 	aplicar_fazenda_estado(d.get("fazenda", {}))
 	aplicar_corvo_estado(d.get("corvo", {}))
+	aplicar_ovelhas_estado(d.get("ovelhas", {}))
 	return true
 
 
@@ -241,6 +255,13 @@ func aplicar_corvo_estado(bruto: Variant) -> void:
 		.normalizar_estado(bruto)
 
 
+func aplicar_ovelhas_estado(bruto: Variant) -> void:
+	# Save antigo sem a chave: rebanho intacto (padrao).
+	# Normalizacao na regra unica de ovelhas.gd.
+	ovelhas_estado = preload("res://scripts/ovelhas.gd") \
+		.normalizar_estado(bruto)
+
+
 func gravar_no_save() -> bool:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) != OK:
@@ -267,6 +288,7 @@ func gravar_no_save() -> bool:
 	d["mina"] = mina_estado.duplicate(true)
 	d["fazenda"] = fazenda_estado.duplicate(true)
 	d["corvo"] = corvo_estado.duplicate(true)
+	d["ovelhas"] = ovelhas_estado.duplicate(true)
 	cfg.set_value("meta", "version", 4)
 	cfg.set_value("vilarejo", "estado", d)
 	cfg.set_value("time", "hour", ciclo_hora)

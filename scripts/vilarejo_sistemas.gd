@@ -55,7 +55,9 @@ var _ordem_mochila: Array = ["pao", "maca", "fruta",
 	"carne_cervo", "couro", "ouro", "ambar",
 	# Fazenda (Fase 3): madeira/sementes/produtos.
 	"madeira", "semente", "trigo", "cenoura", "abobora",
-	"girassol", "bagas"]
+	"girassol", "bagas",
+	# Ovelhas (2026-12-30): la/carne de cordeiro/tesoura.
+	"la", "carne_cordeiro", "tesoura"]
 var _selecionado := -1
 
 const NOMES := {
@@ -439,6 +441,18 @@ func _tocar_item(idx: int) -> void:
 					NOMES.get(id, id)))
 			_abrir("mochila")
 			return
+		# Trigo/tesoura: toque poe na mao (trigo atrai
+		# ovelha; tesoura tosquia) ou guarda, sem trocar.
+		if id in ["trigo", "tesoura"] \
+				and int(vila.zona_inventario.get(id, 0)) > 0:
+			vila.zona_item_equipado = "" \
+				if String(vila.zona_item_equipado) == id else id
+			play_sound("ui_confirmacao")
+			_aviso("%s %s." % [String(NOMES.get(id, id)),
+				"na mão" if String(vila.zona_item_equipado) == id
+				else "guardado"])
+			_abrir("mochila")
+			return
 		_selecionado = idx
 		if id.begins_with("peixe_") \
 				and int(vila.zona_inventario.get(id, 0)) > 0 \
@@ -657,7 +671,10 @@ func _estado_vila() -> Dictionary:
 			"alimentacoes": int(vila.get(
 				"corvo_alimentacoes")),
 			"ultimo_dia": int(vila.get("corvo_ultimo_dia")),
-			"pet": bool(vila.get("corvo_pet"))}}
+			"pet": bool(vila.get("corvo_pet"))},
+		# Ovelhas (2026-12-30): opcional, save antigo sem a
+		# chave carrega rebanho intacto, sem residentes.
+		"ovelhas": _ez().ovelhas_estado.duplicate(true)}
 
 
 func _aplicar_estado(d: Dictionary) -> void:
@@ -696,7 +713,8 @@ func _aplicar_estado(d: Dictionary) -> void:
 			"pedra_comum", "carvao", "cobre", "ferro",
 			"carne_cervo", "couro", "ouro", "ambar",
 			"madeira", "semente", "trigo", "cenoura",
-			"abobora", "girassol", "bagas"]:
+			"abobora", "girassol", "bagas",
+			"la", "carne_cordeiro", "tesoura"]:
 		if not vila.zona_inventario.has(id_novo):
 			vila.zona_inventario[id_novo] = 0
 	vila.zona_desgaste_equipamento = clampf(
@@ -778,6 +796,7 @@ func _aplicar_estado(d: Dictionary) -> void:
 	vila.corvo_ultimo_dia = int(
 		_ez().corvo_estado.get("ultimo_dia", -1))
 	vila.corvo_pet = bool(_ez().corvo_estado.get("pet", false))
+	_ez().aplicar_ovelhas_estado(d.get("ovelhas", {}))
 	if d.get("ordem_mochila") is Array:
 		# Ordem antiga (sem vara/peixes) não se perde: mantém
 		# a ordem guardada e acrescenta os itens novos no fim.

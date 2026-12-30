@@ -50,6 +50,7 @@ extends Node3D
 
 const FontesLume := preload("res://ui/fontes_lume.gd")
 const CorvoPet := preload("res://scripts/corvo_pet.gd")  # corvo pet (2026-12-30)
+const Ovelhas := preload("res://scripts/ovelhas.gd")  # ovelhas (2026-12-30)
 
 signal etapa_carregamento(fracao: float, texto: String)
 signal carregamento_concluido
@@ -106,6 +107,8 @@ var lobo: Node3D  # alfa (compatibilidade capturas/fluxo)
 var alcateia: Array = []  # {no,nome,papel,escala,cor,emissao,clip,alvo}
 var referencia: Node3D    # campones (ponto do Nino na simulacao)
 var corvo_pet: Node3D  # pet conquistado: segue o Nino (corvo_pet.gd)
+var ovelhas: Node3D  # rebanho selvagem + seguindo (ovelhas.gd)
+var _ovelhas_auditando := false
 var cervos: Array = []    # {no,grupo,papel,escala,clip,offset}
 var grupos_cervos: Array = []  # {nome,casa,estado,tempo,centro,dir_fuga}
 var cervos_log: Array = []
@@ -295,6 +298,7 @@ func _ready() -> void:
 		referencia.rotation_degrees.y = 0.0
 	_aplicar_estado_persistente()
 	_corvo_pet_criar()
+	_ovelhas_criar()
 	_criar_hud_real()
 	_aplicar_hora_visual()
 	var audio := _audio()
@@ -308,7 +312,10 @@ func _ready() -> void:
 	carregamento_concluido.emit()
 	print("FLORESTA montada em %d ms (VM, nao S24); WASD/joystick, Espaco atacar, Shift esquiva, F arco, U picareta, Q bloquear, C agachar, E voltar no portal" % (Time.get_ticks_msec() - t0))
 	var args := OS.get_cmdline_user_args()
-	if "--corvo-pet" in args:
+	if "--ovelhas" in args:
+		patrulha_ativa = false
+		await _auditoria_ovelhas()
+	elif "--corvo-pet" in args:
 		patrulha_ativa = false
 		await _auditoria_corvo_pet()
 	elif "--floresta" in args:
@@ -3923,7 +3930,9 @@ func _unhandled_input(evento: InputEvent) -> void:
 			and not evento.echo:
 		match evento.keycode:
 			KEY_E:
-				if referencia.position.z > 29.0:
+				if ovelhas != null and ovelhas.tentar_tosquiar():
+					pass  # tosquia: prompt discreto perto
+				elif referencia.position.z > 29.0:
 					_voltar_vilarejo()
 				elif _perto_portal_mina():
 					_entrar_mina()
@@ -4004,6 +4013,8 @@ func _process(delta: float) -> void:
 			Input.is_key_pressed(KEY_SHIFT)
 			or _joystick.length() > 0.92)
 	_alcateia_passo(delta)
+	if ovelhas != null:
+		ovelhas.passo(delta)
 	_cervos_passo(delta)
 	_bandidos_passo(delta)
 	_combate_passo(delta)
@@ -5296,6 +5307,11 @@ func _alvos_vivos() -> Array:
 				and b["estado"] != "fora":
 			saida.append({"tipo": "bandido", "ent": b,
 				"nome": "Bandido " + str(b["nome"])})
+	if ovelhas != null:
+		for ov in ovelhas.ovelhas:
+			if float(ov["vida"]) > 0.0:
+				saida.append({"tipo": "ovelha", "ent": ov,
+					"nome": "Ovelha " + str(ov["cor"])})
 	return saida
 
 
@@ -5310,6 +5326,8 @@ func _alvo_desprevenido(tipo: String, ent: Dictionary) -> bool:
 				== "pastando"
 		"bandido":
 			return str(ent["estado"]) == "calmo"
+		"ovelha":
+			return str(ent["estado"]) == "pastando"
 	return false
 
 
@@ -5374,6 +5392,8 @@ func _alvo_desprevenido_pre(tipo: String, ent: Dictionary) -> bool:
 				== "pastando"
 		"bandido":
 			return str(ent["estado"]) == "calmo"
+		"ovelha":
+			return str(ent["estado"]) == "pastando"
 	return false
 
 
@@ -5536,11 +5556,28 @@ func _clip_entidade(tipo: String, ent: Dictionary, clip: String,
 			ent["clip_combate"] = clip
 			_animar(ent["no"], clip,
 				0.45 if tempo < 0.0 else tempo)
+		"ovelha":
+			if ovelhas != null:
+				ovelhas._clip(ent, clip, tempo)
 
 
 func _aplicar_dano_alvo(tipo: String, ent: Dictionary, dano: float,
 		fonte: String, bonus := 1.0) -> void:
 	if float(ent["vida"]) <= 0.0:
+		return
+	if tipo == "ovelha":
+		# Abate sem gore + drops no modulo (carne de
+		# cordeiro/couro; lugar renasce no dia seguinte).
+		_som(_som_arma("alvo"))
+		_popup_dano((ent["no"] as Node3D).position,
+			"-%d" % int(round(dano)),
+			Color(1.0, 0.85, 0.45) if bonus > 1.0
+			else Color(1.0, 0.93, 0.75))
+		jogador["dano_causado"] = \
+			float(jogador["dano_causado"]) + dano
+		ovelhas.aplicar_dano(ent, dano, fonte)
+		_mostrar_vida_alvo(ent, "Ovelha " + str(ent["cor"]))
+		_atualizar_hud_combate()
 		return
 	ent["vida"] = float(ent["vida"]) - dano
 	jogador["dano_causado"] = float(jogador["dano_causado"]) + dano
@@ -7338,10 +7375,10 @@ func _corvo_pet_criar() -> void:
 func _auditoria_corvo_pet() -> void:
 	# VM/Xvfb, nao S24: segue o Nino pela trilha e pousa ao
 	# lado quando ele para. Sem dano/colisao/objetivo.
-	var falhas := 0
+	var contagem := [0]  # [contagem[0]] (lambda captura)
 	var ok := func(nome: String, cond: bool, detalhe: String) -> void:
 		if not cond:
-			falhas += 1
+			contagem[0] += 1
 		print(("OK  " if cond else "FALHA  "), nome, " | ", detalhe)
 	ok.call("corvo_pet_floresta_existe", corvo_pet != null
 		and int(corvo_pet.corvo_info.get("tris", 0)) == 828,
@@ -7349,7 +7386,7 @@ func _auditoria_corvo_pet() -> void:
 			str(corvo_pet.corvo_info.get("tris", 0))
 			if corvo_pet != null else "-"])
 	if corvo_pet == null:
-		print("CORVO PET FLORESTA falhas=", falhas)
+		print("CORVO PET FLORESTA falhas=", contagem[0])
 		get_tree().quit(1)
 		return
 	referencia.position = Vector3(0, 0, 30.0)
@@ -7377,5 +7414,240 @@ func _auditoria_corvo_pet() -> void:
 			corvo_pet.estado, corvo_pet.clip_atual])
 	await _foto_jogo("corvo-pet.png", referencia.position,
 		180.0, 10.0)
-	print("CORVO PET FLORESTA checks=3 falhas=", falhas)
-	get_tree().quit(1 if falhas > 0 else 0)
+	print("CORVO PET FLORESTA checks=3 contagem[0]=", contagem[0])
+	get_tree().quit(1 if contagem[0] > 0 else 0)
+
+
+# ------------------------------------------------ ovelhas --
+func _ovelhas_criar() -> void:
+	# Rebanho selvagem da clareira + a que segue com trigo
+	# (ovelhas.gd). Estado no EstadoZona/save v4 opcional.
+	if ovelhas != null:
+		ovelhas.queue_free()
+		ovelhas = null
+	if referencia == null:
+		return
+	ovelhas = Ovelhas.new()
+	ovelhas.name = "OvelhasFloresta"
+	add_child(ovelhas)
+	ovelhas.setup("floresta", referencia, _ez())
+	ovelhas.dia_fn = func() -> int: return ciclo_dia
+	ovelhas.modo_fn = func() -> String: return ref_modo
+	ovelhas.bloqueado_fn = func(p: Vector2) -> bool:
+		return _bloqueado(p, 0.42)
+	ovelhas.banner_fn = func(t: String) -> void: _banner(t)
+	ovelhas.somar_item_fn = func(item: String, delta: int) -> void:
+		# Couro espelha no jogador (como cervo); la/carne de
+		# cordeiro vao direto ao inventario do EstadoZona.
+		if item == "couro":
+			jogador["couro"] = int(jogador.get("couro", 0)) + delta
+		else:
+			_ez().inventario[item] = maxi(0,
+				int(_ez().inventario.get(item, 0)) + delta)
+	ovelhas.gravar_fn = func() -> void:
+		if not _ovelhas_auditando:
+			_sincronizar_estado_zona()
+			_ez().gravar_no_save()
+	ovelhas.lobos = alcateia
+	ovelhas.alc_estado_fn = func() -> String: return alc_estado
+	ovelhas.lobo_clip_fn = func(i: int, c: String) -> void:
+		_alc_clip(i, c)
+	ovelhas.montar()
+
+
+func _auditoria_ovelhas() -> void:
+	# VM/Xvfb, nao S24: rebanho/coesao, fuga ao correr vs
+	# furtivo/trigo, seguir, tosquia+crescimento, abate+
+	# drops+respawn, lobo caca selvagem, save antigo.
+	# Estado real restaurado no fim; save nao e tocado.
+	_ovelhas_auditando = true
+	var contagem := [0]  # [falhas] (lambda captura)
+	var ok := func(nome: String, cond: bool, detalhe: String) -> void:
+		if not cond:
+			contagem[0] += 1
+		print(("OK  " if cond else "FALHA  "), nome, " | ", detalhe)
+	var estado_antes: Dictionary = \
+		_ez().ovelhas_estado.duplicate(true)
+	var inv_antes: Dictionary = _ez().inventario.duplicate(true)
+	var equipado_antes := String(_ez().item_equipado)
+	var dia_antes := ciclo_dia
+	var couro_antes := int(jogador.get("couro", 0))
+	_ez().ovelhas_estado = Ovelhas.normalizar_estado({})
+	_ez().inventario["trigo"] = 2
+	_ez().inventario["tesoura"] = 1
+	_ez().inventario["la"] = 0
+	_ez().inventario["carne_cordeiro"] = 0
+	_ez().item_equipado = ""
+	ciclo_dia = 5
+	referencia.position = Vector3(0, 0, 31.5)
+	_definir_modo_ref("normal", "auditoria ovelhas")
+	_ovelhas_criar()
+	var cores := {}
+	for ov in ovelhas.ovelhas:
+		cores[String(ov["cor"])] = true
+	ok.call("rebanho_5_variantes",
+		ovelhas.contar("selvagem") == 5 and cores.size() == 4,
+		"%d selvagens, cores %s" % [
+			ovelhas.contar("selvagem"), str(cores.keys())])
+	ok.call("asset_baseline",
+		int(ovelhas.info.get("superficies", 0)) == 11
+		and int(ovelhas.info.get("materiais", 0)) == 1
+		and int(ovelhas.info.get("tris", 0)) == 444
+		and int(ovelhas.info.get("emissivos", -1)) == 0,
+		"11 sup/1 mat/444 tris/emissivo 0: %s" % str(ovelhas.info))
+	var audio := _audio()
+	ok.call("balido_evento", audio != null
+		and audio.tem_evento("ovelha_balido"),
+		"evento ovelha_balido no AudioLume")
+	# Coesao: 20 s de pasto com o Nino longe.
+	for i in 200:
+		ovelhas.passo(0.1)
+	var lider: Dictionary = ovelhas.primeira("selvagem")
+	var max_coesao := 0.0
+	for ov in ovelhas.ovelhas:
+		max_coesao = maxf(max_coesao,
+			(ov["no"] as Node3D).position.distance_to(
+				(lider["no"] as Node3D).position))
+	ok.call("coesao_rebanho", max_coesao < 7.0,
+		"distancia maxima ao lider %.1f m" % max_coesao)
+	await _foto_jogo("ovelhas-clareira.png",
+		Vector3(-2.5, 0, 20.5), 215.0, 10.0)
+	# Fuga ao correr ate elas.
+	referencia.position = (lider["no"] as Node3D).position \
+		+ Vector3(0, 0, 4.0)
+	_definir_modo_ref("correndo", "auditoria ovelhas")
+	var dist_antes := referencia.position.distance_to(
+		(lider["no"] as Node3D).position)
+	var fugiu := false
+	for i in 30:
+		ovelhas.passo(0.1)
+		if String(lider["estado"]) == "fuga":
+			fugiu = true
+	ok.call("fuga_ao_correr", fugiu
+		and referencia.position.distance_to(
+			(lider["no"] as Node3D).position) > dist_antes,
+		"lider fugiu devagar (%.1f -> %.1f m)" % [dist_antes,
+			referencia.position.distance_to(
+				(lider["no"] as Node3D).position)])
+	# Furtivo aceita aproximacao (sem fuga).
+	_ovelhas_criar()
+	lider = ovelhas.primeira("selvagem")
+	referencia.position = (lider["no"] as Node3D).position \
+		+ Vector3(0, 0, 3.2)
+	_definir_modo_ref("agachado", "auditoria ovelhas")
+	var fugiu_furtivo := false
+	for i in 30:
+		ovelhas.passo(0.1)
+		if String(lider["estado"]) == "fuga":
+			fugiu_furtivo = true
+	ok.call("furtivo_aceita", not fugiu_furtivo,
+		"agachado a 3,2 m sem espantar")
+	# Trigo equipado: atrai e segue; sem trigo, espera.
+	_definir_modo_ref("normal", "auditoria ovelhas")
+	_ez().item_equipado = "trigo"
+	for i in 10:
+		ovelhas.passo(0.1)
+	var seg: Dictionary = ovelhas.primeira("seguindo")
+	ok.call("trigo_atrai", not seg.is_empty(),
+		"ovelha %s seguindo" % str(seg.get("cor", "-")))
+	for i in 60:
+		referencia.position += Vector3(0.12, 0, 0.28)
+		ovelhas.passo(0.1)
+	for i in 40:
+		ovelhas.passo(0.1)
+	var dist_segue := referencia.position.distance_to(
+		(seg["no"] as Node3D).position)
+	ok.call("segue_nino", dist_segue < 4.0,
+		"distancia apos andar %.1f m" % dist_segue)
+	referencia.position = Vector3(-1, 0, 25)
+	for i in 25:
+		ovelhas.passo(0.1)
+	await _foto_jogo("ovelhas-seguindo-trigo.png",
+		referencia.position, 180.0, 10.5)
+	_ez().item_equipado = ""
+	var pos_espera: Vector3 = (seg["no"] as Node3D).position
+	for i in 30:
+		referencia.position += Vector3(0, 0, 0.3)
+		ovelhas.passo(0.1)
+	ok.call("sem_trigo_espera",
+		pos_espera.distance_to(
+			(seg["no"] as Node3D).position) < 0.6
+		and not ovelhas.primeira("seguindo").is_empty(),
+		"parou e pastou, estado seguindo mantido")
+	_ez().item_equipado = "trigo"
+	# Tosquia: +1 la, variante tosquiada, cresce em 3 dias.
+	referencia.position = (seg["no"] as Node3D).position \
+		+ Vector3(0, 0, 1.8)
+	var tosquiou: bool = ovelhas.tentar_tosquiar()
+	ok.call("tosquia_gera_la", tosquiou
+		and int(_ez().inventario.get("la", 0)) == 1
+		and not Ovelhas.tem_la(int(seg["tosquia_dia"]), ciclo_dia),
+		"+1 la, tosquia_dia=%d" % int(seg["tosquia_dia"]))
+	await _foto_jogo("ovelhas-tosquiada.png",
+		referencia.position, 180.0, 11.0)
+	ciclo_dia += Ovelhas.CRESCIMENTO_DIAS
+	ovelhas.passo(0.1)
+	ok.call("la_cresce_dias", int(seg["tosquia_dia"]) == -1,
+		"la de volta apos %d dias" % Ovelhas.CRESCIMENTO_DIAS)
+	# Abate selvagem: drops + lugar renasce no dia seguinte.
+	var vitima: Dictionary = ovelhas.primeira("selvagem")
+	var vitima_id := int(vitima["id"])
+	_aplicar_dano_alvo("ovelha", vitima, 44.0, "espada")
+	ok.call("abate_drops", float(vitima["vida"]) <= 0.0
+		and int(_ez().inventario.get("carne_cordeiro", 0)) == 2
+		and int(jogador.get("couro", 0)) == couro_antes + 1,
+		"+2 carne de cordeiro +1 couro, sem gore")
+	_ovelhas_criar()
+	ok.call("lugar_ausente_no_dia",
+		ovelhas.contar("selvagem") == 4
+		and ovelhas.contar("seguindo") == 1,
+		"selvagens=%d seguindo=%d (sem duplicar)" % [
+			ovelhas.contar("selvagem"),
+			ovelhas.contar("seguindo")])
+	ciclo_dia += 1
+	_ovelhas_criar()
+	ok.call("respawn_dia_seguinte",
+		ovelhas.contar("selvagem") == 5
+		and ovelhas.contar("seguindo") == 1,
+		"lugar %d renasceu; seguindo nao duplicou" % vitima_id)
+	# Lobo caca selvagem proxima (patrulha, Nino a ~15 m).
+	_ez().ovelhas_estado = Ovelhas.normalizar_estado({})
+	_ez().item_equipado = ""
+	_ovelhas_criar()
+	alc_estado = "patrulha"
+	lider = ovelhas.primeira("selvagem")
+	referencia.position = Vector3(2, 0, 30)
+	(alcateia[1]["no"] as Node3D).position = \
+		(lider["no"] as Node3D).position + Vector3(-4.5, 0, -2.0)
+	var vida_antes := 0.0
+	for ov in ovelhas.ovelhas:
+		vida_antes += float(ov["vida"])
+	for i in 90:
+		ovelhas.passo(0.1)
+	var vida_depois := 0.0
+	for ov in ovelhas.ovelhas:
+		vida_depois += float(ov["vida"])
+	ok.call("lobo_caca_selvagem", vida_depois < vida_antes,
+		"vida do rebanho %.0f -> %.0f (mordida sem gore)"
+		% [vida_antes, vida_depois])
+	_posicionar_alcateia(Vector3(-19, 0, -8), 180,
+		"caminhada", 0.4)
+	# Save antigo sem a chave carrega normal.
+	var antigo := Ovelhas.normalizar_estado({})
+	ok.call("save_antigo_sem_chave",
+		(antigo["residentes"] as Array).is_empty()
+		and (antigo["seguindo"] as Dictionary).is_empty(),
+		"rebanho intacto, sem residentes/seguindo")
+	# Restaura estado real (save intocado na auditoria).
+	_ez().ovelhas_estado = estado_antes
+	_ez().inventario = inv_antes
+	_ez().item_equipado = equipado_antes
+	ciclo_dia = dia_antes
+	jogador["couro"] = couro_antes
+	_definir_modo_ref("normal", "auditoria ovelhas")
+	referencia.position = Vector3(0, 0, 31.5)
+	_ovelhas_criar()
+	_ovelhas_auditando = false
+	print("OVELHAS FLORESTA checks=16 falhas=", contagem[0],
+		" (VM/Xvfb, nao S24)")
+	get_tree().quit(1 if contagem[0] > 0 else 0)

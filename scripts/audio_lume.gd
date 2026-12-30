@@ -1,8 +1,9 @@
 extends Node
 ## AudioLume — Fase 4 (2026-12-30): os 26 eventos CC0 do
 ## pacote audio-sfx-teste ligados as acoes reais das zonas
-## (vilarejo/floresta/mina/fazenda) + 5 eventos de animais
-## (corvo pouso/alimentado/alerta, cervo alerta/fuga) por
+## (vilarejo/floresta/mina/fazenda) + 6 eventos de animais
+## (corvo pouso/alimentado/alerta, cervo alerta/fuga,
+## ovelha balido) por
 ## sintese propria CC0 (tools/gerar_sons_animais.py), com
 ## cooldown e atenuacao por distancia (tocar_distancia).
 ## Autoload leve.
@@ -74,7 +75,8 @@ const EVENTOS := {
 	"corvo_alimentado": {"bus": "SFX", "db": -10.0, "takes": ["res://audio/animais/corvo_alimentado_1.wav.b64.txt", "res://audio/animais/corvo_alimentado_2.wav.b64.txt", "res://audio/animais/corvo_alimentado_3.wav.b64.txt"]},
 	"corvo_alerta": {"bus": "SFX", "db": -8.0, "takes": ["res://audio/animais/corvo_alerta_1.wav.b64.txt", "res://audio/animais/corvo_alerta_2.wav.b64.txt", "res://audio/animais/corvo_alerta_3.wav.b64.txt"]},
 	"cervo_alerta": {"bus": "SFX", "db": -8.0, "takes": ["res://audio/animais/cervo_alerta_1.wav.b64.txt", "res://audio/animais/cervo_alerta_2.wav.b64.txt", "res://audio/animais/cervo_alerta_3.wav.b64.txt"]},
-	"cervo_fuga": {"bus": "SFX", "db": -8.0, "takes": ["res://audio/animais/cervo_fuga_1.wav.b64.txt", "res://audio/animais/cervo_fuga_2.wav.b64.txt", "res://audio/animais/cervo_fuga_3.wav.b64.txt"]},}
+	"cervo_fuga": {"bus": "SFX", "db": -8.0, "takes": ["res://audio/animais/cervo_fuga_1.wav.b64.txt", "res://audio/animais/cervo_fuga_2.wav.b64.txt", "res://audio/animais/cervo_fuga_3.wav.b64.txt"]},
+	"ovelha_balido": {"bus": "SFX", "db": -9.0, "takes": ["res://audio/animais/ovelha_balido_1.wav.b64.txt", "res://audio/animais/ovelha_balido_2.wav.b64.txt", "res://audio/animais/ovelha_balido_3.wav.b64.txt"]},}
 
 var _enabled := true
 var _volumes := {"SFX": 0.85, "UI": 0.85, "Ambience": 0.70}
@@ -337,7 +339,7 @@ func _ao_adicionar_no(no: Node) -> void:
 			func() -> void: tocar("ui_clique"))
 
 
-## Auditoria headless (--auditar-audio): 31 eventos
+## Auditoria headless (--auditar-audio): 32 eventos
 ## existem/descodificam/tocam, barramentos, variacao,
 ## loops trocam de zona e calam de dia. Sem escuta/S24.
 func _auditar() -> void:
@@ -349,7 +351,7 @@ func _auditar() -> void:
 		else:
 			contagem[1] += 1
 			printerr("ERRO audio ", nome)
-	ok.call(EVENTOS.size() == 31, "31 eventos (%d)" % EVENTOS.size())
+	ok.call(EVENTOS.size() == 32, "32 eventos (%d)" % EVENTOS.size())
 	for nome in BARRAMENTOS:
 		ok.call(AudioServer.get_bus_index(nome) >= 0,
 			"barramento " + nome)
@@ -381,7 +383,7 @@ func _auditar() -> void:
 		ok.call(var_ok, nome + ": pitch/volume na faixa")
 		_ultimo_toque.erase(nome)
 		ok.call(tocar(nome), nome + ": toca headless")
-	ok.call(total_takes == 89, "89 ficheiros (%d)" % total_takes)
+	ok.call(total_takes == 92, "92 ficheiros (%d)" % total_takes)
 	# Vozes de animais: alcance + cooldown sem spam.
 	_ultimo_animal.clear()
 	ok.call(not tocar_distancia("cervo_alerta", 30.0, 26.0, 10.0),

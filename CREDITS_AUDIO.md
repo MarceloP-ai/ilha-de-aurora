@@ -97,6 +97,9 @@ Licenças verificadas nos repositórios em 2026-12-30. Os 31 eventos (89 ficheir
 | cervo_fuga_1.wav | síntese própria (`tools/gerar_sons_animais.py`), sem samples | CC0 1.0 declarada | projeto LUME |
 | cervo_fuga_2.wav | síntese própria (`tools/gerar_sons_animais.py`), sem samples | CC0 1.0 declarada | projeto LUME |
 | cervo_fuga_3.wav | síntese própria (`tools/gerar_sons_animais.py`), sem samples | CC0 1.0 declarada | projeto LUME |
+| ovelha_balido_1.wav | síntese própria (asset ovelha, `gerar_balido.py`), sem samples | CC0 1.0 declarada | projeto LUME |
+| ovelha_balido_2.wav | síntese própria (asset ovelha, `gerar_balido.py`), sem samples | CC0 1.0 declarada | projeto LUME |
+| ovelha_balido_3.wav | síntese própria (asset ovelha, `gerar_balido.py`), sem samples | CC0 1.0 declarada | projeto LUME |
 | loop_floresta_noturna.ogg | `sounds/plinkfx/nature/wind-loop-1.wav` | CC0 1.0 + síntese própria CC0 | vento plinkfx em crossfade + grilos sintetizados próprios (CC0) |
 | loop_mina_eco.ogg | `sounds/plinkfx/nature/wind-loop-2.wav + sounds/sfx-kit/everyday-props/props-drip.wav` | CC0 1.0 + processamento próprio | vento plinkfx filtrado + gotejamento sfx-kit CC0 + eco próprio |
 

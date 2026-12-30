@@ -77,6 +77,7 @@ const Cidadaos := preload("res://scripts/cidadaos_vilarejo.gd")  # Cidadaos comu
 const Lobo := preload("res://scripts/lobo_floresta.gd")  # Lobo: inimigo inicial da floresta (2026-12-28)
 const KitArmas := preload("res://scripts/kit_armas.gd")  # Kit armas/ferramentas (2026-12-28)
 const CorvoPet := preload("res://scripts/corvo_pet.gd")  # Corvo pet conquistavel (2026-12-30): regra + zonas
+const Ovelhas := preload("res://scripts/ovelhas.gd")  # Ovelhas (2026-12-30): seguindo atravessa o vilarejo
 
 # NPCs voltam um a um. O código/dados antigos dos demais ficam
 # dormentes e guardados por NPCS_ATIVOS=false; só Rui (nº 1),
@@ -375,7 +376,9 @@ var zona_inventario := {"pao": 0, "maca": 0, "fruta": 0,
 	"kit_picareta_lendaria": 0, "ouro": 0, "ambar": 0,
 	# Fazenda (Fase 3): madeira/sementes/produtos.
 	"madeira": 0, "semente": 0, "trigo": 0, "cenoura": 0,
-	"abobora": 0, "girassol": 0, "bagas": 0}
+	"abobora": 0, "girassol": 0, "bagas": 0,
+	# Ovelhas (2026-12-30).
+	"la": 0, "carne_cordeiro": 0, "tesoura": 0}
 # Item do kit equipado (opcional no save v4, "" = treino).
 var zona_item_equipado := ""
 # Escudo do kit equipado (opcional no save v4) e bloqueio
@@ -6252,6 +6255,8 @@ func _process(delta: float) -> void:
 	_guarda_process(delta)
 	_viaj_process(delta)
 	_corvo_process(delta)
+	if ovelhas != null and modo_jogo:
+		ovelhas.passo(delta)
 
 
 # Direções das ruas que convergem na praça (x, z): sul do
@@ -19963,6 +19968,8 @@ func _zona_opcao_dialogo(opcao: String) -> void:
 const CORVO_ATIVO := true
 const CORVO_ESCALA := 1.0
 var corvo_no: Node3D
+var ovelhas: Node3D  # ovelha seguindo com trigo (ovelhas.gd)
+var _ovelhas_auditando := false
 var corvo_anim: AnimationPlayer
 var corvo_rotulo: Label3D
 var corvo_luz: OmniLight3D
@@ -24277,7 +24284,8 @@ func _zona_reiniciar_estado() -> void:
 		"carne_cervo": 0, "couro": 0, "kit_picareta_lendaria": 0,
 		"ouro": 0, "ambar": 0, "madeira": 0, "semente": 0,
 		"trigo": 0, "cenoura": 0, "abobora": 0, "girassol": 0,
-		"bagas": 0}
+		"bagas": 0, "la": 0, "carne_cordeiro": 0,
+		"tesoura": 0}
 	zona_item_equipado = ""
 	zona_escudo_equipado = false
 	zona_bloqueando = false
@@ -27342,7 +27350,7 @@ func _pesca_auditar() -> void:
 		and zona_pesca_nivel == 1 and zona_pesca_xp == 0 \
 		and int(zona_inventario.get("vara_pesca", -1)) == 0 \
 		and int(zona_inventario.get("pao", 0)) == 2 \
-		and sis_aud._ordem_mochila.size() == 40 \
+		and sis_aud._ordem_mochila.size() == 43 \
 		and int(zona_inventario.get("pedra_comum", -1)) == 0 \
 		and "peixe_truta" in sis_aud._ordem_mochila
 	sis_aud._aplicar_estado(estado_aud)
@@ -27395,7 +27403,7 @@ func _pesca_auditar() -> void:
 		"5 espécies corpo escalonado+textura procedural+cauda/peitorais em pivô: "
 		+ detalhe_modelo)
 	_check("pesca_save_migracao", migracao_ok and roundtrip_ok,
-		"save antigo sem pesca -> Nv.1/0 XP, inventário novo a zero, ordem 7->40 itens (pesca+kit+floresta+mina+fazenda), roundtrip Nv.4/truta 1,25 kg")
+		"save antigo sem pesca -> Nv.1/0 XP, inventário novo a zero, ordem 7->43 itens (pesca+kit+floresta+mina+fazenda+ovelhas), roundtrip Nv.4/truta 1,25 kg")
 	_zona_reiniciar_estado()
 	zona_hud.visible = false
 
@@ -30470,7 +30478,7 @@ func _ready() -> void:
 	for a in ["--auditar", "--capturar", "--rapido", "--rui-noite",
 			"--animacoes", "--vitrais", "--sinos", "--varredura", "--dono-taberna",
 			"--fonte", "--praca", "--casas", "--exterior", "--pesca", "--peixes", "--dono-mercado",
-		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico", "--dialogo-treino", "--banner", "--treino", "--hud", "--moinho-agua", "--guarda", "--mercador-viajante", "--corvo", "--corvo-pet", "--otimizacao", "--cidadaos", "--ajustes-finos", "--lobo", "--kit-armas", "--escudo-empunhadura",
+		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico", "--dialogo-treino", "--banner", "--treino", "--hud", "--moinho-agua", "--guarda", "--mercador-viajante", "--corvo", "--corvo-pet", "--ovelhas", "--otimizacao", "--cidadaos", "--ajustes-finos", "--lobo", "--kit-armas", "--escudo-empunhadura",
 			"--animacoes-kit"]:
 		if a in args:
 			auditoria = true
@@ -30629,6 +30637,7 @@ func _ready() -> void:
 					_zona_altura_jogador(zona_jogador_pos), 32.8)
 				zona_jogador.rotation.y = PI / 2.0
 			_zona_atualizar_hud()
+		_ovelhas_criar()
 		_zona_aviso("Bem-vindo ao vilarejo. Explore, treine, compre e pesque como quiser.")
 		play_sound("collect")
 	if modo_jogo:
@@ -30646,6 +30655,9 @@ func _ready() -> void:
 			" falhas=", falhas_acesso, " setor=",
 			malhas["setor_visivel_pior"])
 		get_tree().quit(1 if falhas_acesso > 0 else 0)
+		return
+	if "--ovelhas" in OS.get_cmdline_user_args():
+		await _auditoria_ovelhas()
 		return
 	if "--integracao" in OS.get_cmdline_user_args():
 		await _auditoria_integracao()
@@ -33783,3 +33795,131 @@ func _auditoria_integracao() -> void:
 		_zona_objetivo_texto(), " pos=", zona_jogador_pos,
 		" hora=", ciclo_hora, " moedas=", zona_moedas)
 	get_tree().quit(1 if falhas.size() > 0 else 0)
+
+
+# ------------------------------------------------ ovelhas --
+func _ovelhas_criar() -> void:
+	# So a ovelha que segue com trigo atravessa o vilarejo
+	# (floresta -> vilarejo -> fazenda); rebanho/residentes
+	# vivem nas zonas deles. Estado no EstadoZona/save v4.
+	if ovelhas != null:
+		ovelhas.queue_free()
+		ovelhas = null
+	if zona_jogador == null:
+		return
+	ovelhas = Ovelhas.new()
+	ovelhas.name = "OvelhasVilarejo"
+	add_child(ovelhas)
+	ovelhas.setup("vilarejo", zona_jogador, _ez())
+	ovelhas.dia_fn = func() -> int: return ciclo_dia
+	ovelhas.modo_fn = func() -> String:
+		return "correndo" if zona_velocidade.length() > 4.2 \
+			else "normal"
+	ovelhas.altura_fn = func(p: Vector3) -> float:
+		return _solo(Vector2(p.x, p.z))
+	ovelhas.bloqueado_fn = func(p: Vector2) -> bool:
+		return not _zona_posicao_livre(p)
+	ovelhas.equipado_fn = func() -> String:
+		return zona_item_equipado
+	ovelhas.qtd_item_fn = func(item: String) -> int:
+		return int(zona_inventario.get(item, 0))
+	ovelhas.banner_fn = func(t: String) -> void: _zona_aviso(t)
+	ovelhas.somar_item_fn = func(item: String, delta: int) -> void:
+		zona_inventario[item] = maxi(0,
+			int(zona_inventario.get(item, 0)) + delta)
+	ovelhas.gravar_fn = func() -> void:
+		if sistemas != null and not _ovelhas_auditando:
+			sistemas.save_game(true)
+	ovelhas.montar()
+
+
+func _auditoria_ovelhas() -> void:
+	# VM/Xvfb, nao S24: seguindo atravessa o vilarejo pela
+	# trilha do Nino, espera sem trigo, tosquia pelo prompt,
+	# estado seguindo preservado p/ a fazenda. Save intocado.
+	_ovelhas_auditando = true
+	var contagem := [0]  # [falhas] (lambda captura)
+	var ok := func(nome: String, cond: bool, detalhe: String) -> void:
+		if not cond:
+			contagem[0] += 1
+		print(("OK  " if cond else "FALHA  "), nome, " | ", detalhe)
+	var estado_antes: Dictionary = \
+		_ez().ovelhas_estado.duplicate(true)
+	var inv_antes: Dictionary = zona_inventario.duplicate(true)
+	var equipado_antes := zona_item_equipado
+	_ez().ovelhas_estado = Ovelhas.normalizar_estado({
+		"seguindo": {"id": 3, "cor": "marrom",
+			"tosquia_dia": -1}})
+	zona_inventario["trigo"] = 2
+	zona_inventario["tesoura"] = 1
+	zona_inventario["la"] = 0
+	zona_item_equipado = "trigo"
+	zona_jogador_pos = Vector2(0, 32.8)
+	zona_jogador_dir = Vector2(0, -1)
+	zona_jogador.position = Vector3(0,
+		_zona_altura_jogador(zona_jogador_pos), 32.8)
+	zona_jogador.rotation.y = PI
+	_ovelhas_criar()
+	ok.call("seguindo_chega_vilarejo",
+		ovelhas.contar("seguindo") == 1,
+		"atravessou o loading da floresta atras do Nino")
+	var seg: Dictionary = ovelhas.primeira("seguindo")
+	# Anda p/ norte pelo bolsao/portao; ela segue a trilha.
+	for i in 70:
+		zona_jogador_pos.y -= 0.22
+		zona_jogador.position = Vector3(zona_jogador_pos.x,
+			_zona_altura_jogador(zona_jogador_pos),
+			zona_jogador_pos.y)
+		ovelhas.passo(0.1)
+	for i in 40:
+		ovelhas.passo(0.1)
+	var dist := zona_jogador.position.distance_to(
+		(seg["no"] as Node3D).position)
+	ok.call("segue_pelo_vilarejo", dist < 4.0,
+		"distancia apos andar %.1f m" % dist)
+	await _capturar("ovelhas-vilarejo-seguindo.png",
+		zona_jogador.position + Vector3(17, 16, 17),
+		zona_jogador.position + Vector3(0, 0.9, 0), 15.2)
+	# Sem trigo na mao espera; estado seguindo preservado.
+	zona_item_equipado = ""
+	var pos_espera: Vector3 = (seg["no"] as Node3D).position
+	for i in 25:
+		zona_jogador_pos.y -= 0.25
+		zona_jogador.position = Vector3(zona_jogador_pos.x,
+			_zona_altura_jogador(zona_jogador_pos),
+			zona_jogador_pos.y)
+		ovelhas.passo(0.1)
+	ok.call("sem_trigo_espera_vilarejo",
+		pos_espera.distance_to(
+			(seg["no"] as Node3D).position) < 0.6
+		and not (_ez().ovelhas_estado["seguindo"] \
+			as Dictionary).is_empty(),
+		"esperou pastando, seguindo guardado p/ a fazenda")
+	# Tosquia pelo prompt discreto (botao do modulo).
+	zona_jogador_pos = Vector2(
+		(seg["no"] as Node3D).position.x,
+		(seg["no"] as Node3D).position.z + 1.8)
+	zona_jogador.position = Vector3(zona_jogador_pos.x,
+		_zona_altura_jogador(zona_jogador_pos),
+		zona_jogador_pos.y)
+	ovelhas.passo(0.1)
+	var prompt_ok: bool = ovelhas._prompt != null \
+		and ovelhas._prompt.visible
+	var tosquiou: bool = ovelhas.tentar_tosquiar()
+	ok.call("tosquia_vilarejo", prompt_ok and tosquiou
+		and int(zona_inventario.get("la", 0)) == 1,
+		"prompt visivel perto, +1 la na Mochila")
+	# Save antigo sem a chave.
+	var antigo := Ovelhas.normalizar_estado({})
+	ok.call("save_antigo_sem_chave_vilarejo",
+		(antigo["residentes"] as Array).is_empty()
+		and (antigo["seguindo"] as Dictionary).is_empty(),
+		"sem residentes/seguindo, rebanho intacto")
+	_ez().ovelhas_estado = estado_antes
+	zona_inventario = inv_antes
+	zona_item_equipado = equipado_antes
+	_ovelhas_criar()
+	_ovelhas_auditando = false
+	print("OVELHAS VILAREJO checks=5 falhas=", contagem[0],
+		" (VM/Xvfb, nao S24)")
+	get_tree().quit(1 if contagem[0] > 0 else 0)

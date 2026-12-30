@@ -290,28 +290,32 @@ func adquirir(id: String, via_forja: bool) -> Dictionary:
 
 func dano_mao() -> float:
 	var id := equipado()
-	if id != "" and String(ITENS[id]["tipo"]) == "mao":
+	if id != "" and ITENS.has(id) \
+			and String(ITENS[id]["tipo"]) == "mao":
 		return float(ITENS[id]["dano"])
 	return 34.0  # espada de treino, como antes
 
 
 func energia_mao() -> float:
 	var id := equipado()
-	if id != "" and String(ITENS[id]["tipo"]) == "mao":
+	if id != "" and ITENS.has(id) \
+			and String(ITENS[id]["tipo"]) == "mao":
 		return float(ITENS[id]["energia"])
 	return 8.0
 
 
 func duracao_mao() -> float:
 	var id := equipado()
-	if id != "" and String(ITENS[id]["tipo"]) == "mao":
+	if id != "" and ITENS.has(id) \
+			and String(ITENS[id]["tipo"]) == "mao":
 		return float(ITENS[id]["duracao"])
 	return 0.48
 
 
 func tem_mao() -> bool:
 	var id := equipado()
-	return (id != "" and String(ITENS[id]["tipo"]) == "mao") \
+	return (id != "" and ITENS.has(id) \
+			and String(ITENS[id]["tipo"]) == "mao") \
 		or int(vila.zona_inventario.get(
 			"espada_treino", 0)) > 0
 
@@ -1009,13 +1013,14 @@ func pose_atual() -> Dictionary:
 			/ maxf(vila.zona_uso_duracao, 0.01)
 		return pose_animacao(eq, "uso", fase_u)
 	if vila.zona_ataque_t > 0.0:
-		var id := eq if eq != "" and String(
+		var id := eq if eq != "" and ITENS.has(eq) and String(
 			ITENS[eq]["tipo"]) == "mao" else "kit_espada"
 		var fase_a: float = 1.0 - vila.zona_ataque_t \
 			/ maxf(vila.zona_ataque_duracao, 0.01)
 		return pose_animacao(id, "ataque", fase_a,
 			vila.zona_ataque_lado)
-	if eq != "" and String(ITENS[eq]["tipo"]) == "mao":
+	if eq != "" and ITENS.has(eq) \
+			and String(ITENS[eq]["tipo"]) == "mao":
 		var p := _pose_repouso(eq)
 		p["cabeca_x"] = 0.0
 		p["cabeca_y"] = 0.0
@@ -1835,7 +1840,7 @@ func auditar() -> void:
 		and equipado() == "kit_machado" \
 		and possui("kit_escudo") and escudo_equipado() \
 		and v.zona_moedas == 123 \
-		and sis._ordem_mochila.size() == 40
+		and sis._ordem_mochila.size() == 43
 	var antigo := estado.duplicate(true)
 	antigo.erase("item_equipado")
 	antigo.erase("escudo_equipado")
@@ -1850,11 +1855,11 @@ func auditar() -> void:
 		and not possui("kit_escudo") \
 		and not escudo_equipado() \
 		and equipado() == "" \
-		and sis._ordem_mochila.size() == 40
+		and sis._ordem_mochila.size() == 43
 	sis.free()
 	v._check("kit_save_v4", save_ok,
 		"round-trip posse/equipado/moedas, save antigo sem "
-		+ "kit carrega sem item, mochila 7->40 (fazenda)")
+		+ "kit carrega sem item, mochila 7->43 (fazenda+ovelhas)")
 	var falhas := 0
 	for c in v.checks:
 		if not bool(c["ok"]):

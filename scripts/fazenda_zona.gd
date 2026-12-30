@@ -58,6 +58,7 @@ extends Node3D
 
 const FontesLume := preload("res://ui/fontes_lume.gd")
 const CorvoPet := preload("res://scripts/corvo_pet.gd")  # corvo pet (2026-12-30)
+const Ovelhas := preload("res://scripts/ovelhas.gd")  # ovelhas (2026-12-30)
 
 signal etapa_carregamento(fracao: float, texto: String)
 signal carregamento_concluido
@@ -139,6 +140,7 @@ var fantasma_motivo := ""
 var cam: Camera3D
 var jogador: CharacterBody3D
 var corvo_pet: Node3D  # pet conquistado: segue o Nino no lote
+var ovelhas: Node3D  # residentes do curral + seguindo (ovelhas.gd)
 var rotulo_topo: Label
 var rotulo_estado: Label
 var cache_glb := {}
@@ -237,7 +239,8 @@ func _som_evento(nome: String, extra_db := 0.0) -> void:
 func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
 	auditando = "--fazenda" in OS.get_cmdline_user_args() \
-		or "--corvo-pet" in OS.get_cmdline_user_args()
+		or "--corvo-pet" in OS.get_cmdline_user_args() \
+		or "--ovelhas" in OS.get_cmdline_user_args()
 	_ez().carregar_do_save()
 	etapa_carregamento.emit(0.35, "A abrir o lote...")
 	await get_tree().process_frame
@@ -249,6 +252,7 @@ func _ready() -> void:
 	else:
 		_reconstruir_visuais()
 	_corvo_pet_criar()
+	_ovelhas_criar()
 	_definir_modo_construcao(false)
 	_atualizar_hud()
 	var audio := _audio()
@@ -257,7 +261,9 @@ func _ready() -> void:
 	etapa_carregamento.emit(0.95, "A pendurar a placa...")
 	carregamento_concluido.emit()
 	print("FAZENDA montada em %d ms (VM, nao S24); WASD/joystick andar, E interagir, U cortar lenha, B construir" % (Time.get_ticks_msec() - t0))
-	if "--corvo-pet" in OS.get_cmdline_user_args():
+	if "--ovelhas" in OS.get_cmdline_user_args():
+		await _auditoria_ovelhas()
+	elif "--corvo-pet" in OS.get_cmdline_user_args():
 		await _auditoria_corvo_pet()
 	elif auditando:
 		await _auditoria_fazenda()
@@ -1181,6 +1187,8 @@ func _tocar_som(nome: String) -> void:
 
 func _process(delta: float) -> void:
 	tempo_interacao += delta
+	if ovelhas != null and not auditando:
+		ovelhas.passo(delta)
 	if corvo_pet != null and not auditando:
 		# Segue no lote; dentro da casa construida espera
 		# pousado la fora (dentro_de_casa do telhado alpha).
@@ -2244,7 +2252,9 @@ const NOMES_ITENS := {
 	"kit_pa": "Pá de ferreiro",
 	"kit_escudo": "Escudo de carvalho",
 	"kit_picareta_lendaria": "Picareta de Guerra do Minerador",
-	"vara_pesca": "Vara de pesca", "isca": "Isca"}
+	"vara_pesca": "Vara de pesca", "isca": "Isca",
+	"la": "Lã", "carne_cordeiro": "Carne de cordeiro",
+	"tesoura": "Tesoura de tosquia"}
 const RECEITAS := {
 	"bancada": [
 		{"id": "kit_machadinha", "nome": "Machadinha de corte", "custo": {"madeira": 3, "pedra": 2}},
@@ -2253,7 +2263,8 @@ const RECEITAS := {
 	"forja": [
 		{"id": "kit_espada", "nome": "Espada curta de ferro", "custo": {"ferro": 3, "carvao": 2}},
 		{"id": "kit_picareta", "nome": "Picareta de ferro", "custo": {"ferro": 3, "madeira": 2, "carvao": 1}},
-		{"id": "kit_machado", "nome": "Machado de lenhador", "custo": {"ferro": 3, "madeira": 3, "carvao": 1}}]}
+		{"id": "kit_machado", "nome": "Machado de lenhador", "custo": {"ferro": 3, "madeira": 3, "carvao": 1}},
+		{"id": "tesoura", "nome": "Tesoura de tosquia", "custo": {"ferro": 2, "madeira": 1}}]}
 const BAU_CAPACIDADE_PILHAS := 12
 
 var inventario: Dictionary = {}  # referencia ao EstadoZona
@@ -2461,6 +2472,15 @@ func _alvo_proximo() -> Dictionary:
 			melhor_dist = d2
 			melhor = {"peca": "recurso_inicial", "acao": "coletar",
 				"recurso": r}
+	if ovelhas != null:
+		var ov: Dictionary = ovelhas.tosquiavel_perto()
+		if not ov.is_empty():
+			var pos_ov: Vector3 = (ov["no"] as Node3D).position
+			var d_ov := Vector2(pos_ov.x - jogador.position.x,
+				pos_ov.z - jogador.position.z).length()
+			if d_ov < melhor_dist:
+				melhor_dist = d_ov
+				melhor = {"peca": "ovelha", "acao": "tosquiar"}
 	if jogador.position.z > 11.2 and absf(jogador.position.x - 1.0) < 3.2:
 		var d3 := Vector2(1.0 - jogador.position.x,
 			12.6 - jogador.position.z).length()
@@ -2479,6 +2499,7 @@ func _texto_prompt(alvo: Dictionary) -> String:
 		"coletar":
 			return "E — Coletar %s" % ("lenha (+8 madeira)" if alvo["recurso"]["tipo"] == "madeira" else "pedra (+6)")
 		"voltar": return "E — Voltar ao vilarejo"
+		"tosquiar": return "E — Tosquiar ovelha (+1 lã)"
 		_:
 			return "E — " + String(INTERAGIVEIS.get(alvo.get("peca", ""), "Interagir"))
 
@@ -2552,6 +2573,11 @@ func interagir() -> Dictionary:
 		"voltar":
 			_voltar_vilarejo()
 			return {"ok": true, "acao": "voltar_vilarejo"}
+		"tosquiar":
+			var tosquiou: bool = ovelhas.tentar_tosquiar()
+			return {"ok": tosquiou, "acao": "tosquiar",
+				"banner": "Tosquiou a ovelha · +1 lã" if tosquiou
+				else "sem ovelha com lã por perto"}
 	return {"ok": false, "motivo": "sem interacao"}
 
 
@@ -2674,6 +2700,36 @@ func _aplicar_arvores_cortadas() -> void:
 
 
 func cortar_lenha() -> Dictionary:
+	# Abate de ovelha com o dano do kit equipado (U/botao
+	# Cortar perto dela); sem arma, segue p/ a lenha.
+	if ovelhas != null:
+		var dano_item := {"kit_espada": 34.0, "kit_machado": 44.0,
+			"kit_clava": 26.0, "kit_machadinha": 22.0,
+			"kit_picareta": 18.0, "kit_picareta_lendaria": 36.0,
+			"kit_pa": 16.0}
+		var equipado := String(_ez().item_equipado)
+		if dano_item.has(equipado):
+			var ov_alvo: Dictionary = {}
+			var ov_dist := 2.9
+			for ov in ovelhas.ovelhas:
+				if float(ov["vida"]) <= 0.0:
+					continue
+				var pos_ov: Vector3 = (ov["no"] as Node3D).position
+				var d_ov := Vector2(
+					pos_ov.x - jogador.position.x,
+					pos_ov.z - jogador.position.z).length()
+				if d_ov < ov_dist:
+					ov_dist = d_ov
+					ov_alvo = ov
+			if not ov_alvo.is_empty():
+				if jogador.has_method("play_swing"):
+					jogador.play_swing("espada")
+				var morreu: bool = ovelhas.aplicar_dano(
+					ov_alvo, float(dano_item[equipado]), "kit")
+				_atualizar_hud()
+				return {"ok": true, "acao": "abater_ovelha",
+					"banner": "Ovelha abatida · +2 carne de cordeiro · +1 couro"
+					if morreu else "A ovelha se assustou"}
 	var melhor: Dictionary = {}
 	var melhor_dist := 3.2
 	for arv in arvores_lenha:
@@ -3036,7 +3092,7 @@ func fabricar(estacao: String, receita_id: String) -> Dictionary:
 	for receita in RECEITAS.get(estacao, []):
 		if receita["id"] != receita_id:
 			continue
-		if receita_id.begins_with("kit_") and _qtd_item(receita_id) >= 1:
+		if (receita_id.begins_with("kit_") or receita_id == "tesoura") and _qtd_item(receita_id) >= 1:
 			return {"ok": false, "motivo": "já tem " + String(receita["nome"])}
 		for item in receita["custo"]:
 			if _qtd_item(item) < int(receita["custo"][item]):
@@ -3919,3 +3975,224 @@ func _auditoria_corvo_pet() -> void:
 		(relatorio["checks"] as Array).size(), " falhas=",
 		int(relatorio.get("falhas", 0)))
 	get_tree().quit(1 if int(relatorio.get("falhas", 0)) > 0 else 0)
+
+
+# ------------------------------------------------ ovelhas --
+func _curral_em(pos: Vector3) -> Dictionary:
+	# Area cercada: flood-fill a partir da borda do lote
+	# sem atravessar cerca/porteira/parede (porteira conta
+	# como fecho; a passagem fisica dela continua livre).
+	# Celula nao alcancada = dentro de curral/casa cercada.
+	if pos.x < -14.0 or pos.x >= 14.0 \
+			or pos.z < -10.0 or pos.z >= 10.0:
+		return {"dentro": false}
+	var bloqueadas := {}
+	for p in colocadas:
+		if PECAS[p["peca"]]["tipo"] in ["cerca", "parede"]:
+			bloqueadas[chave_aresta(p["celula"], p["rot"])] = true
+	var vistos := {}
+	var fila: Array = []
+	for x in COLS:
+		fila.append(Vector2i(x, 0))
+		fila.append(Vector2i(x, ROWS - 1))
+	for z in ROWS:
+		fila.append(Vector2i(0, z))
+		fila.append(Vector2i(COLS - 1, z))
+	while not fila.is_empty():
+		var c: Vector2i = fila.pop_back()
+		if vistos.has(c) or not dentro(c):
+			continue
+		vistos[c] = true
+		for rot in [0, 90, 180, 270]:
+			if bloqueadas.has(chave_aresta(c, rot)):
+				continue
+			fila.append(c + direcao(rot))
+	var celula := Vector2i(
+		clampi(floori((pos.x + 14.0) / 2.0), 0, COLS - 1),
+		clampi(floori((pos.z + 10.0) / 2.0), 0, ROWS - 1))
+	if vistos.has(celula):
+		return {"dentro": false, "celula": celula}
+	# Regiao: componente cercada desta celula.
+	var regiao: Array = []
+	var vistos_r := {}
+	var fila_r: Array = [celula]
+	while not fila_r.is_empty():
+		var c2: Vector2i = fila_r.pop_back()
+		if vistos_r.has(c2) or vistos.has(c2) or not dentro(c2):
+			continue
+		vistos_r[c2] = true
+		regiao.append(c2)
+		for rot in [0, 90, 180, 270]:
+			if bloqueadas.has(chave_aresta(c2, rot)):
+				continue
+			fila_r.append(c2 + direcao(rot))
+	return {"dentro": true, "celula": celula, "regiao": regiao}
+
+
+func _ovelhas_criar() -> void:
+	# Residentes do curral + a que segue com trigo
+	# (ovelhas.gd). Lobos nao entram nesta zona: residente
+	# cercada esta protegida por construcao.
+	if ovelhas != null:
+		ovelhas.queue_free()
+		ovelhas = null
+	if jogador == null:
+		return
+	ovelhas = Ovelhas.new()
+	ovelhas.name = "OvelhasFazenda"
+	add_child(ovelhas)
+	ovelhas.prompt_proprio = false  # prompt nativo (E)
+	ovelhas.setup("fazenda", jogador, _ez())
+	ovelhas.dia_fn = func() -> int: return dia
+	ovelhas.modo_fn = func() -> String:
+		return "correndo" if jogador.get_meta("is_running", false) == true \
+			else "normal"
+	ovelhas.altura_fn = func(p: Vector3) -> float:
+		return _altura_chao(p)
+	ovelhas.banner_fn = func(t: String) -> void: _banner(t)
+	ovelhas.somar_item_fn = func(item: String, delta: int) -> void:
+		_somar_item(item, delta)
+	ovelhas.gravar_fn = func() -> void: _gravar()
+	ovelhas.curral_fn = func(p: Vector3) -> Dictionary:
+		return _curral_em(p)
+	ovelhas.centro_celula_fn = func(c: Vector2i) -> Vector3:
+		return centro(c)
+	ovelhas.montar()
+
+
+func _auditoria_ovelhas() -> void:
+	# VM/Xvfb, nao S24: seguir ate o curral cercado vira
+	# residente salvo sem duplicar, pasta dentro, tosquia+
+	# crescimento, receita da tesoura, abate com dano do
+	# kit, curral fechado (sem lobos nesta zona).
+	relatorio = {"checks": [], "falhas": 0}
+	var estado_antes: Dictionary = \
+		_ez().ovelhas_estado.duplicate(true)
+	var inv_ez_antes: Dictionary = _ez().inventario.duplicate(true)
+	var equipado_antes := String(_ez().item_equipado)
+	var dia_antes := dia
+	inventario = {"madeira": 0, "pedra_comum": 0, "trigo": 2,
+		"tesoura": 0, "la": 0, "carne_cordeiro": 0, "couro": 0,
+		"ferro": 4, "kit_espada": 1}
+	_ez().inventario = inventario
+	materiais = {"madeira": 999, "pedra": 999}
+	dia = 5
+	# Curral 3x3 celulas (9..11, 6..8) com porteira a sul.
+	feedback_ativo = false
+	for x in [9, 10, 11]:
+		colocar("cerca_reta", Vector2i(x, 6), 180, false)
+		if x == 10:
+			colocar("porteira", Vector2i(x, 8), 0, false)
+		else:
+			colocar("cerca_reta", Vector2i(x, 8), 0, false)
+	for y in [6, 7, 8]:
+		colocar("cerca_reta", Vector2i(9, y), 270, false)
+		colocar("cerca_reta", Vector2i(11, y), 90, false)
+	feedback_ativo = true
+	var dentro_curral := _curral_em(centro(Vector2i(10, 7)))
+	var fora_curral := _curral_em(centro(Vector2i(10, 9)))
+	_check("curral_fechado_protege",
+		bool(dentro_curral.get("dentro", false))
+		and (dentro_curral.get("regiao", []) as Array).size() == 9
+		and not bool(fora_curral.get("dentro", true)),
+		"regiao cercada 3x3 com porteira; sem lobos na fazenda")
+	# Seguindo com trigo entra pela porteira e vira residente.
+	_ez().ovelhas_estado = Ovelhas.normalizar_estado({
+		"seguindo": {"id": 0, "cor": "creme", "tosquia_dia": -1}})
+	_ez().item_equipado = "trigo"
+	jogador.position = centro(Vector2i(10, 9)) + Vector3(0, 0, 1.2)
+	jogador.rotation_degrees.y = 180.0
+	_ovelhas_criar()
+	_check("seguindo_chega_fazenda",
+		ovelhas.contar("seguindo") == 1,
+		"atravessou o loading atras do Nino")
+	var destino := centro(Vector2i(10, 7))
+	for i in 80:
+		jogador.position = jogador.position.move_toward(
+			destino, 0.22)
+		ovelhas.passo(0.1)
+		if ovelhas.contar("residente") == 1:
+			break
+	for i in 30:
+		ovelhas.passo(0.1)
+	_check("curral_vira_residente",
+		ovelhas.contar("residente") == 1
+		and ovelhas.contar("seguindo") == 0
+		and (_ez().ovelhas_estado["residentes"] as Array).size() == 1,
+		"residente salva no estado, seguindo limpo")
+	cam_alvo = centro(Vector2i(10, 7)) + Vector3(0, 0.9, 0)
+	_aplicar_camera()
+	await _foto("ovelhas-curral.png")
+	# Recarregar a zona: residente volta uma so vez.
+	_ovelhas_criar()
+	_check("residente_sem_duplicar",
+		ovelhas.contar("residente") == 1
+		and ovelhas.contar("seguindo") == 0,
+		"1 residente apos recarregar")
+	# Pasta dentro do curral (nunca sai da regiao cercada).
+	var residente: Dictionary = ovelhas.primeira("residente")
+	var saiu := false
+	for i in 300:
+		ovelhas.passo(0.1)
+		if not bool(_curral_em(
+				(residente["no"] as Node3D).position) \
+				.get("dentro", false)):
+			saiu = true
+	_check("residente_pasta_no_curral", not saiu,
+		"30 s de pasto dentro da cerca")
+	# Tosquia pelo prompt nativo (E) + crescimento em dias.
+	inventario["tesoura"] = 1
+	jogador.position = (residente["no"] as Node3D).position \
+		+ Vector3(0, 0, 1.8)
+	var alvo_prompt := _alvo_proximo()
+	var r_tosquia := interagir()
+	_check("tosquia_prompt_fazenda",
+		String(alvo_prompt.get("acao", "")) == "tosquiar"
+		and bool(r_tosquia.get("ok", false))
+		and int(inventario.get("la", 0)) == 1
+		and not Ovelhas.tem_la(
+			int(residente["tosquia_dia"]), dia),
+		"prompt E tosquiar, +1 la")
+	await _foto("ovelhas-tosquiada.png")
+	dia += Ovelhas.CRESCIMENTO_DIAS
+	ovelhas.passo(0.1)
+	_check("la_cresce_dias_fazenda",
+		int(residente["tosquia_dia"]) == -1,
+		"la de volta apos %d dias" % Ovelhas.CRESCIMENTO_DIAS)
+	# Receita da tesoura na forja (duplicada recusada).
+	var r_dup := fabricar("forja", "tesoura")
+	inventario["tesoura"] = 0
+	materiais["madeira"] = 5
+	var ferro_antes := int(inventario.get("ferro", 0))
+	var r_tesoura := fabricar("forja", "tesoura")
+	_check("tesoura_forja",
+		not bool(r_dup.get("ok", true))
+		and bool(r_tesoura.get("ok", false))
+		and int(inventario.get("tesoura", 0)) == 1
+		and int(inventario.get("ferro", 0)) == ferro_antes - 2,
+		"2 ferro + 1 madeira, uma so")
+	# Abate da residente com dano do kit (U/Cortar).
+	_ez().item_equipado = "kit_espada"
+	jogador.position = (residente["no"] as Node3D).position \
+		+ Vector3(0, 0, 1.6)
+	cortar_lenha()
+	var r_abate := cortar_lenha()
+	_check("abate_residente_drops",
+		String(r_abate.get("acao", "")) == "abater_ovelha"
+		and float(residente["vida"]) <= 0.0
+		and int(inventario.get("carne_cordeiro", 0)) == 2
+		and int(inventario.get("couro", 0)) == 1
+		and (_ez().ovelhas_estado["residentes"] as Array).is_empty(),
+		"+2 carne de cordeiro +1 couro, residente removida")
+	_ovelhas_criar()
+	_check("residente_morta_nao_volta",
+		ovelhas.contar("residente") == 0,
+		"sem residente apos recarregar")
+	# Restaura estado real (save intocado na auditoria).
+	_ez().ovelhas_estado = estado_antes
+	_ez().inventario = inv_ez_antes
+	_ez().item_equipado = equipado_antes
+	dia = dia_antes
+	print("OVELHAS FAZENDA checks=", relatorio["checks"].size(),
+		" falhas=", relatorio["falhas"], " (VM/Xvfb, nao S24)")
+	get_tree().quit(1 if int(relatorio["falhas"]) > 0 else 0)
