@@ -650,7 +650,14 @@ func _estado_vila() -> Dictionary:
 		# Mina (Fase 2): opcional, save antigo = intacta.
 		"mina": _ez().mina_estado.duplicate(true),
 		# Fazenda (Fase 3): opcional, save antigo = lote vazio.
-		"fazenda": _ez().fazenda_estado.duplicate(true)}
+		"fazenda": _ez().fazenda_estado.duplicate(true),
+		# Corvo pet (2026-12-30): opcional, save antigo sem
+		# a chave carrega pre-pet (0 alimentacoes).
+		"corvo": {
+			"alimentacoes": int(vila.get(
+				"corvo_alimentacoes")),
+			"ultimo_dia": int(vila.get("corvo_ultimo_dia")),
+			"pet": bool(vila.get("corvo_pet"))}}
 
 
 func _aplicar_estado(d: Dictionary) -> void:
@@ -763,6 +770,14 @@ func _aplicar_estado(d: Dictionary) -> void:
 	_ez().aplicar_floresta_estado(d.get("floresta", {}))
 	_ez().aplicar_mina_estado(d.get("mina", {}))
 	_ez().aplicar_fazenda_estado(d.get("fazenda", {}))
+	# Corvo pet: save antigo sem a chave = pre-pet; o
+	# espelho do EstadoZona fica coerente p/ as zonas.
+	_ez().aplicar_corvo_estado(d.get("corvo", {}))
+	vila.corvo_alimentacoes = int(
+		_ez().corvo_estado.get("alimentacoes", 0))
+	vila.corvo_ultimo_dia = int(
+		_ez().corvo_estado.get("ultimo_dia", -1))
+	vila.corvo_pet = bool(_ez().corvo_estado.get("pet", false))
 	if d.get("ordem_mochila") is Array:
 		# Ordem antiga (sem vara/peixes) não se perde: mantém
 		# a ordem guardada e acrescenta os itens novos no fim.

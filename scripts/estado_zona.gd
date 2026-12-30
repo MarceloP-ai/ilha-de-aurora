@@ -94,6 +94,16 @@ var fazenda_estado: Dictionary = {
 	"recursos_coletados": [],
 }
 
+# Corvo pet conquistavel (2026-12-30, opcional no save v4):
+# alimentacoes em dias distintos (max. 1/dia), ultimo_dia da
+# ultima que contou e pet (3a alimentacao). Save antigo sem
+# a chave "corvo" carrega pre-pet; regra em corvo_pet.gd.
+var corvo_estado: Dictionary = {
+	"alimentacoes": 0,
+	"ultimo_dia": -1,
+	"pet": false,
+}
+
 
 func ir_para(cena: String, zona: String, titulo: String) -> void:
 	destino_cena = cena
@@ -112,6 +122,11 @@ func sincronizar_do_vilarejo(vila: Node) -> void:
 	escudo_equipado = bool(vila.zona_escudo_equipado)
 	ciclo_hora = float(vila.ciclo_hora)
 	ciclo_dia = int(vila.ciclo_dia)
+	corvo_estado = {
+		"alimentacoes": int(vila.get("corvo_alimentacoes")),
+		"ultimo_dia": int(vila.get("corvo_ultimo_dia")),
+		"pet": bool(vila.get("corvo_pet")),
+	}
 	sincronizado = true
 
 
@@ -132,6 +147,11 @@ func aplicar_no_vilarejo(vila: Node) -> void:
 		and int(vila.zona_inventario.get("kit_escudo", 0)) > 0
 	vila.ciclo_hora = ciclo_hora
 	vila.ciclo_dia = maxi(1, ciclo_dia)
+	vila.corvo_alimentacoes = int(
+		corvo_estado.get("alimentacoes", 0))
+	vila.corvo_ultimo_dia = int(
+		corvo_estado.get("ultimo_dia", -1))
+	vila.corvo_pet = bool(corvo_estado.get("pet", false))
 
 
 ## Le o save existente (se houver) p/ a floresta arrancar
@@ -160,6 +180,7 @@ func carregar_do_save() -> bool:
 	aplicar_floresta_estado(d.get("floresta", {}))
 	aplicar_mina_estado(d.get("mina", {}))
 	aplicar_fazenda_estado(d.get("fazenda", {}))
+	aplicar_corvo_estado(d.get("corvo", {}))
 	return true
 
 
@@ -212,6 +233,14 @@ func aplicar_fazenda_estado(bruto: Variant) -> void:
 			fazenda_estado["recursos_coletados"] = (f["recursos_coletados"] as Array).duplicate(true)
 
 
+func aplicar_corvo_estado(bruto: Variant) -> void:
+	# Save antigo sem a chave: corvo pre-pet (padrao).
+	# Normalizacao (clamp + pet derivado da contagem) na
+	# regra unica de corvo_pet.gd.
+	corvo_estado = preload("res://scripts/corvo_pet.gd") \
+		.normalizar_estado(bruto)
+
+
 func gravar_no_save() -> bool:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) != OK:
@@ -237,6 +266,7 @@ func gravar_no_save() -> bool:
 	d["floresta"] = floresta_estado.duplicate(true)
 	d["mina"] = mina_estado.duplicate(true)
 	d["fazenda"] = fazenda_estado.duplicate(true)
+	d["corvo"] = corvo_estado.duplicate(true)
 	cfg.set_value("meta", "version", 4)
 	cfg.set_value("vilarejo", "estado", d)
 	cfg.set_value("time", "hour", ciclo_hora)

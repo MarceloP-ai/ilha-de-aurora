@@ -49,6 +49,7 @@ extends Node3D
 ## capturas/floresta-*.png, relatorio no stdout).
 
 const FontesLume := preload("res://ui/fontes_lume.gd")
+const CorvoPet := preload("res://scripts/corvo_pet.gd")  # corvo pet (2026-12-30)
 
 signal etapa_carregamento(fracao: float, texto: String)
 signal carregamento_concluido
@@ -104,6 +105,7 @@ var fogo_luz: OmniLight3D
 var lobo: Node3D  # alfa (compatibilidade capturas/fluxo)
 var alcateia: Array = []  # {no,nome,papel,escala,cor,emissao,clip,alvo}
 var referencia: Node3D    # campones (ponto do Nino na simulacao)
+var corvo_pet: Node3D  # pet conquistado: segue o Nino (corvo_pet.gd)
 var cervos: Array = []    # {no,grupo,papel,escala,clip,offset}
 var grupos_cervos: Array = []  # {nome,casa,estado,tempo,centro,dir_fuga}
 var cervos_log: Array = []
@@ -292,6 +294,7 @@ func _ready() -> void:
 		referencia.position = Vector3(0, 0, -25.0)
 		referencia.rotation_degrees.y = 0.0
 	_aplicar_estado_persistente()
+	_corvo_pet_criar()
 	_criar_hud_real()
 	_aplicar_hora_visual()
 	var audio := _audio()
@@ -305,7 +308,10 @@ func _ready() -> void:
 	carregamento_concluido.emit()
 	print("FLORESTA montada em %d ms (VM, nao S24); WASD/joystick, Espaco atacar, Shift esquiva, F arco, U picareta, Q bloquear, C agachar, E voltar no portal" % (Time.get_ticks_msec() - t0))
 	var args := OS.get_cmdline_user_args()
-	if "--floresta" in args:
+	if "--corvo-pet" in args:
+		patrulha_ativa = false
+		await _auditoria_corvo_pet()
+	elif "--floresta" in args:
 		patrulha_ativa = false
 		await _auditoria_integracao()
 		get_tree().quit(1 if int(relatorio.get("falhas", 0)) > 0 else 0)
@@ -3952,6 +3958,9 @@ func _joystick_mover(pos: Vector2, area: Rect2) -> void:
 
 
 func _process(delta: float) -> void:
+	if corvo_pet != null:
+		corvo_pet.passo(delta, false,
+			ciclo_hora >= 18.2 or ciclo_hora < 6.2)
 	if not patrulha_ativa or alcateia.is_empty():
 		return
 	# Relogio continuo (mesma cadencia aprox. do vilarejo:
@@ -7297,3 +7306,64 @@ func _auditoria_integracao() -> void:
 	print("FLORESTA checks=", checks.size(), " falhas=", falhas,
 		" desenhos_estaticos=", relatorio["desenhos_estaticos"],
 		" colisores=", relatorio.get("colisores", 0))
+
+
+# ------------------------------------------------ corvo pet --
+func _corvo_pet_criar() -> void:
+	# So existe depois de conquistado no vilarejo (estado no
+	# EstadoZona/save v4); --corvo-pet forca so p/ auditoria,
+	# sem gravar save. Atravessa o loading com o Nino.
+	var pet := bool(_ez().corvo_estado.get("pet", false)) \
+		or "--corvo-pet" in OS.get_cmdline_user_args()
+	if not pet or corvo_pet != null or referencia == null:
+		return
+	corvo_pet = CorvoPet.new()
+	corvo_pet.name = "CorvoPetFloresta"
+	add_child(corvo_pet)
+	corvo_pet.setup(referencia, "seguir")
+
+
+func _auditoria_corvo_pet() -> void:
+	# VM/Xvfb, nao S24: segue o Nino pela trilha e pousa ao
+	# lado quando ele para. Sem dano/colisao/objetivo.
+	var falhas := 0
+	var ok := func(nome: String, cond: bool, detalhe: String) -> void:
+		if not cond:
+			falhas += 1
+		print(("OK  " if cond else "FALHA  "), nome, " | ", detalhe)
+	ok.call("corvo_pet_floresta_existe", corvo_pet != null
+		and int(corvo_pet.corvo_info.get("tris", 0)) == 828,
+		"pet=%s tris=%s" % [corvo_pet != null,
+			str(corvo_pet.corvo_info.get("tris", 0))
+			if corvo_pet != null else "-"])
+	if corvo_pet == null:
+		print("CORVO PET FLORESTA falhas=", falhas)
+		get_tree().quit(1)
+		return
+	referencia.position = Vector3(0, 0, 30.0)
+	for i in 30:
+		corvo_pet.passo(0.1, false, false)
+	# Nino anda 14 m para norte; pet voa/caminha atras.
+	for i in 70:
+		referencia.position.z -= 0.2
+		corvo_pet.passo(0.1, false, false)
+	var dist_andando := Vector2(corvo_pet.pos.x,
+		corvo_pet.pos.z).distance_to(Vector2(
+			referencia.position.x, referencia.position.z))
+	ok.call("corvo_pet_floresta_segue", dist_andando < 7.0,
+		"dist=%.2f estado=%s" % [dist_andando, corvo_pet.estado])
+	# Nino para: pet pousa ao lado (chao, ~2,3 m).
+	for i in 60:
+		corvo_pet.passo(0.1, false, false)
+	var dist_parado := Vector2(corvo_pet.pos.x,
+		corvo_pet.pos.z).distance_to(Vector2(
+			referencia.position.x, referencia.position.z))
+	ok.call("corvo_pet_floresta_pousa_perto",
+		corvo_pet.estado == "chao" and dist_parado > 1.2
+		and dist_parado < 3.6,
+		"dist=%.2f estado=%s clip=%s" % [dist_parado,
+			corvo_pet.estado, corvo_pet.clip_atual])
+	await _foto_jogo("corvo-pet.png", referencia.position,
+		180.0, 10.0)
+	print("CORVO PET FLORESTA checks=3 falhas=", falhas)
+	get_tree().quit(1 if falhas > 0 else 0)

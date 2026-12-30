@@ -57,6 +57,7 @@ extends Node3D
 ## capturas/fazenda-*.png, checks no stdout).
 
 const FontesLume := preload("res://ui/fontes_lume.gd")
+const CorvoPet := preload("res://scripts/corvo_pet.gd")  # corvo pet (2026-12-30)
 
 signal etapa_carregamento(fracao: float, texto: String)
 signal carregamento_concluido
@@ -137,6 +138,7 @@ var fantasma_valido := false
 var fantasma_motivo := ""
 var cam: Camera3D
 var jogador: CharacterBody3D
+var corvo_pet: Node3D  # pet conquistado: segue o Nino no lote
 var rotulo_topo: Label
 var rotulo_estado: Label
 var cache_glb := {}
@@ -234,7 +236,8 @@ func _som_evento(nome: String, extra_db := 0.0) -> void:
 
 func _ready() -> void:
 	var t0 := Time.get_ticks_msec()
-	auditando = "--fazenda" in OS.get_cmdline_user_args()
+	auditando = "--fazenda" in OS.get_cmdline_user_args() \
+		or "--corvo-pet" in OS.get_cmdline_user_args()
 	_ez().carregar_do_save()
 	etapa_carregamento.emit(0.35, "A abrir o lote...")
 	await get_tree().process_frame
@@ -245,6 +248,7 @@ func _ready() -> void:
 		_aplicar_estado_salvo()
 	else:
 		_reconstruir_visuais()
+	_corvo_pet_criar()
 	_definir_modo_construcao(false)
 	_atualizar_hud()
 	var audio := _audio()
@@ -253,7 +257,9 @@ func _ready() -> void:
 	etapa_carregamento.emit(0.95, "A pendurar a placa...")
 	carregamento_concluido.emit()
 	print("FAZENDA montada em %d ms (VM, nao S24); WASD/joystick andar, E interagir, U cortar lenha, B construir" % (Time.get_ticks_msec() - t0))
-	if auditando:
+	if "--corvo-pet" in OS.get_cmdline_user_args():
+		await _auditoria_corvo_pet()
+	elif auditando:
 		await _auditoria_fazenda()
 		get_tree().quit(1 if int(relatorio.get("falhas", 0)) > 0 else 0)
 
@@ -1175,6 +1181,11 @@ func _tocar_som(nome: String) -> void:
 
 func _process(delta: float) -> void:
 	tempo_interacao += delta
+	if corvo_pet != null and not auditando:
+		# Segue no lote; dentro da casa construida espera
+		# pousado la fora (dentro_de_casa do telhado alpha).
+		corvo_pet.passo(delta, dentro_de_casa,
+			hora_dia >= 18.2 or hora_dia < 6.2)
 	if banner_t > 0.0:
 		banner_t -= delta
 		if banner_t <= 0.0 and hud_banner:
@@ -3832,3 +3843,79 @@ func _auditoria_fazenda() -> void:
 	print("FAZENDA checks=", relatorio["checks"].size(),
 		" falhas=", relatorio["falhas"], " draws=", draws,
 		" pecas=", colocadas.size(), " (VM, nao S24)")
+
+
+# ------------------------------------------------ corvo pet --
+func _corvo_pet_criar() -> void:
+	# So existe depois de conquistado no vilarejo (estado no
+	# EstadoZona/save v4); --corvo-pet forca so p/ auditoria,
+	# sem gravar save. Atravessa o loading com o Nino.
+	var pet := bool(_ez().corvo_estado.get("pet", false)) \
+		or "--corvo-pet" in OS.get_cmdline_user_args()
+	if not pet or corvo_pet != null or jogador == null:
+		return
+	corvo_pet = CorvoPet.new()
+	corvo_pet.name = "CorvoPetFazenda"
+	add_child(corvo_pet)
+	corvo_pet.setup(jogador, "seguir")
+
+
+func _auditoria_corvo_pet() -> void:
+	# VM/Xvfb, nao S24: segue o Nino no lote, pousa ao lado
+	# com ele parado e espera fora quando ele entra em casa.
+	relatorio = {"checks": [], "falhas": 0}
+	_check("corvo_pet_fazenda_existe", corvo_pet != null
+		and int(corvo_pet.corvo_info.get("tris", 0)) == 828,
+		"pet=%s" % (corvo_pet != null))
+	if corvo_pet == null:
+		print("CORVO PET FAZENDA falhas=",
+			int(relatorio.get("falhas", 0)))
+		get_tree().quit(1)
+		return
+	jogador.position = Vector3(-6, 0, 6)
+	for i in 30:
+		corvo_pet.passo(0.1, false, false)
+	for i in 50:
+		jogador.position.x += 0.2
+		corvo_pet.passo(0.1, false, false)
+	var dist_andando := Vector2(corvo_pet.pos.x,
+		corvo_pet.pos.z).distance_to(Vector2(
+			jogador.position.x, jogador.position.z))
+	_check("corvo_pet_fazenda_segue", dist_andando < 7.0,
+		"dist=%.2f estado=%s" % [dist_andando,
+			corvo_pet.estado])
+	for i in 60:
+		corvo_pet.passo(0.1, false, false)
+	var dist_parado := Vector2(corvo_pet.pos.x,
+		corvo_pet.pos.z).distance_to(Vector2(
+			jogador.position.x, jogador.position.z))
+	_check("corvo_pet_fazenda_pousa_perto",
+		corvo_pet.estado == "chao" and dist_parado > 1.2
+		and dist_parado < 3.6,
+		"dist=%.2f estado=%s" % [dist_parado,
+			corvo_pet.estado])
+	# Nino entra na casa: corvo espera fora, onde estava.
+	var fora: Vector3 = corvo_pet.pos
+	jogador.position = Vector3(8, 0, -6)
+	for i in 40:
+		corvo_pet.passo(0.1, true, false)
+	_check("corvo_pet_fazenda_espera_fora",
+		corvo_pet.pos.distance_to(fora) < 0.6
+		and corvo_pet.estado == "pousado",
+		"pos=%s estado=%s" % [str(corvo_pet.pos),
+			corvo_pet.estado])
+	# Nino sai: corvo volta a acompanhar.
+	for i in 80:
+		corvo_pet.passo(0.1, false, false)
+	var dist_volta := Vector2(corvo_pet.pos.x,
+		corvo_pet.pos.z).distance_to(Vector2(
+			jogador.position.x, jogador.position.z))
+	_check("corvo_pet_fazenda_reencontra", dist_volta < 3.6,
+		"dist=%.2f estado=%s" % [dist_volta, corvo_pet.estado])
+	cam_alvo = jogador.position + Vector3(0, 0.9, 0)
+	_aplicar_camera()
+	await _foto("corvo-pet.png")
+	print("CORVO PET FAZENDA checks=",
+		(relatorio["checks"] as Array).size(), " falhas=",
+		int(relatorio.get("falhas", 0)))
+	get_tree().quit(1 if int(relatorio.get("falhas", 0)) > 0 else 0)

@@ -76,6 +76,7 @@ const CercaViva := preload("res://scripts/cerca_ruinas.gd")
 const Cidadaos := preload("res://scripts/cidadaos_vilarejo.gd")  # Cidadaos comuns com variantes (2026-12-28)
 const Lobo := preload("res://scripts/lobo_floresta.gd")  # Lobo: inimigo inicial da floresta (2026-12-28)
 const KitArmas := preload("res://scripts/kit_armas.gd")  # Kit armas/ferramentas (2026-12-28)
+const CorvoPet := preload("res://scripts/corvo_pet.gd")  # Corvo pet conquistavel (2026-12-30): regra + zonas
 
 # NPCs voltam um a um. O código/dados antigos dos demais ficam
 # dormentes e guardados por NPCS_ATIVOS=false; só Rui (nº 1),
@@ -19946,6 +19947,19 @@ func _zona_opcao_dialogo(opcao: String) -> void:
 ## espera pousado lá fora. Noite: fill frio baixo preso
 ## ao corvo separa a silhueta; olhos/ritual âmbar leem
 ## pelo emissivo do próprio GLB.
+##
+## Pet conquistável (ordem do Marcelo, 2026-12-30):
+## oferecer pão/fruta (mercado) em 3 dias distintos do
+## jogo (ciclo_dia, máx. 1 progresso/dia; repetir no
+## mesmo dia não consome nem conta) — na terceira vez
+## vira pet: segue o Nino de perto (voa/pousa ao lado),
+## acompanha entre zonas (corvo_pet.gd na floresta/
+## fazenda, espera na entrada da mina) e continua a
+## esperar fora de interiores. Prompt contextual discreto
+## só perto dele e com item válido; sem objetivo/missão/
+## marcador de HUD. Estado no save v4 (chave opcional
+## "corvo"); save antigo carrega pré-pet, comportamento
+## acima intacto até conquistar.
 const CORVO_ATIVO := true
 const CORVO_ESCALA := 1.0
 var corvo_no: Node3D
@@ -19968,6 +19982,17 @@ var corvo_clip_atual := ""
 var corvo_congelar := false
 var corvo_rng := RandomNumberGenerator.new()
 var corvo_pontos: Array = []
+# Pet conquistável (2026-12-30): progresso/persistência.
+# Espelhado no EstadoZona ao sair p/ outra zona e gravado
+# no save v4 como chave opcional "corvo" (vilarejo_sistemas).
+var corvo_alimentacoes := 0
+var corvo_ultimo_dia := -1
+var corvo_pet := false
+var corvo_comendo_t := 0.0  # reação a comer (desce e bica)
+var corvo_pet_ang := 0.7  # lado onde pousa perto do Nino
+var corvo_pet_ang_t := 0.0
+var corvo_nino_antes := Vector2.ZERO
+var corvo_nino_vel := 0.0
 
 
 func _corvo_definir_pontos() -> void:
@@ -20148,6 +20173,13 @@ func _corvo_process(delta: float) -> void:
 	var dentro := cat_dentro or tab_dentro or fer_dentro
 	var dist_nino := Vector2(corvo_pos.x, corvo_pos.z) \
 		.distance_to(zona_jogador_pos)
+	# Velocidade do Nino (pet pousa ao lado quando ele para).
+	corvo_nino_vel = lerpf(corvo_nino_vel,
+		zona_jogador_pos.distance_to(corvo_nino_antes)
+		/ maxf(delta, 0.001), 0.25)
+	corvo_nino_antes = zona_jogador_pos
+	if corvo_comendo_t > 0.0:
+		corvo_comendo_t = maxf(0.0, corvo_comendo_t - delta)
 	# Noite: fill frio baixo; dia: desligado.
 	var h := fmod(ciclo_hora, 24.0)
 	if h < 0.0:
@@ -20165,7 +20197,10 @@ func _corvo_process(delta: float) -> void:
 		_corvo_tocar("ataque", 1.2)
 	elif corvo_estado == "voando":
 		_corvo_tocar("ataque", 1.5)
-	elif corvo_estado == "chao":
+	elif corvo_estado == "chao" and corvo_comendo_t <= 0.0 \
+			and not (corvo_pet and corvo_nino_vel < 0.4
+				and Vector2(corvo_pos.x, corvo_pos.z)
+					.distance_to(corvo_chao_alvo) < 0.4):
 		_corvo_tocar("caminhada", 1.0)
 	else:
 		_corvo_tocar("idle", 1.0)
@@ -20192,28 +20227,77 @@ func _corvo_process(delta: float) -> void:
 					6.0, 11.0)
 		"chao":
 			# Caminha devagar perto do Nino; se ele se
-			# afasta ou entra, levanta voo atrás.
-			var alvo := corvo_chao_alvo
+			# afasta ou entra, levanta voo atrás. Pet:
+			# segue de perto e pousa ao lado quando o
+			# Nino para; comendo: fica bicando no lugar.
 			var atual := Vector2(corvo_pos.x, corvo_pos.z)
-			if atual.distance_to(alvo) < 0.25:
+			if corvo_pet and not dentro:
+				corvo_pet_ang_t -= delta
+				if corvo_pet_ang_t <= 0.0:
+					corvo_pet_ang_t = corvo_rng \
+						.randf_range(7.0, 12.0)
+					corvo_pet_ang += corvo_rng \
+						.randf_range(-1.4, 1.4)
+				corvo_chao_alvo = zona_jogador_pos \
+					+ Vector2(cos(corvo_pet_ang),
+						sin(corvo_pet_ang)) * 2.3
+			var alvo := corvo_chao_alvo
+			if not corvo_pet and corvo_comendo_t <= 0.0 \
+					and atual.distance_to(alvo) < 0.25:
 				corvo_chao_alvo = _corvo_chao_perto()
+				alvo = corvo_chao_alvo
 			var passo := (alvo - atual)
-			if passo.length() > 0.05:
-				var novo := atual + passo.normalized() \
-					* minf(0.85 * delta, passo.length())
-				if _zona_posicao_livre(novo):
-					corvo_pos = Vector3(novo.x,
-						_solo(novo), novo.y)
+			if corvo_comendo_t > 0.0:
+				# Bicando o que ganhou, olhando p/ o Nino.
+				var para_c := zona_jogador_pos - atual
+				if para_c.length() > 0.05:
 					corvo_giro = lerp_angle(corvo_giro,
-						atan2(passo.x, passo.y),
+						atan2(para_c.x, para_c.y),
 						clampf(delta * 6.0, 0.0, 1.0))
-				else:
-					# Alvo atrás de obstáculo: troca já,
-					# sem ficar a caminhar contra ele.
-					corvo_chao_alvo = _corvo_chao_perto()
+			elif passo.length() > 0.35 or not corvo_pet:
+				if passo.length() > 0.05:
+					var vel := 0.85
+					if corvo_pet:
+						vel = 1.7 if dist_nino < 4.0 \
+							else 3.4
+					var novo := atual + passo.normalized() \
+						* minf(vel * delta, passo.length())
+					if _zona_posicao_livre(novo) \
+							or corvo_pet:
+						# Pet sem colisão nunca fica preso
+						# atrás de cerca/caixa: atravessa
+						# rente ao chão ou levanta voo.
+						corvo_pos = Vector3(novo.x,
+							_solo(novo), novo.y)
+						corvo_giro = lerp_angle(
+							corvo_giro,
+							atan2(passo.x, passo.y),
+							clampf(delta * 6.0,
+								0.0, 1.0))
+					else:
+						# Alvo atrás de obstáculo: troca
+						# já, sem caminhar contra ele.
+						corvo_chao_alvo = \
+							_corvo_chao_perto()
+			elif corvo_pet:
+				# Pousado ao lado do Nino parado.
+				var para_p := zona_jogador_pos - atual
+				if para_p.length() > 0.05:
+					corvo_giro = lerp_angle(corvo_giro,
+						atan2(para_p.x, para_p.y),
+						clampf(delta * 3.0, 0.0, 1.0))
 			corvo_pouso_t -= delta
-			if dentro or dist_nino > 10.0 \
-					or corvo_pouso_t <= 0.0:
+			if corvo_comendo_t > 0.0:
+				pass  # termina de comer antes de voar
+			elif dentro:
+				# Espera fora do interior, num poleiro.
+				_corvo_voar_para(_corvo_ponto_perto(4.0, 13.0))
+			elif corvo_pet and dist_nino > 8.0:
+				var chao_p := corvo_chao_alvo
+				_corvo_voar_para(Vector3(chao_p.x,
+					_solo(chao_p), chao_p.y))
+			elif not corvo_pet and (dist_nino > 10.0
+					or corvo_pouso_t <= 0.0):
 				_corvo_voar_para(_corvo_ponto_perto(4.0, 13.0))
 		_:
 			# Pousado: olha para o Nino; troca de ponto
@@ -20226,15 +20310,38 @@ func _corvo_process(delta: float) -> void:
 					atan2(para.x, para.y),
 					clampf(delta * 3.0, 0.0, 1.0))
 			corvo_pouso_t -= delta
-			if dist_nino > 20.0 and not dentro:
+			if corvo_pet and not dentro and dist_nino > 20.0:
+				# Pet: Nino teleportou/voltou de zona:
+				# alcança já no chão perto dele.
+				corvo_chao_alvo = zona_jogador_pos \
+					+ Vector2(cos(corvo_pet_ang),
+						sin(corvo_pet_ang)) * 2.3
+				corvo_pos = Vector3(corvo_chao_alvo.x,
+					_solo(corvo_chao_alvo),
+					corvo_chao_alvo.y)
+				corvo_estado = "chao"
+			elif corvo_pet and not dentro \
+					and (dist_nino > 8.0
+						or corvo_nino_vel < 0.4):
+				# Pet: voa atrás do Nino ou desce para
+				# pousar ao lado dele quando ele para.
+				corvo_chao_alvo = zona_jogador_pos \
+					+ Vector2(cos(corvo_pet_ang),
+						sin(corvo_pet_ang)) * 2.3
+				_corvo_voar_para(Vector3(
+					corvo_chao_alvo.x,
+					_solo(corvo_chao_alvo),
+					corvo_chao_alvo.y))
+			elif dist_nino > 20.0 and not dentro:
 				# Nino teleportou/correu longe: alcança
 				# já pousado perto (sem voo atravessando
 				# o mapa inteiro).
 				corvo_pos = _corvo_ponto_perto(4.0, 13.0)
 				corvo_pouso_t = corvo_rng.randf_range(
 					6.0, 11.0)
-			elif not dentro and (dist_nino > 15.0
-					or corvo_pouso_t <= 0.0):
+			elif not corvo_pet and not dentro \
+					and (dist_nino > 15.0
+						or corvo_pouso_t <= 0.0):
 				if corvo_rng.randf() < 0.30 \
 						and dist_nino < 12.0:
 					var chao := _corvo_chao_perto()
@@ -20249,6 +20356,75 @@ func _corvo_process(delta: float) -> void:
 	if corvo_rotulo != null:
 		corvo_rotulo.visible = dist_nino <= 5.5 \
 			and not dentro
+
+
+func _corvo_item_oferecer() -> String:
+	# Pão/fruta reais do inventário (mercado); "" sem item.
+	return CorvoPet.item_para_oferecer(zona_inventario)
+
+
+func _corvo_prompt_ok() -> bool:
+	# Prompt discreto só perto do corvo, com item válido,
+	# fora de interior/diálogo e antes de virar pet. Sem
+	# objetivo/marcador: quem não tem comida nem vê prompt.
+	if corvo_no == null or corvo_pet or zona_modo != "":
+		return false
+	if cat_dentro or tab_dentro or fer_dentro:
+		return false
+	if _corvo_item_oferecer() == "":
+		return false
+	return Vector2(corvo_pos.x, corvo_pos.z) \
+		.distance_to(zona_jogador_pos) <= 5.0
+
+
+func _corvo_alimentar() -> Dictionary:
+	# Oferecer pão/fruta ao corvo. Regra pura em
+	# corvo_pet.gd: 3 dias distintos viram pet; repetir no
+	# mesmo dia não consome nem conta; sem item nada muda.
+	var estado := {"alimentacoes": corvo_alimentacoes,
+		"ultimo_dia": corvo_ultimo_dia, "pet": corvo_pet}
+	var r := CorvoPet.tentar_alimentar(estado,
+		zona_inventario, ciclo_dia)
+	corvo_alimentacoes = int(estado["alimentacoes"])
+	corvo_ultimo_dia = int(estado["ultimo_dia"])
+	corvo_pet = bool(estado["pet"])
+	var resultado := String(r["resultado"])
+	var nome_item := String(CorvoPet.NOMES_ITENS.get(
+		String(r["item"]), "comida"))
+	var artigo_item := "o" if String(r["item"]) == "pao" \
+		else "a"
+	match resultado:
+		"alimentou", "virou_pet":
+			# Desce ao chão à frente do Nino e bica o que
+			# ganhou; na terceira vez fica ao lado dele.
+			corvo_comendo_t = 2.4
+			corvo_pouso_t = 2.6
+			corvo_chao_alvo = zona_jogador_pos \
+				+ zona_jogador_dir * 1.7
+			if corvo_estado != "chao":
+				_corvo_voar_para(Vector3(
+					corvo_chao_alvo.x,
+					_solo(corvo_chao_alvo),
+					corvo_chao_alvo.y))
+			if resultado == "virou_pet":
+				_zona_aviso("O corvo aceitou %s %s. Agora ele acompanha você." % [artigo_item, nome_item])
+				play_sound("collect")
+			else:
+				_zona_aviso("O corvo aceitou %s %s." % [artigo_item, nome_item])
+			# Persiste já (autosave também grava depois).
+			_ez().corvo_estado = estado.duplicate(true)
+			if sistemas != null:
+				sistemas.save_game(true)
+		"ja_comeu_hoje":
+			# Reação discreta, sem consumir: olha, abre
+			# as asas um instante e continua onde está.
+			corvo_reacao_t = 0.7
+			_zona_aviso("O corvo já comeu hoje.")
+		"sem_item":
+			_zona_aviso("Você não tem pão nem fruta.")
+	_zona_atualizar_interacao()
+	_zona_atualizar_hud()
+	return r
 
 
 func _zona_fechar_dialogo() -> void:
@@ -20511,8 +20687,12 @@ func _zona_atualizar_interacao() -> void:
 	var perto_viaj := _viaj_prompt_ok()
 	var perto_cid: Dictionary = cidadaos.perto() \
 		if cidadaos != null else {}  # Cidadaos: prioridade baixa
+	# Corvo pet: prioridade mais baixa de todas; NPC perto
+	# vence sempre. Só aparece com pão/fruta no inventário.
+	var perto_corvo := _corvo_prompt_ok()
 	var perto := perto_rui or perto_dono or perto_merc or perto_inst \
-		or perto_guarda or perto_viaj or not perto_cid.is_empty()
+		or perto_guarda or perto_viaj or not perto_cid.is_empty() \
+		or perto_corvo
 	if perto_guarda and not perto_dono and not perto_rui \
 			and not perto_merc and not perto_inst:
 		zona_interacao_perto = {"id": "guarda",
@@ -20543,10 +20723,19 @@ func _zona_atualizar_interacao() -> void:
 			"tipo": "dialogo"}
 	elif not perto_cid.is_empty():
 		zona_interacao_perto = perto_cid  # Cidadaos comuns
+	elif perto_corvo:
+		zona_interacao_perto = {"id": "corvo",
+			"nome": "Corvo", "oficio": "corvo",
+			"pos": Vector2(corvo_pos.x, corvo_pos.z),
+			"tipo": "alimentar"}
 	if zona_botao_interagir != null:
 		zona_botao_interagir.visible = perto
 		var texto_prompt := zona_botao_interagir.text
-		if String(zona_interacao_perto.get("id", "")) == "guarda":
+		if String(zona_interacao_perto.get("id", "")) == "corvo":
+			texto_prompt = "Oferecer %s ao corvo" % String(
+				CorvoPet.NOMES_ITENS.get(
+					_corvo_item_oferecer(), "comida"))
+		elif String(zona_interacao_perto.get("id", "")) == "guarda":
 			var gg: Dictionary = guardas[guarda_prompt_idx]
 			var turno_g := String(gg["def"]["turno"])
 			if String(gg["estado"]) in ["dormir", "reacao_sono"]:
@@ -20605,7 +20794,12 @@ func _zona_atualizar_interacao() -> void:
 	if zona_interacao_anel != null:
 		zona_interacao_anel.visible = perto
 		if perto:
-			if String(zona_interacao_perto.get("id", "")) == "guarda":
+			if String(zona_interacao_perto.get("id", "")) == "corvo":
+				zona_interacao_anel.position = Vector3(
+					corvo_pos.x,
+					_solo(Vector2(corvo_pos.x, corvo_pos.z))
+						+ 0.05, corvo_pos.z)
+			elif String(zona_interacao_perto.get("id", "")) == "guarda":
 				zona_interacao_anel.position = Vector3(guarda_pos.x,
 					_solo(guarda_pos) + 0.05, guarda_pos.y)
 			elif String(zona_interacao_perto.get("id", "")) == "instrutor":
@@ -20633,7 +20827,9 @@ func _zona_atualizar_interacao() -> void:
 
 func _zona_interagir_perto() -> void:
 	_zona_atualizar_interacao()
-	if String(zona_interacao_perto.get("id", "")) == "ferreiro":
+	if String(zona_interacao_perto.get("id", "")) == "corvo":
+		_corvo_alimentar()
+	elif String(zona_interacao_perto.get("id", "")) == "ferreiro":
 		_rui_abrir_dialogo()
 	elif String(zona_interacao_perto.get("id", "")) == "dono_taberna":
 		_dono_abrir_dialogo()
@@ -30259,7 +30455,7 @@ func _ready() -> void:
 	for a in ["--auditar", "--capturar", "--rapido", "--rui-noite",
 			"--animacoes", "--vitrais", "--sinos", "--varredura", "--dono-taberna",
 			"--fonte", "--praca", "--casas", "--exterior", "--pesca", "--peixes", "--dono-mercado",
-		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico", "--dialogo-treino", "--banner", "--treino", "--hud", "--moinho-agua", "--guarda", "--mercador-viajante", "--corvo", "--otimizacao", "--cidadaos", "--ajustes-finos", "--lobo", "--kit-armas", "--escudo-empunhadura",
+		"--barco-peixes", "--acesso-mapa", "--balanca-c", "--respiro", "--portas", "--entardecer-noite", "--termico", "--dialogo-treino", "--banner", "--treino", "--hud", "--moinho-agua", "--guarda", "--mercador-viajante", "--corvo", "--corvo-pet", "--otimizacao", "--cidadaos", "--ajustes-finos", "--lobo", "--kit-armas", "--escudo-empunhadura",
 			"--animacoes-kit"]:
 		if a in args:
 			auditoria = true
@@ -32818,6 +33014,189 @@ func _ready() -> void:
 		_zona_reiniciar_estado()
 		print("CORVO capturas prontas checks=", checks.size(),
 			" falhas=", falhas)
+		get_tree().quit(1 if falhas > 0 else 0)
+		return
+	if "--corvo-pet" in OS.get_cmdline_user_args():
+		# Corvo pet conquistavel (2026-12-30): alimentar
+		# pao/fruta em 3 dias distintos vira pet; mesmo dia
+		# nao conta nem consome; sem item nao alimenta;
+		# pet segue/pousa perto/espera fora de interior;
+		# save antigo carrega pre-pet. VM/Xvfb, nao S24.
+		zona_hud.visible = true
+		_definir_noite(false)
+		_zona_reiniciar_estado()
+		rui_congelar = true
+		ciclo_hora = 10.0
+		ciclo_dia = 1
+		corvo_alimentacoes = 0
+		corvo_ultimo_dia = -1
+		corvo_pet = false
+		corvo_comendo_t = 0.0
+		# Regra pura: sem item nao alimenta.
+		var est_t := {"alimentacoes": 0, "ultimo_dia": -1,
+			"pet": false}
+		var inv_t := {"pao": 0, "fruta": 0, "maca": 0}
+		var r_sem := CorvoPet.tentar_alimentar(est_t, inv_t, 1)
+		_check("corvo_pet_sem_item",
+			String(r_sem["resultado"]) == "sem_item"
+			and int(est_t["alimentacoes"]) == 0,
+			"resultado=%s" % String(r_sem["resultado"]))
+		# Prompt: sem item oculto mesmo perto do corvo.
+		_zona_teleportar(Vector2(0, 21.0), Vector2(0, -1))
+		corvo_pos = Vector3(2.8,
+			_solo(Vector2(2.8, 20.0)) + 3.28, 20.0)
+		corvo_estado = "pousado"
+		corvo_pouso_t = 30.0
+		_zona_atualizar_interacao()
+		var prompt_sem_item := not zona_botao_interagir.visible
+		# Com pao e perto: prompt discreto aparece.
+		zona_inventario["pao"] = 2
+		zona_inventario["fruta"] = 1
+		zona_inventario["maca"] = 1
+		_zona_atualizar_interacao()
+		var prompt_com_item := zona_botao_interagir.visible \
+			and zona_botao_interagir.text.contains("corvo")
+		_check("corvo_pet_prompt",
+			prompt_sem_item and prompt_com_item,
+			"sem_item_oculto=%s com_item='%s'" % [
+				prompt_sem_item, zona_botao_interagir.text])
+		# Dia 1: pao conta e consome 1; corvo desce a comer.
+		var r1 := _corvo_alimentar()
+		for i in 16:
+			_corvo_process(0.1)
+		_check("corvo_pet_dia1_conta",
+			String(r1["resultado"]) == "alimentou"
+			and corvo_alimentacoes == 1
+			and int(zona_inventario["pao"]) == 1
+			and not corvo_pet,
+			"alimentacoes=%d pao=%d estado=%s" % [
+				corvo_alimentacoes,
+				int(zona_inventario["pao"]), corvo_estado])
+		_zona_atualizar_hud()
+		var vp := _cam_jogo(zona_jogador_pos, 12.5)
+		await _capturar("360-corvo-pet-alimentando.png",
+			vp[0], vp[1], vp[2])
+		# Mesmo dia: nao conta nem consome.
+		var r_mesmo := _corvo_alimentar()
+		_check("corvo_pet_mesmo_dia_nao_conta",
+			String(r_mesmo["resultado"]) == "ja_comeu_hoje"
+			and corvo_alimentacoes == 1
+			and int(zona_inventario["pao"]) == 1,
+			"resultado=%s alimentacoes=%d pao=%d" % [
+				String(r_mesmo["resultado"]),
+				corvo_alimentacoes,
+				int(zona_inventario["pao"])])
+		# Dia 2: conta (pao primeiro); dia 3: terceira vira pet.
+		ciclo_dia = 2
+		var r2 := _corvo_alimentar()
+		ciclo_dia = 3
+		var r3 := _corvo_alimentar()
+		_check("corvo_pet_terceira_vira_pet",
+			String(r2["resultado"]) == "alimentou"
+			and String(r3["resultado"]) == "virou_pet"
+			and corvo_pet and corvo_alimentacoes == 3
+			and int(zona_inventario["pao"]) == 0
+			and int(zona_inventario["fruta"]) == 0,
+			"r2=%s r3=%s pet=%s pao=%d fruta=%d" % [
+				String(r2["resultado"]),
+				String(r3["resultado"]), corvo_pet,
+				int(zona_inventario["pao"]),
+				int(zona_inventario["fruta"])])
+		# Pet: prompt de alimentar some.
+		_zona_atualizar_interacao()
+		_check("corvo_pet_sem_prompt_depois",
+			not _corvo_prompt_ok(),
+			"prompt_ok=%s" % _corvo_prompt_ok())
+		# Save: round-trip preserva progresso/pet; save
+		# antigo sem a chave "corvo" carrega pre-pet.
+		var sis_p = preload(
+			"res://scripts/vilarejo_sistemas.gd").new()
+		sis_p.vila = self
+		var estado_p := sis_p._estado_vila()
+		corvo_alimentacoes = 0
+		corvo_ultimo_dia = -1
+		corvo_pet = false
+		sis_p._aplicar_estado(estado_p)
+		var save_pet_ok := corvo_pet \
+			and corvo_alimentacoes == 3 \
+			and corvo_ultimo_dia == 3
+		var estado_antigo_p := estado_p.duplicate(true)
+		estado_antigo_p.erase("corvo")
+		sis_p._aplicar_estado(estado_antigo_p)
+		var save_antigo_ok := not corvo_pet \
+			and corvo_alimentacoes == 0
+		# Reaplica o novo p/ seguir com o pet nas capturas.
+		sis_p._aplicar_estado(estado_p)
+		sis_p.free()
+		_check("corvo_pet_save_compat",
+			save_pet_ok and save_antigo_ok and corvo_pet,
+			"round_trip_pet=%s antigo_pre_pet=%s" % [
+				save_pet_ok, save_antigo_ok])
+		# Pet segue: Nino anda p/ a praca, corvo acompanha.
+		ciclo_hora = 10.0
+		if zona_painel_aviso != null:
+			zona_painel_aviso.visible = false
+		_zona_teleportar(Vector2(0, 26.0), Vector2(0, -1))
+		corvo_pos = Vector3(2.3, _solo(Vector2(2.3, 26.0)),
+			26.0)
+		corvo_estado = "chao"
+		corvo_comendo_t = 0.0
+		for i in 60:
+			zona_jogador_pos.y -= 0.18
+			if zona_jogador != null:
+				zona_jogador.position = Vector3(
+					zona_jogador_pos.x,
+					_zona_altura_jogador(zona_jogador_pos),
+					zona_jogador_pos.y)
+			_corvo_process(0.1)
+			if i == 30:
+				_zona_atualizar_hud()
+				vp = _cam_jogo(zona_jogador_pos, 12.5)
+				await _capturar(
+					"361-corvo-pet-seguindo.png",
+					vp[0], vp[1], vp[2])
+		var dist_segue := Vector2(corvo_pos.x, corvo_pos.z) \
+			.distance_to(zona_jogador_pos)
+		_check("corvo_pet_segue",
+			dist_segue < 7.0,
+			"dist=%.2f estado=%s" % [dist_segue,
+				corvo_estado])
+		# Nino para: pet pousa ao lado (~2,3 m, chao/idle).
+		for i in 60:
+			_corvo_process(0.1)
+		var dist_pousado := Vector2(corvo_pos.x, corvo_pos.z) \
+			.distance_to(zona_jogador_pos)
+		_check("corvo_pet_pousa_perto",
+			corvo_estado == "chao"
+			and dist_pousado > 1.2 and dist_pousado < 3.6,
+			"dist=%.2f estado=%s clip=%s" % [dist_pousado,
+				corvo_estado, corvo_clip_atual])
+		_zona_atualizar_hud()
+		vp = _cam_jogo(zona_jogador_pos, 12.5)
+		await _capturar("362-corvo-pet-pousado-perto.png",
+			vp[0], vp[1], vp[2])
+		# Interior (catedral): espera pousado la fora.
+		cat_dentro = true
+		for i in 60:
+			_corvo_process(0.1)
+		var num_poleiro := false
+		for dados_pp in corvo_pontos:
+			if corvo_pos.distance_to(dados_pp[0]) < 0.01:
+				num_poleiro = true
+		_check("corvo_pet_espera_interior",
+			corvo_estado == "pousado" and num_poleiro,
+			"estado=%s poleiro=%s pos=%s" % [corvo_estado,
+				num_poleiro, str(corvo_pos)])
+		_zona_atualizar_hud()
+		vp = _cam_jogo(Vector2(corvo_pos.x, corvo_pos.z), 14.0)
+		await _capturar("363-corvo-pet-espera-interior.png",
+			vp[0], vp[1], vp[2])
+		cat_dentro = false
+		ciclo_dia = 1
+		ciclo_hora = 9.0
+		_zona_reiniciar_estado()
+		print("CORVO PET capturas prontas checks=",
+			checks.size(), " falhas=", falhas)
 		get_tree().quit(1 if falhas > 0 else 0)
 		return
 	if "--hud" in OS.get_cmdline_user_args():
