@@ -462,7 +462,11 @@ recolhidos, draw calls), `--rapido` 147/147, acesso mapa
 320-327. VM/Xvfb não é prova no S24; sem APK/ZIP nesta
 etapa.
 
-## Lobo da floresta (2026-12-28)
+## Lobo da entrada — removido (2026-12-31)
+
+Por ordem do Marcelo ("Vamos retirar o lobo da entrada do vilarejo"), o encontro do portao sul foi retirado: bolsao sul limpo, sem spawn/comportamento de lobo na entrada, arvores do bolsao mantidas. A alcateia da floresta (covil) e a caca as ovelhas selvagens nao mudam; save v4 intacto (o lobo do portao nunca teve chave propria). Auditoria `--lobo` agora confirma a ausencia. Historico do encontro abaixo.
+
+### Historico (2026-12-28)
 
 Inimigo inicial integrado por ordem expressa do Marcelo
 ("Vamos adicionar o lobo e o comportamento dele"), Nino

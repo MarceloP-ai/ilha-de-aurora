@@ -74,7 +74,6 @@ const Poco := preload("res://scripts/poco.gd")
 const BlocoPedra := preload("res://scripts/bloco_pedra.gd")
 const CercaViva := preload("res://scripts/cerca_ruinas.gd")
 const Cidadaos := preload("res://scripts/cidadaos_vilarejo.gd")  # Cidadaos comuns com variantes (2026-12-28)
-const Lobo := preload("res://scripts/lobo_floresta.gd")  # Lobo: inimigo inicial da floresta (2026-12-28)
 const KitArmas := preload("res://scripts/kit_armas.gd")  # Kit armas/ferramentas (2026-12-28)
 const CorvoPet := preload("res://scripts/corvo_pet.gd")  # Corvo pet conquistavel (2026-12-30): regra + zonas
 const Ovelhas := preload("res://scripts/ovelhas.gd")  # Ovelhas (2026-12-30): seguindo atravessa o vilarejo
@@ -91,7 +90,7 @@ signal etapa_carregamento(fracao: float, texto: String)
 signal carregamento_concluido
 var sistemas: Node = null
 var cidadaos: Node3D = null  # Cidadaos comuns (scripts/cidadaos_vilarejo.gd)
-var lobo: Node3D = null  # Lobo da floresta (scripts/lobo_floresta.gd)
+var lobo: Node3D = null  # Lobo do portao removido 2026-12-31 (ordem Marcelo); alcateia vive na floresta
 var kit: Node3D = null  # Kit armas/ferramentas (scripts/kit_armas.gd)
 var modo_jogo := false
 const NPCS_ATIVOS := false
@@ -30770,18 +30769,18 @@ func _ready() -> void:
 	cidadaos.name = "CidadaosVilarejo"
 	add_child(cidadaos)
 	cidadaos.setup(self)
-	# Lobo da floresta (2026-12-28, ordem do Marcelo):
-	# sistema separavel em lobo_floresta.gd; criado antes
-	# do bosque para as arvores do bolsao sul entrarem no
-	# MultiMesh.
-	lobo = Lobo.new()
-	lobo.name = "LoboFloresta"
-	add_child(lobo)
-	lobo.setup(self)
+	# Lobo da entrada removido (2026-12-31, ordem do
+	# Marcelo): bolsao sul limpo, sem encontro no portao.
+	# Arvores do bolsao ficam (entram no MultiMesh); a
+	# alcateia da floresta e as ovelhas nao mudam.
+	_arvore("B_pinheiro", Vector2(-6.8, 32.6), 1.15)
+	_arvore("A_carvalho", Vector2(6.9, 33.4), 1.10)
+	_arvore("A_carvalho", Vector2(-5.9, 34.7), 1.0)
+	_arvore("B_pinheiro", Vector2(5.8, 31.2), 0.95)
 	# Floresta (Fase 1): placa no bolsao sul indicando a
 	# trilha; o gatilho de loading fica em z>=34 (ver
-	# _floresta_verificar_gatilho). Lobo do portao permanece
-	# encontro inicial; alcateia vive no covil da floresta.
+	# _floresta_verificar_gatilho). Entrada limpa sem lobo;
+	# alcateia vive no covil da floresta.
 	_placa(Vector2(2.9, 33.6), -0.5)
 	_rotulo("FLORESTA", Vector2(0, 34.2), 4.5)
 	# Fazenda (Fase 3): bifurcacao oeste do bolsao sul, placa
@@ -30932,7 +30931,14 @@ func _ready() -> void:
 		await cidadaos.auditar()  # Cidadaos: auditoria/capturas
 		return
 	if "--lobo" in OS.get_cmdline_user_args():
-		await lobo.auditar()  # Lobo: auditoria/capturas
+		# Auditoria pos-remocao: nenhum lobo na entrada.
+		var sem_lobo: bool = lobo == null \
+			and get_node_or_null("LoboFloresta") == null
+		var ve: Array = _cam_jogo(Vector2(0, 32.5), 15.2)
+		await _capturar("entrada-sem-lobo.png",
+			ve[0], ve[1], ve[2])
+		print("LOBO PORTAO removido=", sem_lobo)
+		get_tree().quit(0 if sem_lobo else 1)
 		return
 	if "--kit-armas" in OS.get_cmdline_user_args():
 		await kit.auditar()  # Kit: auditoria/capturas

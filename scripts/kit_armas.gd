@@ -1525,36 +1525,10 @@ func auditar() -> void:
 		costas_ok and mira_ok and atacou and escudo_mao_ok,
 		"arco+aljava costas substituem treino, flecha na "
 		+ "mira, ataque machado iniciou")
-	# Lobo: espada 34, clava 26+recuo, flecha 40.
-	var lobo_ok := false
-	if v.lobo != null:
-		v.lobo.reiniciar()
-		v.lobo.congelar = true
-		equipar("kit_espada")
-		v._zona_teleportar(v.lobo.pos + Vector2(0, 1.8),
-			Vector2(0, -1))
-		v.zona_energia = 100.0
-		v._zona_atacar()
-		v._zona_ataque_impacto()
-		lobo_ok = absf(v.lobo.vida - 66.0) < 0.01
-		equipar("kit_clava")
-		var pos_antes: Vector2 = v.lobo.pos
-		v._zona_teleportar(v.lobo.pos + Vector2(0, 1.8),
-			Vector2(0, -1))
-		v.zona_ataque_t = 0.0
-		v.zona_energia = 100.0
-		v._zona_atacar()
-		v._zona_ataque_impacto()
-		lobo_ok = lobo_ok \
-			and absf(v.lobo.vida - 40.0) < 0.01 \
-			and v.lobo.pos.distance_to(pos_antes) > 0.7
-		v.lobo.receber_dano(40.0, "flecha")
-		lobo_ok = lobo_ok and v.lobo.vida <= 0.0
-		v.lobo.congelar = false
-		v.lobo.reiniciar()
-	v._check("kit_dano_lobo", lobo_ok,
-		"espada 100->66, clava 66->40 com recuo maior, "
-		+ "flecha 40 fecha")
+	# Lobo do portao removido (2026-12-31): kit nao mira
+	# nem acerta lobo nenhum na entrada do vilarejo.
+	v._check("kit_sem_lobo_portao", v.lobo == null,
+		"entrada limpa, sem encontro de lobo no portao sul")
 	# Bloqueio: frente -70%, costas/lado inteiro, energia,
 	# ataque impedido, velocidade limitada, manutencao.
 	equipar("kit_espada")
@@ -1609,30 +1583,9 @@ func auditar() -> void:
 		+ " [vida=%.1f energia=%.1f vel=%.2f bloq=%s]" % [
 			v.zona_vida, v.zona_energia,
 			v.zona_velocidade.length(), str(v.zona_bloqueando)])
-	# Lobo: investida frontal bloqueada (350) e escudo nas
-	# costas com arco (351).
-	var lobo_bloq_ok := false
-	if v.lobo != null:
-		v.lobo.reiniciar()
-		v.lobo.congelar = true
-		equipar("kit_espada")
-		v._zona_teleportar(v.lobo.pos + Vector2(2.4, 0.6),
-			Vector2(-1, -0.25))
-		v.zona_vida = 100.0
-		v.zona_energia = 100.0
-		lobo_bloq_ok = v._zona_bloqueio_comecar()
-		v._zona_atualizar_equipamento()
-		var vb: Array = v._cam_jogo(v.zona_jogador_pos
-			+ Vector2(-1.2, 0), 7.5)
-		await v._capturar("350-kit-bloqueio-lobo.png",
-			vb[0], vb[1], vb[2])
-		v.lobo.invuln_nino_t = 0.0
-		v.lobo._ferir_nino()
-		lobo_bloq_ok = lobo_bloq_ok \
-			and absf(v.zona_vida - 96.4) < 0.01
-		v._zona_bloqueio_soltar()
-		v.lobo.congelar = false
-		v.lobo.reiniciar()
+	# Lobo do portao removido: sem investida na entrada;
+	# bloqueio frontal ja provado em kit_escudo_bloqueio.
+	var lobo_bloq_ok: bool = v.lobo == null
 	equipar("kit_arco")
 	v._zona_teleportar(Vector2(22, -5), Vector2(-0.7, -0.7))
 	v._zona_atualizar_equipamento()
@@ -1647,9 +1600,9 @@ func auditar() -> void:
 		and escudo_nas_costas()
 	equipar("kit_machadinha")
 	escudo_costas_ok = escudo_costas_ok and escudo_na_mao()
-	v._check("kit_escudo_lobo_costas",
+	v._check("kit_escudo_costas_sem_lobo",
 		lobo_bloq_ok and escudo_costas_ok,
-		"investida do lobo de frente 12->3,6; escudo nas "
+		"sem lobo no portao; escudo nas "
 		+ "costas com arco/picareta, na mao com machadinha")
 	# Dialogo Mercador: loja do kit abre sem cobrar.
 	v.ciclo_dia = 1
