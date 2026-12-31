@@ -1,18 +1,25 @@
 # Ícones da folha nova (48)
 
 Ordem do Marcelo (2026-12-30): recortar a folha gerada
-(`438208`, grade 6×8, fundo preto) e aplicar no HUD,
-mochila, loja e status.
+(grade 6×8) e aplicar no HUD, mochila, loja e status.
+Em 2026-12-31 ele trocou a folha de fundo preto (`438208`,
+com pontinhos de seleção que deixavam pedaços no contorno)
+pela de **fundo branco puro** (`438283`).
 
 - **Recorte**: `tools/gerar_atlas_icones_folha.py` — alpha por
-  flood-fill do fundo preto conectado às bordas (partes
-  escuras internas como corvo e carvão não viram buraco),
-  feather de borda, despill contido sem halo, minérios com
-  fecho morfológico nas facetas escuras, normalização para
-  112 px em célula de 128, atlas 768×1024 quantizado a 256
-  cores (~222 KB) em
+  flood-fill do fundo branco conectado às bordas (brancos
+  internos como lâmina, olho e mostrador do relógio não
+  viram buraco), feather de borda, despill do branco sem
+  halo, bolsos de fundo cercados abertos só nos ícones da
+  lista `BURACOS` (arco, aljava, pá, tesoura, pescar, fruta,
+  balde), minérios com fecho morfológico, normalização para
+  112 px em célula de 128, atlas 768×1024 com RGB
+  quantizado a 256 cores **preservando o alpha** (quantizar
+  o RGBA espalhava fragmentos), 663 KB em
   `materiais/texturas/icones_folha_atlas.png.b64.txt`
   (entra no export pelo `include_filter="*.b64.txt"`).
+  Fragmentos de alpha ≤14 px por célula: 19 na folha preta
+  → 2 na branca (pedaços legítimos da corda do arco).
 - **Prioridade**: `ui/icones_hud_dados.gd` serve a folha nova
   nos nomes que ela cobre; nomes só da folha antiga (noite,
   fechar, cancelar, respirar, alvo, nível, foto, loja,
@@ -30,6 +37,9 @@ mochila, loja e status.
   disponível como `tesoura_solta`. Nenhum item foi inventado
   (o facão da folha anterior não entrou).
 - **Auditoria**: `tools/auditar_hud_enxuto.gd` confere as 48
-  células próprias e os aliases; capturas em
-  `capturas/hud-folha-*.png` (`tools/capturar_hud_folha.gd`)
-  e `capturas/hud-folha-loja.png`. VM/Xvfb, não é S24.
+  células próprias e os aliases (45/45 com a folha branca);
+  capturas em `capturas/hud-folha-*.png`
+  (`tools/capturar_hud_folha.gd`),
+  `capturas/icones-folha-branca-{claro,escuro,grama}.png` e
+  `capturas/icones-folha-branca-antes-depois-zoom.png`.
+  VM/Xvfb, não é S24.

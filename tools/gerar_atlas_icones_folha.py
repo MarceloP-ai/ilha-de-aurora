@@ -1,22 +1,25 @@
 #!/usr/bin/env python3
-"""Recorta a folha de icones do Marcelo (438208, 48 icones,
-grade 6x8, fundo preto JPEG) com alpha limpo sem halo e gera
-o atlas do HUD/mochila/loja/status.
+"""Recorta a folha de icones do Marcelo (438283, 48 icones,
+grade 6x8, fundo branco puro) com alpha limpo sem halo e
+gera o atlas do HUD/mochila/loja/status.
+
+Substitui a folha de fundo preto (438208) por ordem do
+Marcelo (2026-12-31): a branca nao traz os pontinhos de
+selecao que deixavam pedacos no contorno.
 
 Alpha: flood-fill a partir das bordas sobre pixels quase
-pretos (fundo conectado); partes escuras internas do icone
-(corvo, carvao) NAO viram transparentes. Borda com feather
-por distancia + despill (despremultiplica o preto do JPEG).
-Correcao 2026-12-30 (Marcelo: pedacos brancos no contorno):
-a folha traz pontinhos brancos de selecao a volta de cada
-icone e a quantizacao RGBA destruia o alpha, espalhando
-fragmentos. Removem-se os pontinhos (componentes quase
-brancos pequenos junto ao fundo, sem tocar brilhos internos
-grandes como lamina/olho), os buracos pretos internos
-grandes (arco, pa, tesoura) e quantiza-se so o RGB,
-preservando o alpha.
-Cada icone e normalizado para caber em 112 px numa celula de
-128, centrado. Saida: PNG + .b64.txt (export Android).
+brancos (fundo conectado); brancos internos do icone
+(lamina, olho, mostrador do relogio, la) NAO viram
+transparentes. Borda com feather por distancia + despill
+(despremultiplica o branco). Buracos brancos cercados
+grandes (interior do arco, cabo em D da pa, pegas da
+tesoura, linha de pesca, bolsos entre flechas/folhas)
+sao fundo e abrem; o mostrador creme do relogio nao esta
+na lista e fica.
+Cada icone e normalizado para caber em 112 px numa celula
+de 128, centrado. Saida: PNG + .b64.txt (export Android).
+Quantiza-se SO o RGB, preservando o alpha: quantizar o
+RGBA inteiro espalha fragmentos de alpha pelo fundo.
 """
 import base64
 import io
@@ -29,7 +32,7 @@ from scipy import ndimage
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FOLHA = os.path.expanduser(
-    "~/workspace/user/files/438208_1_v1ad.png")
+    "~/workspace/user/files/438283_0_zejt.png")
 SAIDA_PNG = os.path.join(
     RAIZ, "materiais/texturas/icones_folha_atlas.png")
 SAIDA_B64 = SAIDA_PNG + ".b64.txt"
@@ -52,57 +55,47 @@ NOMES = [
     "vida", "energia", "moedas", "relogio", "lobo", "corvo",
 ]
 
+# Icones com bolsos de fundo branco cercados pelo desenho:
+# arco, aljava, pa, tesoura solta, pescar, fruta, balde.
+BURACOS = {2, 3, 9, 10, 11, 24, 28}
 
-def alpha_limpo(rgb):
-    """rgb float 0..1 HxWx3 -> alpha 0..1 sem halo preto."""
-    lum = rgb.max(axis=2)
-    # Fundo: quase preto conectado a borda da celula.
-    quase_preto = lum < 0.16
-    rotulos, _ = ndimage.label(quase_preto)
+
+def alpha_limpo(rgb, buracos=False):
+    """rgb float 0..1 HxWx3 -> alpha 0..1 sem halo branco."""
+    mn = rgb.min(axis=2)
+    sat = rgb.max(axis=2) - mn
+    # Fundo: quase branco conectado a borda da celula.
+    quase_branco = (mn > 0.93) & (sat < 0.06)
+    rotulos, _ = ndimage.label(quase_branco)
     borda = np.unique(np.concatenate([
         rotulos[0, :], rotulos[-1, :],
         rotulos[:, 0], rotulos[:, -1]]))
     fundo = np.isin(rotulos, borda[borda > 0])
-    # Feather: distancia ao fundo solido vira rampa de alpha
-    # so na faixa de transicao (pixels escuros de borda).
+    # Feather: distancia ao fundo vira rampa de alpha so na
+    # faixa de transicao (pixels claros de borda, ex. la).
     dist = ndimage.distance_transform_edt(~fundo)
     alpha = np.clip(dist / 2.2, 0.0, 1.0)
-    # Pixels claros sao solidos mesmo colados ao fundo.
-    alpha = np.maximum(alpha, np.clip((lum - 0.10) / 0.18, 0, 1))
-    alpha[fundo & (lum < 0.05)] = 0.0
-    dist_fundo = ndimage.distance_transform_edt(~fundo)
-    # Pontinhos brancos de selecao da folha: componentes
-    # quase brancos, pequenos e junto ao fundo. Brilhos
-    # internos legitimos sao grandes (lamina) ou longe do
-    # fundo (olho do corvo, olho furtivo) e ficam.
-    mn = rgb.min(axis=2)
-    branco = (mn > 0.58) & ((lum - mn) < 0.18)
-    rotulos, total = ndimage.label(branco)
-    remover = np.zeros_like(branco)
-    for j in range(1, total + 1):
-        comp = rotulos == j
-        if comp.sum() <= 70 and dist_fundo[comp].min() <= 6:
-            remover |= comp
-    # Dilata para levar o halo cinzento do JPEG a volta do
-    # pontinho, sem comer o interior do desenho.
-    remover = ndimage.binary_dilation(remover, iterations=3)
-    remover &= dist_fundo <= 7
-    alpha[remover] = 0.0
-    # Buracos pretos internos grandes sao fundo cercado
-    # (interior do arco, cabo em D da pa, pegas da tesoura,
-    # linha de pesca); facetas escuras pequenas do carvao
-    # (< 80 px) ficam.
-    preto = lum < 0.055
-    rotulos, total = ndimage.label(preto)
-    borda = set(np.unique(np.concatenate([
-        rotulos[0, :], rotulos[-1, :],
-        rotulos[:, 0], rotulos[:, -1]]))) - {0}
-    for j in range(1, total + 1):
-        if j not in borda:
-            comp = rotulos == j
-            if comp.sum() > 80:
-                alpha[comp] = 0.0
-    # Fragmentos soltos minusculos de alpha (poeira do JPEG).
+    # Pixels escuros ou saturados sao solidos mesmo colados
+    # ao fundo (contorno do desenho nao afina).
+    alpha = np.maximum(alpha, np.clip((0.97 - mn) / 0.30, 0, 1))
+    alpha = np.maximum(alpha, np.clip((sat - 0.04) / 0.20, 0, 1))
+    alpha[fundo & (mn > 0.985)] = 0.0
+    if buracos:
+        # Bolsos de branco puro cercados sao fundo (interior
+        # do arco, pegas da tesoura...). So nos icones da
+        # lista BURACOS: o mostrador do relogio e branco
+        # cercado legitimo e nao entra.
+        puro = (mn > 0.97) & (sat < 0.03)
+        rotulos, total = ndimage.label(puro)
+        borda = set(np.unique(np.concatenate([
+            rotulos[0, :], rotulos[-1, :],
+            rotulos[:, 0], rotulos[:, -1]]))) - {0}
+        for j in range(1, total + 1):
+            if j not in borda:
+                comp = rotulos == j
+                if comp.sum() > 80:
+                    alpha[comp] = 0.0
+    # Fragmentos soltos minusculos de alpha (poeira).
     rotulos, total = ndimage.label(alpha > 0.04)
     for j in range(1, total + 1):
         comp = rotulos == j
@@ -111,21 +104,21 @@ def alpha_limpo(rgb):
     return alpha
 
 
-def recortar(celula_rgb, preencher_buracos=False):
+def recortar(celula_rgb, buracos=False, preencher_buracos=False):
     rgb = celula_rgb.astype(np.float64) / 255.0
-    alpha = alpha_limpo(rgb)
+    alpha = alpha_limpo(rgb, buracos)
     solido = None
     if preencher_buracos:
-        # Minerios: facetas escuras internas nao sao buracos;
+        # Minerios: facetas claras internas nao sao buracos;
         # fecho morfologico sela as fendas ate a borda.
         mascara = ndimage.binary_closing(
             alpha > 0.3, structure=np.ones((9, 9)))
         solido = ndimage.binary_fill_holes(mascara)
         alpha = np.maximum(alpha, solido.astype(np.float64))
-    # Despill contido: o JPEG mistura preto na borda;
-    # despremultiplica no maximo 1,6x (sem franja branca).
+    # Despill contido: a borda mistura branco do fundo;
+    # despremultiplica no maximo 1/0,62 (sem franja escura).
     a = np.maximum(alpha, 0.62)[..., None]
-    rgb_limpo = np.clip(rgb / a, 0, 1)
+    rgb_limpo = np.clip((rgb - (1.0 - a)) / a, 0, 1)
     if solido is not None:
         rgb_limpo[solido] = rgb[solido]  # interior sem despill
     rgba = np.dstack([rgb_limpo, alpha])
@@ -141,6 +134,15 @@ def recortar(celula_rgb, preencher_buracos=False):
     novo = (max(1, round(img.width * escala)),
             max(1, round(img.height * escala)))
     img = img.resize(novo, Image.LANCZOS)
+    # Poeira pos-resize (1-3 px); pedacos legitimos da
+    # corda do arco/linha de pesca sao maiores e ficam.
+    arr = np.asarray(img).copy()
+    rotulos, total = ndimage.label(arr[..., 3] > 4)
+    for j in range(1, total + 1):
+        comp = rotulos == j
+        if comp.sum() <= 3:
+            arr[comp, 3] = 0
+    img = Image.fromarray(arr, "RGBA")
     celula = Image.new("RGBA", (CELULA, CELULA), (0, 0, 0, 0))
     celula.alpha_composite(
         img, ((CELULA - novo[0]) // 2, (CELULA - novo[1]) // 2))
@@ -157,17 +159,22 @@ def main():
         cx, cy = i % COLUNAS, i // COLUNAS
         celula = folha.crop(
             (cx * cw, cy * ch, (cx + 1) * cw, (cy + 1) * ch))
-        # Minerios e corvo: fecha fendas escuras internas
-        # (corvo tinha entalhe transparente sob o bico).
+        # Minerios: fecha fendas claras internas.
         icone = recortar(np.asarray(celula),
-                         13 <= i <= 17 or i == 47)
+                         buracos=i in BURACOS,
+                         preencher_buracos=13 <= i <= 17)
         atlas.alpha_composite(icone, (cx * CELULA, cy * CELULA))
         alfa = np.asarray(icone)[..., 3]
+        rotulos, total = ndimage.label(alfa > 10)
+        fragmentos = sum(
+            1 for j in range(1, total + 1)
+            if (rotulos == j).sum() <= 14)
         print(f"{i:2d} {nome:18s} alpha>0 "
-              f"{(alfa > 0).mean():.2%} solido {(alfa > 250).mean():.2%}")
+              f"{(alfa > 0).mean():.2%} solido "
+              f"{(alfa > 250).mean():.2%} fragmentos {fragmentos}")
     # Quantiza SO o RGB e preserva o alpha: quantizar o
-    # RGBA inteiro (antes) espalhava alpha>0 em milhares
-    # de fragmentos pelo fundo -- os pedacos no contorno.
+    # RGBA inteiro espalhava alpha>0 em milhares de
+    # fragmentos pelo fundo -- os pedacos no contorno.
     # Alpha em 32 niveis, suficiente para o feather.
     arr = np.asarray(atlas).copy()
     arr[..., 3] = (np.round(arr[..., 3] / 255.0 * 31)
@@ -177,6 +184,19 @@ def main():
         colors=256, method=Image.Quantize.FASTOCTREE)
     atlas = rgb_q.convert("RGBA")
     atlas.putalpha(Image.fromarray(arr[..., 3], "L"))
+    # Limpeza final pos-quantizacao do alpha: poeira de
+    # 1-3 px por celula (a corda do arco, 9-11 px, fica).
+    arr = np.asarray(atlas).copy()
+    for i in range(COLUNAS * LINHAS):
+        cx, cy = i % COLUNAS, i // COLUNAS
+        celula = arr[cy * CELULA:(cy + 1) * CELULA,
+                     cx * CELULA:(cx + 1) * CELULA]
+        rotulos, total = ndimage.label(celula[..., 3] > 10)
+        for j in range(1, total + 1):
+            comp = rotulos == j
+            if comp.sum() <= 3:
+                celula[comp, 3] = 0
+    atlas = Image.fromarray(arr, "RGBA")
     atlas.save(SAIDA_PNG, optimize=True)
     buf = io.BytesIO()
     atlas.save(buf, "PNG", optimize=True)
