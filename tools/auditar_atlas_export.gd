@@ -68,6 +68,15 @@ func _init() -> void:
 			"%s: atlas decodifica %dx%d" % [nome,
 				tex.get_width() if tex != null else -1,
 				tex.get_height() if tex != null else -1])
+	# Vestuario (2026-12-31): atlas da folha 438659.
+	const Vestuario := preload("res://scripts/vestuario.gd")
+	_ok(FileAccess.file_exists(
+		"res://materiais/texturas/icones_vestuario_atlas.png.b64.txt"),
+		"icones_vestuario: ficheiro b64 existe")
+	var icone_vest := Vestuario.icone("aco_ombros")
+	_ok(icone_vest != null
+		and icone_vest.get_width() == 128,
+		"icones_vestuario: icone decodifica 128")
 	# Fontes de época: recursos importados entram no export
 	# (all_resources); licença OFL acompanha no repositório.
 	const FontesLume := preload("res://ui/fontes_lume.gd")

@@ -1165,6 +1165,7 @@ func _criar_hud() -> void:
 	hud_enxuto.menu_config.connect(func() -> void:
 		hud_enxuto.abrir_config())
 	hud_enxuto.item_tocado.connect(_item_hud_tocado)
+	hud_enxuto.vestuario_tocado.connect(_vestuario_hud_tocado)
 	_b_atacar = _botao_hud("Atacar", "atacar")
 	_b_atacar.pressed.connect(_ataque)
 	_b_esquiva = _botao_hud("Esquiva", "esquiva")
@@ -1186,6 +1187,19 @@ func _criar_hud() -> void:
 	_botao_interagir.pressed.connect(_interagir)
 	_atualizar_hud()
 
+
+func _vestuario_hud_tocado(id: String) -> void:
+	# Aba Vestuario: equipa/desequipa, reaplica o visual
+	# no Nino da zona e grava (chave opcional no save v4).
+	var Vestuario := preload("res://scripts/vestuario.gd")
+	_ez().vestuario_estado = Vestuario.alternar_equipar(
+		_ez().get("vestuario_estado"), id)
+	if referencia != null:
+		Vestuario.aplicar_visual(referencia,
+			_ez().get("vestuario_estado"))
+	_sincronizar_estado_zona()
+	_ez().gravar_no_save()
+	hud_enxuto.abrir_vestuario()
 
 func _abrir_mochila_hud() -> void:
 	_sincronizar_estado_zona()
@@ -1865,6 +1879,9 @@ func aplicar_dano_jogador(qtd: float, origem: Vector3,
 		_popup(referencia.position, "esquivou",
 			Color(0.75, 0.9, 1.0))
 		return false
+	# Vestuario: defesa (teto 40%) multiplica com o
+	# bloqueio de escudo acima; vale p/ o Boss Minerador.
+	qtd = _ez().dano_apos_vestuario(qtd)
 	jogador["vida"] = float(jogador["vida"]) - qtd
 	flash_t = 0.18
 	flash_base = lanterna_boss.light_energy

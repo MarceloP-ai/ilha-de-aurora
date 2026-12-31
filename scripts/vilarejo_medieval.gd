@@ -75,6 +75,7 @@ const BlocoPedra := preload("res://scripts/bloco_pedra.gd")
 const CercaViva := preload("res://scripts/cerca_ruinas.gd")
 const Cidadaos := preload("res://scripts/cidadaos_vilarejo.gd")  # Cidadaos comuns com variantes (2026-12-28)
 const KitArmas := preload("res://scripts/kit_armas.gd")  # Kit armas/ferramentas (2026-12-28)
+const Vestuario := preload("res://scripts/vestuario.gd")  # Roupas/armaduras do Mercador (2026-12-31)
 const CorvoPet := preload("res://scripts/corvo_pet.gd")  # Corvo pet conquistavel (2026-12-30): regra + zonas
 const Ovelhas := preload("res://scripts/ovelhas.gd")  # Ovelhas (2026-12-30): seguindo atravessa o vilarejo
 const CameraContexto := preload("res://scripts/camera_contexto.gd")  # Camera por contexto (2026-12-30)
@@ -398,6 +399,7 @@ var zona_uso_item := ""
 # Pagina da loja/forja do kit nos botoes de dialogo (-1 =
 # opcoes principais do NPC).
 var kit_pagina := -1
+var vest_pagina := -1  # loja de vestuario do Mercador
 var zona_hud: CanvasLayer
 var hud_enxuto: Control
 var zona_prompt_texto := ""
@@ -16187,7 +16189,8 @@ func _rui_abrir_dialogo() -> void:
 		zona_rotulo_dialogo_texto.text = "Ora, um rosto novo. Sou Rui. Se ouvir o martelo, estou em casa — chegue perto, mas não entre a tenaz e a bigorna."
 	else:
 		zona_rotulo_dialogo_nome.text = "Rui · ferreiro"
-		zona_rotulo_dialogo_texto.text = "Voltou, Nino. A forja continua quente. Quer saber do trabalho ou cuidar do equipamento?"
+		zona_rotulo_dialogo_texto.text = "Voltou, Nino. A forja continua quente. Quer saber do trabalho ou cuidar do equipamento?" \
+			+ _presenca_vestuario("rui")
 	zona_painel_dialogo.anchor_top = 0.555
 	zona_painel_dialogo.visible = true
 	if zona_painel_loja != null:
@@ -18533,6 +18536,8 @@ func _inst_abrir_dialogo() -> void:
 		zona_rotulo_dialogo_nome.text = "Instrutor de Treino"
 		zona_rotulo_dialogo_texto.text = "Voltou, Nino. Arco Nv.%d, %d aula(s) comigo. Treina se quiseres — eu observo e corrijo a postura." % [
 			zona_arco_nivel, inst_aulas]
+		zona_rotulo_dialogo_texto.text += \
+			_presenca_vestuario("instrutor")
 	zona_painel_dialogo.anchor_top = 0.205
 	zona_painel_dialogo.visible = true
 	if zona_painel_loja != null:
@@ -19465,7 +19470,8 @@ func _guarda_abrir_dialogo() -> void:
 	elif primeira_vez:
 		zona_rotulo_dialogo_texto.text = "Bem-vindo ao vilarejo, Nino. Sou o guarda da %s; somos três em turnos e o portão nunca fica vazio. Sem pedágio: praça e mercado ao norte, taberna a oeste, ferreiro e campo de treino a leste, lago a sudeste." % turno
 	else:
-		zona_rotulo_dialogo_texto.text = "Portão livre, Nino. Turno da %s posto; na troca, o próximo assume antes de eu recolher para casa. Precisas de orientação?" % turno
+		zona_rotulo_dialogo_texto.text = "Portão livre, Nino. Turno da %s posto; na troca, o próximo assume antes de eu recolher para casa. Precisas de orientação?" % turno \
+			+ _presenca_vestuario("guarda")
 	zona_painel_dialogo.anchor_top = 0.205
 	zona_painel_dialogo.visible = true
 	if zona_painel_loja != null:
@@ -19891,6 +19897,7 @@ func _kit_pagina_mostrar() -> void:
 	for i in 5:
 		var b := zona_botoes_dialogo[i] as Button
 		b.disabled = false
+		b.icon = null
 		if i < 4:
 			var idx := kit_pagina * 4 + i
 			if idx >= kit.ORDEM.size():
@@ -19911,6 +19918,7 @@ func _kit_pagina_mostrar() -> void:
 
 
 func _kit_pagina_abrir(texto: String) -> void:
+	vest_pagina = -1
 	kit_pagina = 0
 	zona_rotulo_dialogo_texto.text = texto
 	_kit_pagina_mostrar()
@@ -19966,17 +19974,122 @@ func _kit_pagina_opcao(opcao: String) -> bool:
 	return true
 
 
+## Presenca silenciosa do vestuario: linha extra na
+## saudacao conforme o conjunto (so dialogo, sem
+## objetivo/marcador). Regra em vestuario.gd.
+func _presenca_vestuario(quem: String) -> String:
+	return Vestuario.presenca(quem,
+		_ez().get("vestuario_estado"))
+
+
+# Vestuario: loja do Mercador viajante nos mesmos 5
+# botoes de dialogo, paginas de 4 pecas (19 pecas),
+# icone da folha 438659 em cada botao (o par de
+# ombreiras so aparece no icone; no 3D sao separadas).
+# Fechar/Sair fecha sempre sem cobrar; equipar e na
+# Mochila, aba Vestuario.
+func _vest_pagina_mostrar() -> void:
+	if zona_botoes_dialogo.size() < 5:
+		return
+	var paginas := int(ceil(
+		float(Vestuario.ORDEM.size()) / 4.0))
+	vest_pagina = clampi(vest_pagina, 0, paginas - 1)
+	var estado: Dictionary = _ez().get("vestuario_estado")
+	for i in 5:
+		var b := zona_botoes_dialogo[i] as Button
+		b.disabled = false
+		b.icon = null
+		if i < 4:
+			var idx := vest_pagina * 4 + i
+			if idx >= Vestuario.ORDEM.size():
+				b.visible = false
+				continue
+			var id: String = Vestuario.ORDEM[idx]
+			var def: Dictionary = Vestuario.PECAS[id]
+			b.visible = true
+			b.icon = Vestuario.icone(id)
+			b.add_theme_constant_override(
+				"icon_max_width", 46)
+			if Vestuario.possui(estado, id):
+				b.text = "%s · já tens ✓" % def["nome"]
+			else:
+				b.text = "%s · %d◉ · def %d" % [
+					def["nome"], int(def["preco"]),
+					int(def["defesa"])]
+		else:
+			b.visible = true
+			b.text = "Mais peças ▸" \
+				if vest_pagina < paginas - 1 \
+				else "◂ Voltar às opções"
+
+
+func _vest_pagina_abrir(texto: String) -> void:
+	kit_pagina = -1
+	vest_pagina = 0
+	zona_rotulo_dialogo_texto.text = texto
+	_vest_pagina_mostrar()
+	_zona_atualizar_hud()
+
+
+func _vest_pagina_opcao(opcao: String) -> bool:
+	# true = opcao consumida pela pagina de vestuario.
+	if vest_pagina < 0:
+		return false
+	var indice := ["forja", "reparo", "sair",
+		"vender_peixes", "sair_dono"].find(opcao)
+	if indice < 0:
+		return false
+	var paginas := int(ceil(
+		float(Vestuario.ORDEM.size()) / 4.0))
+	if indice == 4:
+		if vest_pagina < paginas - 1:
+			vest_pagina += 1
+			_vest_pagina_mostrar()
+		else:
+			vest_pagina = -1
+			_viaj_atualizar_opcoes()
+		_zona_atualizar_hud()
+		return true
+	var idx := vest_pagina * 4 + indice
+	if idx >= Vestuario.ORDEM.size():
+		return true
+	var id: String = Vestuario.ORDEM[idx]
+	var def: Dictionary = Vestuario.PECAS[id]
+	var res: Dictionary = Vestuario.tentar_comprar(
+		_ez().get("vestuario_estado"), zona_moedas, id)
+	if bool(res["ok"]):
+		zona_moedas = int(res["moedas"])
+		_ez().vestuario_estado = res["estado"]
+		play_sound("ui_confirmacao")
+		zona_rotulo_dialogo_texto.text = \
+			"%s é tua. Foram %d moedas. Equipa na Mochila, aba Vestuário — defesa %d." % [
+			def["nome"], int(res["custo"]),
+			int(def["defesa"])]
+	elif String(res["motivo"]) == "ja_tem":
+		zona_rotulo_dialogo_texto.text = \
+			"Já tens %s, Nino. Não cobro duas vezes pela mesma peça." % def["nome"]
+	else:
+		zona_rotulo_dialogo_texto.text = \
+			"%s custa %d moedas e tens %d. Sem dívida: volta quando puderes." % [
+			def["nome"], int(res["custo"]), zona_moedas]
+	_vest_pagina_mostrar()
+	_zona_atualizar_hud()
+	return true
+
+
 func _viaj_atualizar_opcoes() -> void:
 	if zona_botoes_dialogo.size() < 5:
 		return
 	kit_pagina = -1
+	vest_pagina = -1
 	var textos := ["De onde você vem?",
 		"Fica até quando?", "Ver armas e ferramentas",
-		"Cumprimentar", "Despedir-se"]
+		"Ver roupas e armaduras", "Despedir-se"]
 	for i in 5:
 		var b := zona_botoes_dialogo[i] as Button
 		b.visible = true
 		b.disabled = false
+		b.icon = null
 		b.text = textos[i]
 
 
@@ -19998,7 +20111,8 @@ func _viaj_abrir_dialogo() -> void:
 	elif viaj_estado == "partindo":
 		zona_rotulo_dialogo_texto.text = "Já vou de partida, Nino. A estrada chama antes da noite. Daqui a uns dias passo outra vez pelo portão."
 	else:
-		zona_rotulo_dialogo_texto.text = "Outra vez por aqui, Nino. Hoje a praça é o meu posto; amanhã, quem sabe onde acordo."
+		zona_rotulo_dialogo_texto.text = "Outra vez por aqui, Nino. Hoje a praça é o meu posto; amanhã, quem sabe onde acordo." \
+			+ _presenca_vestuario("mercador")
 	zona_painel_dialogo.anchor_top = 0.205
 	zona_painel_dialogo.visible = true
 	if zona_painel_loja != null:
@@ -20011,6 +20125,7 @@ func _viaj_abrir_dialogo() -> void:
 
 func _viaj_fechar_dialogo() -> void:
 	kit_pagina = -1
+	vest_pagina = -1
 	zona_modo = ""
 	zona_dialogo_id = ""
 	zona_npc_ativo = ""
@@ -20033,9 +20148,9 @@ func _viaj_opcao_dialogo(opcao: String) -> void:
 		"loja_kit":
 			_kit_pagina_abrir("Trago armas e ferramentas da estrada, Nino: prontas a usar, sem espera. Tens %d moedas; o que comprares fica logo na tua mão. Equipa o resto na Mochila." % zona_moedas)
 			return
-		"cumprimentar":
-			viaj_aceno_t = 1.6
-			zona_rotulo_dialogo_texto.text = "Saúde! Que o teu dia seja leve e a mochila volte cheia."
+		"loja_vestuario":
+			_vest_pagina_abrir("Roupas e armaduras peça a peça, Nino: tecido, couro, ferro e aço. Tens %d moedas; defesa soma até 40%%. Equipar é na Mochila." % zona_moedas)
+			return
 		"sair":
 			_viaj_fechar_dialogo()
 			_zona_aviso("O mercador viajante volta a olhar a praça.")
@@ -20078,9 +20193,11 @@ func _zona_opcao_dialogo(opcao: String) -> void:
 		# cumprimentar, sair_dono->despedir-se.
 		if _kit_pagina_opcao(opcao):
 			return
+		if _vest_pagina_opcao(opcao):
+			return
 		var mapa_v := {"forja": "origem",
 			"reparo": "ate_quando", "sair": "loja_kit",
-			"vender_peixes": "cumprimentar",
+			"vender_peixes": "loja_vestuario",
 			"sair_dono": "sair"}
 		_viaj_opcao_dialogo(String(mapa_v.get(opcao, opcao)))
 	elif zona_dialogo_id == "guarda":
@@ -23776,6 +23893,9 @@ func _zona_receber_dano(dano: float, origem: Vector2,
 			_zona_bloqueio_soltar()
 	else:
 		zona_energia = maxf(0.0, zona_energia - 6.0)
+	# Vestuario: defesa soma com teto 40% e multiplica
+	# com o bloqueio de escudo (-70% frontal) acima.
+	dano_final = _ez().dano_apos_vestuario(dano_final)
 	zona_vida = maxf(0.0, zona_vida - dano_final)
 	if visuais != null and dano_final >= 8.0:
 		visuais.reduzir_movimento = _camera_reduzir_movimento()
@@ -28118,10 +28238,17 @@ func _zona_auditar() -> void:
 	var livre := _zona_posicao_livre(Vector2(0, 18))
 	_check("zona_jogador_colisao", bloqueado and livre,
 		"corpo da barraca bloqueia; rua do portão livre")
+	# HUD enxuto (2026-12-30): acao primaria fonte base 20.
 	var fonte_ok := not zona_rotulo_objetivo.visible \
-		and zona_botao_ataque.get_theme_font_size("font_size") >= 22
+		and zona_botao_ataque.get_theme_font_size("font_size") >= 20
 	_check("zona_hud_toque", zona_toque_real_ok and fonte_ok,
-		"toque real: " + zona_toque_detalhe)
+		"toque real: " + zona_toque_detalhe
+		+ " | fonte_ok=" + str(fonte_ok)
+		+ " objetivo_visivel="
+		+ str(zona_rotulo_objetivo.visible)
+		+ " fonte_ataque=" + str(
+			zona_botao_ataque.get_theme_font_size(
+				"font_size")))
 	_pesca_auditar()
 	_dono_auditar()
 	_merc_auditar()

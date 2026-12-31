@@ -615,6 +615,10 @@ func abrir_dialogo(id: String) -> void:
 	vila.zona_rotulo_dialogo_texto.text = \
 		String(def["saudacao"]) if primeira_vez \
 		else String(def["saudacao_volta"])
+	# Presenca silenciosa do vestuario (so dialogo).
+	if vila.has_method("_presenca_vestuario"):
+		vila.zona_rotulo_dialogo_texto.text += \
+			vila._presenca_vestuario("cidadao")
 	vila.zona_painel_dialogo.anchor_top = 0.205
 	vila.zona_painel_dialogo.visible = true
 	if vila.zona_painel_loja != null:

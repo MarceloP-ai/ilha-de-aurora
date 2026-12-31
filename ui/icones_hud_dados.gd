@@ -60,8 +60,11 @@ static var _cache: Dictionary = {}
 
 
 static func textura() -> Texture2D:
-	# Atlas inteiro (auditoria de export).
-	icone(ORDEM[0])
+	# Atlas inteiro (auditoria de export). ORDEM[0]
+	# tambem vive na folha nova, por isso carrega direto.
+	if _atlas == null:
+		_atlas = _carregar(
+			"res://materiais/texturas/icones_hud_atlas.b64.txt")
 	return _atlas
 
 

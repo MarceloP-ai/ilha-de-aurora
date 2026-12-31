@@ -496,6 +496,7 @@ func try_jump() -> void:
 @onready var _shadow: MeshInstance3D = $SombraContato
 
 const NinoVisual := preload("res://scripts/nino_visual.gd")
+const Vestuario := preload("res://scripts/vestuario.gd")
 const Terreno := preload("res://scripts/terreno_migracao.gd")
 
 
@@ -519,6 +520,13 @@ func _ready() -> void:
 	# instância da Mochila (pedestal), que entra na árvore antes
 	# de o script ser retirado.
 	NinoVisual.aplicar(self)
+	# Vestuario equipado (Mercador/Mochila): le o estado
+	# do autoload EstadoZona; sem autoload (auditorias
+	# --script) veste nada. Trocar na Mochila reaplica.
+	var ez := get_node_or_null("/root/EstadoZona")
+	if ez != null:
+		Vestuario.aplicar_visual(self,
+			ez.get("vestuario_estado"))
 	_canela_esq = get_node_or_null("PernaEsquerda/CanelaEsquerda") as Node3D
 	_canela_dir = get_node_or_null("PernaDireita/CanelaDireita") as Node3D
 	_tornozelo_esq = get_node_or_null(

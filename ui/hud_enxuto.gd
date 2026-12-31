@@ -36,10 +36,12 @@ extends Control
 signal menu_mochila
 signal menu_config
 signal item_tocado(id: String)
+signal vestuario_tocado(id: String)
 signal prefs_mudaram
 
 const FontesLume := preload("res://ui/fontes_lume.gd")
 const IconesHud := preload("res://ui/icones_hud_dados.gd")
+const Vestuario := preload("res://scripts/vestuario.gd")
 const SETTINGS_PATH := "user://ilha_settings.cfg"
 
 const PLACA := Color(0.085, 0.13, 0.105, 0.93)
@@ -98,6 +100,14 @@ var _painel_grade: PanelContainer
 var _grade_titulo: Label
 var _grade: GridContainer
 var _grade_extra: Label
+var _rolagem_grade: ScrollContainer
+var _aba_mochila_btn: Button
+var _aba_vestuario_btn: Button
+var _vestuario_caixa: HBoxContainer
+var _vestuario_slots: VBoxContainer
+var _vestuario_grade: GridContainer
+var _ultimos_itens: Array = []
+var _ultimo_extra := ""
 var _painel_config: PanelContainer
 var _config_caixa: VBoxContainer
 
@@ -895,10 +905,26 @@ func _montar_menu() -> void:
 	_grade_titulo = _rotulo(pg[1], "Mochila do Nino", 36,
 		Color(1.0, 0.90, 0.62), true)
 	_grade_titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	# Abas da Mochila: grade de itens | Vestuario
+	# (equipar pecas do Mercador, defesa total visivel).
+	var abas := HBoxContainer.new()
+	abas.add_theme_constant_override("separation", 10)
+	pg[1].add_child(abas)
+	_aba_mochila_btn = _botao_painel(abas, "Mochila",
+		"mochila", func() -> void:
+			abrir_mochila_grade(_ultimos_itens,
+				_ultimo_extra), 54)
+	_aba_mochila_btn.size_flags_horizontal = \
+		Control.SIZE_EXPAND_FILL
+	_aba_vestuario_btn = _botao_painel(abas, "Vestuário",
+		"", func() -> void: abrir_vestuario(), 54)
+	_aba_vestuario_btn.size_flags_horizontal = \
+		Control.SIZE_EXPAND_FILL
 	_grade_extra = _rotulo(pg[1], "", 21)
 	_grade_extra.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_grade_extra.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var rolagem := ScrollContainer.new()
+	_rolagem_grade = rolagem
 	rolagem.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rolagem.horizontal_scroll_mode = \
 		ScrollContainer.SCROLL_MODE_DISABLED
@@ -909,6 +935,35 @@ func _montar_menu() -> void:
 	_grade.add_theme_constant_override("v_separation", 10)
 	_grade.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rolagem.add_child(_grade)
+	# Vestuario: 5 slots a esquerda, grade de pecas
+	# possuidas a direita (toque equipa/desequipa).
+	_vestuario_caixa = HBoxContainer.new()
+	_vestuario_caixa.add_theme_constant_override(
+		"separation", 12)
+	_vestuario_caixa.size_flags_vertical = \
+		Control.SIZE_EXPAND_FILL
+	_vestuario_caixa.visible = false
+	pg[1].add_child(_vestuario_caixa)
+	_vestuario_slots = VBoxContainer.new()
+	_vestuario_slots.add_theme_constant_override(
+		"separation", 8)
+	_vestuario_slots.custom_minimum_size = Vector2(252, 0)
+	_vestuario_caixa.add_child(_vestuario_slots)
+	var rol_vest := ScrollContainer.new()
+	rol_vest.size_flags_horizontal = \
+		Control.SIZE_EXPAND_FILL
+	rol_vest.horizontal_scroll_mode = \
+		ScrollContainer.SCROLL_MODE_DISABLED
+	_vestuario_caixa.add_child(rol_vest)
+	_vestuario_grade = GridContainer.new()
+	_vestuario_grade.columns = 2
+	_vestuario_grade.add_theme_constant_override(
+		"h_separation", 10)
+	_vestuario_grade.add_theme_constant_override(
+		"v_separation", 10)
+	_vestuario_grade.size_flags_horizontal = \
+		Control.SIZE_EXPAND_FILL
+	rol_vest.add_child(_vestuario_grade)
 	_botao_painel(pg[1], "Fechar", "fechar", fechar_paineis, 58)
 	var pc := _painel_central(560, 600)
 	_painel_config = pc[0]
@@ -1252,10 +1307,15 @@ func painel_aberto() -> bool:
 # Mochila em grade: cartoes icone+nome+quantidade+selo equipado.
 # itens: [{id, nome, qtd, icone (nome atlas ou ""), equipado}]
 func abrir_mochila_grade(itens: Array, extra := "") -> void:
+	_ultimos_itens = itens
+	_ultimo_extra = extra
 	_overlay.visible = true
 	_painel_menu.visible = false
 	_painel_config.visible = false
 	_deslizar_painel(_painel_grade, true)
+	_grade_titulo.text = "Mochila do Nino"
+	_rolagem_grade.visible = true
+	_vestuario_caixa.visible = false
 	_grade_extra.text = extra
 	for filho in _grade.get_children():
 		_grade.remove_child(filho)
@@ -1293,6 +1353,109 @@ func abrir_mochila_grade(itens: Array, extra := "") -> void:
 		cartao.pressed.connect(func() -> void:
 			item_tocado.emit(id_item))
 		_grade.add_child(cartao)
+	mostrar_transitorios(4.0)
+
+
+## Aba Vestuario da Mochila: 5 slots + grade de pecas
+## possuidas, defesa total visivel. Estado vem do
+## autoload EstadoZona; toque emite vestuario_tocado e
+## a zona equipa/reaplica o visual/reabre a aba.
+func abrir_vestuario() -> void:
+	var ez := get_node_or_null("/root/EstadoZona")
+	var estado: Dictionary = Vestuario.normalizar_estado(
+		ez.get("vestuario_estado") if ez != null else {})
+	_overlay.visible = true
+	_painel_menu.visible = false
+	_painel_config.visible = false
+	_deslizar_painel(_painel_grade, true)
+	_grade_titulo.text = "Vestuário do Nino"
+	_rolagem_grade.visible = false
+	_vestuario_caixa.visible = true
+	var defesa := Vestuario.defesa_total(estado)
+	_grade_extra.text = \
+		"Defesa total: %d%% (mordida do lobo 12 → %.1f)\nToque numa peça para equipar/desequipar. ✓ = vestindo." % [
+		defesa, 12.0 * (1.0 - float(defesa) / 100.0)]
+	for filho in _vestuario_slots.get_children():
+		_vestuario_slots.remove_child(filho)
+		filho.free()
+	for slot in Vestuario.SLOTS:
+		var id := Vestuario.equipada_no_slot(estado, slot)
+		var texto := "%s\n— vazio —" % \
+			Vestuario.SLOT_NOMES[slot]
+		if id != "":
+			texto = "%s\n%s · def %d" % [
+				Vestuario.SLOT_NOMES[slot],
+				Vestuario.PECAS[id]["nome"],
+				int(Vestuario.PECAS[id]["defesa"])]
+		var cartao := Button.new()
+		cartao.text = texto
+		cartao.custom_minimum_size = Vector2(252, 54)
+		cartao.add_theme_font_override("font",
+			FontesLume.texto_negrito())
+		cartao.set_meta("fonte_base", 18)
+		cartao.add_theme_font_size_override("font_size",
+			int(round(18 * float(prefs["texto_escala"]))))
+		cartao.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		cartao.expand_icon = false
+		cartao.add_theme_constant_override(
+			"icon_max_width", 52)
+		cartao.clip_text = true
+		cartao.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cartao.focus_mode = Control.FOCUS_NONE
+		if id != "":
+			cartao.icon = Vestuario.icone(id)
+		cartao.modulate.a = 1.0 if id != "" else 0.55
+		_reestilizar_botao_painel(cartao)
+		if id != "":
+			cartao.add_theme_stylebox_override("normal",
+				_estilo(PERGAMINHO, AMBAR, 12, 4))
+			var id_slot := id
+			cartao.pressed.connect(func() -> void:
+				vestuario_tocado.emit(id_slot))
+		_vestuario_slots.add_child(cartao)
+	for filho in _vestuario_grade.get_children():
+		_vestuario_grade.remove_child(filho)
+		filho.free()
+	var possuidas: Array = estado["possuidas"]
+	if possuidas.is_empty():
+		var vazio := _rotulo(_vestuario_grade,
+			"Sem peças ainda. O Mercador viajante vende roupas e armaduras quando passa pela praça.",
+			20)
+		vazio.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		vazio.custom_minimum_size = Vector2(380, 0)
+	for id in Vestuario.ORDEM:
+		if not Vestuario.possui(estado, id):
+			continue
+		var def: Dictionary = Vestuario.PECAS[id]
+		var vestindo: bool = Vestuario.equipada_no_slot(
+			estado, String(def["slot"])) == id
+		var cartao := Button.new()
+		cartao.text = "%s%s\ndef %d" % [def["nome"],
+			" ✓" if vestindo else "",
+			int(def["defesa"])]
+		cartao.custom_minimum_size = Vector2(196, 104)
+		cartao.add_theme_font_override("font",
+			FontesLume.texto_negrito())
+		cartao.set_meta("fonte_base", 18)
+		cartao.add_theme_font_size_override("font_size",
+			int(round(18 * float(prefs["texto_escala"]))))
+		cartao.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cartao.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+		cartao.expand_icon = false
+		cartao.add_theme_constant_override(
+			"icon_max_width", 54)
+		cartao.clip_text = true
+		cartao.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		cartao.focus_mode = Control.FOCUS_NONE
+		cartao.icon = Vestuario.icone(id)
+		_reestilizar_botao_painel(cartao)
+		if vestindo:
+			cartao.add_theme_stylebox_override("normal",
+				_estilo(PERGAMINHO, AMBAR, 12, 4))
+		var id_peca: String = id
+		cartao.pressed.connect(func() -> void:
+			vestuario_tocado.emit(id_peca))
+		_vestuario_grade.add_child(cartao)
 	mostrar_transitorios(4.0)
 
 

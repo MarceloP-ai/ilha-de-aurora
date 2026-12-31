@@ -117,6 +117,28 @@ var ovelhas_estado: Dictionary = {
 	"seguindo": {},
 }
 
+# Vestuario (2026-12-31, opcional no save v4): pecas do
+# Mercador possuidas + equipada por slot. Save antigo sem
+# a chave "vestuario" carrega sem pecas; regra/catalogo/
+# defesa em vestuario.gd. Fonte de verdade em sessao:
+# todas as zonas leem daqui (visual e defesa).
+var vestuario_estado: Dictionary = {
+	"possuidas": [],
+	"equipadas": {},
+}
+
+
+## Defesa total do vestuario equipado (0-40, teto).
+func defesa_vestuario() -> int:
+	return preload("res://scripts/vestuario.gd") \
+		.defesa_total(vestuario_estado)
+
+
+## Dano apos a armadura (escudo multiplica a parte).
+func dano_apos_vestuario(dano: float) -> float:
+	return preload("res://scripts/vestuario.gd") \
+		.dano_apos_defesa(vestuario_estado, dano)
+
 
 func ir_para(cena: String, zona: String, titulo: String) -> void:
 	destino_cena = cena
@@ -195,6 +217,7 @@ func carregar_do_save() -> bool:
 	aplicar_fazenda_estado(d.get("fazenda", {}))
 	aplicar_corvo_estado(d.get("corvo", {}))
 	aplicar_ovelhas_estado(d.get("ovelhas", {}))
+	aplicar_vestuario_estado(d.get("vestuario", {}))
 	return true
 
 
@@ -262,6 +285,13 @@ func aplicar_ovelhas_estado(bruto: Variant) -> void:
 		.normalizar_estado(bruto)
 
 
+func aplicar_vestuario_estado(bruto: Variant) -> void:
+	# Save antigo sem a chave: sem pecas (padrao).
+	# Normalizacao na regra unica de vestuario.gd.
+	vestuario_estado = preload("res://scripts/vestuario.gd") \
+		.normalizar_estado(bruto)
+
+
 func gravar_no_save() -> bool:
 	var cfg := ConfigFile.new()
 	if cfg.load(SAVE_PATH) != OK:
@@ -289,6 +319,7 @@ func gravar_no_save() -> bool:
 	d["fazenda"] = fazenda_estado.duplicate(true)
 	d["corvo"] = corvo_estado.duplicate(true)
 	d["ovelhas"] = ovelhas_estado.duplicate(true)
+	d["vestuario"] = vestuario_estado.duplicate(true)
 	cfg.set_value("meta", "version", 4)
 	cfg.set_value("vilarejo", "estado", d)
 	cfg.set_value("time", "hour", ciclo_hora)

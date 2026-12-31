@@ -9,6 +9,7 @@ extends Node
 
 const FontesLume := preload("res://ui/fontes_lume.gd")
 const HudEnxuto := preload("res://ui/hud_enxuto.gd")
+const Vestuario := preload("res://scripts/vestuario.gd")
 const SAVE_PATH := "user://ilha_save.cfg"
 const SAVE_BACKUP := "user://ilha_save.cfg.bak"
 const SETTINGS_PATH := "user://ilha_settings.cfg"
@@ -327,6 +328,10 @@ func _abrir(modo: String) -> void:
 					_item_grade_tocado):
 				vila.hud_enxuto.item_tocado.connect(
 					_item_grade_tocado)
+			if not vila.hud_enxuto.vestuario_tocado \
+					.is_connected(_vestuario_tocado):
+				vila.hud_enxuto.vestuario_tocado.connect(
+					_vestuario_tocado)
 			vila.hud_enxuto.abrir_mochila_grade(itens, extra)
 		return
 	else:
@@ -477,6 +482,19 @@ func _tocar_item(idx: int) -> void:
 func _icone_item_hud(id: String) -> String:
 	# Folha nova de icones (2026-12-30), mapa unico no HUD.
 	return HudEnxuto.icone_item(id)
+
+
+func _vestuario_tocado(id: String) -> void:
+	# Aba Vestuario: equipa/desequipa, reaplica o visual
+	# no Nino e grava (chave opcional no save v4).
+	_ez().vestuario_estado = Vestuario.alternar_equipar(
+		_ez().get("vestuario_estado"), id)
+	if vila.zona_jogador != null:
+		Vestuario.aplicar_visual(vila.zona_jogador,
+			_ez().get("vestuario_estado"))
+	play_sound("ui_confirmacao")
+	save_game(true)
+	vila.hud_enxuto.abrir_vestuario()
 
 
 func _item_grade_tocado(id: String) -> void:
@@ -702,7 +720,10 @@ func _estado_vila() -> Dictionary:
 			"pet": bool(vila.get("corvo_pet"))},
 		# Ovelhas (2026-12-30): opcional, save antigo sem a
 		# chave carrega rebanho intacto, sem residentes.
-		"ovelhas": _ez().ovelhas_estado.duplicate(true)}
+		"ovelhas": _ez().ovelhas_estado.duplicate(true),
+		# Vestuario (2026-12-31): opcional, save antigo
+		# sem a chave carrega sem pecas.
+		"vestuario": _ez().vestuario_estado.duplicate(true)}
 
 
 func _aplicar_estado(d: Dictionary) -> void:
@@ -825,6 +846,12 @@ func _aplicar_estado(d: Dictionary) -> void:
 		_ez().corvo_estado.get("ultimo_dia", -1))
 	vila.corvo_pet = bool(_ez().corvo_estado.get("pet", false))
 	_ez().aplicar_ovelhas_estado(d.get("ovelhas", {}))
+	# Vestuario: save antigo sem a chave = sem pecas;
+	# reaplica o visual no Nino ja criado.
+	_ez().aplicar_vestuario_estado(d.get("vestuario", {}))
+	if vila.zona_jogador != null:
+		Vestuario.aplicar_visual(vila.zona_jogador,
+			_ez().get("vestuario_estado"))
 	if d.get("ordem_mochila") is Array:
 		# Ordem antiga (sem vara/peixes) não se perde: mantém
 		# a ordem guardada e acrescenta os itens novos no fim.
