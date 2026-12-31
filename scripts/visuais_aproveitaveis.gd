@@ -3,7 +3,10 @@ extends Node3D
 ## Marcelo apos previa aprovada): color grading por zona/hora,
 ## camera shake comedido ligado a eventos reais, particulas
 ## com teto (polen/folhas/poeira/faiscas na boca da forja) e
-## scatter procedural em MultiMesh (tufo em cruz de quads).
+## scatter procedural em MultiMesh (tufo de laminas
+## triangulares; folha de particula pontuda com dobra --
+## quad solido verde lia como quadrado flutuando, correcao
+## 2026-12-31 apos o Marcelo apontar).
 ## Item 4 (sombra omni) ficou FORA pelo custo medido na previa
 ## (+940 draws/+66% ms com 3 lanternas): nenhuma sombra nova
 ## aqui. Custo: grading/shake zero; particulas +4 draws no
@@ -130,6 +133,30 @@ func _process(delta: float) -> void:
 
 
 # ---------------- particulas (item 3) ----------------
+func _malha_folha() -> ArrayMesh:
+	# Losango alongado com centro levantado (dobra): 4 tris,
+	# pontas em cima/baixo, area ~1/3 do quad antigo.
+	var topo := Vector3(0, 0.16, 0)
+	var baixo := Vector3(0, -0.16, 0)
+	var dir := Vector3(0.07, 0, 0.02)
+	var esq := Vector3(-0.07, 0, 0.02)
+	var centro := Vector3(0, 0, 0.05)
+	var verts := PackedVector3Array()
+	var normais := PackedVector3Array()
+	for tri in [[topo, dir, centro], [dir, baixo, centro],
+			[baixo, esq, centro], [esq, topo, centro]]:
+		for v in tri:
+			verts.append(v)
+			normais.append(Vector3(0, 0, 1))
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = verts
+	arrays[Mesh.ARRAY_NORMAL] = normais
+	var malha := ArrayMesh.new()
+	malha.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return malha
+
+
 func _emissor(nome: String, pos: Vector3, qtd: int,
 		vida: float, caixa: Vector3, vel: Vector3,
 		grav: Vector3, cor: Color, tamanho: float,
@@ -158,16 +185,27 @@ func _emissor(nome: String, pos: Vector3, qtd: int,
 	var mm := StandardMaterial3D.new()
 	mm.albedo_color = cor
 	mm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	if cor.a < 1.0:
+		mm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	var malha: Mesh
 	if quad:
-		var q := QuadMesh.new()
-		q.size = Vector2(0.30, 0.22)
+		# Folha pontuda com dobra central, NUNCA QuadMesh
+		# solido: o retangulo verde sem alpha lia como
+		# quadrado flutuando pelo mapa (apontado 2026-12-31).
 		mm.cull_mode = BaseMaterial3D.CULL_DISABLED
-		malha = q
+		malha = _malha_folha()
 		mat.angle_min = -180.0
 		mat.angle_max = 180.0
 		mat.angular_velocity_min = -90.0
 		mat.angular_velocity_max = 90.0
+		# Variacao de tom por particula (verde -> amarelo
+		# seco), para nao ler como carimbo repetido.
+		var grad := Gradient.new()
+		grad.set_color(0, Color(0.36, 0.58, 0.24, 0.92))
+		grad.set_color(1, Color(0.62, 0.66, 0.30, 0.92))
+		var rampa := GradientTexture1D.new()
+		rampa.gradient = grad
+		mat.color_ramp = rampa
 	else:
 		var s := SphereMesh.new()
 		s.radius = 0.045
@@ -194,9 +232,9 @@ func _montar_particulas(pos_forja: Vector3) -> void:
 				Vector3(0, 0.03, 0), Color(1.0, 0.92, 0.65, 0.85),
 				1.0))
 			_emissores_dia.append(_emissor("Folhas",
-				Vector3(centro.x, 4.5, centro.z), 60, 7.0,
+				Vector3(centro.x, 3.8, centro.z), 60, 5.0,
 				Vector3(12, 0.5, 12), Vector3(0.5, -0.1, 0.3),
-				Vector3(0, -0.55, 0), Color(0.45, 0.68, 0.30),
+				Vector3(0, -0.35, 0), Color(0.42, 0.62, 0.27, 0.92),
 				1.0, true))
 		"mina":
 			# Poeira suspensa na luz das lanternas (dia/noite).
@@ -215,30 +253,48 @@ func _montar_particulas(pos_forja: Vector3) -> void:
 
 
 # ---------------- scatter procedural (item 5) ----------------
-func _malha_tufo_cruz() -> ArrayMesh:
-	# Cruz de 2 quads trapezoidais = 4 tris (cone da previa
-	# tinha ~10); cor por instancia via MultiMesh.
+func _malha_tufo_laminas() -> ArrayMesh:
+	# 7 laminas triangulares em leque = 7 tris. O tufo antigo
+	# era cruz de 2 quads trapezoidais SOLIDOS sem textura/
+	# alpha: lia como placa verde (quadrado) no chao. Lamina
+	# fina com gradiente base escura -> ponta clara le como
+	# capim de qualquer angulo; cor por instancia via
+	# MultiMesh multiplica o gradiente.
+	# [angulo, inclinacao, altura, meia-largura, afastamento]
+	var laminas := [
+		[0.0, 0.10, 0.44, 0.035, 0.02],
+		[0.9, 0.16, 0.38, 0.032, 0.07],
+		[1.8, 0.13, 0.42, 0.034, 0.05],
+		[2.7, 0.18, 0.34, 0.030, 0.09],
+		[3.6, 0.12, 0.40, 0.033, 0.04],
+		[4.5, 0.17, 0.36, 0.031, 0.08],
+		[5.4, 0.14, 0.46, 0.035, 0.03],
+	]
 	var verts := PackedVector3Array()
 	var normais := PackedVector3Array()
 	var cores := PackedColorArray()
-	var indices := PackedInt32Array()
-	for eixo in [Vector3(1, 0, 0), Vector3(0, 0, 1)]:
-		var base := verts.size()
-		var b: Vector3 = eixo * 0.30
-		var t: Vector3 = eixo * 0.07
-		verts.append_array([-b, b, t + Vector3(0, 0.38, 0),
-			-t + Vector3(0, 0.38, 0)])
-		for i in 4:
+	var cor_base := Color(0.42, 0.52, 0.40)
+	var cor_ponta := Color(1.0, 1.0, 0.82)
+	for lam in laminas:
+		var dir := Vector3(cos(lam[0]), 0, sin(lam[0]))
+		var perp := Vector3(-dir.z, 0, dir.x)
+		var centro: Vector3 = dir * lam[4]
+		# Base enterrada 0,02: nunca flutua sobre o chao.
+		var a: Vector3 = centro - perp * lam[3] \
+			+ Vector3(0, -0.02, 0)
+		var b: Vector3 = centro + perp * lam[3] \
+			+ Vector3(0, -0.02, 0)
+		var ponta: Vector3 = centro + dir * lam[1] \
+			+ Vector3(0, lam[2], 0)
+		verts.append_array([a, b, ponta])
+		for i in 3:
 			normais.append(Vector3.UP)
-			cores.append(Color.WHITE)
-		indices.append_array([base, base + 1, base + 2,
-			base, base + 2, base + 3])
+		cores.append_array([cor_base, cor_base, cor_ponta])
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = verts
 	arrays[Mesh.ARRAY_NORMAL] = normais
 	arrays[Mesh.ARRAY_COLOR] = cores
-	arrays[Mesh.ARRAY_INDEX] = indices
 	var malha := ArrayMesh.new()
 	malha.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	var mat := StandardMaterial3D.new()
@@ -318,13 +374,13 @@ func _montar_scatter() -> void:
 	var lotes: Array
 	match zona:
 		"vilarejo":
-			lotes = [[_malha_tufo_cruz(), 500, "tufos", 32.0],
+			lotes = [[_malha_tufo_laminas(), 500, "tufos", 32.0],
 				[pedra, 220, "pedras_flores", 32.0]]
 		"floresta":
-			lotes = [[_malha_tufo_cruz(), 650, "tufos", 34.0],
+			lotes = [[_malha_tufo_laminas(), 650, "tufos", 34.0],
 				[pedra, 220, "pedras_flores", 34.0]]
 		"fazenda":
-			lotes = [[_malha_tufo_cruz(), 420, "tufos", 24.0],
+			lotes = [[_malha_tufo_laminas(), 420, "tufos", 24.0],
 				[pedra, 140, "pedras_flores", 24.0]]
 		"mina":
 			lotes = [[pedra, 260, "entulho", 17.0]]
@@ -344,16 +400,18 @@ func _montar_scatter() -> void:
 			if not _aceita_scatter(Vector2(x, z)):
 				continue
 			var esc := rng.randf_range(0.7, 1.5)
-			var esc_y := esc * rng.randf_range(0.7, 1.05) \
+			var esc_y := esc * rng.randf_range(0.55, 0.85) \
 				if par[2] == "tufos" else esc * 0.55
 			var base := Basis(Vector3.UP,
 				rng.randf_range(0.0, TAU)).scaled(
 				Vector3(esc, esc_y, esc))
-			var y := 0.02 if par[2] == "tufos" else 0.05
+			# Tufo nasce no chao (base da lamina enterrada);
+			# y positivo lia como flutuando.
+			var y := 0.0 if par[2] == "tufos" else 0.05
 			var cor: Color
 			if par[2] == "tufos":
-				cor = Color(0.20, 0.44, 0.18).lerp(
-					Color(0.38, 0.60, 0.24), rng.randf())
+				cor = Color(0.16, 0.38, 0.15).lerp(
+					Color(0.32, 0.52, 0.20), rng.randf())
 			elif par[2] == "entulho":
 				cor = Color(0.42, 0.40, 0.40).lerp(
 					Color(0.62, 0.58, 0.52), rng.randf())

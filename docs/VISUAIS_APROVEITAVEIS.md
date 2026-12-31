@@ -25,8 +25,12 @@ fazenda (0,10). **Reduzir movimento = amplitude ×0,25**
 
 ## 3. Partículas com teto
 Pólen 120 + folhas 60 seguindo o jogador de dia
-(vilarejo/floresta/fazenda, +2 draws por zona; folhas maiores
-que na prévia para lerem), poeira suspensa 90 na mina.
+(vilarejo/floresta/fazenda, +2 draws por zona), poeira
+suspensa 90 na mina. **Correção 2026-12-31 (quadrados
+verdes flutuando, apontado pelo Marcelo):** a folha era
+QuadMesh sólido 0,30×0,22 sem alpha — virou losango
+pontudo com dobra (4 tris, ~1/3 da área), tom variado
+por partícula, queda mais lenta e vida menor.
 **Faíscas 80 na boca da forja do Rui** (na prévia o emissor
 ficou dentro da construção e não lia), maiores/quentes,
 `amount_ratio` segue `rui_forja_nivel`.
@@ -40,8 +44,11 @@ vilarejo 500 tufos + 220 pedras/flores (fora da praça e do
 caminho central); floresta 650+220 (fora da trilha, covil,
 acampamento e aproche da mina); fazenda 420+140 **só no
 entorno**, nunca dentro do lote construível; mina 260 de
-entulho fora dos trilhos. Tufo em **cruz de 2 quads (4 tris)**
-em vez do cone da prévia.
+entulho fora dos trilhos. Tufo de **7 lâminas triangulares (7 tris)** com gradiente
+base escura → ponta clara, base enterrada no chão
+(correção 2026-12-31: a cruz de quads trapezoidais
+sólidos lia como placa verde; escala/altura e tom
+também reduzidos).
 
 ## Auditoria
 `tools/auditar_visuais_aproveitaveis.gd` (VM/Xvfb, HOME

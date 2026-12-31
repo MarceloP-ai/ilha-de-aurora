@@ -104,6 +104,20 @@ func _correr() -> void:
 	_check("polen teto120 folhas60",
 		polen != null and polen.amount == 120
 		and vis.get_node("Folhas").amount == 60)
+	# Regressao quadrados verdes (2026-12-31): folha nunca
+	# QuadMesh solido; tufo nunca quad trapezoidal solido.
+	var folhas = vis.get_node("Folhas")
+	var malha_folha = folhas.draw_pass_1
+	var tufo_no = vis.get_node_or_null("Scatter_tufos_1_1")
+	var verts_tufo := 0
+	if tufo_no != null:
+		verts_tufo = tufo_no.multimesh.mesh.surface_get_arrays(
+			0)[Mesh.ARRAY_VERTEX].size()
+	_check("sem quadrado verde solido",
+		malha_folha is ArrayMesh and not malha_folha is QuadMesh
+		and verts_tufo == 21,
+		"folha=%s verts_tufo=%d" % [
+			malha_folha.get_class(), verts_tufo])
 	# shake: normal vs reduzir movimento
 	vis.reduzir_movimento = false
 	vis.disparar_shake(0.12)
