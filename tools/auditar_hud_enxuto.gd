@@ -303,22 +303,41 @@ func _run() -> void:
 	hud.set_cooldown(primaria, 0.0, 0.60)
 	_ok("cooldown_some_no_fim", hud.cooldown_fracao(primaria) == 0.0,
 		"recuperado")
-	# Cor da primaria por contexto (verbo do botao).
+	# Cor da primaria por contexto (verbo do botao): desde
+	# 2026-12-31 tinge a sombra do disco, sem fundo/circulo
+	# do HUD atras do icone da folha (ordem do Marcelo).
 	var cores_ok := true
 	var detalhe_cores := ""
 	for caso in [["Atacar", "combate"], ["Interagir", "interagir"],
 			["Coletar", "coleta"], ["Construir", "construir"]]:
 		primaria.text = caso[0]
 		hud.definir_slot(primaria, 0)
-		var estilo := primaria.get_theme_stylebox("normal") \
-			as StyleBoxFlat
 		var esperado: Color = hud.CORES_CONTEXTO[caso[1]]
 		cores_ok = cores_ok and hud.contexto_primaria() == caso[1] \
-			and estilo.bg_color == esperado
+			and primaria.get_meta("hud_cor_contexto") == esperado
 		detalhe_cores += "%s=%s " % [caso[0], caso[1]]
 	primaria.text = "Atacar"
 	hud.definir_slot(primaria, 0)
 	_ok("primaria_cor_contexto", cores_ok, detalhe_cores)
+	# Sem circulo preto: StyleBox transparente em todos os
+	# estados, disco grande, sombra leve presente.
+	var sem_circulo := true
+	for botao in [primaria, sec1, sec2, hud._botao_menu]:
+		for estado in ["normal", "hover", "pressed",
+				"disabled", "focus"]:
+			var sb := botao.get_theme_stylebox(estado) \
+				as StyleBoxFlat
+			sem_circulo = sem_circulo and sb != null \
+				and sb.bg_color.a == 0.0 \
+				and sb.border_width_left == 0
+		sem_circulo = sem_circulo \
+			and botao.get_node_or_null("SombraDisco") != null
+	_ok("botoes_sem_circulo_preto", sem_circulo
+		and primaria.get_theme_constant("icon_max_width") >= 76
+		and sec1.get_theme_constant("icon_max_width") >= 52,
+		"fundo transparente, disco %d/%d px" % [
+			primaria.get_theme_constant("icon_max_width"),
+			sec1.get_theme_constant("icon_max_width")])
 	# Nascimento contextual com escala suave.
 	var sec_nova := Button.new()
 	sec_nova.text = "Construir"

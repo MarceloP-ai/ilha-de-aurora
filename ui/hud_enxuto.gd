@@ -128,8 +128,39 @@ func reduzir_movimento() -> bool:
 	return bool(prefs.get("reduzir_movimento", false))
 
 
-# Varredura radial de cooldown sobre o botao (item 2): cunha
+# Sombra leve sob o disco da folha (2026-12-31, ordem do
+# Marcelo: sem circulo preto do HUD atras dos icones que ja
+# trazem disco proprio). Elipse suave atras do disco, tingida
+# pela cor de contexto na primaria; alto contraste ganha anel
+# branco fino em vez de fundo preto. Nunca recebe toque.
+class SombraDisco:
+	extends Control
+
+	func _draw() -> void:
+		if size.x < 8.0:
+			return
+		var pai := get_parent() as Control
+		var centro := Vector2(size.x * 0.5, size.y * 0.40 + 4.0)
+		var raio := minf(size.x, size.y) * 0.315
+		var cor := Color(0, 0, 0, 0.30)
+		if pai != null and pai.has_meta("hud_cor_contexto"):
+			cor = pai.get_meta("hud_cor_contexto")
+			cor.a = 0.45
+		var pontos := PackedVector2Array()
+		for i in 41:
+			var a := TAU * float(i) / 40.0
+			pontos.append(centro + Vector2(cos(a) * raio,
+				sin(a) * raio * 0.92))
+		draw_colored_polygon(pontos, cor)
+		if pai != null and bool(pai.get_meta(
+				"hud_alto_contraste", false)):
+			draw_arc(centro - Vector2(0, 4), raio + 2.0,
+				0.0, TAU, 48, Color.WHITE, 3.0, true)
+
+
+# Varredura radial de cooldown sobre o disco (item 2): cunha
 # escura = tempo que falta, anel dourado = parte ja recuperada.
+# Centrada no disco da folha, nao no botao inteiro.
 class VarreduraCooldown:
 	extends Control
 	var fracao_restante := 0.0
@@ -137,8 +168,8 @@ class VarreduraCooldown:
 	func _draw() -> void:
 		if fracao_restante <= 0.001 or size.x < 8.0:
 			return
-		var centro := size * 0.5
-		var raio := minf(size.x, size.y) * 0.5 - 3.0
+		var centro := Vector2(size.x * 0.5, size.y * 0.40)
+		var raio := minf(size.x, size.y) * 0.295
 		var inicio := -PI * 0.5
 		var fim := inicio + TAU * fracao_restante
 		var pontos := PackedVector2Array([centro])
@@ -324,45 +355,75 @@ func _icone(pai: Control, nome: String, tamanho := 30) -> TextureRect:
 	return r
 
 
-# Botao de acao redondo icone+rotulo (slots das zonas).
+# Botao de acao icone+rotulo (slots das zonas). Sem circulo
+# do HUD atras (2026-12-31): os icones da folha ja trazem o
+# disco verde-azulado com aro dourado, por isso o StyleBox e
+# transparente em todos os estados e o disco ocupa quase o
+# botao inteiro, so com sombra leve atras (SombraDisco) e o
+# rotulo por baixo com sombra de fonte. Estados leem-se no
+# icone (hover clareia, pressed escurece, disabled esbate) e
+# a cor de contexto da primaria tinge a sombra. Alto
+# contraste: anel branco fino, nunca fundo preto.
 func estilizar_acao(b: Button, primario: bool) -> void:
 	b.add_theme_font_override("font", FontesLume.texto_negrito())
-	var base := 22 if primario else 17
+	var base := 20 if primario else 17
 	b.set_meta("fonte_base", base)
+	var escala := float(prefs["texto_escala"])
 	b.add_theme_font_size_override("font_size",
-		int(round(base * float(prefs["texto_escala"]))))
+		int(round(base * escala)))
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 	b.expand_icon = true
-	# Discos da folha nova leem melhor maiores (2026-12-30).
+	# Disco grande; texto a 130% encolhe o icone para o
+	# rotulo continuar a caber no slot.
 	b.add_theme_constant_override("icon_max_width",
-		62 if primario else 46)
-	b.add_theme_constant_override("h_separation", 2)
+		int(round((88.0 if primario else 64.0)
+			- (escala - 1.0) * 40.0)))
+	b.add_theme_constant_override("h_separation", 0)
+	# Rotulo sobre o cenario, sem placa: sombra de fonte forte.
+	b.add_theme_constant_override("shadow_offset_x", 2)
+	b.add_theme_constant_override("shadow_offset_y", 2)
 	b.clip_text = true
 	b.autowrap_mode = TextServer.AUTOWRAP_OFF
 	b.focus_mode = Control.FOCUS_NONE
 	# Slot manda no tamanho; conteudo nao pode crescer o botao
-	# para cima das secundarias.
+	# para cima das secundarias. Area de toque intacta.
 	b.custom_minimum_size = Vector2(58, 58)
-	var fundo := ACAO_PRIMARIA if primario else ACAO
 	if primario and b == _primaria:
-		fundo = CORES_CONTEXTO.get(_contexto, ACAO_PRIMARIA)
-	var raio := 56 if primario else 42
-	b.add_theme_stylebox_override("normal",
-		_estilo(fundo, OURO, raio, 3 if primario else 2))
-	b.add_theme_stylebox_override("hover",
-		_estilo(fundo.lightened(0.12), OURO, raio, 3))
-	b.add_theme_stylebox_override("pressed",
-		_estilo(Color(0.72, 0.42, 0.18, 0.98), OURO, raio, 3))
-	b.add_theme_stylebox_override("disabled",
-		_estilo(Color(0.20, 0.22, 0.20, 0.75), OURO, raio, 2))
-	for estado in ["normal", "hover", "pressed", "disabled"]:
-		var e := b.get_theme_stylebox(estado) as StyleBoxFlat
-		if e != null:
-			e.content_margin_left = 6
-			e.content_margin_right = 6
-			e.content_margin_top = 8
-			e.content_margin_bottom = 4
+		b.set_meta("hud_cor_contexto",
+			CORES_CONTEXTO.get(_contexto, ACAO_PRIMARIA))
+	elif b.has_meta("hud_cor_contexto"):
+		b.remove_meta("hud_cor_contexto")
+	b.set_meta("hud_alto_contraste",
+		bool(prefs["alto_contraste"]))
+	for estado in ["normal", "hover", "pressed", "disabled",
+			"focus"]:
+		var e := StyleBoxFlat.new()
+		e.bg_color = Color(0, 0, 0, 0)
+		e.set_border_width_all(0)
+		e.set_corner_radius_all(56 if primario else 42)
+		e.content_margin_left = 2
+		e.content_margin_right = 2
+		e.content_margin_top = 2
+		e.content_margin_bottom = 2
+		b.add_theme_stylebox_override(estado, e)
+	b.add_theme_color_override("icon_normal_color", Color.WHITE)
+	b.add_theme_color_override("icon_hover_color",
+		Color(1.10, 1.10, 1.10))
+	b.add_theme_color_override("icon_pressed_color",
+		Color(0.78, 0.78, 0.78))
+	b.add_theme_color_override("icon_disabled_color",
+		Color(0.62, 0.62, 0.62, 0.60))
+	b.add_theme_color_override("icon_focus_color", Color.WHITE)
+	var sombra := b.get_node_or_null("SombraDisco") as Control
+	if sombra == null:
+		sombra = SombraDisco.new()
+		sombra.name = "SombraDisco"
+		sombra.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		sombra.show_behind_parent = true
+		sombra.set_anchors_preset(Control.PRESET_FULL_RECT)
+		b.add_child(sombra)
+	sombra.queue_redraw()
 	registrar_rotulo(b)
 
 
@@ -802,10 +863,10 @@ func _montar_menu() -> void:
 	_botao_menu.icon = IconesHud.icone("mochila")
 	_botao_menu.text = "Menu"
 	_botao_menu.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	_botao_menu.offset_left = -92
+	_botao_menu.offset_left = -100
 	_botao_menu.offset_right = -16
 	_botao_menu.offset_top = 16
-	_botao_menu.offset_bottom = 92
+	_botao_menu.offset_bottom = 100
 	estilizar_acao(_botao_menu, false)
 	_botao_menu.pressed.connect(abrir_menu)
 	add_child(_botao_menu)

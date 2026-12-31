@@ -51,6 +51,8 @@ func _run() -> void:
 	hud.definir_slot(sec2, 2)
 	hud.atualizar_estado(82.0, 64.0, 120, 3, 9.5)
 	hud.mostrar_transitorios(4.0)
+	# Cooldown a meio sobre o disco (sem circulo do HUD).
+	hud.set_cooldown(primaria, 0.30, 0.60)
 	await _esperar(30)
 	await _foto("hud-folha-estados.png")
 	var inv := {"kit_espada": 1, "kit_escudo": 1, "kit_arco": 1,

@@ -43,3 +43,12 @@ pela de **fundo branco puro** (`438283`).
   `capturas/icones-folha-branca-{claro,escuro,grama}.png` e
   `capturas/icones-folha-branca-antes-depois-zoom.png`.
   VM/Xvfb, não é S24.
+- **Sem círculo preto (2026-12-31)**: Marcelo apontou o
+  círculo escuro do HUD atrás dos discos da folha.
+  `estilizar_acao` passou a StyleBox transparente em todos
+  os estados, disco maior (88/64 px, encolhe com texto
+  130%), sombra leve elíptica atrás do disco (tingida pela
+  cor de contexto na primária), estados no ícone
+  (hover/pressed/disabled) e cooldown centrado no disco.
+  Alto contraste: anel branco fino, sem fundo preto.
+  Auditoria 46/46; capturas `hud-botoes-{antes,depois}.png`.
