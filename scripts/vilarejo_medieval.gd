@@ -79,6 +79,7 @@ const CorvoPet := preload("res://scripts/corvo_pet.gd")  # Corvo pet conquistave
 const Ovelhas := preload("res://scripts/ovelhas.gd")  # Ovelhas (2026-12-30): seguindo atravessa o vilarejo
 const CameraContexto := preload("res://scripts/camera_contexto.gd")  # Camera por contexto (2026-12-30)
 const HudEnxuto := preload("res://ui/hud_enxuto.gd")  # HUD enxuto profissional (2026-12-30)
+const Visuais := preload("res://scripts/visuais_aproveitaveis.gd")  # grading/shake/particulas/scatter 1+2+3+5 (2026-12-31)
 
 # NPCs voltam um a um. O código/dados antigos dos demais ficam
 # dormentes e guardados por NPCS_ATIVOS=false; só Rui (nº 1),
@@ -140,6 +141,7 @@ var ceu_mat: ProceduralSkyMaterial
 var ceu_shader_mat: ShaderMaterial
 var _ceu_tempo_aplicado := -1.0
 var cam: Camera3D
+var visuais: Node3D = null  # visuais_aproveitaveis.gd
 var luzes_noite: Array = []
 var luzes_noite_alcance_base: Array = []
 var materiais_lampada: Array = []
@@ -23346,7 +23348,9 @@ func _zona_mover(delta: float) -> void:
 			zona_camera_alvo = alvo
 		zona_camera_alvo = zona_camera_alvo.lerp(alvo,
 			minf(1.0, delta * 5.5))
-		cam.position = zona_camera_alvo + Vector3(17, 16, 17)
+		cam.position = zona_camera_alvo + Vector3(17, 16, 17) \
+			+ (visuais.deslocamento_shake() \
+			if visuais != null else Vector3.ZERO)
 		# Câmera por contexto: aberto 15,2; interiores
 		# ~10,4–11,6 com ease-out lento, sem corte
 		# (camera_contexto.gd). Modo foto congela o size.
@@ -23773,6 +23777,9 @@ func _zona_receber_dano(dano: float, origem: Vector2,
 	else:
 		zona_energia = maxf(0.0, zona_energia - 6.0)
 	zona_vida = maxf(0.0, zona_vida - dano_final)
+	if visuais != null and dano_final >= 8.0:
+		visuais.reduzir_movimento = _camera_reduzir_movimento()
+		visuais.disparar_shake(0.12 if not bloqueado else 0.07)
 	if para_origem.length() > 0.05:
 		zona_velocidade += -para_origem.normalized() * recuo
 	_zona_atualizar_hud()
@@ -29024,6 +29031,10 @@ func _ciclo_aplicar_visual() -> void:
 			.lerp(Color(0.16, 0.22, 0.36, 0.82), f) \
 			.srgb_to_linear()
 	_ceu_aplicar_uniformes(f, quente)
+	Visuais.aplicar_grading(ambiente, "vilarejo", ciclo_hora)
+	if visuais != null:
+		visuais.atualizar_hora(ciclo_hora)
+		visuais.nivel_forja = rui_forja_nivel
 	_rui_aplicar_ambiente()
 
 
@@ -29066,10 +29077,7 @@ func _definir_noite(noite: bool) -> void:
 		ceu_mat.ground_horizon_color = Color(0.70, 0.80, 0.82)
 		ambiente.ambient_light_color = Color(0.76, 0.86, 0.96)
 		ambiente.ambient_light_energy = 0.42
-		ambiente.adjustment_enabled = true
-		ambiente.adjustment_brightness = 1.03
-		ambiente.adjustment_contrast = 1.09
-		ambiente.adjustment_saturation = 1.10
+		Visuais.aplicar_grading(ambiente, "vilarejo", 10.0)
 		_nevoa_aplicar(0.0, 0.0)
 		sol.light_color = Color(1.0, 0.95, 0.84)
 		sol.light_energy = 1.28
@@ -29575,7 +29583,7 @@ func _auditar() -> Dictionary:
 	_check("entardecer_noite_v2",
 		is_equal_approx(float(dia_v2["ambiente"]), 0.42)
 		and is_equal_approx(float(dia_v2["sol"]), 1.28)
-		and is_equal_approx(float(dia_v2["saturacao"]), 1.10)
+		and is_equal_approx(float(dia_v2["saturacao"]), 1.14)  # grading 1+2+3+5 (2026-12-31)
 		and float(ent_v2["omni"]) >= 0.50
 		and float(ent_v2["lampada"]) >= 1.30
 		and float(ent_v2["ambiente"]) < 0.39
@@ -30794,6 +30802,13 @@ func _ready() -> void:
 	kit.name = "KitArmas"
 	add_child(kit)
 	kit.setup(self)
+	# Aproveitaveis 1+2+3+5 (2026-12-31): polen/folhas,
+	# faiscas na boca da forja do Rui, scatter, shake.
+	visuais = Visuais.new()
+	add_child(visuais)
+	visuais.configurar("vilarejo", zona_jogador,
+		Vector3(FER_CENTRO.x + 1.55, FER_BASE_Y + 1.45,
+		FER_CENTRO.y - 2.15))
 	if modo_jogo:
 		etapa_carregamento.emit(0.85, "A erguer o vilarejo...")
 		await get_tree().process_frame

@@ -56,6 +56,7 @@ const CameraContexto := preload("res://scripts/camera_contexto.gd")  # camera po
 const HudEnxuto := preload("res://ui/hud_enxuto.gd")  # HUD enxuto (2026-12-30)
 const BannerZona := preload("res://ui/banner_zona.gd")  # banner nome zona (2026-12-30)
 const IconesHud := preload("res://ui/icones_hud_dados.gd")
+const Visuais := preload("res://scripts/visuais_aproveitaveis.gd")  # 1+3+5; shake proprio mantido (2026-12-31)
 
 signal etapa_carregamento(fracao: float, texto: String)
 signal carregamento_concluido
@@ -110,6 +111,7 @@ const VEIO_TIPO := {"rocha_comum_a": "comum",
 	"veio_ambar_cristal_intacto": "ambar"}
 
 var cam: Camera3D
+var visuais: Node3D = null
 var sol: DirectionalLight3D
 var rim: DirectionalLight3D
 var ambiente: WorldEnvironment
@@ -269,6 +271,9 @@ func _ready() -> void:
 	await get_tree().process_frame
 	dados = JSON.parse_string(MONTAGEM_JSON)
 	_montar()
+	visuais = Visuais.new()
+	add_child(visuais)
+	visuais.configurar("mina", referencia)
 	_aplicar_estado_persistente()
 	_corvo_pet_criar()
 	_criar_hud()
@@ -1060,6 +1065,10 @@ func _montar_minerio_espalhado() -> MultiMeshInstance3D:
 
 
 func disparar_shake(amp: float, dur := 0.35) -> void:
+	var cfg := ConfigFile.new()
+	if cfg.load("user://ilha_settings.cfg") == OK and bool(
+			cfg.get_value("hud", "reduzir_movimento", false)):
+		amp *= 0.25
 	shake_amp = amp
 	shake_dur = dur
 	shake_t = dur
@@ -2396,6 +2405,11 @@ func _aplicar_hora_visual(forcar := false) -> void:
 			for o in omnis:
 				(o["omni"] as OmniLight3D).light_energy = \
 					float(o["dia"])
+	if ambiente != null:
+		Visuais.aplicar_grading(ambiente.environment, "mina",
+			ciclo_hora)
+	if visuais != null:
+		visuais.atualizar_hora(ciclo_hora)
 	if _ceu_mat == null or ambiente == null:
 		return
 	var f := _fator_noite()

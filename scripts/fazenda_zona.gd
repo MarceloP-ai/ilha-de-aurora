@@ -61,6 +61,7 @@ const HudEnxuto := preload("res://ui/hud_enxuto.gd")  # HUD enxuto (2026-12-30)
 const BannerZona := preload("res://ui/banner_zona.gd")  # banner nome zona (2026-12-30)
 const IconesHud := preload("res://ui/icones_hud_dados.gd")
 const CorvoPet := preload("res://scripts/corvo_pet.gd")  # corvo pet (2026-12-30)
+const Visuais := preload("res://scripts/visuais_aproveitaveis.gd")  # 1+2+3+5 (2026-12-31)
 const Ovelhas := preload("res://scripts/ovelhas.gd")  # ovelhas (2026-12-30)
 const CameraContexto := preload("res://scripts/camera_contexto.gd")  # camera por contexto (2026-12-30)
 
@@ -142,6 +143,7 @@ var fantasma: Node3D
 var fantasma_valido := false
 var fantasma_motivo := ""
 var cam: Camera3D
+var visuais: Node3D = null
 var jogador: CharacterBody3D
 var corvo_pet: Node3D  # pet conquistado: segue o Nino no lote
 var ovelhas: Node3D  # residentes do curral + seguindo (ovelhas.gd)
@@ -263,6 +265,9 @@ func _ready() -> void:
 		_aplicar_estado_salvo()
 	else:
 		_reconstruir_visuais()
+	visuais = Visuais.new()
+	add_child(visuais)
+	visuais.configurar("fazenda", jogador)
 	_corvo_pet_criar()
 	_ovelhas_criar()
 	_definir_modo_construcao(false)
@@ -551,6 +556,8 @@ func demolir(p: Dictionary, registrar := true) -> Dictionary:
 		_poeira(posicao_peca(p["peca"], p["celula"], p["rot"]) +
 			Vector3(0, 0.4, 0), Color(0.62, 0.55, 0.45, 0.9), 22)
 		_tocar_som("demolir")
+		if visuais != null:
+			visuais.disparar_shake(0.10)
 	if p["colisao"]:
 		(p["colisao"] as Node).queue_free()
 	colocadas.erase(p)
@@ -1684,11 +1691,17 @@ func _aplicar_horario_visual(forcar := false) -> void:
 		_ceu_mat.set_shader_parameter("pos_lua", Vector2(lerpf(0.74, 0.88, t_lua), 0.17 - sin(t_lua * PI) * 0.07))
 		_ceu_mat.set_shader_parameter("lua_visivel", smoothstep(0.15, 0.65, f))
 		_ceu_mat.set_shader_parameter("tempo", fmod(Time.get_ticks_msec() / 1000.0, 3600.0))
+	Visuais.aplicar_grading(ambiente_ref.environment,
+		"fazenda", hora_dia)
+	if visuais != null:
+		visuais.atualizar_hora(hora_dia)
 	_atualizar_luzes_interacao(tempo_interacao)
 
 
 func _aplicar_camera() -> void:
-	cam.position = cam_alvo + cam_desloc
+	cam.position = cam_alvo + cam_desloc \
+		+ (visuais.deslocamento_shake() \
+		if visuais != null else Vector3.ZERO)
 	cam.look_at(cam_alvo, Vector3.UP)
 
 

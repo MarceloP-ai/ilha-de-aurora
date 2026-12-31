@@ -54,6 +54,7 @@ const Ovelhas := preload("res://scripts/ovelhas.gd")  # ovelhas (2026-12-30)
 const HudEnxuto := preload("res://ui/hud_enxuto.gd")  # HUD enxuto (2026-12-30)
 const BannerZona := preload("res://ui/banner_zona.gd")  # banner nome zona (2026-12-30)
 const IconesHud := preload("res://ui/icones_hud_dados.gd")
+const Visuais := preload("res://scripts/visuais_aproveitaveis.gd")  # 1+2+3+5 (2026-12-31)
 
 signal etapa_carregamento(fracao: float, texto: String)
 signal carregamento_concluido
@@ -101,6 +102,7 @@ const ROTA_LOBO := [
 ]
 
 var cam: Camera3D
+var visuais: Node3D = null
 var sol: DirectionalLight3D
 var rim: DirectionalLight3D
 var fill: DirectionalLight3D
@@ -308,6 +310,9 @@ func _ready() -> void:
 		referencia.position = Vector3(0, 0, -25.0)
 		referencia.rotation_degrees.y = 0.0
 	_aplicar_estado_persistente()
+	visuais = Visuais.new()
+	add_child(visuais)
+	visuais.configurar("floresta", referencia)
 	_corvo_pet_criar()
 	_ovelhas_criar()
 	_criar_hud_real()
@@ -4039,7 +4044,9 @@ func _process(delta: float) -> void:
 	# Camera de gameplay coerente com o vilarejo (ortografica
 	# 15,2 m, deslocamento 17/16/17, segue o Nino).
 	cam.size = 15.2
-	cam.position = referencia.position + Vector3(17, 16, 17)
+	cam.position = referencia.position + Vector3(17, 16, 17) \
+		+ (visuais.deslocamento_shake() \
+		if visuais != null else Vector3.ZERO)
 	cam.look_at(referencia.position + Vector3(0, 0.9, 0),
 		Vector3.UP)
 	if _botao_voltar != null:
@@ -5547,6 +5554,8 @@ func _dano_jogador(dano: float, origem: Vector3, fonte: String) -> bool:
 		if not _bloqueado(Vector2(destino.x, destino.z), 0.45):
 			referencia.position = destino
 	hud_flash.color.a = 0.26
+	if visuais != null and dano >= 10.0:
+		visuais.disparar_shake(0.12)
 	_popup_dano(referencia.position, "-%d" % int(dano),
 		Color(1.0, 0.45, 0.38))
 	_comb_log("jogador recebeu %.0f de %s (vida %.0f)" % [dano,
@@ -7100,6 +7109,10 @@ func _aplicar_hora_visual() -> void:
 		smoothstep(0.15, 0.65, f))
 	_ceu_mat.set_shader_parameter("tempo",
 		fmod(Time.get_ticks_msec() / 1000.0, 3600.0))
+	Visuais.aplicar_grading(ambiente.environment, "floresta",
+		ciclo_hora)
+	if visuais != null:
+		visuais.atualizar_hora(ciclo_hora)
 
 
 func _botao_real(texto: String, icone_nome: String) -> Button:
