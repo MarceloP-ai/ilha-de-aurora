@@ -179,6 +179,9 @@ var raiz_visuais: Node3D
 # --- integracao Fase 3 ---
 var modo_construcao := false
 var auditando := false
+# _ready assincrono: _process so depois da montagem
+# (jogador ainda Nil -> SCRIPT ERROR, auditoria 2026-12-31).
+var _montada := false
 var carregando_layout := false
 var _saindo := false
 var _autosave_t := 0.0
@@ -279,6 +282,7 @@ func _ready() -> void:
 		audio.definir_zona("fazenda", hora_dia)
 	etapa_carregamento.emit(0.95, "A pendurar a placa...")
 	carregamento_concluido.emit()
+	_montada = true
 	print("FAZENDA montada em %d ms (VM, nao S24); WASD/joystick andar, E interagir, U cortar lenha, B construir" % (Time.get_ticks_msec() - t0))
 	if "--camera-contexto" in OS.get_cmdline_user_args():
 		await _auditoria_fazenda()
@@ -1210,6 +1214,8 @@ func _tocar_som(nome: String) -> void:
 			return
 
 func _process(delta: float) -> void:
+	if not _montada:
+		return
 	tempo_interacao += delta
 	if ovelhas != null and not auditando:
 		ovelhas.passo(delta)

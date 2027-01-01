@@ -152,6 +152,10 @@ var _autosave_t := 0.0
 var _camera_contexto := "aberto"  # camera_contexto.gd
 var _na_arena := false  # histerese do portao (z=1)
 var auditando := false
+# _ready e assincrono (await do loading): _process so
+# depois da montagem, senao environment/jogador ainda
+# nao existem (SCRIPT ERROR medido na auditoria 2026-12-31).
+var _montada := false
 var relatorio := {}
 # boss (maquina de estados da previa, tick deterministico)
 var estado := "dormindo"
@@ -286,6 +290,7 @@ func _ready() -> void:
 		banner_zona.mostrar_zona("mina", "Mina")
 	etapa_carregamento.emit(0.95, "A acender as lanternas...")
 	carregamento_concluido.emit()
+	_montada = true
 	print("MINA montada em %d ms (VM, nao S24); WASD/joystick, Espaco atacar, Shift esquiva, F arco, U picareta, Q bloquear, E interagir/voltar" % (Time.get_ticks_msec() - t0))
 	var args := OS.get_cmdline_user_args()
 	if "--corvo-pet" in args:
@@ -1572,7 +1577,7 @@ func _joystick_mover(pos: Vector2, area: Rect2) -> void:
 
 
 func _process(delta: float) -> void:
-	if auditando:
+	if auditando or not _montada:
 		return
 	if corvo_pet != null:
 		# Espera pousado na entrada; nunca entra no

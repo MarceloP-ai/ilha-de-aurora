@@ -844,47 +844,53 @@ static func _ombreiras(f: _Fundidor, nino: Node3D,
 	for lado in [-1.0, 1.0]:
 		var b: Node3D = nino.get_node(
 			"BracoEsquerdo" if lado < 0 else "BracoDireito")
+		# Correia interna (auditoria 2026-12-31): sem ela a
+		# cupula lia flutuando com vao de ar entre manga e
+		# ombreira de frente; a correia liga a borda interna
+		# a manga sem tocar cabeca (x>=0,43) nem peitoral.
+		f.caixa(b, tier, Vector3(0.10 * lado, -0.10, 0),
+			Vector3(0.20, 0.22, 0.30), _p(tier, "escuro"))
 		if tier == "couro":
 			# Item 1: couro mais redondo, baixo e junto ao
 			# ombro (antes lia asa/cogumelo de frente).
-			f.cupula(b, tier, Vector3(0.17 * lado, -0.025, 0),
+			f.cupula(b, tier, Vector3(0.17 * lado, -0.045, 0),
 				Vector3(0.185, 0.155, 0.25),
 				_p(tier, "principal"),
 				Vector3(0, 0, -5 * lado))
-			f.cupula(b, tier, Vector3(0.19 * lado, -0.115, 0),
+			f.cupula(b, tier, Vector3(0.19 * lado, -0.135, 0),
 				Vector3(0.175, 0.105, 0.225),
 				_p(tier, "claro"),
 				Vector3(0, 0, -7 * lado))
-			f.cupula(b, tier, Vector3(0.20 * lado, -0.185, 0),
+			f.cupula(b, tier, Vector3(0.20 * lado, -0.205, 0),
 				Vector3(0.16, 0.075, 0.205),
 				_p(tier, "escuro"),
 				Vector3(0, 0, -8 * lado), 8, 2)
 		else:
-			f.cupula(b, tier, Vector3(0.21 * lado, 0.0, 0),
+			f.cupula(b, tier, Vector3(0.21 * lado, -0.035, 0),
 				Vector3(0.21, 0.19, 0.27),
 				_p(tier, "principal"),
 				Vector3(0, 0, -10 * lado))
-			f.cupula(b, tier, Vector3(0.24 * lado, -0.09, 0),
+			f.cupula(b, tier, Vector3(0.24 * lado, -0.125, 0),
 				Vector3(0.20, 0.13, 0.24),
 				_p(tier, "principal"),
 				Vector3(0, 0, -13 * lado))
 		if tier in ["ferro", "aco"]:
 			f.cupula(b, tier,
-				Vector3(0.26 * lado, -0.17, 0),
+				Vector3(0.26 * lado, -0.205, 0),
 				Vector3(0.19, 0.11, 0.22),
 				_p(tier, "escuro"),
 				Vector3(0, 0, -15 * lado))
 		if tier == "aco":
 			f.cupula(b, tier + "|detalhe",
-				Vector3(0.23 * lado, 0.06, 0),
+				Vector3(0.23 * lado, 0.025, 0),
 				Vector3(0.20, 0.05, 0.26),
 				_p(tier, "detalhe"),
-				Vector3(0, 0, -10 * lado))
+				Vector3(0, 0, -10 * lado), 8, 2)
 		for z in [-0.16, 0.16]:
 			f.caixa(b, tier + "|detalhe",
 				Vector3((0.17 if tier == "couro" else 0.21)
 					* lado,
-					0.105 if tier == "couro" else 0.16, z),
+					0.085 if tier == "couro" else 0.125, z),
 				Vector3(0.05, 0.035, 0.05),
 				_p(tier, "detalhe"))
 
