@@ -4,9 +4,12 @@ extends RefCounted
 ## Pecas individuais vendidas no Mercador viajante
 ## (esporadico, dias 1/4/7), equipadas na Mochila, aba
 ## Vestuario. Catalogo/precos/defesa EXATAMENTE os do
-## cartao da previa; extras da folha de icones (capuz,
-## coroa, manto, avental, medalhao, capa...) ficam como
-## margem futura e NAO entram sem ordem.
+## cartao da previa. Itens 1-4 (ordem do Marcelo,
+## 2026-12-31): ombreiras de couro mais redondas/baixas,
+## grevas/botas segmentadas, icones de botas com
+## silhueta propria e extras de presenca da folha
+## (capuz/coroa na cabeca; manto/capa no slot presenca,
+## sobre as costas sem substituir o peitoral).
 ##
 ## Defesa por peca soma com teto de 40% (tecido 2%,
 ## couro 13%, ferro 30%, aco 47->40%); o bloqueio de
@@ -30,14 +33,16 @@ extends RefCounted
 ## Presenca silenciosa: so dialogo, sem objetivo/missao/
 ## marcador (ver presenca()).
 
-const SLOTS := ["cabeca", "torso", "ombros", "pernas", "pes"]
+const SLOTS := ["cabeca", "torso", "ombros", "pernas",
+	"pes", "presenca"]
 const SLOT_NOMES := {
 	"cabeca": "Cabeça", "torso": "Torso",
-	"ombros": "Ombros", "pernas": "Pernas", "pes": "Pés"}
+	"ombros": "Ombros", "pernas": "Pernas", "pes": "Pés",
+	"presenca": "Presença"}
 const TIERS := ["tecido", "couro", "ferro", "aco"]
 const TETO_DEFESA := 40
 
-# Ordem = ordem do atlas de icones (5x4, celula 128) e da
+# Ordem = ordem do atlas de icones (5x5, celula 128) e da
 # loja do Mercador. Precos/defesa do cartao da previa.
 const ORDEM := [
 	"tecido_cabeca", "tecido_torso", "tecido_pernas",
@@ -48,6 +53,7 @@ const ORDEM := [
 	"ferro_pernas", "ferro_pes",
 	"aco_cabeca", "aco_torso", "aco_ombros",
 	"aco_pernas", "aco_pes",
+	"capuz", "coroa", "manto", "capa",
 ]
 const PECAS := {
 	"tecido_cabeca": {"nome": "Chapéu de palha",
@@ -107,6 +113,18 @@ const PECAS := {
 	"aco_pes": {"nome": "Botas de aço",
 		"tier": "aco", "slot": "pes",
 		"preco": 230, "defesa": 5},
+	"capuz": {"nome": "Capuz de viajante",
+		"tier": "presenca", "slot": "cabeca",
+		"preco": 65, "defesa": 1},
+	"coroa": {"nome": "Coroa de bronze",
+		"tier": "presenca", "slot": "cabeca",
+		"preco": 420, "defesa": 0},
+	"manto": {"nome": "Manto vermelho",
+		"tier": "presenca", "slot": "presenca",
+		"preco": 180, "defesa": 1},
+	"capa": {"nome": "Capa longa verde",
+		"tier": "presenca", "slot": "presenca",
+		"preco": 240, "defesa": 2},
 }
 
 # Paletas alinhadas as folhas aprovadas (tunica verde,
@@ -133,6 +151,14 @@ const PAL := {
 		"escuro": Color(0.45, 0.50, 0.58),
 		"detalhe": Color(0.92, 0.72, 0.34),
 		"rug": 0.32, "metal": 0.65},
+	"presenca": {"principal": Color(0.18, 0.34, 0.17),
+		"claro": Color(0.27, 0.45, 0.23),
+		"escuro": Color(0.11, 0.23, 0.12),
+		"detalhe": Color(0.85, 0.62, 0.28),
+		"vermelho": Color(0.56, 0.14, 0.12),
+		"vermelho_escuro": Color(0.40, 0.09, 0.09),
+		"bronze": Color(0.76, 0.52, 0.24),
+		"rug": 0.84, "metal": 0.0},
 }
 
 static var _atlas: Texture2D
@@ -258,8 +284,63 @@ static func tier_dominante(estado: Dictionary) -> String:
 ## o conjunto, ou "" sem comentario. So dialogo.
 ## (Coveiro: NPC ainda nao existe no base -- cemiterio e
 ## previa; a linha fica pronta para a integracao dele.)
+static func _vestindo(estado: Dictionary,
+		id: String) -> bool:
+	return equipada_no_slot(estado,
+		String(PECAS[id]["slot"])) == id
+
+
 static func presenca(quem: String,
 		estado: Dictionary) -> String:
+	# Extras de presenca falam primeiro: sao peca de
+	# identidade, nao de defesa. Sem objetivo/marcador.
+	if _vestindo(estado, "coroa"):
+		match quem:
+			"cidadao":
+				return " Uma coroa, Nino? " \
+					+ "A praça inteira reparou quando passaste."
+			"guarda":
+				return " Coroa de bronze no portão... " \
+					+ "não é todo dia que se vê, Nino."
+			"rui":
+				return " Bronze bem polido, Nino. " \
+					+ "Quem o fez sabia bater metal."
+			"mercador":
+				return " A coroa encontrou cabeça, Nino. " \
+					+ "Mercadoria assim não fica na mochila."
+			"coveiro":
+				return " Coroa não pesa só na cabeça, Nino. " \
+					+ "Eu guardo nomes que já a usaram."
+	if _vestindo(estado, "capa"):
+		match quem:
+			"cidadao":
+				return " Essa capa longa, Nino... " \
+					+ "pareces saído de história de estrada."
+			"guarda":
+				return " Capa de viajante, Nino. " \
+					+ "Quem guarda o portão conhece esse corte."
+			"instrutor":
+				return " Capa longa pede passo firme, Nino: " \
+					+ "não deixes o tecido mandar no calcanhar."
+			"coveiro":
+				return " Capa verde entre lápides, Nino... " \
+					+ "quase te confundi com sombra antiga."
+	if _vestindo(estado, "manto"):
+		match quem:
+			"cidadao":
+				return " Manto vermelho, Nino? " \
+					+ "Hoje a praça olha duas vezes para ti."
+			"mercador":
+				return " O manto assenta-te, Nino. " \
+					+ "Presença também se veste."
+	if _vestindo(estado, "capuz"):
+		match quem:
+			"cidadao":
+				return " Capuz posto em plena praça, Nino? " \
+					+ "Vens da floresta ou vais para ela?"
+			"guarda":
+				return " Capuz de viajante, Nino. " \
+					+ "Na mata, isso vale mais que sino."
 	var tier := tier_dominante(estado)
 	if tier == "":
 		return ""
@@ -402,14 +483,13 @@ class _Fundidor:
 	## topo curvo do elmo/capacete. raio = (rx, altura, rz).
 	func cupula(pivo: Node3D, mat: String, pos: Vector3,
 			raio: Vector3, cor: Color,
-			rot := Vector3.ZERO) -> void:
+			rot := Vector3.ZERO, setores := 10,
+			aneis := 3) -> void:
 		var g := _grupo(pivo, mat)
 		var basis := Basis.from_euler(Vector3(
 			deg_to_rad(rot.x), deg_to_rad(rot.y),
 			deg_to_rad(rot.z)))
 		var xf := Transform3D(basis, pos)
-		var aneis := 3
-		var setores := 10
 		var pontos: Array = []
 		for a in aneis + 1:
 			var phi := float(a) / float(aneis) * PI * 0.5
@@ -484,9 +564,81 @@ static func _p(tier: String, chave: String) -> Color:
 
 
 static func _cabeca(f: _Fundidor, nino: Node3D,
-		tier: String) -> void:
+		tier: String, id := "") -> void:
 	var c: Node3D = nino.get_node("CabecaGrupo")
-	if tier == "tecido":
+	if id == "capuz":
+		# Capuz verde da folha: cupula recuada, laterais e
+		# nuca fechadas, aro frontal alto e ponta atras.
+		# Rosto/olhos/sobrancelhas ficam livres.
+		f.cupula(c, tier, Vector3(0, 0.56, -0.08),
+			Vector3(0.48, 0.36, 0.42), _p(tier, "principal"))
+		f.cupula(c, tier, Vector3(0, 0.64, -0.12),
+			Vector3(0.40, 0.27, 0.35), _p(tier, "claro"))
+		for lado in [-1.0, 1.0]:
+			f.caixa(c, tier,
+				Vector3(0.435 * lado, 0.38, -0.05),
+				Vector3(0.08, 0.48, 0.58),
+				_p(tier, "principal"))
+			f.caixa(c, tier,
+				Vector3(0.405 * lado, 0.42, 0.24),
+				Vector3(0.09, 0.40, 0.10),
+				_p(tier, "escuro"),
+				Vector3(0, -8 * lado, 0))
+		f.caixa(c, tier, Vector3(0, 0.36, -0.38),
+			Vector3(0.82, 0.54, 0.09), _p(tier, "escuro"))
+		f.caixa(c, tier, Vector3(0, 0.60, 0.30),
+			Vector3(0.84, 0.13, 0.10), _p(tier, "principal"),
+			Vector3(-8, 0, 0))
+		f.caixa(c, tier, Vector3(0, 0.68, 0.25),
+			Vector3(0.72, 0.08, 0.10), _p(tier, "claro"),
+			Vector3(-14, 0, 0))
+		# Ponta caida atras, em degraus.
+		f.caixa(c, tier, Vector3(0.06, 0.76, -0.34),
+			Vector3(0.30, 0.12, 0.28), _p(tier, "principal"),
+			Vector3(18, 0, -10))
+		f.caixa(c, tier, Vector3(0.14, 0.66, -0.47),
+			Vector3(0.22, 0.10, 0.26), _p(tier, "escuro"),
+			Vector3(28, 0, -16))
+		f.caixa(c, tier, Vector3(0, 0.08, -0.36),
+			Vector3(0.70, 0.14, 0.12), _p(tier, "principal"))
+	elif id == "coroa":
+		# Coroa de bronze da folha: aro segmentado sobre o
+		# cabelo e cinco pontas frontais em losango.
+		f.caixa(c, tier + "|detalhe", Vector3(0, 0.70, 0.27),
+			Vector3(0.80, 0.13, 0.09), _p(tier, "bronze"))
+		f.caixa(c, tier + "|detalhe", Vector3(0, 0.70, -0.29),
+			Vector3(0.80, 0.13, 0.09), _p(tier, "bronze"))
+		for lado in [-1.0, 1.0]:
+			f.caixa(c, tier + "|detalhe",
+				Vector3(0.40 * lado, 0.70, -0.01),
+				Vector3(0.09, 0.13, 0.58),
+				_p(tier, "bronze"))
+		f.caixa(c, tier + "|detalhe", Vector3(0, 0.645, 0.285),
+			Vector3(0.84, 0.035, 0.06), _p(tier, "detalhe"))
+		for i in 5:
+			var x := -0.32 + float(i) * 0.16
+			var altura := 0.20 + (0.09 if i == 2 else
+				(0.045 if i in [1, 3] else 0.0))
+			f.caixa(c, tier + "|detalhe",
+				Vector3(x, 0.76 + altura * 0.32, 0.27),
+				Vector3(0.11, altura, 0.07),
+				_p(tier, "bronze"))
+			f.caixa(c, tier + "|detalhe",
+				Vector3(x, 0.80 + altura * 0.72, 0.27),
+				Vector3(0.10, 0.10, 0.07),
+				_p(tier, "detalhe"), Vector3(0, 0, 45))
+		for lado in [-1.0, 1.0]:
+			for z in [-0.20, 0.02, 0.22]:
+				f.caixa(c, tier + "|detalhe",
+					Vector3(0.40 * lado, 0.82, z),
+					Vector3(0.07, 0.16, 0.09),
+					_p(tier, "bronze"))
+		for x in [-0.24, 0.0, 0.24]:
+			f.caixa(c, tier + "|detalhe",
+				Vector3(x, 0.70, 0.325),
+				Vector3(0.055, 0.055, 0.03),
+				_p(tier, "detalhe"), Vector3(0, 0, 45))
+	elif tier == "tecido":
 		# Chapeu de palha: aba ONDULADA (segmentos com
 		# inclinacao alternada, folha 438657) + copa curva.
 		for i in 12:
@@ -692,12 +844,30 @@ static func _ombreiras(f: _Fundidor, nino: Node3D,
 	for lado in [-1.0, 1.0]:
 		var b: Node3D = nino.get_node(
 			"BracoEsquerdo" if lado < 0 else "BracoDireito")
-		f.cupula(b, tier, Vector3(0.21 * lado, 0.0, 0),
-			Vector3(0.21, 0.19, 0.27), _p(tier, "principal"),
-			Vector3(0, 0, -10 * lado))
-		f.cupula(b, tier, Vector3(0.24 * lado, -0.09, 0),
-			Vector3(0.20, 0.13, 0.24), _p(tier, "principal"),
-			Vector3(0, 0, -13 * lado))
+		if tier == "couro":
+			# Item 1: couro mais redondo, baixo e junto ao
+			# ombro (antes lia asa/cogumelo de frente).
+			f.cupula(b, tier, Vector3(0.17 * lado, -0.025, 0),
+				Vector3(0.185, 0.155, 0.25),
+				_p(tier, "principal"),
+				Vector3(0, 0, -5 * lado))
+			f.cupula(b, tier, Vector3(0.19 * lado, -0.115, 0),
+				Vector3(0.175, 0.105, 0.225),
+				_p(tier, "claro"),
+				Vector3(0, 0, -7 * lado))
+			f.cupula(b, tier, Vector3(0.20 * lado, -0.185, 0),
+				Vector3(0.16, 0.075, 0.205),
+				_p(tier, "escuro"),
+				Vector3(0, 0, -8 * lado), 8, 2)
+		else:
+			f.cupula(b, tier, Vector3(0.21 * lado, 0.0, 0),
+				Vector3(0.21, 0.19, 0.27),
+				_p(tier, "principal"),
+				Vector3(0, 0, -10 * lado))
+			f.cupula(b, tier, Vector3(0.24 * lado, -0.09, 0),
+				Vector3(0.20, 0.13, 0.24),
+				_p(tier, "principal"),
+				Vector3(0, 0, -13 * lado))
 		if tier in ["ferro", "aco"]:
 			f.cupula(b, tier,
 				Vector3(0.26 * lado, -0.17, 0),
@@ -712,7 +882,9 @@ static func _ombreiras(f: _Fundidor, nino: Node3D,
 				Vector3(0, 0, -10 * lado))
 		for z in [-0.16, 0.16]:
 			f.caixa(b, tier + "|detalhe",
-				Vector3(0.21 * lado, 0.16, z),
+				Vector3((0.17 if tier == "couro" else 0.21)
+					* lado,
+					0.105 if tier == "couro" else 0.16, z),
 				Vector3(0.05, 0.035, 0.05),
 				_p(tier, "detalhe"))
 
@@ -726,37 +898,61 @@ static func _pernas(f: _Fundidor, nino: Node3D,
 			"CanelaEsquerda" if lado < 0 else "CanelaDireita")
 		if tier == "tecido":
 			var calca := Color(0.42, 0.32, 0.21)
+			var calca_clara := Color(0.54, 0.42, 0.28)
 			f.caixa(perna, tier, Vector3(0, -0.17, 0),
 				Vector3(0.35, 0.30, 0.40), calca)
+			f.caixa(perna, tier, Vector3(0, -0.20, 0.205),
+				Vector3(0.24, 0.20, 0.035), calca_clara)
 			f.caixa(canela, tier, Vector3(0, -0.09, 0),
 				Vector3(0.31, 0.26, 0.38), calca)
+			f.caixa(canela, tier, Vector3(0, -0.10, 0.20),
+				Vector3(0.22, 0.20, 0.035), calca_clara)
 			f.caixa(canela, tier, Vector3(0, -0.20, 0),
 				Vector3(0.33, 0.06, 0.40),
 				_p(tier, "principal"))
+			f.caixa(canela, tier, Vector3(0, -0.235, 0.19),
+				Vector3(0.30, 0.035, 0.045),
+				_p(tier, "detalhe"))
 		else:
-			f.caixa(canela, tier, Vector3(0, -0.09, 0.185),
-				Vector3(0.29, 0.32, 0.06),
+			# Item 2: greva segmentada -- placa alta, friso,
+			# placa baixa, nervura central e laterais
+			# anguladas; nao le mais bloco unico.
+			f.caixa(canela, tier, Vector3(0, -0.015, 0.185),
+				Vector3(0.29, 0.15, 0.06),
 				_p(tier, "principal"))
-			f.caixa(canela, tier, Vector3(0, -0.09, 0.225),
-				Vector3(0.09, 0.30, 0.03), _p(tier, "claro"))
+			f.caixa(canela, tier, Vector3(0, -0.105, 0.20),
+				Vector3(0.30, 0.035, 0.07),
+				_p(tier, "escuro"))
+			f.caixa(canela, tier, Vector3(0, -0.175, 0.185),
+				Vector3(0.27, 0.12, 0.06),
+				_p(tier, "principal"))
+			f.caixa(canela, tier, Vector3(0, -0.09, 0.232),
+				Vector3(0.085, 0.30, 0.035), _p(tier, "claro"))
+			f.caixa(canela, tier, Vector3(0, -0.105, 0.255),
+				Vector3(0.11, 0.045, 0.03),
+				_p(tier, "detalhe") if tier == "aco"
+					else _p(tier, "escuro"))
 			for s in [-1.0, 1.0]:
 				f.caixa(canela, tier,
 					Vector3(0.155 * s, -0.09, 0.02),
 					Vector3(0.05, 0.30, 0.34),
-					_p(tier, "principal"))
-			f.cupula(perna, tier, Vector3(0, -0.30, 0.16),
-				Vector3(0.15, 0.10, 0.10), _p(tier, "claro"),
-				Vector3(70, 0, 0))
+					_p(tier, "principal"),
+					Vector3(0, -7 * s, 0))
+			# Joelheira redonda + crescente inferior + friso.
+			f.cupula(perna, tier, Vector3(0, -0.285, 0.15),
+				Vector3(0.16, 0.105, 0.095),
+				_p(tier, "claro") if tier != "couro"
+					else _p(tier, "principal"),
+				Vector3(70, 0, 0), 8, 2)
+			f.caixa(perna, tier, Vector3(0, -0.365, 0.225),
+				Vector3(0.27, 0.035, 0.045),
+				_p(tier, "detalhe") if tier == "aco"
+					else _p(tier, "escuro"))
 			if tier == "aco":
-				f.caixa(perna, tier + "|detalhe",
-					Vector3(0, -0.28, 0.26),
+				f.caixa(perna, tier,
+					Vector3(0, -0.28, 0.275),
 					Vector3(0.09, 0.09, 0.03),
 					_p(tier, "detalhe"), Vector3(0, 0, 45))
-			for y in [-0.02, -0.17]:
-				f.caixa(canela, tier, Vector3(0, y, -0.17),
-					Vector3(0.28, 0.05, 0.05),
-					Color(0.30, 0.18, 0.10))
-
 
 static func _pes(f: _Fundidor, nino: Node3D,
 		tier: String) -> void:
@@ -770,18 +966,120 @@ static func _pes(f: _Fundidor, nino: Node3D,
 				else "TornozeloDireito")
 		var cor := _p(tier, "principal") if tier != "tecido" \
 			else Color(0.50, 0.33, 0.18)
-		f.caixa(torno, tier, Vector3(0, 0.01, 0.02),
-			Vector3(0.34, 0.15, 0.45), cor)
-		f.caixa(torno, tier, Vector3(0, 0.14, -0.02),
-			Vector3(0.36, 0.13, 0.43),
-			_p(tier, "claro") if tier != "tecido"
-				else Color(0.65, 0.45, 0.26))
-		f.caixa(torno, tier, Vector3(0, 0.01, 0.24),
-			Vector3(0.30, 0.11, 0.06), _p(tier, "escuro"))
+		var cor_clara := _p(tier, "claro") if tier != "tecido" \
+			else Color(0.68, 0.47, 0.27)
+		# Item 2: sola, calcanhar, peito inclinado,
+		# biqueira e cano/dobra separados por friso.
+		f.caixa(torno, tier, Vector3(0, -0.045, 0.015),
+			Vector3(0.35, 0.04, 0.48), _p(tier, "escuro"))
+		f.caixa(torno, tier, Vector3(0, 0.015, -0.02),
+			Vector3(0.34, 0.13, 0.38), cor)
+		f.caixa(torno, tier, Vector3(0, 0.065, 0.13),
+			Vector3(0.32, 0.075, 0.24), cor,
+			Vector3(-16, 0, 0))
+		f.caixa(torno, tier, Vector3(0, 0.018, 0.235),
+			Vector3(0.30, 0.105, 0.09), _p(tier, "escuro"))
+		f.caixa(torno, tier, Vector3(0, 0.145, -0.03),
+			Vector3(0.36, 0.13, 0.42), cor_clara)
+		f.caixa(torno, tier, Vector3(0, 0.215, -0.03),
+			Vector3(0.38, 0.045, 0.44),
+			_p(tier, "detalhe") if tier == "aco"
+				else _p(tier, "escuro"))
 		if tier in ["ferro", "aco"]:
-			f.caixa(torno, tier, Vector3(0, 0.10, 0.16),
-				Vector3(0.32, 0.05, 0.20),
-				_p(tier, "claro"))
+			# Biqueira segmentada em tres placas.
+			for i in 2:
+				f.caixa(torno, tier,
+					Vector3(0, 0.085 - i * 0.018,
+						0.145 + i * 0.055),
+					Vector3(0.325 - i * 0.012, 0.04, 0.075),
+					_p(tier, "claro") if i % 2 == 0
+						else _p(tier, "principal"),
+					Vector3(-12 - i * 5, 0, 0))
+
+static func _presenca_visual(f: _Fundidor, nino: Node3D,
+		id: String) -> void:
+	var c: Node3D = nino.get_node("CorpoGrupo")
+	if id == "manto":
+		# Manto curto vermelho: ombros, paineis frontais
+		# laterais (lenco livre no centro), fechos dourados
+		# e costas segmentadas atras do alforje.
+		for lado in [-1.0, 1.0]:
+			f.cupula(c, "presenca",
+				Vector3(0.34 * lado, 0.56, -0.03),
+				Vector3(0.24, 0.11, 0.30),
+				_p("presenca", "vermelho"),
+				Vector3(0, 0, -7 * lado))
+			f.caixa(c, "presenca",
+				Vector3(0.27 * lado, 0.34, 0.355),
+				Vector3(0.24, 0.44, 0.055),
+				_p("presenca", "vermelho"),
+				Vector3(3, -5 * lado, 3 * lado))
+			f.caixa(c, "presenca",
+				Vector3(0.42 * lado, 0.30, -0.12),
+				Vector3(0.08, 0.48, 0.42),
+				_p("presenca", "vermelho_escuro"),
+				Vector3(0, 0, 5 * lado))
+			f.caixa(c, "presenca",
+				Vector3(0.27 * lado, 0.14, 0.365),
+				Vector3(0.25, 0.045, 0.06),
+				_p("presenca", "vermelho_escuro"),
+				Vector3(3, -5 * lado, 3 * lado))
+			f.caixa(c, "presenca|detalhe",
+				Vector3(0.20 * lado, 0.60, 0.365),
+				Vector3(0.09, 0.09, 0.04),
+				_p("presenca", "detalhe"), Vector3(0, 0, 45))
+		f.caixa(c, "presenca|detalhe", Vector3(0, 0.625, 0.34),
+			Vector3(0.34, 0.035, 0.04), _p("presenca", "detalhe"))
+		for i in 3:
+			f.caixa(c, "presenca",
+				Vector3(0, 0.48 - i * 0.20, -0.55 - i * 0.03),
+				Vector3(0.78 + i * 0.05, 0.22, 0.06),
+				_p("presenca", "vermelho") if i % 2 == 0
+					else _p("presenca", "vermelho_escuro"),
+				Vector3(7 + i * 3, 0, 0))
+		f.caixa(c, "presenca", Vector3(0, -0.02, -0.65),
+			Vector3(0.88, 0.07, 0.06),
+			_p("presenca", "vermelho_escuro"),
+			Vector3(14, 0, 0))
+	elif id == "capa":
+		# Capa longa verde: banda nos ombros, fecho, capuz
+		# repousado atras do pescoco e costas em degraus
+		# ate perto do chao, atras de alforje/bagagem.
+		for lado in [-1.0, 1.0]:
+			f.cupula(c, "presenca",
+				Vector3(0.34 * lado, 0.57, -0.04),
+				Vector3(0.24, 0.10, 0.30),
+				_p("presenca", "principal"),
+				Vector3(0, 0, -6 * lado))
+			f.caixa(c, "presenca",
+				Vector3(0.43 * lado, 0.18, -0.38),
+				Vector3(0.08, 0.72, 0.34),
+				_p("presenca", "escuro"),
+				Vector3(8, 0, 4 * lado))
+			f.caixa(c, "presenca",
+				Vector3(0.25 * lado, 0.50, 0.335),
+				Vector3(0.20, 0.20, 0.05),
+				_p("presenca", "principal"),
+				Vector3(4, -6 * lado, 4 * lado))
+		f.caixa(c, "presenca|detalhe", Vector3(0, 0.60, 0.36),
+			Vector3(0.10, 0.10, 0.04), _p("presenca", "detalhe"),
+			Vector3(0, 0, 45))
+		f.cupula(c, "presenca", Vector3(0, 0.66, -0.31),
+			Vector3(0.34, 0.18, 0.20), _p("presenca", "principal"),
+			Vector3(24, 0, 0))
+		f.caixa(c, "presenca", Vector3(0.12, 0.58, -0.48),
+			Vector3(0.24, 0.10, 0.24), _p("presenca", "escuro"),
+			Vector3(28, 0, -12))
+		for i in 5:
+			f.caixa(c, "presenca",
+				Vector3(0, 0.46 - i * 0.19, -0.56 - i * 0.025),
+				Vector3(0.76 + i * 0.035, 0.21, 0.06),
+				_p("presenca", "principal") if i % 2 == 0
+					else _p("presenca", "escuro"),
+				Vector3(6 + i * 2, 0, 0))
+		f.caixa(c, "presenca", Vector3(0, -0.43, -0.69),
+			Vector3(0.94, 0.07, 0.06), _p("presenca", "escuro"),
+			Vector3(13, 0, 0))
 
 
 ## Veste o Nino (instancia real de scenes/nino.tscn ja com
@@ -800,9 +1098,11 @@ static func aplicar_visual(nino: Node3D,
 	var torso_id := equipada_no_slot(estado, "torso")
 	if torso_id != "":
 		torso_tier = String(PECAS[torso_id]["tier"])
+	var presenca_id := equipada_no_slot(estado, "presenca")
 	for no in nino.find_children("*bagagem*", "", true, false):
 		(no as MeshInstance3D).visible = \
-			torso_tier not in ["ferro", "aco"]
+			torso_tier not in ["ferro", "aco"] \
+			and presenca_id == ""
 	var f := _Fundidor.new()
 	for slot in SLOTS:
 		var id := equipada_no_slot(estado, slot)
@@ -811,7 +1111,7 @@ static func aplicar_visual(nino: Node3D,
 		var tier := String(PECAS[id]["tier"])
 		match slot:
 			"cabeca":
-				_cabeca(f, nino, tier)
+				_cabeca(f, nino, tier, id)
 			"torso":
 				_torso(f, nino, tier)
 			"ombros":
@@ -820,4 +1120,6 @@ static func aplicar_visual(nino: Node3D,
 				_pernas(f, nino, tier)
 			"pes":
 				_pes(f, nino, tier)
+			"presenca":
+				_presenca_visual(f, nino, id)
 	return f.terminar()

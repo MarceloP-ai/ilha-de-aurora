@@ -4,7 +4,9 @@ extends SceneTree
 ## recobrar, equipar/desequipar, save antigo sem a chave,
 ## presenca silenciosa, icones do atlas (folha 438659),
 ## visual 3D por conjunto (ombreiras separadas por braco,
-## bagagem escondida com ferro/aco, rosto/lenco livres),
+## couro redondo/baixo, grevas/botas segmentadas, extras
+## capuz/coroa/manto/capa frente/costas, bagagem escondida
+## com ferro/aco ou presenca, rosto/lenco livres),
 ## varredura de clipping nas amplitudes reais das
 ## animacoes dedicadas do kit (braco x -2,4..0,4) e
 ## capturas. VM/Xvfb -- nao e prova no S24.
@@ -57,7 +59,24 @@ func _correr() -> void:
 			Vestuario.defesa_total(
 				_estado_conjunto(tier))
 				== int(esperado[tier][1]))
-	_check("19 pecas", Vestuario.ORDEM.size() == 19)
+	_check("23 pecas", Vestuario.ORDEM.size() == 23)
+	_check("6 slots com presenca",
+		Vestuario.SLOTS.size() == 6
+		and "presenca" in Vestuario.SLOTS)
+	for id in ["capuz", "coroa", "manto", "capa"]:
+		_check("extra catalogo " + id,
+			Vestuario.PECAS.has(id)
+			and int(Vestuario.PECAS[id]["preco"]) > 0)
+	_check("slots extras coerentes",
+		String(Vestuario.PECAS["capuz"]["slot"]) == "cabeca"
+		and String(Vestuario.PECAS["coroa"]["slot"]) == "cabeca"
+		and String(Vestuario.PECAS["manto"]["slot"]) == "presenca"
+		and String(Vestuario.PECAS["capa"]["slot"]) == "presenca")
+	_check("defesa extras",
+		int(Vestuario.PECAS["capuz"]["defesa"]) == 1
+		and int(Vestuario.PECAS["coroa"]["defesa"]) == 0
+		and int(Vestuario.PECAS["manto"]["defesa"]) == 1
+		and int(Vestuario.PECAS["capa"]["defesa"]) == 2)
 	_check("dano lobo aco 12->7.2",
 		absf(Vestuario.dano_apos_defesa(
 			_estado_conjunto("aco"), 12.0) - 7.2) < 0.01)
@@ -108,7 +127,7 @@ func _correr() -> void:
 	_check("save lixo = vazio",
 		Vestuario.normalizar_estado("x")["possuidas"].is_empty())
 	var sujo := Vestuario.normalizar_estado({
-		"possuidas": ["aco_torso", "capuz", "aco_torso"],
+		"possuidas": ["aco_torso", "desconhecido", "aco_torso"],
 		"equipadas": {"torso": "aco_cabeca",
 			"cabeca": "aco_cabeca"}})
 	_check("normalizar filtra extras/duplicados",
@@ -134,6 +153,13 @@ func _correr() -> void:
 	_check("coveiro reage aco (linha pronta)",
 		Vestuario.presenca("coveiro",
 			_estado_conjunto("aco")) != "")
+	for id in ["capuz", "coroa", "manto", "capa"]:
+		var st := {"possuidas": [id], "equipadas": {
+			String(Vestuario.PECAS[id]["slot"]): id}}
+		_check("presenca extra " + id,
+			Vestuario.presenca("cidadao", st) != ""
+			or Vestuario.presenca("guarda", st) != ""
+			or Vestuario.presenca("mercador", st) != "")
 	_check("campones sem comentario",
 		Vestuario.presenca("cidadao",
 			Vestuario.estado_vazio()) == "")
@@ -144,7 +170,7 @@ func _correr() -> void:
 		var tex := Vestuario.icone(id)
 		if tex == null or tex.get_width() != 128:
 			icones_ok = false
-	_check("19 icones carregam do b64", icones_ok)
+	_check("23 icones carregam do b64", icones_ok)
 
 	# --- visual 3D por conjunto ---
 	root.size = Vector2i(1600, 1000)
@@ -230,6 +256,48 @@ func _correr() -> void:
 			if String(filho.name).begins_with("Vestuario_"):
 				tem = true
 		_check("ombreira separada " + braco_nome, tem)
+	# Item 1: ombreira de couro baixa/estreita vs aco.
+	var couro: Node3D = ninos[2]
+	for braco_nome in ["BracoEsquerdo", "BracoDireito"]:
+		var braco_c: Node3D = couro.get_node(braco_nome)
+		var topo := -99.0
+		var fora := 0.0
+		for filho in braco_c.get_children():
+			if not String(filho.name).begins_with("Vestuario_"):
+				continue
+			var mi_c := filho as MeshInstance3D
+			var verts_c: PackedVector3Array = \
+				mi_c.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+			for v in verts_c:
+				topo = maxf(topo, v.y)
+				fora = maxf(fora, absf(v.x))
+		print("VESTUARIO couro ombreira ", braco_nome,
+			" topo=", topo, " fora=", fora)
+		_check("ombreira couro baixa " + braco_nome,
+			topo <= 0.145 and fora <= 0.37)
+	# Item 2: greva/bota segmentadas geram geometria
+	# frontal separada (joelheira/friso/biqueira/sola).
+	var verts_perna := 0
+	var z_biqueira := 0.0
+	var y_sola := 99.0
+	for no in aco.find_children("Vestuario_*", "", true, false):
+		var mi_p := no as MeshInstance3D
+		var caminho := String(aco.get_path_to(mi_p))
+		if "Perna" not in caminho and "Canela" not in caminho \
+				and "Tornozelo" not in caminho:
+			continue
+		var verts_p: PackedVector3Array = \
+			mi_p.mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX]
+		verts_perna += verts_p.size()
+		if "Tornozelo" in caminho:
+			for v in verts_p:
+				z_biqueira = maxf(z_biqueira, v.z)
+				y_sola = minf(y_sola, v.y)
+	print("VESTUARIO pernas verts=", verts_perna,
+		" biqueira_z=", z_biqueira, " sola_y=", y_sola)
+	_check("grevas/botas segmentadas",
+		verts_perna >= 900 and z_biqueira >= 0.27
+		and y_sola >= -0.07)
 	# Rosto livre: nenhum vertice do vestuario da cabeca
 	# a tapar os olhos, excepto o nasal estreito.
 	var cabeca: Node3D = aco.get_node("CabecaGrupo")
@@ -322,6 +390,48 @@ func _correr() -> void:
 	cam.look_at(Vector3(0, 1.5, 0), Vector3.UP)
 	await _capturar("vestuario-02-poses-kit.png")
 
+	# Extras de presenca: frente e costas, sobre couro
+	# para provar combinacao com armadura/slots.
+	for filho in root.get_children():
+		if filho is Label3D:
+			filho.visible = false
+	for i in ninos.size():
+		(ninos[i] as Node3D).visible = false
+	var extras := ["capuz", "coroa", "manto", "capa"]
+	var ninos_extra: Array = []
+	for i in extras.size():
+		var x := (float(i) - 1.5) * 1.85
+		var n := _nino(Vector3(x, 0, 0), "couro", -14.0)
+		var st := _estado_conjunto("couro")
+		st["possuidas"].append(extras[i])
+		st["equipadas"][String(
+			Vestuario.PECAS[extras[i]]["slot"])] = extras[i]
+		Vestuario.aplicar_visual(n, st)
+		ninos_extra.append(n)
+		_rotulo({"capuz": "Capuz", "coroa": "Coroa",
+			"manto": "Manto", "capa": "Capa"}[extras[i]],
+			Vector3(x, 3.1, 0))
+		var superficies_e := 0
+		for no in n.find_children("Vestuario_*", "", true, false):
+			superficies_e += (no as MeshInstance3D) \
+				.mesh.get_surface_count()
+		_check("extra visual " + extras[i], superficies_e > 0)
+		var bagagem_e := false
+		for no in n.find_children("*bagagem*", "", true, false):
+			if (no as MeshInstance3D).visible:
+				bagagem_e = true
+		_check("bagagem extra " + extras[i],
+			bagagem_e == (extras[i] in ["capuz", "coroa"]))
+	cam.size = 6.2
+	cam.position = Vector3(0, 2.1, 14)
+	cam.look_at(Vector3(0, 1.55, 0), Vector3.UP)
+	await _capturar("vestuario-05-extras-frente.png")
+	for i in ninos_extra.size():
+		(ninos_extra[i] as Node3D).rotation.y = deg_to_rad(166.0)
+	await _capturar("vestuario-06-extras-costas.png")
+	for n in ninos_extra:
+		(n as Node3D).visible = false
+
 	# Captura da aba Vestuario da Mochila (HUD real) e
 	# da loja do Mercador (botoes com icone+preco+def).
 	for filho in root.get_children():
@@ -335,12 +445,12 @@ func _correr() -> void:
 	var estado_misto := {"possuidas": [
 		"tecido_cabeca", "tecido_torso", "couro_torso",
 		"couro_ombros", "ferro_cabeca", "ferro_pernas",
-		"couro_pes", "aco_ombros"],
+		"couro_pes", "aco_ombros", "capa", "coroa"],
 		"equipadas": {"cabeca": "ferro_cabeca",
 			"torso": "couro_torso",
 			"ombros": "aco_ombros",
 			"pernas": "ferro_pernas",
-			"pes": "couro_pes"}}
+			"pes": "couro_pes", "presenca": "capa"}}
 	ez.vestuario_estado = estado_misto
 	var camada := CanvasLayer.new()
 	root.add_child(camada)
@@ -354,7 +464,7 @@ func _correr() -> void:
 	_check("aba vestuario abre com defesa",
 		hud._grade_extra.text.contains("Defesa total"))
 	# Loja: painel de dialogo com os 5 botoes no formato
-	# real de _vest_pagina_mostrar (pagina do aco).
+	# real de _vest_pagina_mostrar (pagina dos extras).
 	hud.fechar_paineis()
 	var painel := PanelContainer.new()
 	painel.set_anchors_preset(Control.PRESET_CENTER)
@@ -380,14 +490,13 @@ func _correr() -> void:
 		Color(1.0, 0.90, 0.62))
 	caixa.add_child(titulo)
 	var fala := Label.new()
-	fala.text = "Roupas e armaduras peça a peça, Nino: tecido, couro, ferro e aço. Defesa soma até 40%. Equipar é na Mochila."
+	fala.text = "Roupas, armaduras e presença peça a peça, Nino: capuz, coroa, manto e capa. Defesa soma até 40%. Equipar é na Mochila."
 	fala.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	fala.add_theme_font_size_override("font_size", 24)
 	fala.add_theme_color_override("font_color",
 		Color(1.0, 0.96, 0.86))
 	caixa.add_child(fala)
-	for id in ["aco_cabeca", "aco_torso", "aco_ombros",
-			"aco_pernas"]:
+	for id in ["capuz", "coroa", "manto", "capa"]:
 		var def: Dictionary = Vestuario.PECAS[id]
 		var b := Button.new()
 		b.icon = Vestuario.icone(id)

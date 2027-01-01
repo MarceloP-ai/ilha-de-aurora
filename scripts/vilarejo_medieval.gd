@@ -19983,7 +19983,8 @@ func _presenca_vestuario(quem: String) -> String:
 
 
 # Vestuario: loja do Mercador viajante nos mesmos 5
-# botoes de dialogo, paginas de 4 pecas (19 pecas),
+# botoes de dialogo, paginas de 4 pecas (23 pecas,
+# incl. capuz/coroa/manto/capa de presenca),
 # icone da folha 438659 em cada botao (o par de
 # ombreiras so aparece no icone; no 3D sao separadas).
 # Fechar/Sair fecha sempre sem cobrar; equipar e na
@@ -20149,7 +20150,7 @@ func _viaj_opcao_dialogo(opcao: String) -> void:
 			_kit_pagina_abrir("Trago armas e ferramentas da estrada, Nino: prontas a usar, sem espera. Tens %d moedas; o que comprares fica logo na tua mão. Equipa o resto na Mochila." % zona_moedas)
 			return
 		"loja_vestuario":
-			_vest_pagina_abrir("Roupas e armaduras peça a peça, Nino: tecido, couro, ferro e aço. Tens %d moedas; defesa soma até 40%%. Equipar é na Mochila." % zona_moedas)
+			_vest_pagina_abrir("Roupas e armaduras peça a peça, Nino: tecido, couro, ferro, aço e peças de presença. Tens %d moedas; defesa soma até 40%%. Equipar é na Mochila." % zona_moedas)
 			return
 		"sair":
 			_viaj_fechar_dialogo()

@@ -103,8 +103,8 @@ var _grade_extra: Label
 var _rolagem_grade: ScrollContainer
 var _aba_mochila_btn: Button
 var _aba_vestuario_btn: Button
-var _vestuario_caixa: HBoxContainer
-var _vestuario_slots: VBoxContainer
+var _vestuario_caixa: VBoxContainer
+var _vestuario_slots: HBoxContainer
 var _vestuario_grade: GridContainer
 var _ultimos_itens: Array = []
 var _ultimo_extra := ""
@@ -900,7 +900,7 @@ func _montar_menu() -> void:
 		fechar_menu()
 		menu_config.emit())
 	_botao_painel(pm[1], "Fechar", "fechar", fechar_menu)
-	var pg := _painel_central(760, 640)
+	var pg := _painel_central(760, 680)
 	_painel_grade = pg[0]
 	_grade_titulo = _rotulo(pg[1], "Mochila do Nino", 36,
 		Color(1.0, 0.90, 0.62), true)
@@ -935,28 +935,29 @@ func _montar_menu() -> void:
 	_grade.add_theme_constant_override("v_separation", 10)
 	_grade.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rolagem.add_child(_grade)
-	# Vestuario: 5 slots a esquerda, grade de pecas
-	# possuidas a direita (toque equipa/desequipa).
-	_vestuario_caixa = HBoxContainer.new()
+	# Vestuario: 6 slots em fileira no topo, grade de
+	# pecas possuidas abaixo (toque equipa/desequipa).
+	_vestuario_caixa = VBoxContainer.new()
 	_vestuario_caixa.add_theme_constant_override(
-		"separation", 12)
+		"separation", 8)
 	_vestuario_caixa.size_flags_vertical = \
 		Control.SIZE_EXPAND_FILL
 	_vestuario_caixa.visible = false
 	pg[1].add_child(_vestuario_caixa)
-	_vestuario_slots = VBoxContainer.new()
+	_vestuario_slots = HBoxContainer.new()
 	_vestuario_slots.add_theme_constant_override(
-		"separation", 8)
-	_vestuario_slots.custom_minimum_size = Vector2(252, 0)
+		"separation", 6)
 	_vestuario_caixa.add_child(_vestuario_slots)
 	var rol_vest := ScrollContainer.new()
 	rol_vest.size_flags_horizontal = \
+		Control.SIZE_EXPAND_FILL
+	rol_vest.size_flags_vertical = \
 		Control.SIZE_EXPAND_FILL
 	rol_vest.horizontal_scroll_mode = \
 		ScrollContainer.SCROLL_MODE_DISABLED
 	_vestuario_caixa.add_child(rol_vest)
 	_vestuario_grade = GridContainer.new()
-	_vestuario_grade.columns = 2
+	_vestuario_grade.columns = 3
 	_vestuario_grade.add_theme_constant_override(
 		"h_separation", 10)
 	_vestuario_grade.add_theme_constant_override(
@@ -1356,7 +1357,7 @@ func abrir_mochila_grade(itens: Array, extra := "") -> void:
 	mostrar_transitorios(4.0)
 
 
-## Aba Vestuario da Mochila: 5 slots + grade de pecas
+## Aba Vestuario da Mochila: 6 slots + grade de pecas
 ## possuidas, defesa total visivel. Estado vem do
 ## autoload EstadoZona; toque emite vestuario_tocado e
 ## a zona equipa/reaplica o visual/reabre a aba.
@@ -1373,7 +1374,7 @@ func abrir_vestuario() -> void:
 	_vestuario_caixa.visible = true
 	var defesa := Vestuario.defesa_total(estado)
 	_grade_extra.text = \
-		"Defesa total: %d%% (mordida do lobo 12 → %.1f)\nToque numa peça para equipar/desequipar. ✓ = vestindo." % [
+		"Defesa total: %d%% (lobo 12 → %.1f) · toque equipa/desequipa ✓" % [
 		defesa, 12.0 * (1.0 - float(defesa) / 100.0)]
 	for filho in _vestuario_slots.get_children():
 		_vestuario_slots.remove_child(filho)
@@ -1383,22 +1384,23 @@ func abrir_vestuario() -> void:
 		var texto := "%s\n— vazio —" % \
 			Vestuario.SLOT_NOMES[slot]
 		if id != "":
-			texto = "%s\n%s · def %d" % [
+			texto = "%s\ndef %d ✓" % [
 				Vestuario.SLOT_NOMES[slot],
-				Vestuario.PECAS[id]["nome"],
 				int(Vestuario.PECAS[id]["defesa"])]
 		var cartao := Button.new()
 		cartao.text = texto
-		cartao.custom_minimum_size = Vector2(252, 54)
+		cartao.custom_minimum_size = Vector2(0, 72)
+		cartao.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cartao.add_theme_font_override("font",
 			FontesLume.texto_negrito())
-		cartao.set_meta("fonte_base", 18)
+		cartao.set_meta("fonte_base", 14)
 		cartao.add_theme_font_size_override("font_size",
-			int(round(18 * float(prefs["texto_escala"]))))
-		cartao.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+			int(round(14 * float(prefs["texto_escala"]))))
+		cartao.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cartao.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		cartao.expand_icon = false
 		cartao.add_theme_constant_override(
-			"icon_max_width", 52)
+			"icon_max_width", 40)
 		cartao.clip_text = true
 		cartao.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		cartao.focus_mode = Control.FOCUS_NONE
@@ -1409,6 +1411,14 @@ func abrir_vestuario() -> void:
 		if id != "":
 			cartao.add_theme_stylebox_override("normal",
 				_estilo(PERGAMINHO, AMBAR, 12, 4))
+		# Seis slots em fileira: margem interna curta.
+		for estado_btn in ["normal", "hover", "pressed"]:
+			var estilo_btn := cartao.get_theme_stylebox(
+				estado_btn).duplicate() as StyleBoxFlat
+			estilo_btn.set_content_margin_all(5)
+			cartao.add_theme_stylebox_override(
+				estado_btn, estilo_btn)
+		if id != "":
 			var id_slot := id
 			cartao.pressed.connect(func() -> void:
 				vestuario_tocado.emit(id_slot))
